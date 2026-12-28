@@ -51,6 +51,7 @@ impl Save {
         if let Some(b) = &self.boat {
             floats("boat", b);
         }
+        floats("life", &[self.needs.life]);
         floats("needs", &[self.needs.food, self.needs.unease]);
         if self.aboard {
             out += "aboard yes\n";
@@ -92,6 +93,7 @@ impl Save {
                 "hours" => save.hours = Some(rest.parse().ok()?),
                 "boat" => save.boat = Some(numbers(rest)?),
                 "aboard" => save.aboard = true,
+                "life" => save.needs.life = rest.parse().ok()?,
                 "needs" => [save.needs.food, save.needs.unease] = numbers(rest)?,
                 "item" => {
                     let [slot, id, n] = rest.split(' ').collect::<Vec<_>>().try_into().ok()?;
@@ -141,8 +143,8 @@ mod tests {
         inventory.add(Item::Block(Block::Wood), 120);
         let save = Save {
             inventory,
-            needs: Needs { food: 42.5, unease: 7.0 },
-            skills: Skills([1.5, 0.0, 77.25, 1e4, 0.0, 3.0]),
+            needs: Needs { life: 80.0, food: 42.5, unease: 7.0, ..Needs::default() },
+            skills: Skills([1.5, 0.0, 77.25, 1e4, 0.0, 3.0, 0.5]),
             seed: u64::MAX - 5,
             world: -2,
             player: Some([1.5, -0.25, 100_000.1, 0.6, -0.15]),

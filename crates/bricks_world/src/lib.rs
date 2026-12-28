@@ -7,6 +7,7 @@ pub mod block;
 pub mod boat;
 pub mod chunk;
 pub mod console;
+pub mod creatures;
 pub mod generate;
 pub mod items;
 pub mod mesh;

@@ -5,7 +5,9 @@ use bevy::input::keyboard::{Key, KeyboardInput};
 use bevy::prelude::*;
 use bevy::window::{CursorOptions, PrimaryWindow};
 use bricks_world::console::{Command, Input, choose, complete, help, options, parse};
+use bricks_world::creatures::Creature;
 
+use crate::beasts::BeastParts;
 use crate::boat::Ship;
 use crate::config::Settings;
 use crate::fire::FireParts;
@@ -182,7 +184,7 @@ fn run(
     mut day: ResMut<DayTime>,
     mut ship: ResMut<Ship>,
     mut travel: Travel,
-    (fire, wood): (Res<FireParts>, Res<Wood>),
+    (fire, wood, beasts): (Res<FireParts>, Res<Wood>, Res<BeastParts>),
     mut bag: ResMut<Bag>,
     mut condition: ResMut<Condition>,
 ) {
@@ -222,6 +224,13 @@ fn run(
         Ok(Command::Food(v)) => {
             condition.needs.food = v;
             (format!("Satt: {v}"), true)
+        }
+        Ok(Command::SpawnCreature(kind)) => {
+            let ahead = [x - player.yaw.sin() * 4.0, z - player.yaw.cos() * 4.0];
+            let y = player.body.pos[1] + 0.5;
+            let at = world.landing(ahead, 3.0).unwrap_or([ahead[0], y, ahead[1]]);
+            beasts.spawn(&mut commands, Creature::new(kind, at, world.generator.world, 1));
+            (format!("{} erscheint", kind.traits().name), true)
         }
         Ok(Command::Give(item, n)) => {
             let left = bag.items.add(item, n);

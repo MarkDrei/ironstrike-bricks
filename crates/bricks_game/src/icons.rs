@@ -72,11 +72,13 @@ fn color_at(item: Item, p: Vec2) -> Option<Vec3> {
         Item::Block(Block::BerryBush) => bush(p),
         Item::Block(Block::Torch) => torch(p),
         Item::Block(Block::BedHead) => bed(p),
+        Item::Block(Block::Glowcap) => mushroom(p),
         Item::Block(b) => cube(b, p),
         Item::Berries => [(0.36, 0.62), (0.64, 0.6), (0.5, 0.36)]
             .into_iter()
             .find_map(|(x, y)| ball(p, Vec2::new(x, y), 0.17, BERRY))
             .or_else(|| ball(p, Vec2::new(0.72, 0.3), 0.12, LEAF)),
+        Item::Slime => ball(p, Vec2::new(0.5, 0.56), 0.33, Vec3::new(0.4, 0.8, 0.4)),
         Item::Stick => {
             let (d, side) = bar(p, Vec2::new(0.26, 0.82), Vec2::new(0.74, 0.18));
             (d < 0.045).then(|| WOOD * (1.0 + side * 6.0))
@@ -163,6 +165,14 @@ fn bush(p: Vec2) -> Option<Vec3> {
         })
 }
 
+fn mushroom(p: Vec2) -> Option<Vec3> {
+    let cap = (p - Vec2::new(0.5, 0.5)) / Vec2::new(0.36, 0.34);
+    if cap.length() < 1.0 && cap.y < 0.0 {
+        return Some(Vec3::new(0.45, 0.95, 0.88) * (1.0 + 0.25 * cap.y + 0.1));
+    }
+    ((p.x - 0.5).abs() < 0.08 && (0.5..0.88).contains(&p.y)).then_some(Vec3::new(0.86, 0.87, 0.78))
+}
+
 fn torch(p: Vec2) -> Option<Vec3> {
     let up = (0.42 - p.y) / 0.34;
     let half = 0.13 * (up.clamp(0.0, 1.0) * std::f32::consts::PI).sin().powf(0.7) * (1.3 - 0.7 * up);
@@ -221,6 +231,21 @@ fn tool_at(tool: Tool, stuff: Stuff, p: Vec2) -> Option<Vec3> {
         Stuff::Stone => Vec3::new(0.62, 0.64, 0.67),
     };
     let head = match tool {
+        Tool::Sword => {
+            // The handle ends at the guard, the blade goes on to the tip.
+            let s = s + 0.46;
+            let half = 0.055 * (1.0 - (s / 0.62).powf(5.0));
+            if (-0.03..0.03).contains(&s) && t.abs() < 0.14 {
+                return Some(DARK);
+            }
+            if s < 0.0 {
+                return ((-0.2..0.0).contains(&s) && t.abs() < 0.036).then(|| WOOD * (1.0 + t * 7.0));
+            }
+            if t.abs() >= half {
+                return None;
+            }
+            Some(if t > 0.0 { 1.15 } else { 0.85 })
+        }
         Tool::Pickaxe => {
             // An arc across the handle that gets thinner to its tips.
             let from = p - (high - ahead * 0.36);

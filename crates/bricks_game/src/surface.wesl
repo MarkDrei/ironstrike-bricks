@@ -38,6 +38,9 @@ const SANDSTONE = 16u;
 const ICE = 17u;
 const ASH = 18u;
 const PLANKS = 19u;
+const GLOOM_GRASS = 26u;
+const GLOOM_LEAVES = 27u;
+const MUD = 28u;
 
 const TEXELS = 16.0;
 // Linear colour of Block::Dirt, for the lower part of grass blocks.
@@ -78,7 +81,7 @@ fn pattern(block: u32, t: vec2<f32>, layer: f32, top: bool, up: f32, base: vec3<
     let soft = blotch(t, layer, vec2(5.0, 5.0));
     var look = Look(vec3(0.9 + 0.2 * fine), 1.0, 0.12, vec3(0.0));
     switch block {
-        case GRASS, DRY_GRASS: {
+        case GRASS, DRY_GRASS, GLOOM_GRASS: {
             let wide = blotch(t, layer, vec2(23.0, 23.0));
             let blades = 0.72 + 0.3 * fine + 0.3 * soft;
             look.tint = blades * mix(vec3(0.9, 0.96, 0.8), vec3(1.12, 1.04, 1.1), wide);
@@ -151,7 +154,14 @@ fn pattern(block: u32, t: vec2<f32>, layer: f32, top: bool, up: f32, base: vec3<
             if seam { look.tint *= 0.68; }
             look.roughness = 0.8;
         }
-        case LEAVES, NEEDLES: {
+        case MUD: {
+            // Wet spots shine.
+            let wet = smoothstep(0.5, 0.62, blotch(t, layer, vec2(9.0, 7.0)));
+            look.tint = vec3(0.85 + 0.2 * fine + 0.2 * soft) * (1.0 - 0.45 * wet);
+            look.roughness = mix(1.0, 0.22, wet);
+            look.bump = 0.2 * (1.0 - wet);
+        }
+        case LEAVES, NEEDLES, GLOOM_LEAVES: {
             let long = select(vec2(2.5, 2.5), vec2(1.3, 4.0), block == NEEDLES);
             let leaf = blotch(t, layer, long);
             look.tint = vec3(0.4 + 0.85 * leaf + 0.2 * fine) * mix(vec3(0.85, 0.95, 1.0), vec3(1.15, 1.05, 0.9), leaf);
@@ -257,6 +267,7 @@ fn fragment(vertex: VertexOutput, @builtin(front_facing) is_front: bool) -> Frag
 
 // Only grass needs its own colour, to replace it with earth.
 fn block_color(block: u32) -> vec3<f32> {
+    if block == GLOOM_GRASS { return vec3(0.069, 0.098, 0.107); }
     if block == DRY_GRASS { return vec3(0.413, 0.371, 0.089); }
     return vec3(0.112, 0.337, 0.034);
 }

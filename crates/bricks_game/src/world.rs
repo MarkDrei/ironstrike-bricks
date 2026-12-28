@@ -73,6 +73,9 @@ pub struct Terrain {
     entities: HashMap<ChunkPos, [Option<Entity>; 3]>,
     models: HashMap<Block, Shape>,
     wood: Wood,
+    /// The glowing part of mushrooms.
+    caps: Shape,
+    glow: Handle<StandardMaterial>,
     materials: [Handle<SurfaceMaterial>; 2],
 }
 
@@ -114,7 +117,12 @@ impl Plugin for WorldPlugin {
     }
 }
 
-fn setup(mut commands: Commands, wood: Res<Wood>, mut materials: ResMut<Assets<SurfaceMaterial>>) {
+fn setup(
+    mut commands: Commands,
+    wood: Res<Wood>,
+    mut materials: ResMut<Assets<SurfaceMaterial>>,
+    mut glow: ResMut<Assets<StandardMaterial>>,
+) {
     let ground = StandardMaterial {
         base_color: Color::WHITE,
         perceptual_roughness: 1.0,
@@ -143,8 +151,15 @@ fn setup(mut commands: Commands, wood: Res<Wood>, mut materials: ResMut<Assets<S
             (Block::PickedBush, shapes::bush(false)),
             (Block::Torch, shapes::torch()),
             (Block::BedHead, shapes::bed()),
+            (Block::Glowcap, shapes::glowcap_stems()),
         ]),
         wood: wood.clone(),
+        caps: shapes::glowcap_caps(),
+        glow: glow.add(StandardMaterial {
+            emissive: LinearRgba::rgb(0.25, 1.9, 1.7),
+            cull_mode: None,
+            ..default()
+        }),
         materials: [ground, water].map(|base| materials.add(SurfaceMaterial { base, extension: default() })),
     });
 }
@@ -233,7 +248,7 @@ fn build_chunks(
 fn model_place(world: &World, [x, y, z]: [i32; 3], block: Block) -> Transform {
     let middle = Vec3::new(0.5, 0.0, 0.5);
     match block {
-        Block::BerryBush | Block::PickedBush => {
+        Block::BerryBush | Block::PickedBush | Block::Glowcap => {
             let r = hash2(77, x, z);
             Transform::from_translation(middle)
                 .with_rotation(Quat::from_rotation_y(r * 6.3))
@@ -321,6 +336,7 @@ fn remesh(
         commands.entity(e).despawn();
     }
     let mut group = Shape::new();
+    let mut caps = Shape::new();
     let mut torches = Vec::new();
     for ([x, y, z], block) in world.models(pos) {
         let cell = [ox + x as i32, oy + y as i32, oz + z as i32];
@@ -328,6 +344,9 @@ fn remesh(
         // The foot of a bed is drawn with the head.
         if let Some(model) = terrain.models.get(&block) {
             group.add(model, at);
+        }
+        if block == Block::Glowcap {
+            caps.add(&terrain.caps, at);
         }
         if block == Block::Torch {
             torches.push((at * shapes::TORCH_TIP, IVec3::from(cell).as_vec3()));
@@ -340,6 +359,9 @@ fn remesh(
             Transform::from_xyz(ox as f32, oy as f32, oz as f32),
         ));
         group.with_children(|g| {
+            if !caps.is_empty() {
+                g.spawn((Mesh3d(meshes.add(caps.build())), MeshMaterial3d(terrain.glow.clone())));
+            }
             for (tip, seed) in torches {
                 fire.light_torch(g, tip, seed);
             }

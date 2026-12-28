@@ -41,18 +41,21 @@ impl Condition {
 /// Which value a bar shows.
 #[derive(Component, Clone, Copy)]
 pub enum Gauge {
+    Life,
     Food,
     Unease,
 }
 
 impl Gauge {
-    pub const ALL: [(Gauge, &str, Color); 2] = [
+    pub const ALL: [(Gauge, &str, Color); 3] = [
+        (Gauge::Life, "Leben", Color::srgb(0.88, 0.25, 0.25)),
         (Gauge::Food, "Satt", Color::srgb(0.93, 0.62, 0.25)),
         (Gauge::Unease, "Unbehagen", Color::srgb(0.6, 0.45, 0.9)),
     ];
 
     pub fn of(self, needs: &Needs) -> f32 {
         match self {
+            Gauge::Life => needs.life,
             Gauge::Food => needs.food,
             Gauge::Unease => needs.unease,
         }
@@ -101,7 +104,7 @@ pub fn spawn_gauges(root: &mut ChildSpawnerCommands) {
                         border_radius: BorderRadius::MAX,
                         ..default()
                     };
-                    g.spawn((bar(Val::Px(80.0)), BackgroundColor(Color::srgba(0.0, 0.0, 0.0, 0.5))))
+                    g.spawn((bar(Val::Px(60.0)), BackgroundColor(Color::srgba(0.0, 0.0, 0.0, 0.5))))
                         .with_children(|b| {
                             b.spawn((bar(Val::Percent(0.0)), BackgroundColor(color), gauge));
                         });
@@ -159,6 +162,11 @@ fn show(
     if condition.eyelids > 0.0 {
         condition.eyelids = (condition.eyelids - time.delta_secs().min(0.1) / WAKE_SECONDS).max(0.0);
         eyelids.0 = Color::srgba(0.0, 0.0, 0.02, (condition.eyelids * 1.5).min(1.0));
+    }
+    // A hit flashes red.
+    let pain = (1.0 - condition.needs.unhurt / 0.4).max(0.0) * 0.35;
+    if condition.eyelids <= 0.0 {
+        eyelids.set_if_neq(BackgroundColor(Color::srgba(0.7, 0.0, 0.0, pain)));
     }
     for (gauge, mut node) in &mut gauges {
         let width = Val::Percent((gauge.of(&condition.needs) / FULL * 100.0).round());

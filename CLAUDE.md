@@ -82,6 +82,14 @@ features and keep its status table current; brainstorm open points with the user
   exe. Test mode only saves with `save`. Old saves may be lost for now (user decision 2026-12-28), so the
   generator can change freely.
 
+## Worlds below home
+- Negative worlds: gloomy light (`sky.rs`), biomes Gloomwood and Mire, creatures (`bricks_world::creatures`: slime by
+  day, shade at night and afraid of fire light, golem from world -2; game side `beasts.rs`). Worlds >= 0 stay peaceful.
+- Fighting is in `mining.rs` (`strike`): a creature in reach comes before blocks. Sword recipes, skill "Kampf".
+  At 0 life the player wakes at the start in world 0 and keeps everything (user decision). Creatures ignore flyers.
+- Access is open for now via `/world -1` and the boat; `/spawn slime|shade|golem` for testing.
+- Story texts and voice scripts: `docs/story.md` (draft); the TextToSpeech session makes the recordings.
+
 ## Lighting
 - Day/night (`sky.rs`, 10 min per day, T fast-forwards, `time=` sets the start hour): one
   shadow-casting directional light is sun or moon; sky, fog and ambient follow the sun height

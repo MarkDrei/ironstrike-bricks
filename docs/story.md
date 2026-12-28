@@ -1,0 +1,79 @@
+# Geschichte: Texte und Sprachskripte
+
+Entwurf von Claude (2026-12-28), vom Nutzer noch nicht abgenommen. Jeder Text wird im Spiel gezeigt und vorgelesen.
+Die Kennung ist zugleich der Dateiname der Aufnahme: `assets/voice/<kennung>.ogg` (Ogg Vorbis, mono).
+Der Name des Schreibers ist noch offen und kommt deshalb in keinem gesprochenen Text vor.
+
+## Sprecher
+- **schreiber**: Bootsbauer, Mitte 50, norddeutsche Färbung. Warm, redselig, stur, ein bisschen eitel; nimmt sich
+  selbst nicht so ernst, wie er tut. Erzählt, als säße man neben ihm am Feuer.
+- **faehrmann**: alterslos, tief, langsam, sehr ruhig. Lange Pausen. Freundlich, aber er weiß mehr, als er sagt.
+
+## Flaschenpost (Sprecher: schreiber)
+
+### brief_1
+Regie: gut gelaunt, die Panne mit gespieltem Stolz. Rezept: Werkbank.
+> Tag drei. Falls das hier jemand liest: Glückwunsch, du kannst schwimmen. Oder du hast Glück. Beides ist hier nützlich.
+> Ich habe heute versucht, einen Baum mit guten Worten zu fällen. Klappt nicht. Mit den Händen schon, dauert nur.
+> Aus einem Stamm habe ich Bretter gemacht, und aus sechs Brettern und noch einem Stamm eine Werkbank. Sie wackelt.
+> Ich nenne das Charakter. Die Zeichnung liegt bei. Bau dir auch eine, dann haben wir schon zwei Möbel auf dieser Welt.
+
+### brief_2
+Regie: leidend, aber komisch; am Ende praktisch. Rezepte: Werkzeuge aus Holz und Stein.
+> Tag fünf. Beeren gefunden. Sehr viele Beeren. Zu viele Beeren. Reden wir nicht weiter darüber.
+> Das Gute ist: Am nächsten Morgen hängen neue am Strauch. Verhungern wird hier niemand, der sich bücken kann.
+> Außerdem habe ich aufgehört, Steine mit der Faust zu hauen. Drei Bretter, zwei Stöcke, und an der Werkbank wird
+> eine Spitzhacke daraus. Aus Stein hält sie noch besser. Meine Faust lässt danken.
+
+### brief_3
+Regie: betont lässig; man hört, dass er Angst hatte. Rezept: Fackel.
+> Tag sechs. Nachts wird es hier dunkel. Also, richtig dunkel. Ich hatte natürlich keine Angst.
+> Ich habe nur aus rein wissenschaftlichem Interesse die ganze Nacht gesungen.
+> Heute habe ich ein Stück Holz und zwei Stöcke genommen und mir Fackeln gemacht. Vier Stück. Und siehe da:
+> Neben dem Licht sitzt es sich gleich viel wissenschaftlicher.
+
+### brief_4
+Regie: stolz, dann kleinlaut, am Schluss zufrieden und leise. Rezept: Bett.
+> Tag neun. Ich habe ein Haus gebaut! Tag zehn. Ich habe das Dach noch einmal gebaut. Tag elf. Jetzt hält es.
+> Ein Bett steht auch drin, aus sechs Brettern und einem Arm voll Laub. Wer darin liegt, macht die Augen zu,
+> und schon ist Morgen. Das ist der beste Trick, den ich kenne.
+> Du findest das Haus flussabwärts. Wenn die Tür klemmt: Das ist keine Absicht. Das ist Handarbeit.
+
+### brief_5
+Regie: verliebt in sein Boot, feierlich. Rezept: Ruderboot.
+> Darf ich vorstellen: Trude. Sechzehn Bretter, vier Stöcke, und die schönsten Rundungen auf diesem Fluss.
+> Ja, ich rede mit einem Boot. Sie widerspricht mir seltener als die meisten Leute.
+> Hier fließt alles nach Süden, das Wasser, das Laub und ich wohl auch. Morgen legen wir ab.
+> Bau dir auch ein Boot. Und gib ihm einen Namen. Sonst ist es beleidigt.
+
+### brief_6
+Regie: zum ersten Mal ernst, staunend, fast geflüstert; der letzte Satz wieder mit einem Lächeln.
+> Ich weiß nicht, welcher Tag heute ist. Ich bin auf dem Fluss eingenickt, und als ich aufwachte, war es
+> derselbe Fluss. Dieselbe Biegung. Aber die Bäume waren andere. Und der Himmel auch.
+> Ich glaube, es gibt nicht nur eine Welt an diesem Wasser. Ich glaube, es gibt viele.
+> Ich suche hier jemanden, weißt du. Und jetzt muss ich wohl überall suchen. Trude sagt, wir schaffen das.
+
+## Fährmann (Sprecher: faehrmann)
+
+### faehrmann_1
+Regie: erste Begegnung in der Dämmerung.
+> Guten Abend. ... Du hast ein Boot. Das ist ein Anfang.
+
+### faehrmann_2
+Regie: auf die Frage nach dem Schreiber; trocken, eine Spur belustigt.
+> Der mit den Briefen? Ja. Den kenne ich. ... Er hat noch nicht bezahlt.
+
+### faehrmann_3
+Regie: erklärt den Weltwechsel, ruhig und einfach.
+> Der Fluss ist überall derselbe. Nur die Ufer wechseln. Halte dich in der Mitte, dann trägt er dich hinüber.
+
+### faehrmann_4
+Regie: Warnung vor den Welten unten, ohne Drohung.
+> Flussauf und flussab kannst du fahren, wie du willst. Aber es gibt auch ein Darunter. Dort schreibt niemand
+> lustige Briefe.
+
+## Nach dem Tod
+
+### traum
+Sprecher: schreiber. Regie: leise, tröstend.
+> Ganz ruhig. War nur ein böser Traum.

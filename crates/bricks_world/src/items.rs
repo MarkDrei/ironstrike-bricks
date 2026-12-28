@@ -7,6 +7,7 @@ pub enum Tool {
     Pickaxe,
     Shovel,
     Axe,
+    Sword,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
@@ -22,14 +23,15 @@ pub enum Item {
     Tool(Tool, Material),
     Boat,
     Berries,
+    Slime,
 }
 
-use Item::{Berries, Boat, Stick};
+use Item::{Berries, Boat, Slime, Stick};
 use Material as M;
 use Tool as T;
 
 /// Every item with the word used in saves and the console, and its display name.
-pub const ITEMS: [(Item, &str, &str); 30] = [
+pub const ITEMS: [(Item, &str, &str); 37] = [
     (Item::Block(Block::Wood), "wood", "Holz"),
     (Item::Block(Block::Planks), "planks", "Bretter"),
     (Stick, "stick", "Stock"),
@@ -40,7 +42,14 @@ pub const ITEMS: [(Item, &str, &str); 30] = [
     (Item::Tool(T::Pickaxe, M::Stone), "stone_pickaxe", "Steinspitzhacke"),
     (Item::Tool(T::Shovel, M::Stone), "stone_shovel", "Steinschaufel"),
     (Item::Tool(T::Axe, M::Stone), "stone_axe", "Steinaxt"),
+    (Item::Tool(T::Sword, M::Wood), "wood_sword", "Holzschwert"),
+    (Item::Tool(T::Sword, M::Stone), "stone_sword", "Steinschwert"),
     (Boat, "boat", "Ruderboot"),
+    (Slime, "slime", "Schleimklumpen"),
+    (Item::Block(Block::GloomGrass), "gloom_grass", "Daemmergras"),
+    (Item::Block(Block::GloomLeaves), "gloom_leaves", "Daemmerlaub"),
+    (Item::Block(Block::Mud), "mud", "Schlamm"),
+    (Item::Block(Block::Glowcap), "glowcap", "Leuchtpilz"),
     (Berries, "berries", "Beeren"),
     (Item::Block(Block::Torch), "torch", "Fackel"),
     (Item::Block(Block::BedHead), "bed", "Bett"),
@@ -73,6 +82,17 @@ impl Item {
 
     pub fn name(self) -> &'static str {
         self.entry().2
+    }
+
+    /// Damage of one blow with this in the hand.
+    pub fn damage(item: Option<Item>) -> f32 {
+        match item {
+            Some(Item::Tool(T::Sword, M::Wood)) => 16.0,
+            Some(Item::Tool(T::Sword, M::Stone)) => 24.0,
+            Some(Item::Tool(T::Axe, _)) => 12.0,
+            Some(Item::Tool(..)) => 9.0,
+            _ => 6.0,
+        }
     }
 
     /// How much eating it fills.
@@ -121,7 +141,7 @@ const fn bench(result: Item, needs: &'static [(Item, u32)]) -> Recipe {
     Recipe { result, count: 1, needs, workbench: true }
 }
 
-pub const RECIPES: [Recipe; 13] = [
+pub const RECIPES: [Recipe; 16] = [
     hand(PLANKS, 4, &[(WOOD, 1)]),
     hand(Stick, 4, &[(PLANKS, 2)]),
     hand(Item::Block(Block::Workbench), 1, &[(PLANKS, 6), (WOOD, 1)]),
@@ -135,6 +155,10 @@ pub const RECIPES: [Recipe; 13] = [
     bench(Item::Tool(T::Pickaxe, M::Stone), &[(STONE, 3), (Stick, 2)]),
     bench(Item::Tool(T::Shovel, M::Stone), &[(STONE, 2), (Stick, 2)]),
     bench(Item::Tool(T::Axe, M::Stone), &[(STONE, 3), (Stick, 2)]),
+    bench(Item::Tool(T::Sword, M::Wood), &[(PLANKS, 2), (Stick, 1)]),
+    bench(Item::Tool(T::Sword, M::Stone), &[(STONE, 2), (Stick, 1)]),
+    // Slime burns well.
+    hand(Item::Block(Block::Torch), 6, &[(Slime, 1), (Stick, 2)]),
     bench(Boat, &[(PLANKS, 16), (Stick, 4)]),
 ];
 

@@ -2,6 +2,7 @@
 //! A new command needs an entry in `choices` (that is also its help) and in `parse`.
 
 use crate::Item;
+use crate::creatures::Kind;
 use crate::items::ITEMS;
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -9,6 +10,7 @@ pub enum Command {
     Help,
     SpawnBoat,
     SpawnFire,
+    SpawnCreature(Kind),
     /// Blocks break this many times faster.
     Mining(f32),
     /// Hour of the day.
@@ -40,7 +42,13 @@ fn choices(words: &[&str]) -> Vec<Choice> {
             ("teleport", "zu einem Ort: X Z oder X Y Z"),
             ("world", "in eine andere Welt, 0 = Heimat"),
         ],
-        ["spawn"] => &[("boat", "Boot auf das Wasser vor dir"), ("fire", "Lagerfeuer vor dir")],
+        ["spawn"] => &[
+            ("boat", "Boot auf das Wasser vor dir"),
+            ("fire", "Lagerfeuer vor dir"),
+            ("slime", "Schleim"),
+            ("shade", "Schatten"),
+            ("golem", "Steinling"),
+        ],
         ["set"] => &[
             ("mining", "Abbau-Tempo, 1 = normal"),
             ("food", "Wie satt du bist, 0 bis 100"),
@@ -121,6 +129,9 @@ pub fn parse(line: &str) -> Result<Command, String> {
         ["help"] => Ok(Command::Help),
         ["spawn", "boat"] => Ok(Command::SpawnBoat),
         ["spawn", "fire"] => Ok(Command::SpawnFire),
+        ["spawn", "slime"] => Ok(Command::SpawnCreature(Kind::Slime)),
+        ["spawn", "shade"] => Ok(Command::SpawnCreature(Kind::Shade)),
+        ["spawn", "golem"] => Ok(Command::SpawnCreature(Kind::Golem)),
         ["set", "mining", v] => number(v, 1e6).map(Command::Mining),
         ["set", "time", v] => number(v, 24.0).map(Command::Time),
         ["set", "timespeed", v] => number(v, 1000.0).map(Command::TimeSpeed),
@@ -186,7 +197,7 @@ mod tests {
     fn options_follow_the_typing() {
         assert_eq!(words("/"), ["help", "spawn", "set", "give", "respawn", "teleport", "world"]);
         assert_eq!(words("/s"), ["spawn", "set"]);
-        assert_eq!(words("/spawn "), ["boat", "fire"]);
+        assert_eq!(words("/spawn "), ["boat", "fire", "slime", "shade", "golem"]);
         assert_eq!(words("/spawn f"), ["fire"]);
         assert!(words("/spawn x").is_empty() && words("/spawn boat ").is_empty());
     }

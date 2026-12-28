@@ -432,6 +432,135 @@ pub fn bed() -> Shape {
     s
 }
 
+/// Two eyes at height y, on the front (-z).
+pub fn eyes(y: f32, front: f32, apart: f32, r: f32) -> Mesh {
+    let mut s = Shape::new();
+    s.grain = false;
+    s.color = Color::BLACK;
+    for x in [-apart, apart] {
+        s.blob(Vec3::new(x, y, -front), r, [6, 9], 0.0);
+    }
+    s.build()
+}
+
+/// A drop of jelly.
+pub fn slime() -> Mesh {
+    let mut s = Shape::new();
+    s.grain = false;
+    s.color = Color::srgb(0.35, 0.78, 0.36);
+    s.grid(14, 25, |i, j| {
+        let pitch = i as f32 / 13.0 * PI - FRAC_PI_2;
+        let yaw = (j % 24) as f32 / 24.0 * TAU;
+        let n = Vec3::new(yaw.cos() * pitch.cos(), pitch.sin(), yaw.sin() * pitch.cos());
+        // Flat below, bulging just above the ground.
+        let wide = 0.46 * (1.0 + 0.08 * (yaw * 3.0).sin() * (0.5 - pitch.sin() * 0.5));
+        let y = if n.y < 0.0 { 0.2 + n.y * 0.19 } else { 0.2 + n.y * 0.5 };
+        (Vec3::new(n.x * wide, y, n.z * wide), n)
+    });
+    s.color = Color::srgb(0.2, 0.5, 0.25);
+    s.blob(Vec3::new(0.05, 0.3, 0.05), 0.15, [8, 12], 0.15);
+    s.build()
+}
+
+/// A hooded cloak with nobody inside.
+pub fn shade() -> Mesh {
+    let mut s = Shape::new();
+    s.grain = false;
+    s.color = Color::srgb(0.12, 0.1, 0.17);
+    s.surface(22, 33, |i, j| {
+        let t = i as f32 / 21.0;
+        let yaw = -(j as f32) / 32.0 * TAU;
+        // From the hood over the shoulders to a wide, ragged hem.
+        let r = 0.25 * (t * 9.0).min(1.0).sqrt() - 0.07 * smooth(0.12, 0.24, t)
+            + 0.12 * smooth(0.24, 0.4, t)
+            + 0.14 * t * t;
+        let fold = 1.0 + 0.1 * t * (yaw * 7.0).sin();
+        let hem = if i == 21 { 0.1 * (yaw * 5.0).sin() } else { 0.0 };
+        Vec3::new(yaw.cos() * r * fold, 1.8 - 1.7 * t + hem, yaw.sin() * r * fold)
+    });
+    // The dark opening of the hood.
+    s.color = Color::srgb(0.01, 0.01, 0.015);
+    s.blob(Vec3::new(0.0, 1.53, -0.09), 0.155, [10, 16], 0.0);
+    // Sleeves that reach forward.
+    s.color = Color::srgb(0.15, 0.12, 0.21);
+    for side in [-1.0, 1.0] {
+        s.tube(&curve(12, |t| {
+            let p = Vec3::new(side * (0.24 + 0.06 * (t * PI).sin()), 1.25 - 0.2 * t, -0.05 - 0.4 * t);
+            (p, 0.06 + 0.05 * t * t)
+        }));
+    }
+    s.build()
+}
+
+fn smooth(a: f32, b: f32, x: f32) -> f32 {
+    let t = ((x - a) / (b - a)).clamp(0.0, 1.0);
+    t * t * (3.0 - 2.0 * t)
+}
+
+/// A pile of round boulders that learnt to walk.
+pub fn golem() -> Mesh {
+    let mut s = Shape::new();
+    s.grain = false;
+    let mut stone = |light: f32, centre: [f32; 3], r: f32| {
+        s.color = Color::srgb(0.42 * light, 0.41 * light, 0.43 * light);
+        s.blob(centre.into(), r, [12, 18], 0.07);
+    };
+    stone(1.0, [0.0, 1.0, 0.0], 0.46);
+    stone(0.9, [0.0, 0.66, 0.03], 0.36);
+    stone(1.15, [0.0, 1.52, -0.08], 0.26);
+    for side in [-1.0, 1.0] {
+        stone(1.1, [side * 0.5, 1.28, 0.0], 0.23);
+        stone(0.95, [side * 0.62, 0.98, -0.06], 0.16);
+        stone(1.05, [side * 0.64, 0.68, -0.14], 0.2);
+        stone(0.85, [side * 0.23, 0.38, 0.0], 0.19);
+        stone(1.0, [side * 0.24, 0.15, -0.05], 0.19);
+    }
+    // Moss on head and shoulders.
+    s.color = Color::srgb(0.3, 0.42, 0.2);
+    s.blob(Vec3::new(0.05, 1.66, 0.0), 0.17, [8, 12], 0.12);
+    s.blob(Vec3::new(-0.5, 1.4, 0.03), 0.14, [8, 12], 0.12);
+    s.blob(Vec3::new(0.2, 1.3, 0.24), 0.17, [8, 12], 0.12);
+    s.build()
+}
+
+/// Stems of a group of mushrooms; origin in the middle of the cell floor.
+pub fn glowcap_stems() -> Shape {
+    let mut s = Shape::new();
+    s.grain = false;
+    s.color = Color::srgb(0.8, 0.82, 0.74);
+    for ([x, z], tall, _) in GLOWCAPS {
+        s.tube(&curve(6, |t| {
+            (Vec3::new(x * (0.7 + 0.3 * t), tall * t, z * (0.7 + 0.3 * t)), 0.045 - 0.015 * t)
+        }));
+    }
+    s
+}
+
+/// Their glowing caps, drawn with a material of their own.
+pub fn glowcap_caps() -> Shape {
+    let mut s = Shape::new();
+    s.grain = false;
+    s.color = Color::srgb(0.35, 0.85, 0.8);
+    for ([x, z], tall, r) in GLOWCAPS {
+        s.grid(8, 15, |i, j| {
+            // A dome that is open below.
+            let pitch = i as f32 / 7.0 * FRAC_PI_2;
+            let yaw = (j % 14) as f32 / 14.0 * TAU;
+            let n = Vec3::new(yaw.cos() * pitch.cos(), pitch.sin(), yaw.sin() * pitch.cos());
+            (Vec3::new(x, tall - 0.03, z) + n * Vec3::new(r, r * 0.8, r), n)
+        });
+    }
+    s
+}
+
+/// Place, height and cap radius of the mushrooms in a group.
+const GLOWCAPS: [([f32; 2], f32, f32); 4] = [
+    ([0.0, 0.0], 0.5, 0.2),
+    ([0.24, 0.1], 0.32, 0.14),
+    ([-0.2, 0.18], 0.26, 0.12),
+    ([-0.05, -0.25], 0.2, 0.1),
+];
+
 /// Workbench standing in the cell 0..1.
 pub fn workbench() -> Shape {
     let mut s = Shape::new();
@@ -488,6 +617,18 @@ pub fn tool(tool: Tool, stuff: Stuff) -> Mesh {
         Stuff::Stone => (STONE, false),
     };
     match tool {
+        Tool::Sword => {
+            s.tube(&curve(8, |t| (Vec3::new(0.0, 0.08, (t - 0.5) * 0.22), 0.018 + 0.006 * (t * PI).sin())));
+            for side in [-1.0, 1.0] {
+                s.surface(18, 7, |i, j| {
+                    let t = i as f32 / 17.0;
+                    let u = j as f32 / 3.0 - 1.0;
+                    // Slightly bellied blade that runs into a point.
+                    let half = 0.036 * (1.0 + 0.25 * (t * PI).sin()) * (1.0 - t.powf(6.0)).max(0.02);
+                    Vec3::new(side * 0.014 * (1.0 - u * u) * (1.0 - t * 0.6), 0.1 + 0.62 * t, u * half)
+                });
+            }
+        }
         Tool::Pickaxe => s.tube(&curve(20, |t| {
             let a = (t * 2.0 - 1.0) * 0.62;
             let thick = 0.008 + 0.028 * (1.0 - (t * 2.0 - 1.0).abs().powf(1.6));

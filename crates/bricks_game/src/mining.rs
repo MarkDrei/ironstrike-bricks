@@ -10,6 +10,7 @@ use bricks_world::noise::hash2;
 use bricks_world::physics::raycast;
 use bricks_world::{Block, Item, Skill, World};
 
+use crate::beasts::{Beast, Fading};
 use crate::boat::Ship;
 use crate::config::Settings;
 use crate::console::Console;
@@ -24,6 +25,9 @@ use crate::world::{Blocks, Terrain};
 /// How far the player reaches, in metres (= blocks).
 pub const REACH: f32 = 5.0;
 const POP_SECONDS: f32 = 0.35;
+/// Creatures are hit from this far away, this often.
+const BLOW_REACH: f32 = 3.2;
+const BLOW_SECONDS: f32 = 0.45;
 
 #[derive(Resource)]
 pub struct Mining {
@@ -34,8 +38,10 @@ pub struct Mining {
     /// Blocks broken so far (reported to the tests).
     pub broken: u32,
     pub placed: u32,
-    /// Working on a block right now.
+    /// Working on a block or fighting right now.
     pub working: bool,
+    /// Seconds until the next blow.
+    rest: f32,
 }
 
 /// What using the thing in the hand involves.
@@ -49,12 +55,13 @@ struct Hands<'w, 's> {
     console: ResMut<'w, Console>,
     condition: ResMut<'w, Condition>,
     day: ResMut<'w, DayTime>,
+    beasts: Query<'w, 's, (Entity, &'static mut Beast)>,
     cursor: Single<'w, 's, &'static mut CursorOptions, With<PrimaryWindow>>,
 }
 
 impl Default for Mining {
     fn default() -> Self {
-        Self { factor: 1.0, target: None, seconds: 0.0, broken: 0, placed: 0, working: false }
+        Self { factor: 1.0, target: None, seconds: 0.0, broken: 0, placed: 0, working: false, rest: 0.0 }
     }
 }
 
@@ -148,6 +155,26 @@ fn mine(
         None if pc => Some((cam_tf.translation(), *cam_tf.forward())),
         None => None,
     };
+    // A creature in reach comes before the blocks behind it.
+    state.rest = (state.rest - clock.dt).max(0.0);
+    let foe = ray.and_then(|(o, d)| {
+        let (o, d) = (o.to_array(), d.to_array());
+        let near = hands.beasts.iter().filter_map(|(e, b)| Some((b.0.hit_by(o, d)?, e)));
+        let (far, e) = near.min_by(|a, b| a.0.total_cmp(&b.0))?;
+        let clear = raycast(o, d, far, |x, y, z| blocks.solid(x, y, z)).is_none();
+        (far < BLOW_REACH && clear).then_some(e)
+    });
+    if let Some(foe) = foe {
+        let c = &hands.controls;
+        state.working = c.mine || c.hold_at.is_some() || c.tap_at.is_some();
+        state.seconds = 0.0;
+        *highlight.1 = Visibility::Hidden;
+        if state.working && state.rest == 0.0 {
+            state.rest = BLOW_SECONDS;
+            strike(&mut commands, &mut hands, foe);
+        }
+        return;
+    }
     let hit = ray.and_then(|(o, d)| {
         raycast(o.to_array(), d.to_array(), REACH, |x, y, z| {
             blocks.0.block(x, y, z).is_some_and(|b| !b.is_free())
@@ -216,6 +243,26 @@ fn mine(
             NotShadowCaster,
             Pop(0.0),
         ));
+    }
+}
+
+/// One blow with whatever is in the hand.
+fn strike(commands: &mut Commands, hands: &mut Hands, foe: Entity) {
+    let Hands { beasts, bag, hotbar, player, console, condition, .. } = hands;
+    let Ok((e, mut beast)) = beasts.get_mut(foe) else { return };
+    let held = bag.items.slots[hotbar.selected].map(|(item, _)| item);
+    let damage = Item::damage(held) * bag.skills.factor(Skill::Fighting) * condition.needs.strength();
+    let last = beast.0.hurt(damage, player.body.pos);
+    bag.practise(Skill::Fighting, damage / 8.0, console);
+    if last {
+        commands.entity(e).remove::<Beast>().insert(Fading(0.0));
+        let traits = beast.0.kind.traits();
+        let mut message = format!("{} besiegt", traits.name);
+        if let Some((item, n)) = traits.drop {
+            bag.items.add(item, n);
+            message += &format!(", {n}x {}", item.name());
+        }
+        console.say(message);
     }
 }
 

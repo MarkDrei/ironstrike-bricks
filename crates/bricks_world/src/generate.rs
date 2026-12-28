@@ -38,6 +38,9 @@ pub enum Biome {
     Ice,
     /// Only in far, hot worlds.
     Ash,
+    /// Only below home.
+    Gloomwood,
+    Mire,
 }
 
 impl Biome {
@@ -51,6 +54,8 @@ impl Biome {
             Biome::Desert => "Sandmeer",
             Biome::Ice => "Eisfeld",
             Biome::Ash => "Aschenland",
+            Biome::Gloomwood => "Daemmerwald",
+            Biome::Mire => "Moor",
         }
     }
 }
@@ -61,12 +66,16 @@ struct Growth {
     /// Shortest trunk.
     trunk: i32,
     bushes: f32,
+    /// Glowing mushrooms.
+    glowcaps: f32,
 }
 
 impl Biome {
     fn growth(self) -> Growth {
-        let g = |trees, trunk, bushes| Growth { trees, trunk, bushes };
+        let g = |trees, trunk, bushes| Growth { trees, trunk, bushes, glowcaps: 0.0 };
         match self {
+            Biome::Gloomwood => Growth { glowcaps: 0.06, ..g(0.55, 5, 0.02) },
+            Biome::Mire => Growth { glowcaps: 0.16, ..g(0.05, 4, 0.01) },
             Biome::Forest => g(0.7, 4, 0.1),
             Biome::Steppe => g(0.03, 3, 0.05),
             Biome::Mountains => g(0.25, 5, 0.03),
@@ -94,7 +103,8 @@ pub struct Column {
 #[derive(Clone, Copy, Debug)]
 pub struct Generator {
     pub seed: u64,
-    /// Number of the parallel world: 0 is home, positive worlds are hotter, negative ones colder.
+    /// Number of the parallel world: 0 is home, positive worlds are hotter, negative ones colder
+    /// and darker, with creatures.
     pub world: i32,
     /// Seed of everything on land.
     land: u64,
@@ -108,8 +118,10 @@ enum TreeKind {
     Oak,
     Spruce,
     Cactus,
-    /// A berry bush counts as a tree of one block.
-    Bush,
+    /// With dark leaves.
+    Gloom,
+    /// A berry bush or mushroom counts as a tree of one block.
+    Plant(Block),
 }
 
 #[derive(Clone, Copy)]
@@ -130,21 +142,23 @@ impl Tree {
         if dx + dz == 0 && up < self.trunk {
             return Some(match self.kind {
                 TreeKind::Cactus => Block::Cactus,
-                TreeKind::Bush => Block::BerryBush,
+                TreeKind::Plant(b) => b,
                 _ => Block::Wood,
             });
         }
         // Layers counted down from the tip.
         let down = self.trunk + 1 - up;
         match self.kind {
-            TreeKind::Oak => {
+            TreeKind::Oak | TreeKind::Gloom => {
                 let reach = match down {
                     0 => 1,
                     1 => 2,
                     2 | 3 => 3,
                     _ => return None,
                 };
-                (dx + dz <= reach).then_some(Block::Leaves)
+                let leaves =
+                    if matches!(self.kind, TreeKind::Gloom) { Block::GloomLeaves } else { Block::Leaves };
+                (dx + dz <= reach).then_some(leaves)
             }
             TreeKind::Spruce => {
                 if down < 0 || up < 2 {
@@ -154,7 +168,7 @@ impl Tree {
                 let reach = if down == 0 { 0 } else { ((down + 1) / 3).min(2) + down % 2 };
                 (dx + dz <= reach).then_some(Block::Needles)
             }
-            TreeKind::Cactus | TreeKind::Bush => None,
+            TreeKind::Cactus | TreeKind::Plant(_) => None,
         }
     }
 }
@@ -195,8 +209,10 @@ impl Generator {
             let v = fbm2(self.land ^ salt, fx / size, fz / size, 2);
             ((v - 0.5) * 1.9 + 0.5).clamp(0.0, 1.0)
         };
+        // The first world below is about as mild as home.
+        let shift = if self.world < 0 { self.world + 1 } else { self.world };
         let temperature =
-            field(0x7E39, 900.0) + self.world as f32 * 0.22 + (hash2(self.land ^ 9, x, z) - 0.5) * 0.02;
+            field(0x7E39, 900.0) + shift as f32 * 0.22 + (hash2(self.land ^ 9, x, z) - 0.5) * 0.02;
         let humidity = field(0x4183, 700.0);
         let relief = field(0xA5A5, 600.0);
 
@@ -218,6 +234,8 @@ impl Generator {
             Biome::Ash
         } else if temperature > 0.72 {
             Biome::Desert
+        } else if self.world < 0 {
+            if humidity > 0.45 { Biome::Gloomwood } else { Biome::Mire }
         } else if humidity > 0.5 {
             Biome::Forest
         } else {
@@ -248,6 +266,11 @@ impl Generator {
             Biome::Desert => (Block::Sand, Block::Sandstone),
             Biome::Ice => (Block::Ice, Block::Ice),
             Biome::Ash => (Block::Ash, Block::Slate),
+            Biome::Gloomwood => (Block::GloomGrass, Block::Dirt),
+            Biome::Mire if value2(self.land ^ 0x33, x as f32 / 7.0, z as f32 / 7.0) > 0.55 => {
+                (Block::GloomGrass, Block::Mud)
+            }
+            Biome::Mire => (Block::Mud, Block::Mud),
         };
         if c.shore < 5.0 && matches!(top, Block::Grass | Block::DryGrass) {
             return (Block::Sand, Block::Sand);
@@ -308,6 +331,7 @@ impl Generator {
                     Biome::Forest if r(0x74) < 0.8 => TreeKind::Oak,
                     Biome::Steppe => TreeKind::Oak,
                     Biome::Desert => TreeKind::Cactus,
+                    Biome::Gloomwood | Biome::Mire => TreeKind::Gloom,
                     Biome::Mountains if c.height >= TREE_LINE => continue,
                     _ => TreeKind::Spruce,
                 };
@@ -331,10 +355,12 @@ impl Generator {
                 let c = self.column(x, z);
                 let far = self.home.map_or(f32::MAX, |[hx, hz]| ((x - hx) as f32).hypot((z - hz) as f32));
                 let bare = c.biome == Biome::River || c.biome == Biome::Mountains && c.height >= TREE_LINE;
-                let density = if far < HOME_RADIUS { HOME_BUSHES } else { c.biome.growth().bushes };
+                let growth = c.biome.growth();
+                let bushes = if far < HOME_RADIUS { HOME_BUSHES } else { growth.bushes };
+                let plant = if chance < bushes { Block::BerryBush } else { Block::Glowcap };
                 // The start itself stays free.
-                if !bare && c.shore > 3.0 && far > 3.0 && chance < density {
-                    found.push(Tree { foot: [x, c.height + 1, z], trunk: 1, kind: TreeKind::Bush });
+                if !bare && c.shore > 3.0 && far > 3.0 && chance < bushes + growth.glowcaps {
+                    found.push(Tree { foot: [x, c.height + 1, z], trunk: 1, kind: TreeKind::Plant(plant) });
                 }
             }
         }
@@ -511,6 +537,9 @@ mod tests {
         }
         assert!(!home.contains(&Biome::Ice) && !home.contains(&Biome::Ash));
         assert!(biomes(-3).contains(&Biome::Ice));
+        let below = biomes(-1);
+        assert!(below.contains(&Biome::Gloomwood) && below.contains(&Biome::Mire));
+        assert!(!below.contains(&Biome::Forest) && !biomes(1).contains(&Biome::Mire));
         assert!(biomes(3).contains(&Biome::Ash));
     }
 
@@ -536,7 +565,7 @@ mod tests {
             let [hx, hz] = g.start();
             let count = |x: i32, z: i32| {
                 let around = g.trees([x - 40, x + 40], [z - 40, z + 40]);
-                around.iter().filter(|t| matches!(t.kind, TreeKind::Bush)).count()
+                around.iter().filter(|t| matches!(t.kind, TreeKind::Plant(_))).count()
             };
             assert!(count(hx, hz) > 15, "seed {seed}: {}", count(hx, hz));
             assert!(count(hx + 400, hz) < count(hx, hz));

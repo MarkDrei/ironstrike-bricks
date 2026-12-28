@@ -1,4 +1,4 @@
-//! How the player is doing: food and unease. Both run from 0 to 100.
+//! How the player is doing: life, food and unease, all from 0 to 100.
 
 pub const FULL: f32 = 100.0;
 /// Seconds from full to starving (two and a half days).
@@ -8,9 +8,15 @@ const DREAD_SECONDS: f32 = 240.0;
 const REST_SECONDS: f32 = 60.0;
 /// Hunger slows the player down below this much food.
 const HUNGRY: f32 = 15.0;
+/// Life comes back by itself this long after the last hit, unless hungry.
+const HEAL_AFTER: f32 = 6.0;
+const HEAL_PER_SECOND: f32 = 1.5;
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Needs {
+    pub life: f32,
+    /// Seconds since the last hit.
+    pub unhurt: f32,
     pub food: f32,
     /// Only measured and shown for now; effects follow later (user decision 2026-12-28).
     pub unease: f32,
@@ -18,7 +24,7 @@ pub struct Needs {
 
 impl Default for Needs {
     fn default() -> Self {
-        Self { food: FULL, unease: 0.0 }
+        Self { life: FULL, unhurt: HEAL_AFTER, food: FULL, unease: 0.0 }
     }
 }
 
@@ -45,9 +51,25 @@ impl Surroundings {
 impl Needs {
     pub fn step(&mut self, dt: f32, around: &Surroundings) {
         self.food = (self.food - dt * FULL / FOOD_SECONDS).max(0.0);
+        self.unhurt = (self.unhurt + dt).min(HEAL_AFTER);
+        if self.unhurt >= HEAL_AFTER && self.food >= HUNGRY {
+            self.life = (self.life + dt * HEAL_PER_SECOND).min(FULL);
+        }
         let strain = around.strain();
         let change = if strain > 0.0 { strain / 2.0 / DREAD_SECONDS } else { -1.0 / REST_SECONDS };
         self.unease = (self.unease + dt * change * FULL).clamp(0.0, FULL);
+    }
+
+    /// Take a hit; true if it was the last one.
+    pub fn hit(&mut self, damage: f32) -> bool {
+        self.life = (self.life - damage).max(0.0);
+        self.unhurt = 0.0;
+        self.life == 0.0
+    }
+
+    /// Awake at home after dying: healthy and not starving.
+    pub fn wake(&mut self) {
+        *self = Self { food: self.food.max(50.0), ..Self::default() };
     }
 
     /// Eat something; false when already full, so nothing is wasted.
@@ -84,6 +106,22 @@ mod tests {
         assert!(n.eat(8.0) && (n.food - 68.0).abs() < 0.1);
         n.step(1e5, &Surroundings::default());
         assert!(n.food == 0.0 && n.strength() < 1.0);
+    }
+
+    #[test]
+    fn wounds_heal_after_a_while() {
+        let mut n = Needs::default();
+        assert!(!n.hit(60.0));
+        n.step(3.0, &Surroundings::default());
+        assert_eq!(n.life, 40.0);
+        for _ in 0..20 {
+            n.step(1.0, &Surroundings::default());
+        }
+        assert!(n.life > 60.0 && n.life < FULL);
+        n.food = 3.0;
+        assert!(n.hit(500.0));
+        n.wake();
+        assert_eq!((n.life, n.food), (FULL, 50.0));
     }
 
     #[test]

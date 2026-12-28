@@ -55,7 +55,8 @@ function parseTitle(t) {
     pos: (m.pos || '').split(',').map(Number), mode: m.mode, world: +m.world, broken: +m.broken,
     placed: +m.placed, block: +m.block, gfx: m.gfx, saves: +m.saves, boat: +m.boat,
     bag: m.bag || '', open: m.open === '1',
-    food: +m.food, unease: +m.unease, hours: +m.hours };
+    food: +m.food, unease: +m.unease, hours: +m.hours,
+    life: +m.life, beasts: +m.beasts };
 }
 
 async function state(page) {
@@ -320,6 +321,31 @@ async function e2eLive(page) {
   check(s.world === 0 && Math.abs(s.pos[0] - 400) > 10 && count(s, 'berries') >= 2, 'respawns at home with the bag', s);
 }
 
+async function e2eFight(page) {
+  const size = page.viewportSize();
+  let s = await run(page, 60);
+  check(s.beasts === 0, 'no creatures at home', s);
+  await command(page, 'give stone_sword 1');
+  s = await command(page, 'spawn golem');
+  check(s.beasts === 1, 'a creature appears', s);
+  // Hold a finger on it; it comes closer by itself.
+  const cdp = await page.context().newCDPSession(page);
+  await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: size.width * 0.51, y: size.height * 0.55 }] });
+  for (let i = 0; i < 20 && s.beasts; i++) s = await run(page, 10);
+  await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+  check(s.beasts === 0 && count(s, 'granite') === 3 && s.broken === 0, `beats it (life ${s.life})`, s);
+  s = await command(page, 'world -1');
+  check(s.world === -1, 'goes to the first world below', s);
+  await waitFor(page, 'the world below', (x) => x.chunks.split('/')[0] === x.chunks.split('/')[1]);
+  for (let i = 0; i < 4; i++) await command(page, 'spawn golem');
+  let hurt = false;
+  for (let i = 0; i < 30 && s.world; i++) {
+    s = await run(page, 10);
+    hurt = hurt || s.life < 100;
+  }
+  check(hurt && s.world === 0 && s.life === 100 && count(s, 'stone_sword') === 1, 'dying is a bad dream and costs nothing', s);
+}
+
 async function e2eSwim(page) {
   const run_ = (n) => run(page, n);
   await page.focus('#bricks');
@@ -402,6 +428,7 @@ async function e2eSwim(page) {
       const all = [
         [e2eCraft, 'view=player&gfx=221120', [800, 400]],
         [e2eLive, 'view=player&gfx=221120', [800, 400]],
+        [e2eFight, 'view=player&gfx=221120', [600, 300]],
         [e2eBuild, 'view=player&gfx=20002'],
         [e2eMove, 'view=player&gfx=221120'],
         [e2eMine, 'view=player&gfx=221120'],

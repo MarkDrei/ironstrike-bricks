@@ -72,8 +72,14 @@ noch nicht entschieden.
 - [M] Der Fährmann: leuchtende Gestalt im Boot auf dem Fluss.
 - [M] Quests lassen sich auswählen, ein Marker zeigt dann die Richtung.
 
-- [V] Entwurf der Geschichte (in Diskussion, 2026-12-28): Bootsbauer Jonte schrieb die Briefe; er suchte jemanden,
-  der flussabwärts verschwand. Offen: wen, was aus ihm wurde (Bewohner oder selbst der Fährmann), Ton, Name.
+- [M] Wen der Schreiber sucht, bleibt offen; es braucht eine starke Pointe. Ganz am Ende kann man ihn vielleicht finden:
+  Er wohnt am Ende der Welt, hat sich zur Ruhe gesetzt und sein Ziel erreicht. Noch nicht einbauen.
+- [M] Ton oben: ein bisschen lustig und leichtmütig. "Jonte" gefällt nicht. [V] Fiete Quast, Ole Pfriem, Tjark Bohle,
+  Knut Kiesel, Balduin Spant.
+- [M] In den dunklen Welten läuft eine Parallelgeschichte mit ganz anderem Ton und Verlauf. Ob man Aufgaben eher auf
+  der Plus- oder der Minusseite erfüllt, wirkt sich auf die jeweils andere Welt aus.
+- [V] Wirkung: Waage des Flusses (heller / dunkler), geliehenes Licht (Leuchtfeuer unten kostet oben Farbe),
+  Bewohner träumen von unten, Aufgaben brauchen Dinge der anderen Seite. Keine Seite ist "falsch".
 
 ## Klang (Nutzer, 2026-12-28)
 - [M] Effekte für alles, was passiert; ruhige Hintergrundmusik; Geräusche je nach Biom (Fluss, Vögel, ...).
@@ -107,5 +113,7 @@ noch nicht entschieden.
 | Wasser und Flüsse | Flussnetz, Seen, Schwimmen, Strömung fürs Boot | |
 | Schiffe | ein Ruderboot, an der Werkbank baubar, Strömung | weitere Typen, Fracht |
 | Parallele Welten | Wechsel im Boot, zum Testen sofort möglich, beliebig viele Welten | Freischalten, Mitnahme-Regeln |
+| Welten unten | Dämmerwald, Moor, drei Gegner, Schwerter, Leben, böser Traum | Zugang, Geschichte, mehr Gegner und Beute |
+| Geschichte | Entwurf der Briefe in `story.md` | Flaschenpost, Quests, Marker, Fährmann, Stimmen |
 | Druck durch Klima | nichts | Temperatur, Ausrüstung |
 | Fliegen | immer möglich, zum Testen | Kreativmodus davon trennen |

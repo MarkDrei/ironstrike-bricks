@@ -1,6 +1,7 @@
 #![cfg_attr(all(windows, not(debug_assertions)), windows_subsystem = "windows")]
 //! Ironstrike Bricks: Bevy shell around the engine-free `bricks_world` crate.
 
+mod beasts;
 mod boat;
 mod config;
 mod console;
@@ -65,6 +66,7 @@ fn main() {
         inventory::InventoryPlugin,
         hand::HandPlugin,
         needs::NeedsPlugin,
+        beasts::BeastsPlugin,
         gfx::GraphicsPlugin,
         hotbar::HotbarPlugin,
         hud::HudPlugin,
