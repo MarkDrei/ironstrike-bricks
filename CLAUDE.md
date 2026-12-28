@@ -81,12 +81,20 @@ features and keep its status table current; brainstorm open points with the user
   shadow-casting point lights. Fires are decoration entities, not blocks (yet).
 
 ## Graphics options
-- `gfx.rs`, menu button or G: resolution, shadows, anti-aliasing, bloom, view distance. Level 0 of every row is the
+- `gfx.rs`, menu button or G: resolution, shadows, anti-aliasing, bloom, view distance, textures. Level 0 of every row is the
   best, the default, and never reduced for weak devices (user decision 2026-12-28). Test mode ignores the
-  saved choice, so screenshots and videos always show full graphics; `gfx=22112` overrides, `menu` opens it.
+  saved choice, so screenshots and videos always show full graphics; `gfx=221120` overrides, `menu` opens it.
 - Pixel 7 at full graphics near the fires: ~15 FPS (user, 2026-12-28).
 - Bevy's built-in font has no umlauts: avoid them in game text, or add a font.
 - The choice is kept in localStorage (web) or `gfx.txt` next to the exe (Windows).
+
+## Look and pause
+- `surface.wesl` (material `surface.rs`) computes all block textures from the world position: 16x16 texels per
+  block, one pattern per block type, no image files. The mesher passes the block number in the vertex alpha.
+  Water: moving waves, mirrors the horizon colour. A new block needs a pattern there.
+- `pause.rs`: P, Esc, button or lost focus. Uses Bevy's reactive update mode, so nothing is rendered while
+  paused; the e2e test checks that the frame counter stands still.
+- PC at full graphics (RX 6800 class): three-digit FPS at 70 % GPU load, before textures (user, 2026-12-28).
 
 ## Testability
 - Test mode: `?test&seed=N&step=manual` (web) or `--test --seed N` (native); `view=player`, `fly`,

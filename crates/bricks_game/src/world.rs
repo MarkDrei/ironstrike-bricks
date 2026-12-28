@@ -15,6 +15,7 @@ use crate::config::Settings;
 use crate::gfx::Graphics;
 use crate::player::Player;
 use crate::save::{Loaded, load_game};
+use crate::surface::SurfaceMaterial;
 
 /// Time spent on building per frame before handing back to rendering.
 const FRAME_BUDGET: Duration = Duration::from_millis(8);
@@ -66,7 +67,7 @@ pub struct Terrain {
     dirty: HashSet<ChunkPos>,
     /// Ground and water mesh of each chunk.
     entities: HashMap<ChunkPos, [Option<Entity>; 2]>,
-    materials: [Handle<StandardMaterial>; 2],
+    materials: [Handle<SurfaceMaterial>; 2],
 }
 
 impl Terrain {
@@ -107,7 +108,7 @@ impl Plugin for WorldPlugin {
     }
 }
 
-fn setup(mut commands: Commands, mut materials: ResMut<Assets<StandardMaterial>>) {
+fn setup(mut commands: Commands, mut materials: ResMut<Assets<SurfaceMaterial>>) {
     let ground = StandardMaterial {
         base_color: Color::WHITE,
         perceptual_roughness: 1.0,
@@ -130,7 +131,7 @@ fn setup(mut commands: Commands, mut materials: ResMut<Assets<StandardMaterial>>
         meshed: HashSet::new(),
         dirty: HashSet::new(),
         entities: HashMap::new(),
-        materials: [ground, water].map(|m| materials.add(m)),
+        materials: [ground, water].map(|base| materials.add(SurfaceMaterial { base, extension: default() })),
     });
 }
 

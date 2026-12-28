@@ -13,12 +13,13 @@ use crate::save::{load, store};
 use crate::ui::{Clickable, UiClick};
 
 // The built-in font has no umlauts.
-const ROWS: [(&str, &[&str]); 5] = [
+const ROWS: [(&str, &[&str]); 6] = [
     ("Bildpunkte", &["100 %", "75 %", "50 %"]),
     ("Schatten", &["Sonne, Mond und Feuer", "nur Sonne und Mond", "aus"]),
     ("Glatte Kanten", &["an", "aus"]),
     ("Leuchteffekt", &["an", "aus"]),
     ("Sichtweite", &["250 m", "190 m", "130 m"]),
+    ("Texturen", &["an", "aus"]),
 ];
 const SCALES: [f32; 3] = [1.0, 0.75, 0.5];
 
@@ -37,6 +38,10 @@ impl Graphics {
     /// How far the world is built around the player, in chunks.
     pub fn view_chunks(&self) -> i32 {
         [8, 6, 4][self.levels[4]]
+    }
+
+    pub fn textures(&self) -> bool {
+        self.levels[5] == 0
     }
 
     pub fn fire_shadows(&self) -> bool {
@@ -182,7 +187,7 @@ fn apply(
         return;
     }
     *done = now;
-    let [scale, _, msaa, bloom, _] = gfx.levels;
+    let [scale, _, msaa, bloom, ..] = gfx.levels;
     let mut camera = commands.entity(*camera);
     camera.insert(if msaa == 0 { Msaa::Sample4 } else { Msaa::Off });
     if bloom == 0 {

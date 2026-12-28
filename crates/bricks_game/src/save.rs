@@ -6,6 +6,7 @@ use bricks_world::save::{Edits, Save};
 
 use crate::boat::Ship;
 use crate::config::Settings;
+use crate::pause::Pause;
 use crate::player::{Mode, Player};
 use crate::sky::DayTime;
 use crate::testhook::SimClock;
@@ -71,11 +72,15 @@ fn autosave(
     player: Res<Player>,
     day: Res<DayTime>,
     ship: Res<Ship>,
+    pause: Res<Pause>,
     mut state: ResMut<SaveState>,
 ) {
     state.since += clock.dt;
     let edited = blocks.0.changes != state.saved_changes;
-    if !enabled(&settings) || state.since < if edited { EDIT_SECONDS } else { IDLE_SECONDS } {
+    // Also when pausing: a phone may close the page soon after.
+    let paused = pause.is_changed() && pause.0;
+    let wait = if edited { EDIT_SECONDS } else { IDLE_SECONDS };
+    if !enabled(&settings) || !paused && state.since < wait {
         return;
     }
     let [x, y, z] = player.body.pos;

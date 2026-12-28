@@ -10,7 +10,7 @@ use crate::{Block, CHUNK_SIZE, Chunk};
 pub struct MeshData {
     pub positions: Vec<[f32; 3]>,
     pub normals: Vec<[f32; 3]>,
-    /// Linear RGBA (block colour darkened by ambient occlusion).
+    /// Linear RGB (block colour darkened by ambient occlusion) and the block number / 255.
     pub colors: Vec<[f32; 4]>,
     pub indices: Vec<u32>,
 }
@@ -111,7 +111,7 @@ pub fn mesh_chunk(chunk: &Chunk, outside: impl Fn(i32, i32, i32) -> Block) -> Ch
                         }
                         m.positions.push(corner);
                         m.normals.push(n.map(|c| c as f32));
-                        m.colors.push([base[0] * l, base[1] * l, base[2] * l, 1.0]);
+                        m.colors.push([base[0] * l, base[1] * l, base[2] * l, block as u8 as f32 / 255.0]);
                     }
                     // Split the quad along the brighter diagonal so AO interpolates evenly.
                     if ao[0] + ao[2] >= ao[1] + ao[3] {

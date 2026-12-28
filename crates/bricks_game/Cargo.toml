@@ -34,5 +34,5 @@ bevy = { version = "0.20.1", default-features = false, features = [
 
 [target.'cfg(target_arch = "wasm32")'.dependencies]
 bevy = { version = "0.20.1", default-features = false, features = ["web"] }
-web-sys = { version = "0.3", features = ["Window", "Document", "Location", "Storage", "UrlSearchParams"] }
+web-sys = { version = "0.3", features = ["Window", "Document", "Element", "Location", "Storage", "UrlSearchParams"] }
 js-sys = "0.3"

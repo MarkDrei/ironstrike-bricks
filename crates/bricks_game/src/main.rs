@@ -9,9 +9,11 @@ mod hotbar;
 mod hud;
 mod mining;
 mod orbit;
+mod pause;
 mod player;
 mod save;
 mod sky;
+mod surface;
 mod testhook;
 mod touch;
 mod ui;
@@ -53,6 +55,8 @@ fn main() {
         hotbar::HotbarPlugin,
         hud::HudPlugin,
         save::SavePlugin,
+        pause::PausePlugin,
+        surface::SurfacePlugin,
     ))
     .add_systems(Startup, spawn_camera);
     app.run();

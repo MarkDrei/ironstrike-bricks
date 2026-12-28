@@ -1,0 +1,254 @@
+// Ground and water. The pixel texture of every block is computed here from its world position,
+// so there are no image files. The vertex alpha carries the block number (Block as u8).
+
+import bevy_pbr::render::{
+    pbr_fragment::pbr_input_from_standard_material,
+    pbr_functions::{alpha_discard, apply_pbr_lighting, main_pass_post_lighting_processing},
+    forward_io::{VertexOutput, FragmentOutput},
+    mesh_view_bindings::fog,
+};
+
+struct Surface {
+    // Simulated seconds, for waves and embers.
+    time: f32,
+    // 1 = draw patterns, 0 = plain colours.
+    detail: f32,
+    unused_a: f32,
+    unused_b: f32,
+}
+
+@group(constants::MATERIAL_BIND_GROUP) @binding(100) var<uniform> surface: Surface;
+
+const GRASS = 1u;
+const DIRT = 2u;
+const STONE = 3u;
+const SAND = 4u;
+const SNOW = 5u;
+const GRAVEL = 6u;
+const GRANITE = 7u;
+const SLATE = 8u;
+const BEDROCK = 9u;
+const WATER = 10u;
+const DRY_GRASS = 11u;
+const WOOD = 12u;
+const LEAVES = 13u;
+const NEEDLES = 14u;
+const CACTUS = 15u;
+const SANDSTONE = 16u;
+const ICE = 17u;
+const ASH = 18u;
+
+const TEXELS = 16.0;
+// Linear colour of Block::Dirt, for the lower part of grass blocks.
+const DIRT_COLOR = vec3<f32>(0.238, 0.117, 0.056);
+
+fn hash(p: vec3<f32>) -> f32 {
+    let i = vec3<u32>(vec3<i32>(p));
+    var h = i.x * 0x8da6b343u + i.y * 0xd8163841u + i.z * 0xcb1ab31fu;
+    h = (h ^ (h >> 15u)) * 0x2c1b3c6du;
+    h = (h ^ (h >> 12u)) * 0x297a2d39u;
+    return f32((h ^ (h >> 15u)) & 0xffffffu) / 16777216.0;
+}
+
+// Smooth noise on a grid of `size` texels.
+fn blotch(t: vec2<f32>, layer: f32, size: vec2<f32>) -> f32 {
+    let p = t / size;
+    let i = floor(p);
+    let f = p - i;
+    let s = f * f * (3.0 - 2.0 * f);
+    let a = mix(hash(vec3(i, layer)), hash(vec3(i + vec2(1.0, 0.0), layer)), s.x);
+    let b = mix(hash(vec3(i + vec2(0.0, 1.0), layer)), hash(vec3(i + 1.0, layer)), s.x);
+    return mix(a, b, s.y);
+}
+
+struct Look {
+    // Factor on the block colour.
+    tint: vec3<f32>,
+    roughness: f32,
+    // How uneven the texels are lit.
+    bump: f32,
+    glow: vec3<f32>,
+}
+
+// t: texel on the face (y = up on sides), layer: tells faces apart, top: face looks up or down,
+// up: height in the block 0..1, base: plain block colour.
+fn pattern(block: u32, t: vec2<f32>, layer: f32, top: bool, up: f32, base: vec3<f32>) -> Look {
+    let fine = hash(vec3(t, layer));
+    let soft = blotch(t, layer, vec2(5.0, 5.0));
+    var look = Look(vec3(0.9 + 0.2 * fine), 1.0, 0.12, vec3(0.0));
+    switch block {
+        case GRASS, DRY_GRASS: {
+            let wide = blotch(t, layer, vec2(23.0, 23.0));
+            let blades = 0.72 + 0.3 * fine + 0.3 * soft;
+            look.tint = blades * mix(vec3(0.9, 0.96, 0.8), vec3(1.12, 1.04, 1.1), wide);
+            // The green hangs over the edge, below it is earth.
+            let fringe = 2.0 + floor(4.0 * hash(vec3(t.x, 7.0, layer)));
+            if !top && (1.0 - up) * TEXELS > fringe {
+                look.tint = DIRT_COLOR / base * (0.75 + 0.25 * fine + 0.3 * soft);
+            }
+            look.bump = 0.2;
+        }
+        case DIRT: {
+            let pebble = step(0.94, hash(vec3(floor(t / 2.0), layer + 3.0)));
+            look.tint = vec3(0.75 + 0.25 * fine + 0.3 * soft) + pebble * vec3(0.35, 0.4, 0.45);
+            look.bump = 0.2;
+        }
+        case STONE, BEDROCK: {
+            let bands = blotch(t, layer, vec2(9.0, 3.0));
+            let crack = step(abs(blotch(t, layer + 5.0, vec2(8.0, 6.0)) - 0.5), 0.022);
+            look.tint = vec3(0.78 + 0.1 * fine + 0.32 * bands) * (1.0 - 0.32 * crack);
+            look.bump = 0.14;
+            look.roughness = 0.9;
+        }
+        case SAND: {
+            let ripple = 0.5 + 0.5 * sin((t.y + 5.0 * blotch(t, 1.0, vec2(13.0, 13.0))) * 0.9);
+            look.tint = vec3(0.88 + 0.12 * fine + 0.08 * soft) + select(0.0, 0.05 * ripple, top);
+            look.bump = 0.1;
+        }
+        case SNOW: {
+            look.tint = vec3(0.93 + 0.04 * fine + 0.06 * soft);
+            // A few crystals catch the light.
+            look.roughness = select(0.85, 0.25, fine > 0.985);
+            look.bump = 0.1;
+        }
+        case GRAVEL: {
+            let row = floor(t.y / 3.0);
+            let stone = hash(vec3(floor((t.x + 2.0 * (row % 2.0)) / 4.0), row, layer));
+            look.tint = vec3(0.62 + 0.6 * stone + 0.12 * fine) * mix(vec3(1.05, 1.0, 0.94), vec3(0.94, 1.0, 1.06), stone);
+            look.bump = 0.26;
+        }
+        case GRANITE: {
+            look.tint = vec3(0.82 + 0.25 * soft);
+            if fine > 0.86 { look.tint *= vec3(1.45, 1.5, 1.55); }
+            if fine < 0.14 { look.tint *= 0.5; }
+            look.roughness = 0.6;
+        }
+        case SLATE: {
+            let strata = hash(vec3(floor(t.y / 2.0), layer * f32(top), 3.0));
+            look.tint = vec3(0.72 + 0.4 * strata + 0.12 * fine);
+            look.roughness = 0.65;
+        }
+        case SANDSTONE: {
+            let strata = hash(vec3(floor(t.y / 3.0), 11.0, 3.0));
+            look.tint = vec3(0.82 + 0.22 * strata + 0.1 * fine);
+        }
+        case WOOD: {
+            if top {
+                let c = abs((t % vec2(TEXELS) + TEXELS) % vec2(TEXELS) - 7.5);
+                let ring = floor(max(c.x, c.y));
+                look.tint = select(vec3(1.5, 1.45, 1.25), vec3(1.15, 1.1, 1.0), ring % 2.0 == 0.0);
+                if ring > 6.0 { look.tint = vec3(0.7); }
+            } else {
+                look.tint = vec3(0.62 + 0.55 * blotch(t, layer, vec2(1.6, 9.0)) + 0.12 * fine);
+                look.bump = 0.25;
+            }
+        }
+        case LEAVES, NEEDLES: {
+            let long = select(vec2(2.5, 2.5), vec2(1.3, 4.0), block == NEEDLES);
+            let leaf = blotch(t, layer, long);
+            look.tint = vec3(0.4 + 0.85 * leaf + 0.2 * fine) * mix(vec3(0.85, 0.95, 1.0), vec3(1.15, 1.05, 0.9), leaf);
+            look.bump = 0.4;
+        }
+        case CACTUS: {
+            let rib = (t.x % 4.0 + 4.0) % 4.0;
+            look.tint = vec3(select(1.02, 0.7, rib < 1.0) + 0.1 * fine);
+            if !top && rib == 2.0 && fine > 0.8 { look.tint = vec3(2.0, 1.6, 1.9); }
+        }
+        case ICE: {
+            let scratch = step(0.93, blotch(vec2(t.x + t.y, t.x - t.y), layer, vec2(1.2, 14.0)));
+            look.tint = vec3(0.86 + 0.2 * blotch(t, layer, vec2(11.0, 11.0))) + 0.3 * scratch;
+            look.roughness = 0.18;
+            look.bump = 0.03;
+        }
+        case ASH: {
+            look.tint = vec3(0.7 + 0.35 * fine + 0.3 * soft);
+            // Embers that breathe slowly.
+            let spot = hash(vec3(t, layer + 9.0));
+            if spot > 0.9965 {
+                look.glow = vec3(3.2, 0.7, 0.08) * (0.55 + 0.45 * sin(surface.time * 1.3 + fine * 40.0));
+            }
+            look.bump = 0.2;
+        }
+        default: {}
+    }
+    return look;
+}
+
+fn wave(p: vec2<f32>, dir: vec2<f32>, freq: f32, speed: f32) -> vec2<f32> {
+    return dir * cos(dot(p, dir) * freq + surface.time * speed);
+}
+
+// Slope of the water surface; the waves move south like the rivers.
+fn water_slope(p: vec2<f32>) -> vec2<f32> {
+    let q = p - vec2(0.0, surface.time * 0.7);
+    let ripples = vec2(
+        blotch(q * 3.0, 1.0, vec2(1.0, 1.0)) - 0.5,
+        blotch(q * 3.0, 2.0, vec2(1.0, 1.0)) - 0.5,
+    );
+    return 0.035 * wave(p, vec2(0.28, 0.96), 1.1, -1.5) + 0.03 * wave(p, vec2(-0.6, 0.8), 1.9, -1.9)
+        + 0.02 * wave(p, vec2(0.9, 0.44), 3.1, -2.6) + 0.1 * ripples;
+}
+
+@fragment
+fn fragment(vertex: VertexOutput, @builtin(front_facing) is_front: bool) -> FragmentOutput {
+    var in = vertex;
+    let block = u32(in.color.a * 255.0 + 0.5);
+    in.color.a = 1.0;
+    var pbr = pbr_input_from_standard_material(in, is_front);
+    let n = normalize(in.world_normal);
+    let p = in.world_position.xyz;
+
+    // Patterns fade out before they get smaller than a pixel.
+    let pixel = length(fwidth(p)) * TEXELS;
+    let detail = surface.detail * (1.0 - smoothstep(0.7, 2.6, pixel));
+    let is_water = block == WATER;
+
+    if is_water {
+        let fade = surface.detail / (1.0 + 0.004 * pixel * pixel);
+        let s = water_slope(p.xz) * fade;
+        if abs(n.y) > 0.5 {
+            pbr.N = normalize(vec3(-s.x, 1.0, -s.y) * sign(pbr.N.y));
+        }
+    } else if detail > 0.0 {
+        let a = abs(n);
+        let top = a.y > 0.5;
+        // A little inside the block, so the cell is unambiguous.
+        let q = p - n * 0.01;
+        var uv = q.xz;
+        var depth = q.y;
+        if a.x > 0.5 { uv = q.zy; depth = q.x; }
+        if a.z > 0.5 { uv = q.xy; depth = q.z; }
+        let t = floor(uv * TEXELS);
+        let layer = floor(depth) * 4.0 + a.x + 2.0 * a.y;
+        let ao = in.color.rgb;
+        // Pattern colours are relative; the vertex colour already holds shade and block colour.
+        let look = pattern(block, t, layer, top, fract(q.y), block_color(block));
+        var color = ao * mix(vec3(1.0), look.tint, detail);
+        // A faint seam keeps single blocks readable.
+        let edge = min(fract(uv), 1.0 - fract(uv));
+        color *= 1.0 - 0.1 * detail * step(min(edge.x, edge.y), 1.0 / TEXELS);
+        pbr.material.base_color = vec4(color, 1.0);
+        pbr.material.perceptual_roughness = mix(1.0, look.roughness, detail);
+        pbr.material.emissive = vec4(look.glow * detail, pbr.material.emissive.a);
+        let tilt = vec3(hash(vec3(t, layer + 20.0)), hash(vec3(t, layer + 21.0)), hash(vec3(t, layer + 22.0))) - 0.5;
+        pbr.N = normalize(n + tilt * 2.0 * look.bump * detail);
+    }
+
+    pbr.material.base_color = alpha_discard(pbr.material.flags, pbr.material.alpha_cutoff, pbr.material.base_color);
+    var out: FragmentOutput;
+    out.color = apply_pbr_lighting(pbr);
+    if is_water && is_front {
+        // Flat views mirror the sky (its colour at the horizon) and hide the river bed.
+        let facing = clamp(dot(pbr.N, pbr.V), 0.0, 1.0);
+        let mirror = 0.04 + 0.86 * pow(1.0 - facing, 4.0);
+        out.color = vec4(mix(out.color.rgb, fog.base_color.rgb, mirror * 0.75), mix(out.color.a, 1.0, mirror));
+    }
+    out.color = main_pass_post_lighting_processing(pbr, out.color);
+    return out;
+}
+
+// Only grass needs its own colour, to replace it with earth.
+fn block_color(block: u32) -> vec3<f32> {
+    if block == DRY_GRASS { return vec3(0.413, 0.371, 0.089); }
+    return vec3(0.112, 0.337, 0.034);
+}

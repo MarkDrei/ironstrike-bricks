@@ -33,8 +33,17 @@ impl Plugin for TestHookPlugin {
     }
 }
 
-fn advance_clock(mut clock: ResMut<SimClock>, settings: Res<Settings>, time: Res<Time>) {
+fn advance_clock(
+    mut clock: ResMut<SimClock>,
+    settings: Res<Settings>,
+    pause: Res<crate::pause::Pause>,
+    time: Res<Time>,
+) {
     clock.frame += 1;
+    if pause.0 {
+        clock.dt = 0.0;
+        return;
+    }
     if !settings.test {
         // Clamp long hitches (tab switch, loading) so physics never takes a huge step.
         clock.dt = time.delta_secs().min(0.05);

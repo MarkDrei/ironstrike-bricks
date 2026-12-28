@@ -111,7 +111,7 @@ fn reset_controls(mut controls: ResMut<Controls>) {
     *controls = Controls::default();
 }
 
-fn keyboard_mouse(
+pub fn keyboard_mouse(
     keys: Res<ButtonInput<KeyCode>>,
     buttons: Res<ButtonInput<MouseButton>>,
     motion: Res<AccumulatedMouseMotion>,

@@ -147,14 +147,14 @@ async function e2eBuild(page) {
     return run_(2);
   };
   let s = await run_(2);
-  check(s.gfx === '20002', 'starts with the chosen graphics', s);
-  // Six menu rows, 41 px apart, around the middle of the window.
+  check(s.gfx === '200020', 'starts with the chosen graphics', s);
+  // Seven menu rows, 41 px apart, around the middle of the window.
   await page.focus('#bricks');
   await page.keyboard.press('KeyG', { delay: 50 });
   await run_(2);
-  await tap(w / 2, h / 2 - 20);
-  s = await tap(w / 2, h / 2 + 20);
-  check(s.gfx === '20112' && s.placed === 0, 'graphics menu changes smoothing and glow', s);
+  await tap(w / 2, h / 2 - 41);
+  s = await tap(w / 2, h / 2);
+  check(s.gfx === '201120' && s.placed === 0, 'graphics menu changes smoothing and glow', s);
   await page.keyboard.press('KeyG', { delay: 50 });
   await run_(2);
 
@@ -166,6 +166,15 @@ async function e2eBuild(page) {
   check(s.block === 5 && s.placed === 0, 'tapping a slot selects it and builds nothing', s);
   s = await tap(w / 2, h * 0.8);
   check(s.placed === 1 && s.broken === 0, 'a tap on the ground places a block', s);
+
+  await page.keyboard.press('KeyP', { delay: 50 });
+  await page.waitForTimeout(1500);
+  const asleep = await state(page);
+  await page.waitForTimeout(1500);
+  s = await state(page);
+  check(s.frame === asleep.frame, `renders nothing while paused (frame ${s.frame})`, s);
+  s = await tap(w / 2, h * 0.7);
+  check(s.placed === 1 && s.step > asleep.step, 'a tap resumes without building', s);
 }
 
 // Take one step per rendered frame and copy the canvas right after it (Playwright's screenshots
@@ -279,10 +288,10 @@ async function e2eSwim(page) {
       // Short view distance: these parts check numbers, not pictures.
       const parts = [
         [e2eBuild, 'view=player&gfx=20002'],
-        [e2eMove, 'view=player&gfx=22112'],
-        [e2eMine, 'view=player&gfx=22112'],
-        [e2eSave, 'view=player&gfx=22112&save'],
-        [e2eSwim, `view=player&gfx=22112&cam=${RIVER},0,0`],
+        [e2eMove, 'view=player&gfx=221120'],
+        [e2eMine, 'view=player&gfx=221120'],
+        [e2eSave, 'view=player&gfx=221120&save'],
+        [e2eSwim, `view=player&gfx=221120&cam=${RIVER},0,0`],
       ];
       const worker = async () => {
         while (parts.length) {

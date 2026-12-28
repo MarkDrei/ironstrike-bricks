@@ -87,7 +87,7 @@ fn update(
         line += &format!("\n{place} | {biome} | {mode} | X {x:.0} Y {y:.1} Z {z:.0}");
         // Key help for the first half minute on PCs.
         if !touch.seen && !settings.test && time.elapsed_secs() < 30.0 {
-            line += "\nKlick: Maus fangen, Esc: loslassen | WASD | Leertaste: Springen/Hoch | F: Fliegen \
+            line += "\nKlick: Maus fangen | P / Esc: Pause | WASD | Leertaste: Springen/Hoch | F: Fliegen \
                      | Shift: Runter/Tauchen | Strg: schnell\
                      \nLinke Maustaste halten: Block abbauen | Rechtsklick: Block setzen | 1-9 oder Mausrad: Blocktyp\
                      \nB: Boot (am Wasser) | Q / E im Boot: Welt wechseln | G: Grafik | T halten: Zeit vorspulen";
