@@ -1,0 +1,37 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<title>Ironstrike Bricks</title>
+<style>
+  html, body { margin: 0; height: 100%; background: #87b8eb; overflow: hidden; font-family: system-ui, sans-serif; }
+  canvas#bricks { display: block; width: 100%; height: 100%; outline: none; touch-action: none; }
+  #msg { position: fixed; inset: 0; display: flex; align-items: center; justify-content: center; flex-direction: column;
+         color: #fff; text-shadow: 0 1px 3px #0008; font-size: 18px; text-align: center; padding: 1em; pointer-events: none; }
+  #msg a { color: #fff; pointer-events: auto; }
+</style>
+</head>
+<body>
+<canvas id="bricks"></canvas>
+<div id="msg">Lade Ironstrike Bricks …</div>
+<script type="module">
+  const msg = document.getElementById('msg');
+  const fail = (text) => { msg.innerHTML = text; window.__bricksError = text; };
+  if (!navigator.gpu) {
+    fail('Dieser Browser unterstützt kein WebGPU.<br>Bitte aktuelles Chrome, Edge oder Safari verwenden ' +
+         '– oder die <a href="download/ironstrike-bricks-windows.zip">Windows-Version</a> laden.');
+  } else {
+    try {
+      const { default: init } = await import('./bricks_game.js');
+      // Hide the message once Bevy has rendered its first frames.
+      const hide = setInterval(() => { if (document.title.startsWith('bricks ')) { msg.remove(); clearInterval(hide); } }, 200);
+      await init();
+    } catch (e) {
+      // Bevy/winit uses an exception to leave the init call on the web; that one is harmless.
+      if (!String(e).includes('Using exceptions for control flow')) { console.error(e); fail('Fehler: ' + e); }
+    }
+  }
+</script>
+</body>
+</html>

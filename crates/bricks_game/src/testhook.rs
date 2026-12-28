@@ -1,0 +1,73 @@
+//! Reproducible clock and the hook the screenshot script talks to.
+//!
+//! [`SimClock`] drives everything that moves. Normally it follows real time; in test mode it
+//! advances by a fixed step per frame, or (manual stepping) only when the page sets
+//! `window.__bricksStep` to a higher number. On the web the state is written to the page title
+//! as `bricks frame=<n> step=<n> stepframe=<n> ready=<0|1> chunks=<done>/<total>`.
+
+use bevy::prelude::*;
+
+use crate::config::{Settings, TEST_STEP_SECONDS};
+use crate::world::WorldProgress;
+
+#[derive(Resource, Default, Debug)]
+pub struct SimClock {
+    /// Seconds of simulated time.
+    pub seconds: f32,
+    /// Fixed steps taken (test mode).
+    pub steps: u64,
+    /// App frames so far.
+    pub frame: u64,
+    /// Frame in which the last step was taken.
+    pub step_frame: u64,
+}
+
+pub struct TestHookPlugin;
+
+impl Plugin for TestHookPlugin {
+    fn build(&self, app: &mut App) {
+        app.init_resource::<SimClock>().add_systems(First, advance_clock).add_systems(Last, report);
+    }
+}
+
+fn advance_clock(mut clock: ResMut<SimClock>, settings: Res<Settings>, time: Res<Time>) {
+    clock.frame += 1;
+    if !settings.test {
+        clock.seconds += time.delta_secs();
+        return;
+    }
+    let want = if settings.manual_step { requested_step().unwrap_or(clock.steps) } else { clock.steps + 1 };
+    if want > clock.steps {
+        clock.steps += 1;
+        clock.step_frame = clock.frame;
+        clock.seconds = clock.steps as f32 * TEST_STEP_SECONDS;
+    }
+}
+
+#[cfg(target_arch = "wasm32")]
+fn requested_step() -> Option<u64> {
+    let window = web_sys::window()?;
+    let v = js_sys::Reflect::get(&window, &"__bricksStep".into()).ok()?;
+    v.as_f64().map(|f| f as u64)
+}
+
+#[cfg(not(target_arch = "wasm32"))]
+fn requested_step() -> Option<u64> {
+    None
+}
+
+#[allow(unused_variables)]
+fn report(clock: Res<SimClock>, progress: Res<WorldProgress>) {
+    #[cfg(target_arch = "wasm32")]
+    if let Some(doc) = web_sys::window().and_then(|w| w.document()) {
+        doc.set_title(&format!(
+            "bricks frame={} step={} stepframe={} ready={} chunks={}/{}",
+            clock.frame,
+            clock.steps,
+            clock.step_frame,
+            progress.ready() as u8,
+            progress.done,
+            progress.total
+        ));
+    }
+}

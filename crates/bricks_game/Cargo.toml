@@ -1,0 +1,15 @@
+[package]
+name = "bricks_game"
+edition.workspace = true
+version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+bricks_world = { path = "../bricks_world" }
+bevy = { version = "0.20.1", default-features = false, features = ["3d", "ui", "webgpu"] }
+
+[target.'cfg(target_arch = "wasm32")'.dependencies]
+bevy = { version = "0.20.1", default-features = false, features = ["web"] }
+web-sys = { version = "0.3", features = ["Window", "Document", "Location", "UrlSearchParams"] }
+js-sys = "0.3"

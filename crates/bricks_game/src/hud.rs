@@ -1,0 +1,63 @@
+//! FPS counter and load status, top left.
+
+use bevy::diagnostic::{DiagnosticsStore, FrameTimeDiagnosticsPlugin};
+use bevy::prelude::*;
+
+use crate::config::Settings;
+use crate::world::WorldProgress;
+
+#[derive(Component)]
+struct HudText;
+
+pub struct HudPlugin;
+
+impl Plugin for HudPlugin {
+    fn build(&self, app: &mut App) {
+        app.add_plugins(FrameTimeDiagnosticsPlugin::default())
+            .add_systems(Startup, spawn)
+            .add_systems(Update, update);
+    }
+}
+
+fn spawn(mut commands: Commands) {
+    commands.spawn((
+        Text::new("…"),
+        TextFont::from_font_size(16.0),
+        TextColor(Color::WHITE),
+        BackgroundColor(Color::srgba(0.0, 0.0, 0.0, 0.45)),
+        Node {
+            position_type: PositionType::Absolute,
+            top: Val::Px(6.0),
+            left: Val::Px(6.0),
+            padding: UiRect::axes(Val::Px(6.0), Val::Px(3.0)),
+            ..default()
+        },
+        HudText,
+    ));
+}
+
+fn update(
+    diagnostics: Res<DiagnosticsStore>,
+    progress: Res<WorldProgress>,
+    settings: Res<Settings>,
+    mut text: Single<&mut Text, With<HudText>>,
+) {
+    // In test mode the FPS number would make screenshots differ, so it is hidden.
+    let fps = if settings.test {
+        "FPS test".to_string()
+    } else {
+        diagnostics
+            .get(&FrameTimeDiagnosticsPlugin::FPS)
+            .and_then(|d| d.smoothed())
+            .map_or("FPS –".into(), |f| format!("FPS {f:.0}"))
+    };
+    let load = match progress.load_seconds {
+        Some(s) if !settings.test => format!("Welt {} Chunks, {s:.1} s", progress.total),
+        Some(_) => format!("Welt {} Chunks", progress.total),
+        None => format!("Lade {}/{}", progress.done, progress.total),
+    };
+    let line = format!("{fps} | {load} | Seed {}", settings.seed);
+    if text.0 != line {
+        text.0 = line;
+    }
+}

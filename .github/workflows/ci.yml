@@ -1,0 +1,122 @@
+# Tests, builds web (WebGPU) and Windows, then publishes the finished files to the branch "deploy".
+# Only a push to "deploy" goes live (the VPS webhook builds the nginx image from it).
+name: CI
+
+on:
+  push:
+    branches: [main]
+    paths-ignore: ["**.md", "doc/**", "scripts/**"]
+  workflow_dispatch:
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  CARGO_TERM_COLOR: always
+  CARGO_INCREMENTAL: 0
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: rustup toolchain install stable --profile minimal -c rustfmt,clippy && rustup default stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          shared-key: test
+      - run: cargo fmt --all --check
+      - run: cargo clippy -p bricks_world --all-targets -- -D warnings
+      - run: cargo test -p bricks_world
+
+  web:
+    needs: test
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: rustup toolchain install stable --profile minimal -t wasm32-unknown-unknown && rustup default stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          shared-key: web
+      - name: wasm-bindgen version from Cargo.lock
+        id: wb
+        run: echo "version=$(grep -A1 '^name = "wasm-bindgen"$' Cargo.lock | sed -n 's/version = "\(.*\)"/\1/p')" >> "$GITHUB_OUTPUT"
+      - uses: taiki-e/install-action@v2
+        with:
+          tool: wasm-bindgen@${{ steps.wb.outputs.version }}
+      - run: cargo build --release -p bricks_game --target wasm32-unknown-unknown
+      - name: Bundle
+        run: |
+          mkdir -p dist/web
+          wasm-bindgen --target web --no-typescript --out-dir dist/web \
+            target/wasm32-unknown-unknown/release/bricks_game.wasm
+          cp web/index.html dist/web/
+          ls -l dist/web
+      - uses: actions/upload-artifact@v4
+        with:
+          name: web
+          path: dist/web
+          retention-days: 7
+
+  windows:
+    needs: test
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: sudo apt-get update -qq && sudo apt-get install -y -qq gcc-mingw-w64-x86-64 zip
+      - run: rustup toolchain install stable --profile minimal -t x86_64-pc-windows-gnu && rustup default stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          shared-key: windows
+      - run: cargo build --release -p bricks_game --target x86_64-pc-windows-gnu
+      - name: Zip
+        run: |
+          mkdir -p dist/IronstrikeBricks
+          cp target/x86_64-pc-windows-gnu/release/bricks_game.exe dist/IronstrikeBricks/IronstrikeBricks.exe
+          cd dist && zip -9 -r ironstrike-bricks-windows.zip IronstrikeBricks && ls -l
+      - uses: actions/upload-artifact@v4
+        with:
+          name: windows
+          path: dist/ironstrike-bricks-windows.zip
+          retention-days: 7
+
+  publish:
+    needs: [web, windows]
+    if: github.event_name == 'push' || github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    concurrency:
+      group: publish
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: deploy
+          path: deploy
+      - uses: actions/download-artifact@v4
+        with:
+          name: web
+          path: web
+      - uses: actions/download-artifact@v4
+        with:
+          name: windows
+          path: win
+      - name: Assemble site
+        run: |
+          rm -rf deploy/site && mkdir -p deploy/site/download
+          cp -r web/. deploy/site/
+          cp win/ironstrike-bricks-windows.zip deploy/site/download/
+          # nginx serves name.gz via gzip_static
+          find deploy/site -type f \( -name '*.wasm' -o -name '*.js' -o -name '*.html' \) -exec gzip -k -9 {} \;
+          echo "${GITHUB_SHA}" > deploy/site/version.txt
+          find deploy/site -type f -size +95M -print -exec false {} + || { echo "file too large for GitHub"; exit 1; }
+          du -ah deploy/site
+      - name: Commit and push
+        working-directory: deploy
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A
+          git commit -q -m "Publish ${GITHUB_SHA::7}" -m "From ${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID}"
+          git push origin HEAD:deploy

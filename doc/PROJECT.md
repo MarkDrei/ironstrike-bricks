@@ -1,0 +1,56 @@
+# Ironstrike Bricks – project notes
+
+Lasting decisions and working rules (from the project brief, 2026-12-28).
+
+## Goal
+A block-world game in Rust: a very large, procedurally generated world of blocks (in the spirit of
+block-building games, but our own). Web version plus a Windows download. Single player only.
+
+## Working with the user
+- The user steers from the Claude mobile app, usually on a phone. Answer in German, short.
+- They cannot see the terminal or local files: show progress with screenshots and short videos
+  (SendUserFile). Look at every image before sending it.
+
+## Machine limits (VPS ironstrike.de, shared)
+- 6 cores, ~3.5 GB RAM free, no GPU, ~11 other sessions and live sites. Keep RAM low.
+- Full Bevy builds (web, Windows) run in GitHub Actions, not here. Locally only: `cargo test -p bricks_world`
+  and at most `cargo check -j2 --target wasm32-unknown-unknown` for the game. Rust is in `~/.cargo` (rustup).
+  Clean `target/` when it grows; close browsers and servers after each test.
+- The repo is private: Actions minutes are limited. Use caching, avoid needless runs (docs/scripts
+  changes do not trigger CI). Windows is cross-compiled on Linux (x86_64-pc-windows-gnu).
+
+## Architecture
+- `crates/bricks_world`: blocks, chunks, generation, meshing. **No Bevy dependency** – testable alone,
+  Bevy replaceable later. One mesh per chunk, never one entity per block.
+- `crates/bricks_game`: Bevy 0.20 shell (window, input, camera, light, UI, later sound).
+- Web uses WebGPU (Bevy feature `webgpu`); browsers without it get a message. Accepted by the user.
+- wasm is single-threaded: generation/meshing is spread over frames (time budget per frame).
+  A web worker running `bricks_world` is a later option.
+- Performance target is the PC; the phone must be playable for testing (simple touch controls).
+- FPS counter always visible: real speed is only measurable on the user's devices.
+
+## Testability
+- Test mode: `?test&seed=N&step=manual` (web) or `--test --seed N` (native). Fixed seed, camera path
+  driven by a simulated clock with fixed steps; HUD hides the FPS number. The page title reports
+  `bricks frame= step= stepframe= ready= chunks=`; `window.__bricksStep` advances manual steps.
+- `scripts/fetch-web.sh` downloads the latest web build from CI; `scripts/capture.cjs` makes
+  screenshots and frame-by-frame videos with headless Chromium + SwiftShader WebGPU (~2 fps,
+  so videos are rendered step by step). It borrows Playwright from `~/clones/Spacewars3/node_modules`.
+
+## Deployment
+- https://bricks.ironstrike.de (basic auth, admin only – test locally).
+- Only a push to branch `deploy` deploys. `deploy` holds finished files: Dockerfile (nginx, port 3000),
+  nginx.conf (`gzip_static on`, ship `.gz` next to large files) and `site/`.
+- `.github/workflows/ci.yml` on main: test → web + Windows builds → publish to `deploy`
+  (`permissions: contents: write`). Files must stay < 100 MB.
+- Windows download: `site/download/ironstrike-bricks-windows.zip`.
+- Force-pushing `deploy` (one fresh commit per publish) needs the user's approval. Never force-push main.
+- Platform (`~/clones/config`) belongs to the Orchestrator session; message it for changes there.
+  Deploy logs: `~/clones/config/logs/`.
+
+## Roadmap
+1. Tiny Bevy scene through the whole chain (CI build, VPS screenshot, live site, Windows download).
+   If Bevy does not fit, stop and tell the user.
+2. Small generated world to walk around in; measure load time and stutter on PC and phone with the
+   user, then confirm or drop Bevy.
+3. Endless world, then removing and placing blocks.
