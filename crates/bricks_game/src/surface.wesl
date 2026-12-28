@@ -37,6 +37,7 @@ const CACTUS = 15u;
 const SANDSTONE = 16u;
 const ICE = 17u;
 const ASH = 18u;
+const PLANKS = 19u;
 
 const TEXELS = 16.0;
 // Linear colour of Block::Dirt, for the lower part of grass blocks.
@@ -142,6 +143,13 @@ fn pattern(block: u32, t: vec2<f32>, layer: f32, top: bool, up: f32, base: vec3<
                 look.tint = vec3(0.62 + 0.55 * blotch(t, layer, vec2(1.6, 9.0)) + 0.12 * fine);
                 look.bump = 0.25;
             }
+        }
+        case PLANKS: {
+            let board = floor(t.y / 4.0);
+            let seam = (t.y % 4.0 + 4.0) % 4.0 < 1.0 || ((t.x + board * 5.0) % 16.0 + 16.0) % 16.0 < 1.0;
+            look.tint = vec3(0.86 + 0.16 * hash(vec3(board, layer, 5.0)) + 0.14 * blotch(t, layer, vec2(7.0, 1.0)));
+            if seam { look.tint *= 0.68; }
+            look.roughness = 0.8;
         }
         case LEAVES, NEEDLES: {
             let long = select(vec2(2.5, 2.5), vec2(1.3, 4.0), block == NEEDLES);

@@ -1,0 +1,189 @@
+//! Small pictures of all items for the bar and the menu, painted at start (no image files).
+
+use bevy::asset::RenderAssetUsages;
+use bevy::platform::collections::HashMap;
+use bevy::prelude::*;
+use bevy::render::render_resource::{Extent3d, TextureDimension, TextureFormat};
+use bricks_world::items::{ITEMS, Material as Stuff, Tool};
+use bricks_world::noise::hash2;
+use bricks_world::{Block, Item};
+
+const SIZE: u32 = 64;
+
+#[derive(Resource)]
+pub struct Icons(HashMap<Item, Handle<Image>>);
+
+impl Icons {
+    pub fn get(&self, item: Item) -> Handle<Image> {
+        self.0.get(&item).cloned().unwrap_or_default()
+    }
+}
+
+pub struct IconsPlugin;
+
+impl Plugin for IconsPlugin {
+    fn build(&self, app: &mut App) {
+        app.add_systems(PreStartup, |mut commands: Commands, mut images: ResMut<Assets<Image>>| {
+            let all = ITEMS.iter().map(|&(item, ..)| (item, images.add(paint(item)))).collect();
+            commands.insert_resource(Icons(all));
+        });
+    }
+}
+
+fn paint(item: Item) -> Image {
+    /// Samples per pixel and axis, for smooth edges.
+    const FINE: u32 = 3;
+    let mut data = Vec::with_capacity((SIZE * SIZE * 4) as usize);
+    for y in 0..SIZE {
+        for x in 0..SIZE {
+            let (mut sum, mut hits) = (Vec3::ZERO, 0.0);
+            for k in 0..FINE * FINE {
+                let sub = Vec2::new((k % FINE) as f32 + 0.5, (k / FINE) as f32 + 0.5) / FINE as f32;
+                let p = (Vec2::new(x as f32, y as f32) + sub) / SIZE as f32;
+                if let Some(c) = color_at(item, p) {
+                    sum += c;
+                    hits += 1.0;
+                }
+            }
+            let c = (sum / f32::max(hits, 1.0)).clamp(Vec3::ZERO, Vec3::ONE) * 255.0;
+            let alpha = hits / (FINE * FINE) as f32 * 255.0;
+            data.extend([c.x as u8, c.y as u8, c.z as u8, alpha as u8]);
+        }
+    }
+    Image::new(
+        Extent3d { width: SIZE, height: SIZE, depth_or_array_layers: 1 },
+        TextureDimension::D2,
+        data,
+        TextureFormat::Rgba8UnormSrgb,
+        RenderAssetUsages::RENDER_WORLD,
+    )
+}
+
+const WOOD: Vec3 = Vec3::new(0.62, 0.43, 0.26);
+const DARK: Vec3 = Vec3::new(0.4, 0.27, 0.16);
+const LIGHT: Vec3 = Vec3::new(0.8, 0.61, 0.4);
+
+/// sRGB colour of a picture at p (0..1, y down); `None` = transparent.
+fn color_at(item: Item, p: Vec2) -> Option<Vec3> {
+    match item {
+        Item::Block(Block::Workbench) => workbench(p),
+        Item::Block(b) => cube(b, p),
+        Item::Stick => {
+            let (d, side) = bar(p, Vec2::new(0.26, 0.82), Vec2::new(0.74, 0.18));
+            (d < 0.045).then(|| WOOD * (1.0 + side * 6.0))
+        }
+        Item::Tool(tool, stuff) => tool_at(tool, stuff, p),
+        Item::Boat => boat(p),
+    }
+}
+
+/// Distance to a line piece, and the signed distance to its line (for shading).
+fn bar(p: Vec2, a: Vec2, b: Vec2) -> (f32, f32) {
+    let ab = b - a;
+    let t = ((p - a).dot(ab) / ab.length_squared()).clamp(0.0, 1.0);
+    (p.distance(a + ab * t), (p - a).perp_dot(ab.normalize()))
+}
+
+fn cube(block: Block, p: Vec2) -> Option<Vec3> {
+    let base = Vec3::from(block.srgb().map(|c| c as f32 / 255.0));
+    // Position on the visible face (0..1 each) and its brightness.
+    let (a, b) = ((p.x - 0.5) / 0.84, (p.y - 0.29) / 0.42);
+    let top = Vec2::new(a + b + 0.5, b - a + 0.5);
+    let unit = |v: Vec2| v.cmpge(Vec2::ZERO).all() && v.cmple(Vec2::ONE).all();
+    let (uv, light, face) = if unit(top) {
+        (top, 1.12, 0)
+    } else {
+        let u = (p.x - 0.08) / 0.42;
+        let (u, edge, light, face) =
+            if u < 1.0 { (u, 0.29 + 0.21 * u, 0.84, 1) } else { (u - 1.0, 0.5 - 0.21 * (u - 1.0), 0.64, 2) };
+        let uv = Vec2::new(u, (p.y - edge) / 0.42);
+        if !unit(uv) {
+            return None;
+        }
+        (uv, light, face)
+    };
+    let cell = (uv * 8.0).floor();
+    let speck = hash2(block as u64 * 7 + face, cell.x as i32, cell.y as i32);
+    let mut c = base * (0.88 + 0.24 * speck);
+    match block {
+        Block::Grass | Block::DryGrass if face > 0 && uv.y > 0.2 + 0.12 * speck => {
+            c = Vec3::new(0.52, 0.37, 0.26) * (0.85 + 0.25 * speck);
+        }
+        Block::Planks if (uv.y * 4.0).fract() < 0.12 => c *= 0.65,
+        Block::Wood if face == 0 => {
+            let ring = ((uv - 0.5).length() * 14.0) as i32 % 2;
+            c = LIGHT * if ring == 0 { 1.0 } else { 0.82 };
+        }
+        _ => {}
+    }
+    Some(c * light)
+}
+
+fn workbench(p: Vec2) -> Option<Vec3> {
+    let rounded =
+        |centre: Vec2, half: Vec2, r: f32| ((p - centre).abs() - half + r).max(Vec2::ZERO).length() < r;
+    if rounded(Vec2::new(0.5, 0.33), Vec2::new(0.44, 0.075), 0.05) {
+        return Some(LIGHT * (1.25 - p.y));
+    }
+    let foot = 0.03 * ((p.y - 0.4) * 16.0).sin().abs();
+    for x in [0.18, 0.82] {
+        if (p.x - x).abs() < 0.045 + foot && (0.38..0.88).contains(&p.y) {
+            return Some(WOOD * (1.1 - (p.x - x) * 5.0));
+        }
+    }
+    let arch = 0.5 - 0.1 * ((p.x - 0.18) / 0.64 * std::f32::consts::PI).sin();
+    ((0.18..0.82).contains(&p.x) && ((p.y - arch - 0.05).abs() < 0.03 || (p.y - 0.73).abs() < 0.03))
+        .then_some(DARK)
+}
+
+fn boat(p: Vec2) -> Option<Vec3> {
+    let x = (p.x - 0.5) / 0.44;
+    let rim = 0.5 - 0.13 * x.abs().powf(2.5);
+    let keel = 0.5 + 0.3 * (1.0 - x.abs().powf(2.6)).max(0.0).sqrt();
+    if x.abs() < 1.0 && (p.y - rim).abs() < 0.03 {
+        return Some(DARK);
+    }
+    if x.abs() < 1.0 && p.y > rim && p.y < keel {
+        let strake = ((p.y - rim) / (keel - rim) * 3.0).fract();
+        return Some(WOOD * if strake < 0.12 { 0.7 } else { 1.15 - 0.35 * (p.y - rim) });
+    }
+    let (oar, _) = bar(p, Vec2::new(0.42, 0.36), Vec2::new(0.7, 0.9));
+    let (blade, _) = bar(p, Vec2::new(0.66, 0.82), Vec2::new(0.7, 0.9));
+    (oar < 0.018 || blade < 0.045).then_some(LIGHT)
+}
+
+fn tool_at(tool: Tool, stuff: Stuff, p: Vec2) -> Option<Vec3> {
+    let (low, high) = (Vec2::new(0.2, 0.86), Vec2::new(0.68, 0.3));
+    let ahead = (high - low).normalize();
+    // Along the handle from its top, and across it.
+    let s = (p - high).dot(ahead);
+    let t = (p - high).dot(ahead.perp());
+    let metal = match stuff {
+        Stuff::Wood => LIGHT,
+        Stuff::Stone => Vec3::new(0.62, 0.64, 0.67),
+    };
+    let head = match tool {
+        Tool::Pickaxe => {
+            // An arc across the handle that gets thinner to its tips.
+            let from = p - (high - ahead * 0.36);
+            let angle = from.dot(ahead.perp()).atan2(from.dot(ahead));
+            let half = 0.055 * (1.0 - (angle / 0.95).abs().powf(1.8)).max(0.0);
+            ((from.length() - 0.38).abs() < half).then(|| 1.0 - (from.length() - 0.38) * 5.0)
+        }
+        Tool::Axe => {
+            let out = -t / 0.3;
+            let half = 0.08 + 0.13 * out.max(0.0).powf(1.6);
+            ((-0.12..1.0 - 0.1 * (s / half).powi(2)).contains(&out) && s.abs() < half)
+                .then_some(0.85 + 0.35 * out)
+        }
+        Tool::Shovel => {
+            let d = Vec2::new(t / 0.13, (s - 0.08) / 0.19);
+            (d.x.abs().powf(2.6) + d.y.abs().powf(2.6) < 1.0).then_some(1.05 - t * 2.0)
+        }
+    };
+    if let Some(light) = head {
+        return Some(metal * light);
+    }
+    let (d, side) = bar(p, low, high);
+    (d < 0.036).then(|| WOOD * (1.0 + side * 7.0))
+}

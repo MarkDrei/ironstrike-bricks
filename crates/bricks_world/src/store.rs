@@ -53,6 +53,19 @@ impl World {
         })
     }
 
+    /// Blocks of a chunk that are shown as 3D models, by local position. Only players place them.
+    pub fn models(&self, pos: ChunkPos) -> impl Iterator<Item = ([usize; 3], Block)> + '_ {
+        let edits = self.chunk_edits(pos).into_iter().flatten();
+        edits.filter(|(_, b)| b.is_solid() && !b.is_cube()).map(|(&i, &b)| (Chunk::local(i as usize), b))
+    }
+
+    /// Whether this block stands within `reach` cells.
+    pub fn is_near(&self, [x, y, z]: [f32; 3], block: Block, reach: i32) -> bool {
+        let [x, y, z] = [x, y, z].map(|v| v.floor() as i32);
+        let around = |c: i32| c - reach..=c + reach;
+        around(y).any(|y| around(z).any(|z| around(x).any(|x| self.block(x, y, z) == Some(block))))
+    }
+
     /// Closest dry place to stand within `reach` metres of a point at the water, as feet position.
     pub fn landing(&self, [px, pz]: [f32; 2], reach: f32) -> Option<[f32; 3]> {
         let r = reach.ceil() as i32;
@@ -271,6 +284,16 @@ mod tests {
         w.enter(0);
         w.load(column);
         assert_eq!(w.block(x, 0, z), Some(Block::Wood));
+    }
+
+    #[test]
+    fn finds_the_workbench() {
+        let mut w = world_with(&[[0, 0]]);
+        assert!(w.set(5, 100, 6, Block::Workbench) && w.set(5, 101, 6, Block::Stone));
+        let models: Vec<_> = w.models(ChunkPos::new(0, 3, 0)).collect();
+        assert_eq!(models, [([5, 4, 6], Block::Workbench)]);
+        assert!(w.is_near([8.5, 99.0, 6.5], Block::Workbench, 3));
+        assert!(!w.is_near([9.5, 99.0, 6.5], Block::Workbench, 3));
     }
 
     #[test]

@@ -5,12 +5,12 @@ use bevy::camera::{ImageRenderTarget, RenderTarget};
 use bevy::post_process::bloom::Bloom;
 use bevy::prelude::*;
 use bevy::render::render_resource::TextureFormat;
-use bevy::window::{CursorGrabMode, CursorOptions, PrimaryWindow};
+use bevy::window::{CursorOptions, PrimaryWindow};
 
 use crate::config::Settings;
 use crate::player::MainCamera;
 use crate::save::{load, store};
-use crate::ui::{Clickable, UiClick};
+use crate::ui::{Clickable, UiClick, release};
 
 // The built-in font has no umlauts.
 const ROWS: [(&str, &[&str]); 6] = [
@@ -129,7 +129,14 @@ fn spawn(mut commands: Commands, settings: Res<Settings>) {
             ))
             .with_children(|panel| {
                 for i in 0..ROWS.len() {
-                    panel.spawn((label(""), dark, Node { padding: pad, ..default() }, Clickable, Row(i)));
+                    panel.spawn((
+                        label(""),
+                        dark,
+                        Node { padding: pad, ..default() },
+                        Clickable,
+                        Name::new(format!("gfx{i}")),
+                        Row(i),
+                    ));
                 }
                 panel.spawn((
                     label("Fertig"),
@@ -155,8 +162,7 @@ fn menu(
     if keys.just_pressed(KeyCode::KeyG) || click.0.is_some_and(|e| buttons.contains(e)) {
         gfx.open = !gfx.open;
         if gfx.open {
-            cursor.grab_mode = CursorGrabMode::None;
-            cursor.visible = true;
+            release(&mut cursor);
         }
     }
     **root = if gfx.open { Visibility::Inherited } else { Visibility::Hidden };

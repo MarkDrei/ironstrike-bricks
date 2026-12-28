@@ -1,6 +1,9 @@
 //! The command console without its display: line editing, history, completion and parsing.
 //! A new command needs an entry in `choices` (that is also its help) and in `parse`.
 
+use crate::Item;
+use crate::items::ITEMS;
+
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Command {
     Help,
@@ -12,18 +15,21 @@ pub enum Command {
     Time(f32),
     /// Days pass this many times faster.
     TimeSpeed(f32),
+    Give(Item, u32),
 }
 
 /// One word that can follow, with its explanation.
 pub type Choice = (&'static str, &'static str);
 
 /// What can follow these complete words. The text has no umlauts (game font).
-fn choices(words: &[&str]) -> &'static [Choice] {
-    match words {
+fn choices(words: &[&str]) -> Vec<Choice> {
+    let fixed: &[Choice] = match words {
+        ["give"] => return ITEMS.iter().map(|&(_, id, name)| (id, name)).collect(),
         [] => &[
             ("help", "alle Befehle"),
             ("spawn", "etwas in die Welt setzen"),
             ("set", "Einstellungen zum Testen"),
+            ("give", "Gegenstand in die Tasche legen"),
         ],
         ["spawn"] => &[("boat", "Boot auf das Wasser vor dir"), ("fire", "Lagerfeuer vor dir")],
         ["set"] => &[
@@ -35,8 +41,10 @@ fn choices(words: &[&str]) -> &'static [Choice] {
         ["set", "mining"] => &[("1", "normal"), ("3", ""), ("10", ""), ("1000", "sofort")],
         ["set", "time"] => &[("6.5", "Morgen"), ("12", "Mittag"), ("18", "Abend"), ("22", "Nacht")],
         ["set", "timespeed"] => &[("0", "steht"), ("1", "normal"), ("20", ""), ("60", "")],
+        ["give", _] => &[("1", ""), ("10", ""), ("99", "")],
         _ => &[],
-    }
+    };
+    fixed.to_vec()
 }
 
 /// Splits into the complete words and the one being typed.
@@ -49,7 +57,7 @@ fn split(line: &str) -> (Vec<&str>, &str) {
 /// Words that fit what is being typed.
 pub fn options(line: &str) -> Vec<Choice> {
     let (words, last) = split(line);
-    choices(&words).iter().copied().filter(|(w, _)| w.starts_with(last)).collect()
+    choices(&words).into_iter().filter(|(w, _)| w.starts_with(last)).collect()
 }
 
 /// The line with the word being typed replaced by a chosen one.
@@ -77,7 +85,9 @@ pub fn complete(line: &str) -> String {
 pub fn help() -> String {
     let mut out = String::new();
     for (command, about) in choices(&[]) {
-        let more: Vec<_> = choices(&[command]).iter().map(|(w, _)| *w).collect();
+        let next = choices(&[command]);
+        let mut more: Vec<_> = next.iter().map(|(w, _)| *w).take(3).collect();
+        more.extend((next.len() > 3).then_some("..."));
         out += &format!("/{command} {}  - {about}\n", more.join(" | "));
     }
     out + "Tab: ergaenzen, Pfeil hoch / runter: letzte Befehle, Esc: zu"
@@ -96,9 +106,13 @@ pub fn parse(line: &str) -> Result<Command, String> {
         ["set", "mining", v] => number(v, 1e6).map(Command::Mining),
         ["set", "time", v] => number(v, 24.0).map(Command::Time),
         ["set", "timespeed", v] => number(v, 1000.0).map(Command::TimeSpeed),
+        ["give", id, n] => {
+            let item = Item::from_id(id).ok_or(format!("{id}: kein Gegenstand"))?;
+            number(n, 999.0).map(|n| Command::Give(item, n as u32))
+        }
         [] => Err("Befehl fehlt, /help zeigt alle".into()),
         _ if !choices(&words).is_empty() => {
-            let next: Vec<_> = choices(&words).iter().map(|(w, _)| *w).collect();
+            let next: Vec<_> = choices(&words).iter().map(|(w, _)| *w).take(6).collect();
             Err(format!("Es fehlt noch etwas, z. B. {}", next.join(", ")))
         }
         _ => Err(format!("{}: unbekannt, /help zeigt alle Befehle", words.join(" "))),
@@ -142,7 +156,7 @@ mod tests {
 
     #[test]
     fn options_follow_the_typing() {
-        assert_eq!(words("/"), ["help", "spawn", "set"]);
+        assert_eq!(words("/"), ["help", "spawn", "set", "give"]);
         assert_eq!(words("/s"), ["spawn", "set"]);
         assert_eq!(words("/spawn "), ["boat", "fire"]);
         assert_eq!(words("/spawn f"), ["fire"]);
@@ -163,6 +177,8 @@ mod tests {
     #[test]
     fn parses_commands_and_explains_mistakes() {
         assert_eq!(parse("/spawn boat "), Ok(Command::SpawnBoat));
+        assert_eq!(parse("/give wood 10"), Ok(Command::Give(Item::Block(crate::Block::Wood), 10)));
+        assert!(parse("/give sword 1").unwrap_err().contains("sword"));
         assert_eq!(parse("/set mining 2,5"), Ok(Command::Mining(2.5)));
         assert_eq!(parse("/set time 25"), Err("25: Zahl von 0 bis 24 erwartet".into()));
         assert!(parse("/set mining NaN").is_err());

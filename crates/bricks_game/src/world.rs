@@ -15,6 +15,7 @@ use crate::config::Settings;
 use crate::gfx::Graphics;
 use crate::player::Player;
 use crate::save::{Loaded, load_game};
+use crate::shapes::{self, Wood};
 use crate::surface::SurfaceMaterial;
 
 /// Time spent on building per frame before handing back to rendering.
@@ -65,8 +66,9 @@ pub struct Terrain {
     meshed: HashSet<[i32; 2]>,
     /// Chunks whose blocks changed and need a new mesh.
     dirty: HashSet<ChunkPos>,
-    /// Ground and water mesh of each chunk.
-    entities: HashMap<ChunkPos, [Option<Entity>; 2]>,
+    /// Ground mesh, water mesh and 3D models of each chunk.
+    entities: HashMap<ChunkPos, [Option<Entity>; 3]>,
+    workbench: (Mesh3d, MeshMaterial3d<StandardMaterial>),
     materials: [Handle<SurfaceMaterial>; 2],
 }
 
@@ -108,7 +110,12 @@ impl Plugin for WorldPlugin {
     }
 }
 
-fn setup(mut commands: Commands, mut materials: ResMut<Assets<SurfaceMaterial>>) {
+fn setup(
+    mut commands: Commands,
+    wood: Res<Wood>,
+    mut meshes: ResMut<Assets<Mesh>>,
+    mut materials: ResMut<Assets<SurfaceMaterial>>,
+) {
     let ground = StandardMaterial {
         base_color: Color::WHITE,
         perceptual_roughness: 1.0,
@@ -131,6 +138,7 @@ fn setup(mut commands: Commands, mut materials: ResMut<Assets<SurfaceMaterial>>)
         meshed: HashSet::new(),
         dirty: HashSet::new(),
         entities: HashMap::new(),
+        workbench: (Mesh3d(meshes.add(shapes::workbench())), MeshMaterial3d(wood.0.clone())),
         materials: [ground, water].map(|base| materials.add(SurfaceMaterial { base, extension: default() })),
     });
 }
@@ -225,6 +233,20 @@ fn remesh(
     let [ox, oy, oz] = pos.origin();
     let data = mesh_chunk(chunk, |x, y, z| world.block(ox + x, oy + y, oz + z).unwrap_or(Block::Stone));
     let slots = terrain.entities.entry(pos).or_default();
+    if let Some(e) = slots[2].take() {
+        commands.entity(e).despawn();
+    }
+    let models: Vec<_> = world.models(pos).collect();
+    if !models.is_empty() {
+        let at = Transform::from_xyz(ox as f32, oy as f32, oz as f32);
+        let mut group = commands.spawn((at, Visibility::default()));
+        group.with_children(|g| {
+            for ([x, y, z], _) in models {
+                g.spawn((terrain.workbench.clone(), Transform::from_xyz(x as f32, y as f32, z as f32)));
+            }
+        });
+        slots[2] = Some(group.id());
+    }
     for (i, data) in [data.solid, data.water].into_iter().enumerate() {
         if data.is_empty() {
             if let Some(e) = slots[i].take() {

@@ -23,7 +23,9 @@ const CHROME = process.env.CHROME ||
 const FFMPEG = process.env.FFMPEG || `${HOME}/.cache/ms-playwright/ffmpeg-1013/ffmpeg-linux`;
 const LIBS = `${HOME}/.local/opt/chromium-libs/usr/lib/x86_64-linux-gnu`;
 
-const [mode, webdir, out, ...rest] = process.argv.slice(2);
+const args = process.argv.slice(2);
+if (args[0] === 'e2e') args.splice(2, 0, ''); // writes no file
+const [mode, webdir, out, ...rest] = args;
 if (!['shot', 'video', 'e2e'].includes(mode) || !webdir || !(out || mode === 'e2e')) {
   console.error(fs.readFileSync(__filename, 'utf8').split('\n').slice(1, 8).join('\n'));
   process.exit(2);
@@ -51,11 +53,12 @@ function parseTitle(t) {
   for (const part of t.split(' ').slice(1)) { const [k, v] = part.split('='); m[k] = v; }
   return { frame: +m.frame, step: +m.step, stepframe: +m.stepframe, ready: m.ready === '1', chunks: m.chunks,
     pos: (m.pos || '').split(',').map(Number), mode: m.mode, world: +m.world, broken: +m.broken,
-    placed: +m.placed, block: +m.block, gfx: m.gfx, saves: +m.saves, boat: +m.boat };
+    placed: +m.placed, block: +m.block, gfx: m.gfx, saves: +m.saves, boat: +m.boat,
+    bag: m.bag || '', open: m.open === '1' };
 }
 
 async function state(page) {
-  const err = await page.evaluate(() => window.__bricksError);
+  const err = page.crash || await page.evaluate(() => window.__bricksError);
   if (err) throw new Error('page error: ' + err);
   const t = await page.title();
   return t.startsWith('bricks ') ? parseTitle(t) : null;
@@ -86,6 +89,27 @@ const run = async (page, n) => {
   await page.evaluate((v) => { window.__bricksStep = v; }, step);
   return waitFor(page, `step ${step}`, (s) => s.step === step);
 };
+
+// Type a console command, e.g. "give stone 5".
+const command = async (page, text) => {
+  await page.focus('#bricks');
+  await page.keyboard.press('/');
+  await page.keyboard.type(text, { delay: 15 });
+  await page.keyboard.press('Enter');
+  return run(page, 1);
+};
+const tapper = async (page) => {
+  const cdp = await page.context().newCDPSession(page);
+  return async (x, y) => {
+    await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x, y }] });
+    await run(page, 1);
+    await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+    return run(page, 1);
+  };
+};
+// How many of an item are in the bag.
+const count = (s, item) => s.bag.split(',').map((x) => x.split(':')).filter((x) => x[1] === item)
+  .reduce((n, x) => n + Number(x[2]), 0);
 
 async function e2eMove(page) {
   const run_ = (n) => run(page, n);
@@ -126,27 +150,22 @@ async function e2eMine(page) {
   await touch('touchStart', [{ x: w * 0.5, y: h * 0.8 }]);
   s = await run_(8);
   check(s.broken === 0, 'a short hold does not break the block', s);
-  s = await run_(17);
+  s = await run_(30);
   await touch('touchEnd', []);
-  check(s.broken >= 1, 'holding breaks the block', s);
+  check(s.broken >= 1 && s.bag !== '', 'holding breaks the block and puts it into the bag', s);
   const before = s.broken;
   await touch('touchStart', [{ x: w * 0.5, y: h * 0.6 }]);
   await touch('touchMove', [{ x: w * 0.6, y: h * 0.6 }]);
-  s = await run_(25);
+  s = await run_(40);
   await touch('touchEnd', []);
   check(s.broken === before, 'dragging looks around and does not mine', s);
 }
 
 async function e2eBuild(page) {
   const run_ = (n) => run(page, n);
-  const cdp = await page.context().newCDPSession(page);
-  const tap = async (x, y) => {
-    await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x, y }] });
-    await run_(2);
-    await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
-    return run_(2);
-  };
-  let s = await run_(2);
+  const tap = await tapper(page);
+  await command(page, 'give boat 5'); // one per slot
+  let s = await command(page, 'give stone 2');
   check(s.gfx === '200020', 'starts with the chosen graphics', s);
   // Seven menu rows, 41 px apart, around the middle of the window.
   await page.focus('#bricks');
@@ -165,12 +184,12 @@ async function e2eBuild(page) {
   s = await tap(w / 2 + (w * 0.05 + 2), h - 6 - w * 0.025);
   check(s.block === 5 && s.placed === 0, 'tapping a slot selects it and builds nothing', s);
   s = await tap(w / 2, h * 0.8);
-  check(s.placed === 1 && s.broken === 0, 'a tap on the ground places a block', s);
+  check(s.placed === 1 && s.broken === 0 && count(s, 'stone') === 1, 'a tap on the ground places a block from the bag', s);
 
   await page.keyboard.press('KeyP', { delay: 50 });
-  await page.waitForTimeout(1500);
+  await page.waitForTimeout(5000); // frames that were already on their way
   const asleep = await state(page);
-  await page.waitForTimeout(1500);
+  await page.waitForTimeout(3000);
   s = await state(page);
   check(s.frame === asleep.frame, `renders nothing while paused (frame ${s.frame})`, s);
   s = await tap(w / 2, h * 0.7);
@@ -200,6 +219,7 @@ async function e2eSave(page, load) {
   await page.keyboard.down('KeyW');
   await run_(20);
   await page.keyboard.up('KeyW');
+  await command(page, 'give stone 7');
   const cdp = await page.context().newCDPSession(page);
   await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: w / 2, y: h * 0.8 }] });
   await run_(2);
@@ -212,10 +232,49 @@ async function e2eSave(page, load) {
   await load();
   const after = await run(page, 1);
   check(Math.hypot(after.pos[0] - before.pos[0], after.pos[2] - before.pos[2]) < 0.2, 'reload keeps the position', after);
+  check(count(after, 'stone') === 6, 'reload keeps the bag', after);
+  check(/^skill running (?!0$)/m.test(saved), 'walking was practised and saved', after);
   await page.evaluate(() => localStorage.removeItem('welt-1234'));
   const again = await run(page, 310);
   check(again.saves > 0 && edits(saved).length > 10 && edits(await text()) === edits(saved),
     'reload keeps the blocks', again);
+}
+
+async function e2eCraft(page) {
+  const tap = await tapper(page);
+  const size = page.viewportSize();
+  const press = async (name) => {
+    const at = JSON.parse(await page.evaluate(() => window.__bricksUi))[name];
+    if (!at) throw new Error(`FAILED: no button ${name}`);
+    return tap(...at);
+  };
+  const make = async (item) => { await press(`recipe:${item}`); return press('craft'); };
+  await command(page, 'give wood 6');
+  await page.keyboard.press('KeyI', { delay: 50 });
+  let s = await run(page, 2);
+  check(s.open, 'I opens the bag', s);
+  await press('recipe:planks');
+  for (let i = 0; i < 5; i++) s = await press('craft');
+  check(count(s, 'planks') === 20 && count(s, 'wood') === 1, 'makes planks', s);
+  await make('stick');
+  s = await make('workbench');
+  check(count(s, 'workbench') === 1 && count(s, 'stick') === 4 && count(s, 'wood') === 0, 'makes a workbench', s);
+  s = await make('wood_shovel');
+  check(count(s, 'wood_shovel') === 0, 'tools need the workbench', s);
+  const slot = s.bag.split(',').find((x) => x.includes('workbench')).split(':')[0];
+  await press(`slot${slot}`);
+  s = await press('slot0');
+  check(s.bag.startsWith('0:workbench:1'), 'moves things in the bag', s);
+  await page.keyboard.press('KeyI', { delay: 50 });
+  await run(page, 2);
+  await page.keyboard.press('Digit1', { delay: 50 });
+  await run(page, 2);
+  s = await tap(size.width / 2, size.height * 0.7);
+  check(!s.open && s.placed === 1 && count(s, 'workbench') === 0, 'places the workbench', s);
+  s = await tap(size.width / 2, size.height * 0.65);
+  check(s.open && s.placed === 1, 'a tap on the workbench opens it', s);
+  s = await make('wood_shovel');
+  check(count(s, 'wood_shovel') === 1, 'makes a shovel at the workbench', s);
 }
 
 async function e2eSwim(page) {
@@ -274,8 +333,8 @@ async function e2eSwim(page) {
   try {
     let errors = 0;
     // Opens the game with these extra parameters and waits until the world is built.
-    const open = async (query) => {
-      const page = await browser.newPage({ viewport: { width: w, height: h }, hasTouch: mode === 'e2e' });
+    const open = async (query, [width, height] = [w, h]) => {
+      const page = await browser.newPage({ viewport: { width, height }, hasTouch: mode === 'e2e' || /tap/.test(opt.do) });
       page.on('console', (m) => {
         // Bevy logs its errors as plain console lines that start with "%cERROR".
         const error = m.type() === 'error' || m.text().startsWith('%cERROR');
@@ -283,7 +342,7 @@ async function e2eSwim(page) {
         if (error || m.type() === 'warning') console.log(`[${m.type()}]`, m.text().slice(0, 500));
       });
       page.on('pageerror', (e) => {
-        if (!e.message.includes('Using exceptions for control flow')) errors++;
+        if (!e.message.includes('Using exceptions for control flow')) { errors++; page.crash = e.message; }
         console.log('[pageerror]', e.message);
       });
       page.load = async () => {
@@ -297,17 +356,20 @@ async function e2eSwim(page) {
 
     if (mode === 'e2e') {
       // Short view distance: these parts check numbers, not pictures.
-      const parts = [
+      const all = [
+        [e2eCraft, 'view=player&gfx=221120', [800, 400]],
         [e2eBuild, 'view=player&gfx=20002'],
         [e2eMove, 'view=player&gfx=221120'],
         [e2eMine, 'view=player&gfx=221120'],
         [e2eSave, 'view=player&gfx=221120&save'],
         [e2eSwim, `view=player&gfx=221120&cam=${RIVER},0,0`],
       ];
+      // --only e2eCraft,e2eMine plays just these.
+      const parts = all.filter(([part]) => !opt.only || opt.only.split(',').includes(part.name));
       const worker = async () => {
         while (parts.length) {
-          const [part, query] = parts.shift();
-          const page = await open(query);
+          const [part, query, size] = parts.shift();
+          const page = await open(query, size);
           await part(page, page.load);
           await page.close();
         }
@@ -315,6 +377,14 @@ async function e2eSwim(page) {
       await Promise.all([worker(), worker(), worker()]);
     } else if (mode === 'shot') {
       const page = await open(opt.query || '');
+      // --do 'give wood 9;KeyI;tap 450 300': console commands, keys and taps before the picture.
+      for (const step of (opt.do || '').split(';').filter(Boolean)) {
+        if (/^[A-Z]/.test(step)) {
+          await page.keyboard.press(step, { delay: 50 });
+          await run(page, 1);
+        } else if (step.startsWith('tap ')) await (await tapper(page))(...step.split(' ').slice(1).map(Number));
+        else await command(page, step);
+      }
       const images = await grab(page, Number(opt.at || 1));
       fs.writeFileSync(out, Buffer.from(images.pop().split(',')[1], 'base64'));
     } else {

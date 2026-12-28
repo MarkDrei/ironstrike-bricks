@@ -1,19 +1,27 @@
 //! The rowing boat: board it from nearby, row it, and cross into parallel worlds with it.
 
+use bevy::light::NotShadowCaster;
 use bevy::prelude::*;
-use bricks_world::Boat;
+use bricks_world::{Boat, Skill, World};
 
+use crate::console::Console;
 use crate::gfx::Graphics;
+use crate::inventory::Bag;
 use crate::player::{Controls, Mode, Player};
 use crate::save::Loaded;
+use crate::shapes::{self, Wood};
 use crate::sky::{DayTime, sun_direction};
 use crate::testhook::SimClock;
 use crate::world::{Blocks, Terrain};
 
 /// How far away the boat can be boarded, and land can be stepped on.
 const REACH: f32 = 5.0;
+/// A new boat may appear this far away.
+const LAUNCH_REACH: f32 = 10.0;
 /// Standing height in the boat.
 const DECK: f32 = 0.05;
+/// Metres for one unit of practice.
+const METRES_ROWING: f32 = 15.0;
 /// The hull stays this far from the banks when changing worlds.
 const TRAVEL_SHORE: f32 = -2.0;
 
@@ -26,10 +34,33 @@ pub struct Ship {
     pub passage: [bool; 2],
 }
 
+/// An oar on this side (-1 left, 1 right).
+#[derive(Component)]
+struct Oar(f32);
 #[derive(Component)]
 struct Hull;
 #[derive(Component)]
 struct Lantern;
+
+impl Ship {
+    /// Put the boat on the water in front of the player.
+    pub fn launch(&mut self, player: &Player, world: &World) -> Result<(), String> {
+        // One boat for now: a second one would make the first disappear.
+        if self.boat.is_some() {
+            return Err("Dein Boot liegt schon im Wasser".into());
+        }
+        self.place(player, world)
+    }
+
+    /// Like `launch`, but moves a boat that is already there.
+    pub fn place(&mut self, player: &Player, world: &World) -> Result<(), String> {
+        let [x, _, z] = player.body.pos;
+        let ahead = [x - player.yaw.sin() * 2.0, z - player.yaw.cos() * 2.0];
+        let boat = Boat::launch(ahead, player.yaw, LAUNCH_REACH, &|x, z| world.navigable(x, z));
+        self.boat = Some(boat.ok_or(format!("Kein freies Wasser im Umkreis von {LAUNCH_REACH} m"))?);
+        Ok(())
+    }
+}
 
 pub struct BoatPlugin;
 
@@ -46,47 +77,35 @@ impl Plugin for BoatPlugin {
 
 fn spawn(
     mut commands: Commands,
+    wood: Res<Wood>,
     mut meshes: ResMut<Assets<Mesh>>,
     mut materials: ResMut<Assets<StandardMaterial>>,
 ) {
-    let wood = materials.add(StandardMaterial {
-        base_color: Color::srgb(0.42, 0.27, 0.15),
-        perceptual_roughness: 0.9,
-        ..default()
-    });
-    let dark = materials.add(StandardMaterial {
-        base_color: Color::srgb(0.27, 0.17, 0.1),
-        perceptual_roughness: 0.9,
-        ..default()
-    });
-    let glow = materials.add(StandardMaterial {
+    let glass = materials.add(StandardMaterial {
         base_color: Color::BLACK,
         emissive: LinearRgba::rgb(14.0, 7.0, 1.6),
         ..default()
     });
-    // (size, centre, material); the bow points to -z.
-    let parts = [
-        ([1.3, 0.12, 2.9], [0.0, -0.01, 0.0], &wood),
-        ([0.14, 0.5, 2.9], [0.7, 0.12, 0.0], &dark),
-        ([0.14, 0.5, 2.9], [-0.7, 0.12, 0.0], &dark),
-        ([1.3, 0.5, 0.14], [0.0, 0.12, 1.42], &dark),
-        ([1.1, 0.55, 0.4], [0.0, 0.15, -1.6], &dark),
-        ([0.6, 0.6, 0.4], [0.0, 0.2, -1.95], &dark),
-        ([1.3, 0.08, 0.35], [0.0, 0.3, 0.9], &wood),
-        ([0.08, 0.9, 0.08], [0.0, 0.85, -1.95], &dark),
-        ([0.2, 0.24, 0.2], [0.0, 1.4, -1.95], &glow),
-    ];
-    commands.spawn((Transform::default(), Visibility::Hidden, Hull)).with_children(|hull| {
-        for ([x, y, z], centre, material) in parts {
+    let hull = (Mesh3d(meshes.add(shapes::boat())), MeshMaterial3d(wood.0.clone()));
+    commands.spawn((hull, Transform::default(), Visibility::Hidden, Hull)).with_children(|hull| {
+        hull.spawn((
+            Mesh3d(meshes.add(shapes::lantern_glass())),
+            MeshMaterial3d(glass),
+            Transform::from_translation(shapes::LANTERN),
+            NotShadowCaster,
+        ));
+        let oar = meshes.add(shapes::oar());
+        for side in [-1.0, 1.0] {
             hull.spawn((
-                Mesh3d(meshes.add(Cuboid::new(x, y, z))),
-                MeshMaterial3d(material.clone()),
-                Transform::from_translation(centre.into()),
+                Mesh3d(oar.clone()),
+                MeshMaterial3d(wood.0.clone()),
+                Transform::from_xyz(side * 0.8, 0.47, 0.25),
+                Oar(side),
             ));
         }
         hull.spawn((
             PointLight { color: Color::srgb(1.0, 0.7, 0.35), range: 22.0, radius: 0.1, ..default() },
-            Transform::from_xyz(0.0, 1.75, -1.95),
+            Transform::from_translation(shapes::LANTERN - Vec3::Y * 0.25),
             Lantern,
         ));
     });
@@ -100,6 +119,8 @@ fn sail(
     mut terrain: ResMut<Terrain>,
     mut player: ResMut<Player>,
     mut ship: ResMut<Ship>,
+    mut bag: ResMut<Bag>,
+    mut console: ResMut<Console>,
 ) {
     let p = &mut *player;
     let world = &mut blocks.0;
@@ -130,7 +151,18 @@ fn sail(
     if clock.dt > 0.0 {
         let before = boat.yaw;
         let m = controls.movement.clamp(Vec2::NEG_ONE, Vec2::ONE);
-        boat.step(m.y, m.x, world.generator.current(x, z), clock.dt, &|x, z| world.navigable(x, z));
+        let start = Vec2::from(boat.pos);
+        boat.step(
+            m.y * bag.skills.factor(Skill::Rowing),
+            m.x,
+            world.generator.current(x, z),
+            clock.dt,
+            &|x, z| world.navigable(x, z),
+        );
+        if m.y != 0.0 {
+            let way = start.distance(boat.pos.into());
+            bag.practise(Skill::Rowing, way / METRES_ROWING, &mut console);
+        }
         // The view turns with the boat, looking around stays free.
         p.yaw += boat.yaw - before;
     }
@@ -153,6 +185,8 @@ fn show(
     day: Res<DayTime>,
     gfx: Res<Graphics>,
     mut hull: Single<(&mut Transform, &mut Visibility), With<Hull>>,
+    mut oars: Query<(&Oar, &mut Transform), Without<Hull>>,
+    mut stroke: Local<f32>,
     mut lantern: Single<&mut PointLight, With<Lantern>>,
 ) {
     let Some(boat) = ship.boat else { return };
@@ -161,6 +195,16 @@ fn show(
     let t = clock.seconds;
     tf.translation = Vec3::new(boat.pos[0], (t * 1.7).sin() * 0.02, boat.pos[1]);
     tf.rotation = Quat::from_euler(EulerRot::YXZ, boat.yaw, (t * 1.3).sin() * 0.012, (t * 0.9).sin() * 0.02);
+    // The oars dip and pull back in time with the speed; at rest they lie on the water.
+    let power = (boat.speed / 4.0).clamp(-1.0, 1.0);
+    *stroke += clock.dt * 4.2 * power;
+    for (oar, mut tf) in &mut oars {
+        let pull = stroke.sin() * 0.55 * power.abs();
+        let dip = -0.27 + 0.2 * power.abs() * stroke.cos().max(0.0);
+        // The left oar is the right one turned around.
+        let base = if oar.0 < 0.0 { std::f32::consts::PI } else { 0.0 };
+        tf.rotation = Quat::from_rotation_y(base - oar.0 * pull) * Quat::from_rotation_z(dip);
+    }
     // Lit from dusk to dawn.
     let dark = sun_direction(day.hours).y < 0.15;
     lantern.intensity = if dark { 160_000.0 } else { 0.0 };

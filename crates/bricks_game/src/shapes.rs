@@ -1,0 +1,394 @@
+//! Builds smooth 3D models (boat, workbench, tools) from curves: tubes, rounded boxes and free
+//! surfaces. All parts of a model share one mesh and the wood material; colours are per vertex.
+
+use std::f32::consts::{FRAC_PI_2, PI, TAU};
+
+use bevy::asset::RenderAssetUsages;
+use bevy::image::{ImageAddressMode, ImageSampler, ImageSamplerDescriptor};
+use bevy::mesh::{Indices, PrimitiveTopology};
+use bevy::prelude::*;
+use bevy::render::render_resource::{Extent3d, TextureDimension, TextureFormat};
+use bricks_world::items::{Material as Stuff, Tool};
+use bricks_world::noise::value2;
+
+pub const LIGHT_WOOD: Color = Color::srgb(0.78, 0.58, 0.37);
+pub const WOOD: Color = Color::srgb(0.6, 0.41, 0.25);
+pub const DARK_WOOD: Color = Color::srgb(0.38, 0.25, 0.15);
+const STONE: Color = Color::srgb(0.55, 0.56, 0.58);
+const IRON: Color = Color::srgb(0.3, 0.31, 0.34);
+
+/// Material of all models: wood grain that is tinted by the vertex colours.
+#[derive(Resource, Clone)]
+pub struct Wood(pub Handle<StandardMaterial>);
+
+pub struct ShapesPlugin;
+
+impl Plugin for ShapesPlugin {
+    fn build(&self, app: &mut App) {
+        app.add_systems(PreStartup, make_wood);
+    }
+}
+
+fn make_wood(
+    mut commands: Commands,
+    mut images: ResMut<Assets<Image>>,
+    mut materials: ResMut<Assets<StandardMaterial>>,
+) {
+    const SIZE: u32 = 128;
+    let mut data = Vec::with_capacity((SIZE * SIZE * 4) as usize);
+    for y in 0..SIZE {
+        for x in 0..SIZE {
+            // Long fibres along v, slightly wavy.
+            let (u, v) = (x as f32 / SIZE as f32, y as f32 / SIZE as f32);
+            let bent = u * 26.0 + 1.5 * value2(1, u * 3.0, v * 4.0);
+            let g = 0.72 + 0.2 * value2(2, bent, v * 3.0) + 0.1 * value2(3, bent * 3.0, v * 9.0);
+            // The first texel row is plain for parts without grain.
+            let g = if x == 0 { 1.0 } else { g };
+            let c = (g.min(1.0) * 255.0) as u8;
+            data.extend([c, c, c, 255]);
+        }
+    }
+    let mut image = Image::new(
+        Extent3d { width: SIZE, height: SIZE, depth_or_array_layers: 1 },
+        TextureDimension::D2,
+        data,
+        TextureFormat::Rgba8UnormSrgb,
+        RenderAssetUsages::RENDER_WORLD,
+    );
+    image.sampler = ImageSampler::Descriptor(ImageSamplerDescriptor {
+        address_mode_u: ImageAddressMode::MirrorRepeat,
+        address_mode_v: ImageAddressMode::MirrorRepeat,
+        ..ImageSamplerDescriptor::linear()
+    });
+    commands.insert_resource(Wood(materials.add(StandardMaterial {
+        base_color_texture: Some(images.add(image)),
+        perceptual_roughness: 0.75,
+        reflectance: 0.3,
+        double_sided: true,
+        cull_mode: None,
+        ..default()
+    })));
+}
+
+pub struct Shape {
+    positions: Vec<[f32; 3]>,
+    normals: Vec<[f32; 3]>,
+    uvs: Vec<[f32; 2]>,
+    colors: Vec<[f32; 4]>,
+    indices: Vec<u32>,
+    /// Applied to all parts added from now on.
+    pub place: Transform,
+    pub color: Color,
+    /// Wood grain on the following parts.
+    pub grain: bool,
+}
+
+impl Shape {
+    pub fn new() -> Self {
+        Self {
+            positions: Vec::new(),
+            normals: Vec::new(),
+            uvs: Vec::new(),
+            colors: Vec::new(),
+            indices: Vec::new(),
+            place: Transform::IDENTITY,
+            color: WOOD,
+            grain: true,
+        }
+    }
+
+    /// A surface through rows of points, `at(row, column)` = (position, normal). The grain follows
+    /// the rows.
+    fn grid(&mut self, rows: usize, columns: usize, at: impl Fn(usize, usize) -> (Vec3, Vec3)) {
+        let first = self.positions.len() as u32;
+        let color = self.color.to_linear().to_f32_array();
+        let mut along = 0.0;
+        for i in 0..rows {
+            along += if i > 0 { at(i, 0).0.distance(at(i - 1, 0).0) } else { 0.0 };
+            let mut across = 0.0;
+            for j in 0..columns {
+                let (p, n) = at(i, j);
+                across += if j > 0 { p.distance(at(i, j - 1).0) } else { 0.0 };
+                self.positions.push(self.place.transform_point(p).to_array());
+                self.normals.push((self.place.rotation * n.normalize_or(Vec3::Y)).to_array());
+                self.uvs.push(if self.grain { [0.02 + across, along * 0.7] } else { [0.0, 0.0] });
+                self.colors.push(color);
+            }
+        }
+        let c = columns as u32;
+        for i in 0..rows as u32 - 1 {
+            for j in 0..c - 1 {
+                let a = first + i * c + j;
+                self.indices.extend([a, a + c, a + 1, a + 1, a + c, a + c + 1]);
+            }
+        }
+    }
+
+    /// A smooth surface through points; normals follow from the neighbours.
+    pub fn surface(&mut self, rows: usize, columns: usize, point: impl Fn(usize, usize) -> Vec3) {
+        self.grid(rows, columns, |i, j| {
+            let down = point((i + 1).min(rows - 1), j) - point(i.saturating_sub(1), j);
+            let right = point(i, (j + 1).min(columns - 1)) - point(i, j.saturating_sub(1));
+            (point(i, j), down.cross(right))
+        });
+    }
+
+    /// A round bar along points (position, radius), closed at both ends.
+    pub fn tube(&mut self, path: &[(Vec3, f32)]) {
+        const SIDES: usize = 14;
+        let n = path.len();
+        self.grid(n + 2, SIDES + 1, |i, j| {
+            let k = i.clamp(1, n) - 1;
+            let (centre, radius) = path[k];
+            let ahead = (path[(k + 1).min(n - 1)].0 - path[k.saturating_sub(1)].0).normalize_or(Vec3::Y);
+            let side = ahead.any_orthonormal_vector();
+            let a = j as f32 / SIDES as f32 * TAU;
+            let out = side * a.cos() + ahead.cross(side) * a.sin();
+            match i {
+                0 => (centre, -ahead),
+                i if i == n + 1 => (centre, ahead),
+                _ => (centre + out * radius, out),
+            }
+        });
+    }
+
+    /// A box with round edges and corners.
+    pub fn rounded_box(&mut self, centre: Vec3, size: Vec3, round: f32) {
+        const STEPS: usize = 4;
+        let inner = size / 2.0 - round;
+        // Angles run through every quarter with both ends doubled, which leaves flat faces between.
+        let quarter = |k: usize| (k % (STEPS + 1)) as f32 / STEPS as f32 * FRAC_PI_2;
+        let (rows, columns) = (2 * (STEPS + 1) + 2, 4 * (STEPS + 1) + 1);
+        self.grid(rows, columns, |i, j| {
+            if i == 0 || i == rows - 1 {
+                let y = if i == 0 { -1.0 } else { 1.0 };
+                return (centre + Vec3::Y * y * size.y / 2.0, Vec3::Y * y);
+            }
+            let up = (i - 1) / (STEPS + 1);
+            let pitch = quarter(i - 1) - FRAC_PI_2 * (1 - up) as f32;
+            let j = j % (columns - 1);
+            let q = j / (STEPS + 1);
+            let yaw = quarter(j) + q as f32 * FRAC_PI_2;
+            let n = Vec3::new(yaw.cos() * pitch.cos(), pitch.sin(), yaw.sin() * pitch.cos());
+            let corner = Vec3::new(
+                if q == 0 || q == 3 { inner.x } else { -inner.x },
+                if up == 1 { inner.y } else { -inner.y },
+                if q < 2 { inner.z } else { -inner.z },
+            );
+            (centre + corner + n * round, n)
+        });
+    }
+
+    pub fn build(self) -> Mesh {
+        let mut mesh = Mesh::new(PrimitiveTopology::TriangleList, RenderAssetUsages::default());
+        mesh.insert_attribute(Mesh::ATTRIBUTE_POSITION, self.positions);
+        mesh.insert_attribute(Mesh::ATTRIBUTE_NORMAL, self.normals);
+        mesh.insert_attribute(Mesh::ATTRIBUTE_UV_0, self.uvs);
+        mesh.insert_attribute(Mesh::ATTRIBUTE_COLOR, self.colors);
+        mesh.insert_indices(Indices::U32(self.indices));
+        mesh
+    }
+}
+
+/// Points of a curve with `n` pieces.
+fn curve(n: usize, f: impl Fn(f32) -> (Vec3, f32)) -> Vec<(Vec3, f32)> {
+    (0..=n).map(|i| f(i as f32 / n as f32)).collect()
+}
+
+/// Boat hull lines at `t` from stern (0) to bow (1): (z, half width, keel height, rim height).
+fn hull_line(t: f32) -> (f32, f32, f32, f32) {
+    let aft = ((0.45 - t) / 0.45).max(0.0);
+    let fore = ((t - 0.45) / 0.55).max(0.0);
+    let half = 0.8 - 0.24 * aft * aft - 0.79 * fore.powf(2.4);
+    let keel = -0.3 + 0.06 * aft * aft + 0.55 * fore.powf(3.0);
+    (1.6 - 3.9 * t, half, keel, 0.36 + 0.1 * aft * aft + 0.42 * fore * fore)
+}
+
+/// Rowing boat floating at y = 0, bow towards -z.
+pub fn boat() -> Mesh {
+    const ROWS: usize = 28;
+    const COLUMNS: usize = 25;
+    let mut s = Shape::new();
+    let section = |i: usize, j: usize, inside: bool| {
+        let (z, half, keel, rim) = hull_line(i as f32 / (ROWS - 1) as f32);
+        let a = (j as f32 / (COLUMNS - 1) as f32 * 2.0 - 1.0) * FRAC_PI_2;
+        // The inner floor stays above the water surface.
+        let (half, keel) =
+            if inside { ((half - 0.05).max(0.0), (keel + 0.06).max(-0.03)) } else { (half, keel) };
+        Vec3::new(half * a.sin(), keel + (rim - keel) * (1.0 - a.cos()), z)
+    };
+    s.color = WOOD;
+    s.surface(ROWS, COLUMNS, |i, j| section(i, j, false));
+    s.color = LIGHT_WOOD;
+    s.surface(ROWS, COLUMNS, |i, j| section(i, j, true));
+    // Stern board.
+    s.color = WOOD;
+    for z in [0.0, -0.05] {
+        s.surface(2, COLUMNS, |i, j| {
+            let p = section(0, j, false);
+            Vec3::new(p.x, if i == 0 { p.y } else { 0.46 }, p.z + z)
+        });
+    }
+    // Rims, keel and strakes.
+    s.color = DARK_WOOD;
+    for side in [-1.0, 1.0] {
+        s.tube(&curve(24, |t| {
+            let (z, half, _, rim) = hull_line(t);
+            (Vec3::new(side * half, rim, z), 0.045)
+        }));
+        for (height, width) in [(0.35f32, 0.012), (0.68, 0.012)] {
+            s.tube(&curve(24, |t| {
+                let (z, half, keel, rim) = hull_line(t);
+                let a = (1.0 - height).acos();
+                (Vec3::new(side * half * a.sin(), keel + (rim - keel) * height, z), width)
+            }));
+        }
+    }
+    s.tube(&curve(12, |t| (Vec3::new((t - 0.5) * 1.12, 0.46, 1.6), 0.045)));
+    s.tube(&curve(24, |t| {
+        let (z, _, keel, rim) = hull_line(t);
+        (Vec3::new(0.0, if t > 0.99 { rim } else { keel }, z), 0.04)
+    }));
+    // Benches and floor boards.
+    s.color = LIGHT_WOOD;
+    for (z, w) in [(0.85, 1.36), (-0.35, 1.42)] {
+        s.rounded_box(Vec3::new(0.0, 0.2, z), Vec3::new(w, 0.06, 0.3), 0.025);
+    }
+    for x in [-0.27, 0.0, 0.27] {
+        s.rounded_box(Vec3::new(x, 0.0, 0.2), Vec3::new(0.24, 0.035, 2.3), 0.015);
+    }
+    // Rowlocks and the curved lantern post.
+    s.color = IRON;
+    s.grain = false;
+    for side in [-1.0, 1.0] {
+        s.tube(&curve(10, |t| {
+            let a = PI * t;
+            (Vec3::new(side * 0.8, 0.5 - 0.05 * a.sin(), 0.25 + 0.05 * a.cos()), 0.012)
+        }));
+    }
+    s.tube(&curve(18, |t| {
+        let bend = (t - 0.45).max(0.0) / 0.55;
+        (Vec3::new(0.0, 0.7 + 0.95 * t - 0.25 * bend * bend, -2.1 + 0.42 * bend.powf(1.5)), 0.022 - 0.006 * t)
+    }));
+    s.place = Transform::from_translation(LANTERN);
+    s.tube(&[(Vec3::Y * 0.12, 0.11), (Vec3::Y * 0.15, 0.09), (Vec3::Y * 0.2, 0.03), (Vec3::Y * 0.24, 0.015)]);
+    s.tube(&[(Vec3::Y * -0.15, 0.07), (Vec3::Y * -0.12, 0.1)]);
+    s.build()
+}
+
+/// Centre of the lantern glass of the boat.
+pub const LANTERN: Vec3 = Vec3::new(0.0, 1.18, -1.68);
+
+/// The glowing, pear-shaped lantern glass.
+pub fn lantern_glass() -> Mesh {
+    let mut s = Shape::new();
+    s.color = Color::WHITE;
+    s.grain = false;
+    s.tube(&curve(10, |t| {
+        let a = t * PI;
+        (Vec3::Y * (t * 0.24 - 0.12), 0.06 + 0.045 * a.sin() - 0.012 * t)
+    }));
+    s.build()
+}
+
+/// An oar; the origin is in the rowlock, the blade points to +x.
+pub fn oar() -> Mesh {
+    let mut s = Shape::new();
+    s.color = LIGHT_WOOD;
+    s.tube(&curve(6, |t| (Vec3::X * (t * 1.75 - 0.55), 0.024)));
+    s.surface(13, 9, |i, j| {
+        let t = i as f32 / 12.0;
+        let w = 0.09 * (1.0 - (2.0 * t - 1.1).abs().powf(3.0) * 0.75);
+        let u = j as f32 / 4.0 - 1.0;
+        Vec3::new(1.15 + 0.5 * t, 0.018 * (1.0 - u * u), u * w)
+    });
+    s.build()
+}
+
+/// Workbench standing in the cell 0..1.
+pub fn workbench() -> Mesh {
+    let mut s = Shape::new();
+    s.color = LIGHT_WOOD;
+    for i in 0..3 {
+        let z = 0.18 + 0.32 * i as f32;
+        s.rounded_box(Vec3::new(0.5, 0.9, z), Vec3::new(1.0, 0.11, 0.312), 0.03);
+    }
+    s.color = WOOD;
+    // Turned legs.
+    for (x, z) in [(0.14, 0.14), (0.86, 0.14), (0.14, 0.86), (0.86, 0.86)] {
+        let lean = Vec3::new((x - 0.5) * 0.1, 0.0, (z - 0.5) * 0.1);
+        s.tube(&curve(26, |t| {
+            let belly = 0.02 * (t * PI * 3.0).sin().abs() + 0.012 * (t * PI).sin();
+            let foot = if t < 0.08 { 0.018 } else { 0.0 };
+            (Vec3::new(x, t * 0.86, z) + lean * (1.0 - t), 0.038 + belly + foot)
+        }));
+    }
+    s.color = DARK_WOOD;
+    // Arched braces under the top, and a shelf.
+    for z in [0.14, 0.86] {
+        s.tube(&curve(16, |t| (Vec3::new(0.14 + 0.72 * t, 0.62 + 0.2 * (t * PI).sin(), z), 0.028)));
+    }
+    s.color = WOOD;
+    s.rounded_box(Vec3::new(0.5, 0.24, 0.5), Vec3::new(0.78, 0.05, 0.72), 0.022);
+    // A vise at the front and a mallet on top.
+    s.color = DARK_WOOD;
+    s.rounded_box(Vec3::new(0.3, 0.86, 1.0), Vec3::new(0.34, 0.16, 0.06), 0.028);
+    s.color = IRON;
+    s.grain = false;
+    s.tube(&[(Vec3::new(0.3, 0.84, 0.9), 0.02), (Vec3::new(0.3, 0.84, 1.08), 0.02)]);
+    s.tube(&[(Vec3::new(0.2, 0.84, 1.08), 0.011), (Vec3::new(0.4, 0.84, 1.08), 0.011)]);
+    s.grain = true;
+    s.color = LIGHT_WOOD;
+    s.tube(&[(Vec3::new(0.48, 0.98, 0.3), 0.017), (Vec3::new(0.8, 0.98, 0.52), 0.02)]);
+    s.color = DARK_WOOD;
+    s.tube(&curve(6, |t| {
+        let along = Vec3::new(-0.56, 0.0, 0.83) * (t - 0.5) * 0.2;
+        (Vec3::new(0.48, 1.0, 0.3) + along, 0.046 + 0.008 * (t * PI).sin())
+    }));
+    s.build()
+}
+
+/// A tool; the hand holds it at the origin, the handle points up, the working end to -z.
+pub fn tool(tool: Tool, stuff: Stuff) -> Mesh {
+    let mut s = Shape::new();
+    s.color = WOOD;
+    s.tube(&curve(12, |t| {
+        // Slightly curved, thicker at the end of the grip.
+        (Vec3::new(0.0, t * 0.62 - 0.12, 0.02 * (t * PI).sin()), 0.017 + 0.007 * (1.0 - t).powf(3.0))
+    }));
+    (s.color, s.grain) = match stuff {
+        Stuff::Wood => (LIGHT_WOOD, true),
+        Stuff::Stone => (STONE, false),
+    };
+    match tool {
+        Tool::Pickaxe => s.tube(&curve(20, |t| {
+            let a = (t * 2.0 - 1.0) * 0.62;
+            let thick = 0.008 + 0.028 * (1.0 - (t * 2.0 - 1.0).abs().powf(1.6));
+            (Vec3::new(0.0, 0.05 + 0.43 * a.cos(), 0.43 * a.sin()), thick)
+        })),
+        Tool::Axe => {
+            for side in [-1.0, 1.0] {
+                s.surface(12, 11, |i, j| {
+                    let t = i as f32 / 11.0;
+                    let u = j as f32 / 5.0 - 1.0;
+                    let half = 0.045 + 0.075 * t.powf(1.7);
+                    let edge = 0.2 * t - 0.035 * t * u * u;
+                    let thick = 0.026 * (1.0 - t.powf(1.5)) * (1.0 - 0.3 * u * u) + 0.001;
+                    Vec3::new(side * thick, 0.42 + u * half, 0.035 - edge)
+                });
+            }
+        }
+        Tool::Shovel => {
+            for back in [0.0, 0.012] {
+                s.surface(14, 11, |i, j| {
+                    let t = i as f32 / 13.0;
+                    let u = j as f32 / 5.0 - 1.0;
+                    let half = 0.085 * (1.0 - (2.0 * t - 0.85).abs().powf(4.0) * 0.55).max(0.05);
+                    let hollow = 0.03 * (1.0 - u * u) * (t * PI).sin() + back;
+                    Vec3::new(u * half, 0.46 + 0.25 * t, hollow)
+                });
+            }
+        }
+    }
+    s.build()
+}

@@ -6,6 +6,7 @@ use bricks_world::save::{Edits, Save};
 
 use crate::boat::Ship;
 use crate::config::Settings;
+use crate::inventory::Bag;
 use crate::pause::Pause;
 use crate::player::{Mode, Player};
 use crate::sky::DayTime;
@@ -73,6 +74,7 @@ fn autosave(
     day: Res<DayTime>,
     ship: Res<Ship>,
     pause: Res<Pause>,
+    bag: Res<Bag>,
     mut state: ResMut<SaveState>,
 ) {
     state.since += clock.dt;
@@ -91,6 +93,8 @@ fn autosave(
         hours: Some(day.hours),
         boat: ship.boat.map(|b| [b.pos[0], b.pos[1], b.yaw]),
         aboard: player.mode == Mode::Boat,
+        inventory: bag.items.clone(),
+        skills: bag.skills,
     };
     state.failed = !store(&slot(&settings), &save.write(&blocks.0.edits));
     state.count += 1;

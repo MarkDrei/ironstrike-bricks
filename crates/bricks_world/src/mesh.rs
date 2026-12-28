@@ -69,7 +69,7 @@ pub fn mesh_chunk(chunk: &Chunk, outside: impl Fn(i32, i32, i32) -> Block) -> Ch
             outside(x, y, z)
         }
     };
-    let solid = |p: [i32; 3]| at(p).is_solid();
+    let solid = |p: [i32; 3]| at(p).is_cube();
 
     let mut mesh = ChunkMesh::default();
     if chunk.is_empty() {
@@ -79,17 +79,17 @@ pub fn mesh_chunk(chunk: &Chunk, outside: impl Fn(i32, i32, i32) -> Block) -> Ch
         for z in 0..s {
             for x in 0..s {
                 let block = chunk.get(x as usize, y as usize, z as usize);
-                if block == Block::Air {
+                let water = block == Block::Water;
+                if !water && !block.is_cube() {
                     continue;
                 }
-                let water = block == Block::Water;
                 let m = if water { &mut mesh.water } else { &mut mesh.solid };
                 let p = [x, y, z];
                 let base = block.linear();
                 for &(n, u, v) in &FACES {
                     let front = add(p, n);
                     let next = at(front);
-                    if next.is_solid() || water && next == Block::Water {
+                    if next.is_cube() || water && next == Block::Water {
                         continue;
                     }
                     let first = m.positions.len() as u32;
@@ -205,6 +205,14 @@ mod tests {
         assert_eq!(m.water.face_count(), 3 * 4 - 1 + 1);
         // The stone is visible through the water; its bottom touches sand.
         assert_eq!(m.solid.face_count(), 5);
+    }
+
+    #[test]
+    fn models_are_not_meshed_and_hide_nothing() {
+        let mut c = Chunk::default();
+        c.set(4, 4, 4, Block::Stone);
+        c.set(4, 5, 4, Block::Workbench);
+        assert_eq!(mesh_chunk(&c, air).solid.face_count(), 6);
     }
 
     #[test]

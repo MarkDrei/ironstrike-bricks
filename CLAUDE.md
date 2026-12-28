@@ -49,15 +49,19 @@ features and keep its status table current; brainstorm open points with the user
   "Welt -/+" change the parallel world at the same position, unless something solid was built there. Unlocking
   and carry limits are not built yet. Fog closes and opens while the new world loads (`sky.rs`, `sight`).
 - Swimming: floats by itself, Shift / Down dives, jump against a bank climbs out.
-- Building (`hotbar.rs`, `mining.rs`): 9 block types, unlimited supply; PC right click, 1-9 or wheel;
+- Building (`hotbar.rs`, `mining.rs`): the bar is the first row of the bag; PC right click, 1-9 or wheel;
   phone short tap (< 0.25 s, still), tap a slot. Never inside the player's own body.
+- Player menu (`inventory.rs`): I, Tab, button "Tasche" or using a workbench; skills, bag, crafting side by side.
+  Items, recipes and the bag live in `bricks_world::items`; mined blocks go into the bag, a full bag stops mining.
+- Skills grow by use (user decision, like the old Elder Scrolls games): `bricks_world::skills`, one per tool
+  type plus running, swimming, rowing. Right tool and level make breaking faster (`Block::hand_seconds`, `tool`).
 - Phone: landscape, overlay controller: floating stick left, drag right half to look, buttons
   right (jump/up, down, fly toggle). Fullscreen button locks landscape where supported.
 
 ## Blocks, world data, saving
 - Endless world, water surface at y = 0 everywhere. y from -64 (bedrock) to 159 (build limit), slate below
   ~-36, stone with granite and gravel pockets, 3-5 soil. Mining: aim (PC crosshair / touch hold still),
-  reach 5 m, break time per block type (`Block::break_seconds`), bedrock unbreakable. Block numbers are
+  reach 5 m, break time per block type (`Block::hand_seconds`), bedrock unbreakable. Block numbers are
   saved: only append to the enum.
 - `river.rs`: river net from the seed alone (same in all parallel worlds): jittered diamond lattice, land
   ~960 m across (user: about 5x the first world), some cells are lakes. `generate.rs`: land from seed + world
@@ -102,7 +106,15 @@ features and keep its status table current; brainstorm open points with the user
   `/help`, `/spawn boat|fire`, `/set mining|time|timespeed <n>`. New test switches go here (user wish
   2026-12-28), not on new keys; only add what is needed.
 
+## Models
+- The world is blocks, but things in it need not be (user decision 2026-12-28): workbench, boat and tools are
+  smooth models built from curves in `shapes.rs` (one wood material, vertex colours), no asset files. Blocks that
+  are models (`!Block::is_cube`) are left out by the mesher and spawned per chunk in `world.rs`.
+- Item pictures are painted at start in `icons.rs`.
+
 ## Testability
+- `capture.cjs shot --do 'give wood 9;KeyI;tap 450 300'` runs commands, keys, taps before the picture;
+  `e2e <web> --only e2eCraft` plays single parts. `window.__bricksUi` has the positions of named buttons.
 - Test mode: `?test&seed=N&step=manual` (web) or `--test --seed N` (native); `view=player`, `fly`,
   `touch` (show overlay), `cam=x,y,z,yaw,pitch`, `time=HH`, `lapse=N` for other test images
   (`view=player` is needed with `cam`, otherwise the camera orbits the start; `world=N`; `boat` starts in

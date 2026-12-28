@@ -28,10 +28,28 @@ pub struct UiHits<'w, 's> {
         ),
         With<Clickable>,
     >,
+    names: Query<
+        'w,
+        's,
+        (&'static Name, &'static UiGlobalTransform, &'static InheritedVisibility),
+        With<Clickable>,
+    >,
     window: Single<'w, 's, &'static Window, With<PrimaryWindow>>,
 }
 
 impl UiHits<'_, '_> {
+    /// Names and centres of the visible buttons as JSON, for the tests.
+    #[allow(dead_code)] // web only
+    pub fn positions(&self) -> String {
+        let scale = self.window.scale_factor();
+        let all: Vec<_> = (self.names.iter())
+            .filter(|(.., visible)| visible.get())
+            .map(|(name, tf, _)| (name, tf.translation / scale))
+            .map(|(name, p)| format!("\"{name}\":[{:.1},{:.1}]", p.x, p.y))
+            .collect();
+        format!("{{{}}}", all.join(","))
+    }
+
     /// The topmost clickable node at a point in window (logical) pixels.
     pub fn at(&self, point: Vec2) -> Option<Entity> {
         let p = point * self.window.scale_factor();
@@ -41,6 +59,20 @@ impl UiHits<'_, '_> {
             .max_by_key(|(.., index)| index.0)
             .map(|(e, ..)| e)
     }
+}
+
+/// Free the mouse for a menu; returns whether it was captured.
+pub fn release(cursor: &mut CursorOptions) -> bool {
+    let was = cursor.grab_mode != CursorGrabMode::None;
+    cursor.grab_mode = CursorGrabMode::None;
+    cursor.visible = true;
+    was
+}
+
+/// Capture the mouse for looking around.
+pub fn capture(cursor: &mut CursorOptions) {
+    cursor.grab_mode = CursorGrabMode::Locked;
+    cursor.visible = false;
 }
 
 pub fn ui_click(

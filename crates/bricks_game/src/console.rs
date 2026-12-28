@@ -3,23 +3,21 @@
 
 use bevy::input::keyboard::{Key, KeyboardInput};
 use bevy::prelude::*;
-use bevy::window::{CursorGrabMode, CursorOptions, PrimaryWindow};
-use bricks_world::Boat;
+use bevy::window::{CursorOptions, PrimaryWindow};
 use bricks_world::console::{Command, Input, choose, complete, help, options, parse};
 
 use crate::boat::Ship;
 use crate::config::Settings;
 use crate::fire::FireParts;
+use crate::inventory::Bag;
 use crate::mining::Mining;
 use crate::player::Player;
 use crate::sky::DayTime;
-use crate::ui::{Clickable, UiClick};
+use crate::ui::{Clickable, UiClick, capture, release};
 use crate::world::Blocks;
 
 /// Answers stay visible this long after the console closed.
 const MESSAGE_SECONDS: f32 = 6.0;
-/// A new boat may appear this far away.
-const BOAT_REACH: f32 = 10.0;
 
 #[derive(Resource, Default)]
 pub struct Console {
@@ -28,6 +26,7 @@ pub struct Console {
     message: String,
     /// Real time at which the message disappears.
     until: f32,
+    fresh: bool,
     /// The mouse was captured before the console opened.
     recapture: bool,
 }
@@ -92,17 +91,20 @@ fn spawn(mut commands: Commands, settings: Res<Settings>) {
 }
 
 impl Console {
+    /// Show a short message for a while.
+    pub fn say(&mut self, message: String) {
+        self.message = message;
+        self.fresh = true;
+    }
+
     fn set_open(&mut self, open: bool, cursor: &mut CursorOptions) {
         self.open = open;
         if open {
             self.input.line = "/".into();
             self.message.clear();
-            self.recapture = cursor.grab_mode != CursorGrabMode::None;
-            cursor.grab_mode = CursorGrabMode::None;
-            cursor.visible = true;
+            self.recapture = release(cursor);
         } else if self.recapture {
-            cursor.grab_mode = CursorGrabMode::Locked;
-            cursor.visible = false;
+            capture(cursor);
         }
     }
 }
@@ -181,7 +183,7 @@ fn run(
     player: Res<Player>,
     blocks: Res<Blocks>,
     fire: Res<FireParts>,
-    time: Res<Time<Real>>,
+    mut bag: ResMut<Bag>,
 ) {
     let world = &blocks.0;
     let [x, _, z] = player.body.pos;
@@ -190,15 +192,10 @@ fn run(
     let (message, done) = match parse(&line) {
         Err(problem) => (problem, false),
         Ok(Command::Help) => (help(), false),
-        Ok(Command::SpawnBoat) => {
-            match Boat::launch(ahead(2.0), player.yaw, BOAT_REACH, &|x, z| world.navigable(x, z)) {
-                Some(boat) => {
-                    ship.boat = Some(boat);
-                    ("Boot liegt im Wasser. Einsteigen: B oder Knopf \"Boot\"".into(), true)
-                }
-                None => (format!("Kein freies Wasser im Umkreis von {BOAT_REACH} m"), false),
-            }
-        }
+        Ok(Command::SpawnBoat) => match ship.place(&player, world) {
+            Ok(()) => ("Boot liegt im Wasser. Einsteigen: B oder Knopf \"Boot\"".into(), true),
+            Err(problem) => (problem, false),
+        },
         Ok(Command::SpawnFire) => {
             let [fx, fz] = ahead(2.5);
             match world.landing([fx, fz], 3.0) {
@@ -208,6 +205,10 @@ fn run(
                 }
                 None => ("Hier ist kein Platz am Boden".into(), false),
             }
+        }
+        Ok(Command::Give(item, n)) => {
+            let left = bag.items.add(item, n);
+            (format!("{}x {} in der Tasche", n - left, item.name()), true)
         }
         Ok(Command::Mining(v)) => {
             mining.factor = v;
@@ -222,8 +223,7 @@ fn run(
             (format!("Tempo der Tageszeit: {v}x"), true)
         }
     };
-    console.message = message;
-    console.until = time.elapsed_secs() + MESSAGE_SECONDS;
+    console.say(message);
     if done {
         console.set_open(false, &mut cursor);
     } else {
@@ -233,12 +233,16 @@ fn run(
 
 fn show(
     mut commands: Commands,
-    console: Res<Console>,
+    mut console: ResMut<Console>,
     time: Res<Time<Real>>,
     panel: Single<(Entity, &mut Visibility), With<Panel>>,
     mut shown: Local<(bool, String, String)>,
 ) {
     let (panel, mut visible) = panel.into_inner();
+    if console.fresh {
+        console.fresh = false;
+        console.until = time.elapsed_secs() + MESSAGE_SECONDS;
+    }
     let message = if console.open || time.elapsed_secs() < console.until { &*console.message } else { "" };
     let now = (console.open, console.input.line.clone(), message.to_string());
     if *shown == now {

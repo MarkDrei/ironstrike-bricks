@@ -6,13 +6,17 @@ mod config;
 mod console;
 mod fire;
 mod gfx;
+mod hand;
 mod hotbar;
 mod hud;
+mod icons;
+mod inventory;
 mod mining;
 mod orbit;
 mod pause;
 mod player;
 mod save;
+mod shapes;
 mod sky;
 mod surface;
 mod testhook;
@@ -55,6 +59,10 @@ fn main() {
         surface::SurfacePlugin,
     ))
     .add_plugins((
+        shapes::ShapesPlugin,
+        icons::IconsPlugin,
+        inventory::InventoryPlugin,
+        hand::HandPlugin,
         gfx::GraphicsPlugin,
         hotbar::HotbarPlugin,
         hud::HudPlugin,

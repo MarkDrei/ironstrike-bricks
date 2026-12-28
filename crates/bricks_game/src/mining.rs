@@ -1,13 +1,19 @@
 //! Breaking and placing blocks: aim (crosshair or touch point), hold until the block's break time
-//! has passed, then it pops away; right click or a short tap places the selected block. Also draws the crosshair and the highlight on the aimed block.
+//! has passed, then it pops away into the bag; right click or a short tap uses the held item. Also
+//! draws the crosshair and the highlight on the aimed block.
 
+use bevy::ecs::system::SystemParam;
 use bevy::light::NotShadowCaster;
 use bevy::prelude::*;
-use bevy::window::PrimaryWindow;
+use bevy::window::{CursorOptions, PrimaryWindow};
 use bricks_world::physics::raycast;
+use bricks_world::{Block, Item, Skill, World};
 
+use crate::boat::Ship;
 use crate::config::Settings;
-use crate::hotbar::{BLOCKS, Hotbar};
+use crate::console::Console;
+use crate::hotbar::Hotbar;
+use crate::inventory::Bag;
 use crate::player::{Controls, MainCamera, Player};
 use crate::touch::TouchState;
 use crate::world::{Blocks, Terrain};
@@ -25,11 +31,25 @@ pub struct Mining {
     /// Blocks broken so far (reported to the tests).
     pub broken: u32,
     pub placed: u32,
+    /// Working on a block right now.
+    pub working: bool,
+}
+
+/// What using the thing in the hand involves.
+#[derive(SystemParam)]
+struct Hands<'w, 's> {
+    controls: Res<'w, Controls>,
+    player: Res<'w, Player>,
+    hotbar: Res<'w, Hotbar>,
+    bag: ResMut<'w, Bag>,
+    ship: ResMut<'w, Ship>,
+    console: ResMut<'w, Console>,
+    cursor: Single<'w, 's, &'static mut CursorOptions, With<PrimaryWindow>>,
 }
 
 impl Default for Mining {
     fn default() -> Self {
-        Self { factor: 1.0, target: None, seconds: 0.0, broken: 0, placed: 0 }
+        Self { factor: 1.0, target: None, seconds: 0.0, broken: 0, placed: 0, working: false }
     }
 }
 
@@ -89,11 +109,9 @@ fn spawn(
 
 fn mine(
     mut commands: Commands,
-    controls: Res<Controls>,
+    mut hands: Hands,
     settings: Res<Settings>,
     touch: Res<TouchState>,
-    player: Res<Player>,
-    hotbar: Res<Hotbar>,
     window: Single<&Window, With<PrimaryWindow>>,
     clock: Res<crate::testhook::SimClock>,
     mut blocks: ResMut<Blocks>,
@@ -113,7 +131,7 @@ fn mine(
     **crosshair = if pc { Visibility::Inherited } else { Visibility::Hidden };
 
     // PC aims through the screen centre all the time; touch only while a finger holds still.
-    let ray = match controls.hold_at.or(controls.tap_at) {
+    let ray = match hands.controls.hold_at.or(hands.controls.tap_at) {
         // The camera's picture may be smaller than the window (graphics option).
         Some(p) => cam
             .viewport_to_world(
@@ -131,16 +149,11 @@ fn mine(
         })
     });
     let target = hit.map(|(block, _)| block);
-    let mining = controls.mine || controls.hold_at.is_some();
+    let mining = hands.controls.mine || hands.controls.hold_at.is_some();
+    state.working = mining && target.is_some();
 
-    if (controls.place || controls.tap_at.is_some())
-        && let Some((_, free)) = hit
-        && blocks.0.block(free[0], free[1], free[2]).is_some_and(|b| !b.is_solid())
-        && !player.body.overlaps(free)
-        && blocks.0.set(free[0], free[1], free[2], BLOCKS[hotbar.selected])
-    {
-        terrain.changed(free);
-        state.placed += 1;
+    if hands.controls.place || hands.controls.tap_at.is_some() {
+        use_item(&mut hands, hit, &mut blocks.0, &mut terrain, &mut state);
     }
 
     if target != state.target || !mining {
@@ -156,15 +169,30 @@ fn mine(
     tf.translation = Vec3::new(t[0] as f32 + 0.5, t[1] as f32 + 0.5, t[2] as f32 + 0.5);
 
     let block = blocks.0.block(t[0], t[1], t[2]).unwrap_or_default();
-    let need = block.break_seconds();
+    let need = block.hand_seconds();
+    let skill = block.tool().map(Skill::from);
+    let tool = match hands.bag.items.slots[hands.hotbar.selected] {
+        Some((Item::Tool(t, stuff), _)) if block.tool() == Some(t) => stuff.speed(),
+        _ => 1.0,
+    };
+    let speed = state.factor * tool * skill.map_or(1.0, |s| hands.bag.skills.factor(s));
     if mining && need.is_some() {
-        state.seconds += clock.dt * state.factor;
+        state.seconds += clock.dt * speed;
     }
     let progress = need.map_or(0.0, |n| (state.seconds / n).min(1.0));
     if let Some(mut m) = materials.get_mut(&mat.0) {
         m.base_color = Color::srgba(0.0, 0.0, 0.0, 0.15 + 0.5 * progress);
     }
     if progress >= 1.0 {
+        // Nothing is lost: with a full bag the block stays.
+        if hands.bag.items.add(Item::Block(block), 1) > 0 {
+            hands.console.say("Die Tasche ist voll".into());
+            state.seconds = 0.0;
+            return;
+        }
+        if let (Some(skill), Some(work)) = (skill, need) {
+            hands.bag.practise(skill, work, &mut hands.console);
+        }
         for cell in blocks.0.dig(t) {
             terrain.changed(cell);
         }
@@ -178,6 +206,44 @@ fn mine(
             NotShadowCaster,
             Pop(0.0),
         ));
+    }
+}
+
+/// Right click or tap: open a workbench, launch the boat, or place the held block.
+fn use_item(
+    hands: &mut Hands,
+    hit: Option<([i32; 3], [i32; 3])>,
+    world: &mut World,
+    terrain: &mut Terrain,
+    state: &mut Mining,
+) {
+    if let Some(([x, y, z], _)) = hit
+        && world.block(x, y, z) == Some(Block::Workbench)
+    {
+        hands.bag.set_open(true, &mut hands.cursor);
+        return;
+    }
+    let slot = hands.hotbar.selected;
+    match hands.bag.items.slots[slot] {
+        Some((Item::Boat, _)) => match hands.ship.launch(&hands.player, world) {
+            Ok(()) => {
+                hands.bag.items.take_one(slot);
+                hands.console.say("Einsteigen: B oder Knopf \"Boot\"".into());
+            }
+            Err(problem) => hands.console.say(problem),
+        },
+        Some((Item::Block(block), _)) => {
+            if let Some((_, free)) = hit
+                && world.block(free[0], free[1], free[2]).is_some_and(|b| !b.is_solid())
+                && !hands.player.body.overlaps(free)
+                && world.set(free[0], free[1], free[2], block)
+            {
+                terrain.changed(free);
+                hands.bag.items.take_one(slot);
+                state.placed += 1;
+            }
+        }
+        _ => {}
     }
 }
 

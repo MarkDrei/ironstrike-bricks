@@ -6,8 +6,9 @@ use std::collections::{BTreeMap, HashMap};
 use std::fmt::Write;
 use std::str::FromStr;
 
+use crate::skills::SKILLS;
 use crate::store::ChunkEdits;
-use crate::{Block, ChunkPos};
+use crate::{Block, ChunkPos, Inventory, Item, Skills};
 
 /// Changes per parallel world and chunk.
 pub type Edits = BTreeMap<i32, HashMap<ChunkPos, ChunkEdits>>;
@@ -24,6 +25,8 @@ pub struct Save {
     pub boat: Option<[f32; 3]>,
     /// The player sits in the boat.
     pub aboard: bool,
+    pub inventory: Inventory,
+    pub skills: Skills,
 }
 
 const DIGITS: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
@@ -49,6 +52,14 @@ impl Save {
         }
         if self.aboard {
             out += "aboard yes\n";
+        }
+        for (i, slot) in self.inventory.slots.iter().enumerate() {
+            if let Some((item, n)) = slot {
+                let _ = writeln!(out, "item {i} {} {n}", item.id());
+            }
+        }
+        for ((_, id, ..), practice) in SKILLS.iter().zip(self.skills.0) {
+            let _ = writeln!(out, "skill {id} {practice}");
         }
         for (world, chunks) in edits {
             for (p, blocks) in chunks {
@@ -79,6 +90,17 @@ impl Save {
                 "hours" => save.hours = Some(rest.parse().ok()?),
                 "boat" => save.boat = Some(numbers(rest)?),
                 "aboard" => save.aboard = true,
+                "item" => {
+                    let [slot, id, n] = rest.split(' ').collect::<Vec<_>>().try_into().ok()?;
+                    let slot = save.inventory.slots.get_mut(slot.parse::<usize>().ok()?)?;
+                    *slot = Item::from_id(id).zip(n.parse().ok());
+                }
+                "skill" => {
+                    let (id, practice) = rest.split_once(' ')?;
+                    if let Some(i) = SKILLS.iter().position(|s| s.1 == id) {
+                        save.skills.0[i] = practice.parse().ok()?;
+                    }
+                }
                 "edits" => {
                     let (place, blocks) = rest.rsplit_once(' ')?;
                     let [world, x, y, z] = numbers(place)?;
@@ -111,7 +133,12 @@ mod tests {
     use super::*;
 
     fn example() -> (Save, Edits) {
+        let mut inventory = Inventory::default();
+        inventory.add(Item::Boat, 2);
+        inventory.add(Item::Block(Block::Wood), 120);
         let save = Save {
+            inventory,
+            skills: Skills([1.5, 0.0, 77.25, 1e4, 0.0, 3.0]),
             seed: u64::MAX - 5,
             world: -2,
             player: Some([1.5, -0.25, 100_000.1, 0.6, -0.15]),

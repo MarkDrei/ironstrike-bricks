@@ -5,16 +5,21 @@ use bevy::input::mouse::AccumulatedMouseMotion;
 use bevy::prelude::*;
 use bevy::window::{CursorGrabMode, CursorOptions, PrimaryWindow};
 use bricks_world::physics::{EYE_HEIGHT, SWIM_FACTOR, WALK_SPEED};
-use bricks_world::{Body, MoveInput};
+use bricks_world::{Body, MoveInput, Skill};
 
 use crate::config::Settings;
+use crate::console::Console;
+use crate::inventory::Bag;
 use crate::save::Loaded;
 use crate::testhook::SimClock;
 use crate::touch::TouchState;
-use crate::ui::{UiClick, ui_click};
+use crate::ui::{UiClick, capture, ui_click};
 use crate::world::{Blocks, Start};
 
 const FLY_SPEED: f32 = 12.0;
+/// Metres for one unit of practice.
+const METRES_RUNNING: f32 = 10.0;
+const METRES_SWIMMING: f32 = 4.0;
 const FAST_FACTOR: f32 = 3.0;
 const SPRINT_FACTOR: f32 = 1.6;
 const MOUSE_SENSITIVITY: f32 = 0.0025;
@@ -139,12 +144,7 @@ pub fn keyboard_mouse(
         && buttons.just_pressed(MouseButton::Left)
         && cursor.grab_mode == CursorGrabMode::None
     {
-        cursor.grab_mode = CursorGrabMode::Locked;
-        cursor.visible = false;
-    }
-    if keys.just_pressed(KeyCode::Escape) {
-        cursor.grab_mode = CursorGrabMode::None;
-        cursor.visible = true;
+        capture(&mut cursor);
     }
     if cursor.grab_mode != CursorGrabMode::None {
         controls.look += motion.delta * MOUSE_SENSITIVITY;
@@ -158,6 +158,8 @@ pub fn move_player(
     controls: Res<Controls>,
     clock: Res<SimClock>,
     blocks: Res<Blocks>,
+    mut bag: ResMut<Bag>,
+    mut console: ResMut<Console>,
 ) {
     let p = &mut *player;
     p.yaw -= controls.look.x;
@@ -184,10 +186,20 @@ pub fn move_player(
             p.swimming = water_depth > 1.0;
             let speed = WALK_SPEED
                 * if controls.fast { SPRINT_FACTOR } else { 1.0 }
-                * if p.swimming { SWIM_FACTOR } else { 1.0 };
+                * if p.swimming {
+                    SWIM_FACTOR * bag.skills.factor(Skill::Swimming)
+                } else {
+                    bag.skills.factor(Skill::Running)
+                };
             let wish = (dir * speed).to_array();
             let input = MoveInput { wish, jump: controls.up, water_depth, dive: controls.down };
             p.body.step(input, dt, &|x, y, z| blocks.solid(x, y, z));
+            let way = (p.body.pos[0] - x).hypot(p.body.pos[2] - z);
+            if p.swimming {
+                bag.practise(Skill::Swimming, way / METRES_SWIMMING, &mut console);
+            } else if p.body.on_ground {
+                bag.practise(Skill::Running, way / METRES_RUNNING, &mut console);
+            }
         }
         // Moved by the boat.
         Mode::Boat => p.swimming = false,

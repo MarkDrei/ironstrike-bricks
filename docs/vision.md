@@ -57,6 +57,27 @@ noch nicht entschieden.
 - [M] In der Heimatwelt sind die Biome mild. Je weiter eine Welt weg ist, desto extremer, und neue Biome
   kommen hinzu.
 
+## Überleben (Nutzer, 2026-12-28)
+- [M] Hunger. Im Startbiom ist er leicht zu stillen: viele Beerensträucher, die nachwachsen (über Nacht oder nach Zeit).
+- [M] Biome haben Parameter, wie viel wovon wächst (Waldichte, Beerensträucher, ...).
+- [M] Unbehagen: steigt nachts draußen, bei Kälte und ohne genug Licht. Wird erst nur gemessen und angezeigt;
+  Auswirkungen werden später festgelegt. Grund für einen Unterschlupf, auch ohne Monster. Später helfen Lampen,
+  warme Kleidung und Ähnliches.
+- [M] Bett: überspringt die Nacht. Fackel: erste baubare Lichtquelle.
+
+## Führung und Geschichte (Nutzer, 2026-12-28)
+- [M] Flaschenpost: Briefe von jemandem, der schon einmal hier war. Er hat Charakter, erzählt von sich und seinen
+  Erlebnissen und gibt klare Tipps, z. B. woraus er eine Werkbank gebaut hat. Keine Rätsel.
+- [M] In Flaschenposten stecken auch Rezepte; vielleicht kommt schon die Werkbank mit der ersten.
+- [M] Der Fährmann: leuchtende Gestalt im Boot auf dem Fluss.
+- [M] Quests lassen sich auswählen, ein Marker zeigt dann die Richtung.
+
+## Zwei Richtungen (Nutzer, 2026-12-28)
+- [M] Welten nach oben (+1, +2, ...) sind immer friedlich und tragen das Hauptspiel.
+- [M] Welten nach unten (-1, -2, ...) sind ein zweites Spiel mit Gegnern, Kampf und Leben, nicht unbedingt kinderfrei.
+  Die erste ist noch sehr einfach. Der Zugang wird später gestaltet; bis dahin direkt über die Konsole.
+- [M] Wer stirbt, wacht am ersten Startpunkt in Welt 0 auf ("böser Traum") und behält vorerst alles.
+
 ## Offene Fragen
 1. Was macht man in den ersten 30 Minuten?
 2. Wie viele Welten: wenige von Hand geprägte oder beliebig viele erzeugte?
@@ -69,14 +90,15 @@ noch nicht entschieden.
 ## Stand gegen Vision (2026-12-28)
 | Baustein | Stand | Es fehlt |
 |---|---|---|
-| Abbauen und Bauen | vorhanden, Vorrat unbegrenzt | Inventar, Holz, Glas, Türen, Formen |
+| Abbauen und Bauen | Inventar, Werkbank, Werkzeuge aus Holz und Stein | Glas, Türen, Formen |
+| Talente | steigen durch Benutzen: Spitzhacke, Schaufel, Axt, Laufen, Schwimmen, Rudern | weitere, Belohnungen |
 | Licht | Tag/Nacht, Feuer als Deko | Lichtquellen zum Setzen |
 | Speichern | automatisch, je Seed ein Spielstand | Neue Welt aus dem Spiel heraus starten |
 | Biome | Steppe, Wald, Berge, Schneeland, Sandmeer; in fernen Welten Eisfeld und Aschenland | Inhalt, Hürden |
 | Bewohner | nichts | Raumerkennung, Figuren, Wünsche |
 | Welt | endlos | |
 | Wasser und Flüsse | Flussnetz, Seen, Schwimmen, Strömung fürs Boot | |
-| Schiffe | ein Ruderboot (Konsole: `/spawn boat`), Strömung | Bauen, weitere Typen, Fracht |
+| Schiffe | ein Ruderboot, an der Werkbank baubar, Strömung | weitere Typen, Fracht |
 | Parallele Welten | Wechsel im Boot, zum Testen sofort möglich, beliebig viele Welten | Freischalten, Mitnahme-Regeln |
 | Druck durch Klima | nichts | Temperatur, Ausrüstung |
 | Fliegen | immer möglich, zum Testen | Kreativmodus davon trennen |

@@ -8,7 +8,8 @@ use bevy::window::{CursorGrabMode, CursorOptions, PrimaryWindow};
 use bevy::winit::{UpdateMode, WinitSettings};
 
 use crate::config::Settings;
-use crate::ui::{Clickable, UiClick};
+use crate::inventory::Bag;
+use crate::ui::{Clickable, UiClick, release};
 
 #[derive(Resource, Default)]
 pub struct Pause(pub bool);
@@ -43,6 +44,7 @@ fn spawn(mut commands: Commands, settings: Res<Settings>) {
                 ..default()
             },
             Clickable,
+            Name::new("pause"),
             PauseButton,
         ));
     }
@@ -76,6 +78,7 @@ fn pause(
     click: Res<UiClick>,
     buttons: Query<(), With<PauseButton>>,
     settings: Res<Settings>,
+    bag: Res<Bag>,
     window: Single<(&Window, &mut CursorOptions), With<PrimaryWindow>>,
     mut state: ResMut<Pause>,
     mut winit: ResMut<WinitSettings>,
@@ -97,15 +100,15 @@ fn pause(
                 touches.clear_just_pressed(id);
             }
         }
-    } else if keys.just_pressed(KeyCode::Escape) || !settings.test && lost_focus(window, locked) {
+    } else if keys.just_pressed(KeyCode::Escape) && !bag.open || !settings.test && lost_focus(window, locked)
+    {
         state.0 = true;
     }
     if state.0 == was {
         return;
     }
     if state.0 {
-        cursor.grab_mode = CursorGrabMode::None;
-        cursor.visible = true;
+        release(&mut cursor);
         // Only wake up for input.
         let sleep = UpdateMode::reactive_low_power(Duration::from_secs(3600));
         *winit = WinitSettings { focused_mode: sleep, unfocused_mode: sleep };

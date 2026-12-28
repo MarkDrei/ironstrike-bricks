@@ -1,3 +1,5 @@
+use crate::items::Tool;
+
 /// One block type. Stored as a single byte per block.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
 #[repr(u8)]
@@ -25,12 +27,15 @@ pub enum Block {
     Sandstone,
     Ice,
     Ash,
+    Planks,
+    /// Stands in its cell as a 3D model, not as a cube.
+    Workbench,
 }
 
 impl Block {
     /// The block with this number, the reverse of `block as u8`.
     pub fn from_number(n: u8) -> Option<Block> {
-        const ALL: [Block; 19] = [
+        const ALL: [Block; 21] = [
             Block::Air,
             Block::Grass,
             Block::Dirt,
@@ -50,11 +55,18 @@ impl Block {
             Block::Sandstone,
             Block::Ice,
             Block::Ash,
+            Block::Planks,
+            Block::Workbench,
         ];
         ALL.get(n as usize).copied()
     }
 
-    /// Whether the block fills its cell and hides the faces of its neighbours.
+    /// Whether the block is a cube that hides the faces of its neighbours.
+    pub fn is_cube(self) -> bool {
+        self.is_solid() && self != Block::Workbench
+    }
+
+    /// Whether the block stops the player.
     pub fn is_solid(self) -> bool {
         !matches!(self, Block::Air | Block::Water)
     }
@@ -81,46 +93,45 @@ impl Block {
             Block::Sandstone => [196, 170, 116],
             Block::Ice => [160, 204, 236],
             Block::Ash => [78, 72, 74],
+            Block::Planks | Block::Workbench => [176, 130, 80],
         }
     }
 
-    /// Name shown to the player.
-    pub fn name(self) -> &'static str {
-        match self {
-            Block::Air => "Luft",
-            Block::Grass => "Gras",
-            Block::Dirt => "Erde",
-            Block::Stone => "Stein",
-            Block::Sand => "Sand",
-            Block::Snow => "Schnee",
-            Block::Gravel => "Kies",
-            Block::Granite => "Granit",
-            Block::Slate => "Schiefer",
-            Block::Bedrock => "Grundgestein",
-            Block::Water => "Wasser",
-            Block::DryGrass => "Steppengras",
-            Block::Wood => "Holz",
-            Block::Leaves => "Laub",
-            Block::Needles => "Nadeln",
-            Block::Cactus => "Kaktus",
-            Block::Sandstone => "Sandstein",
-            Block::Ice => "Eis",
-            Block::Ash => "Asche",
-        }
+    /// Seconds to break it with bare hands; `None` = unbreakable.
+    pub fn hand_seconds(self) -> Option<f32> {
+        Some(match self {
+            Block::Air | Block::Bedrock | Block::Water => return None,
+            Block::Leaves | Block::Needles => 0.3,
+            Block::Snow => 0.6,
+            Block::Sand | Block::Ash => 0.8,
+            Block::Dirt | Block::Cactus => 0.9,
+            Block::Grass | Block::DryGrass => 1.0,
+            Block::Gravel => 1.3,
+            Block::Workbench => 1.5,
+            Block::Planks => 2.0,
+            Block::Wood | Block::Ice => 3.0,
+            Block::Sandstone => 4.0,
+            Block::Stone => 6.0,
+            Block::Granite => 8.0,
+            Block::Slate => 9.0,
+        })
     }
 
-    /// Seconds of holding to break it; `None` = unbreakable.
-    pub fn break_seconds(self) -> Option<f32> {
+    /// The tool that helps, and the skill that breaking it trains.
+    pub fn tool(self) -> Option<Tool> {
         match self {
-            Block::Air | Block::Bedrock | Block::Water => None,
-            Block::Snow | Block::Leaves | Block::Needles => Some(0.3),
-            Block::Dirt | Block::Sand | Block::Ash | Block::Cactus => Some(0.5),
-            Block::Grass | Block::DryGrass | Block::Gravel => Some(0.6),
-            Block::Wood | Block::Ice => Some(1.0),
-            Block::Sandstone => Some(1.2),
-            Block::Stone => Some(1.5),
-            Block::Granite => Some(1.8),
-            Block::Slate => Some(2.2),
+            Block::Stone | Block::Granite | Block::Slate | Block::Sandstone | Block::Ice => {
+                Some(Tool::Pickaxe)
+            }
+            Block::Dirt
+            | Block::Grass
+            | Block::DryGrass
+            | Block::Sand
+            | Block::Snow
+            | Block::Gravel
+            | Block::Ash => Some(Tool::Shovel),
+            Block::Wood | Block::Planks | Block::Workbench | Block::Cactus => Some(Tool::Axe),
+            _ => None,
         }
     }
 
@@ -141,7 +152,7 @@ mod tests {
     #[test]
     fn numbers_round_trip() {
         let all: Vec<Block> = (0..=255).map_while(Block::from_number).collect();
-        assert_eq!(all.last(), Some(&Block::Ash), "add new blocks to from_number");
+        assert_eq!(all.last(), Some(&Block::Workbench), "add new blocks to from_number");
         assert!(all.iter().enumerate().all(|(i, &b)| b as usize == i));
     }
 
