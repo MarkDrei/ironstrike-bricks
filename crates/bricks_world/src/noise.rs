@@ -36,6 +36,17 @@ pub fn value2(seed: u64, x: f32, z: f32) -> f32 {
     top + (bottom - top) * tz
 }
 
+/// 3D value noise in 0.0..1.0 with lattice spacing 1 (for pockets of ore-like blocks).
+pub fn value3(seed: u64, x: f32, y: f32, z: f32) -> f32 {
+    let (x0, y0, z0) = (x.floor(), y.floor(), z.floor());
+    let (tx, ty, tz) = (smooth(x - x0), smooth(y - y0), smooth(z - z0));
+    let (ix, iy, iz) = (x0 as i32, y0 as i32, z0 as i32);
+    let h = |dx: i32, dy: i32, dz: i32| hash2(seed ^ hash64((iy + dy) as u32 as u64), ix + dx, iz + dz);
+    let lerp = |a: f32, b: f32, t: f32| a + (b - a) * t;
+    let plane = |dy: i32| lerp(lerp(h(0, dy, 0), h(1, dy, 0), tx), lerp(h(0, dy, 1), h(1, dy, 1), tx), tz);
+    lerp(plane(0), plane(1), ty)
+}
+
 /// Fractal sum of `octaves` value-noise layers, normalised to 0.0..1.0.
 pub fn fbm2(seed: u64, x: f32, z: f32, octaves: u32) -> f32 {
     let (mut sum, mut amp, mut freq, mut norm) = (0.0, 1.0, 1.0, 0.0);
@@ -68,6 +79,15 @@ mod tests {
         let a: Vec<f32> = (0..20).map(|i| value2(1, i as f32 * 0.5, 0.3)).collect();
         let b: Vec<f32> = (0..20).map(|i| value2(2, i as f32 * 0.5, 0.3)).collect();
         assert_ne!(a, b);
+    }
+
+    #[test]
+    fn value3_in_range_and_continuous() {
+        for i in 0..500 {
+            let v = value3(3, i as f32 * 0.31, i as f32 * -0.17, 2.5);
+            assert!((0.0..=1.0).contains(&v));
+        }
+        assert!((value3(3, 1.0, 4.999_99, 2.0) - value3(3, 1.0, 5.000_01, 2.0)).abs() < 1e-3);
     }
 
     #[test]

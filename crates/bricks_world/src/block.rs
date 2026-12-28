@@ -9,6 +9,12 @@ pub enum Block {
     Stone,
     Sand,
     Snow,
+    Gravel,
+    Granite,
+    /// Dark stone deep down.
+    Slate,
+    /// World floor, cannot be broken.
+    Bedrock,
 }
 
 impl Block {
@@ -26,6 +32,23 @@ impl Block {
             Block::Stone => [125, 125, 125],
             Block::Sand => [219, 207, 163],
             Block::Snow => [240, 244, 250],
+            Block::Gravel => [131, 125, 119],
+            Block::Granite => [154, 108, 92],
+            Block::Slate => [72, 74, 84],
+            Block::Bedrock => [40, 40, 44],
+        }
+    }
+
+    /// Seconds of holding to break it; `None` = unbreakable.
+    pub fn break_seconds(self) -> Option<f32> {
+        match self {
+            Block::Air | Block::Bedrock => None,
+            Block::Snow => Some(0.3),
+            Block::Dirt | Block::Sand => Some(0.5),
+            Block::Grass | Block::Gravel => Some(0.6),
+            Block::Stone => Some(1.5),
+            Block::Granite => Some(1.8),
+            Block::Slate => Some(2.2),
         }
     }
 

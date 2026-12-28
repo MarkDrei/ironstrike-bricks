@@ -45,6 +45,10 @@ pub struct Controls {
     pub down: bool,
     pub fast: bool,
     pub toggle_fly: bool,
+    /// Mine the block under the screen centre (PC crosshair).
+    pub mine: bool,
+    /// Mine the block under this screen point (touch hold).
+    pub hold_at: Option<Vec2>,
 }
 
 #[derive(Component)]
@@ -108,10 +112,11 @@ fn keyboard_mouse(
     }
     if cursor.grab_mode != CursorGrabMode::None {
         controls.look += motion.delta * MOUSE_SENSITIVITY;
+        controls.mine = buttons.pressed(MouseButton::Left) && !buttons.just_pressed(MouseButton::Left);
     }
 }
 
-fn move_player(
+pub fn move_player(
     mut player: ResMut<Player>,
     controls: Res<Controls>,
     clock: Res<SimClock>,

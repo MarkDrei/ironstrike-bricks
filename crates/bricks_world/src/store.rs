@@ -17,19 +17,17 @@ impl World {
         self.chunks.get(&pos)
     }
 
-    pub fn len(&self) -> usize {
-        self.chunks.len()
-    }
-
-    pub fn is_empty(&self) -> bool {
-        self.chunks.is_empty()
-    }
-
     /// Chunk position and local coordinates of a world block position.
     pub fn split(x: i32, y: i32, z: i32) -> (ChunkPos, [usize; 3]) {
         let s = CHUNK_SIZE as i32;
         let pos = ChunkPos::new(x.div_euclid(s), y.div_euclid(s), z.div_euclid(s));
         (pos, [x.rem_euclid(s) as usize, y.rem_euclid(s) as usize, z.rem_euclid(s) as usize])
+    }
+
+    /// Change a block; returns false where no chunk is loaded.
+    pub fn set(&mut self, x: i32, y: i32, z: i32, block: Block) -> bool {
+        let (pos, [lx, ly, lz]) = Self::split(x, y, z);
+        self.chunks.get_mut(&pos).map(|c| c.set(lx, ly, lz, block)).is_some()
     }
 
     /// Block at a world position; `None` where no chunk is loaded.
@@ -58,5 +56,8 @@ mod tests {
         assert_eq!(w.block(-1, 0, 0), Some(Block::Sand));
         assert_eq!(w.block(-2, 0, 0), Some(Block::Air));
         assert_eq!(w.block(0, 0, 0), None);
+        assert!(w.set(-2, 0, 0, Block::Dirt));
+        assert_eq!(w.block(-2, 0, 0), Some(Block::Dirt));
+        assert!(!w.set(0, 0, 0, Block::Dirt));
     }
 }

@@ -2,6 +2,10 @@
 
 Lasting decisions and working rules for this repo (project brief of 2026-12-28, plus later user decisions).
 
+## Code style
+- Apply the ponytail skill (`.claude/skills/ponytail`, from DietrichGebert/ponytail, MIT) to all work in
+  this repo: smallest complete change, no unrequested abstractions, keep the code lean (user's wish).
+
 ## Goal
 A block-world game in Rust: a very large, procedurally generated world of blocks (in the spirit of
 block-building games, but our own). Web version plus a Windows download. Single player only.
@@ -37,6 +41,22 @@ block-building games, but our own). Web version plus a Windows download. Single 
 - PC: WASD, mouse look (click captures the mouse), Space jump/up, Shift down, Ctrl fast, F fly.
 - Phone: landscape, overlay controller: floating stick left, drag right half to look, buttons
   right (jump/up, down, fly toggle). Fullscreen button locks landscape where supported.
+
+## Blocks, world data, saving
+- World 6×6×4 chunks (128 m deep): bedrock at y = 0, slate below ~y 24, stone with granite and
+  gravel pockets, 3–5 dirt, grass/sand/snow on top. Mining: aim (PC crosshair / touch hold still),
+  reach 5 m, break time per block type (`Block::break_seconds`), bedrock unbreakable.
+- RAM: 1 byte per block; chunks of one block type (air above, solid stone below) are
+  `Chunk::Uniform` (1 byte instead of 32 KiB).
+- Saving (not built yet): the terrain is deterministic from the seed, so a save is the seed plus the
+  changed blocks only: per chunk a list of (local index u16, block u8) = 3 bytes per edit, compressed.
+  Upgrade to 4-bit palettes per chunk only if RAM becomes a problem in the endless world.
+
+## Lighting
+- Day/night (`sky.rs`, 10 min per day, T fast-forwards, `time=` sets the start hour): one
+  shadow-casting directional light is sun or moon; sky, fog and ambient follow the sun height
+  (warm and long shadows at dawn and dusk). HDR + bloom. Campfires (`fire.rs`): flickering
+  shadow-casting point lights. Fires are decoration entities, not blocks (yet).
 
 ## Testability
 - Test mode: `?test&seed=N&step=manual` (web) or `--test --seed N` (native); `view=player`, `fly`,

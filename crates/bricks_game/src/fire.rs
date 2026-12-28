@@ -1,0 +1,112 @@
+//! Campfires near the start: glowing flames and a flickering, shadow-casting point light.
+
+use bevy::light::NotShadowCaster;
+use bevy::prelude::*;
+use bricks_world::Generator;
+use bricks_world::noise::value2;
+
+use crate::config::Settings;
+use crate::testhook::SimClock;
+use crate::world::world_center;
+
+/// Fire spots relative to the start point, in blocks (x, z).
+const SPOTS: [(i32, i32); 3] = [(-5, -6), (3, -9), (-2, -15)];
+const LUMENS: f32 = 400_000.0;
+
+#[derive(Component)]
+struct Flicker {
+    seed: u64,
+    base: Vec3,
+}
+
+#[derive(Component)]
+struct Flame {
+    seed: u64,
+}
+
+pub struct FirePlugin;
+
+impl Plugin for FirePlugin {
+    fn build(&self, app: &mut App) {
+        app.add_systems(Startup, spawn).add_systems(Update, flicker);
+    }
+}
+
+fn spawn(
+    mut commands: Commands,
+    settings: Res<Settings>,
+    mut meshes: ResMut<Assets<Mesh>>,
+    mut materials: ResMut<Assets<StandardMaterial>>,
+) {
+    let generator = Generator::new(settings.seed);
+    let c = world_center();
+    let log = meshes.add(Cuboid::new(1.0, 0.16, 0.16));
+    let wood = materials.add(Color::srgb(0.25, 0.15, 0.08));
+    let flame = meshes.add(Cuboid::from_length(0.22));
+    let colors =
+        [LinearRgba::rgb(12.0, 3.0, 0.4), LinearRgba::rgb(16.0, 7.0, 1.0), LinearRgba::rgb(10.0, 2.0, 0.2)];
+    let flame_mats: Vec<_> = colors
+        .map(|e| materials.add(StandardMaterial { base_color: Color::BLACK, emissive: e, ..default() }))
+        .into();
+
+    for (i, (dx, dz)) in SPOTS.into_iter().enumerate() {
+        let (x, z) = (c.x as i32 + dx, c.z as i32 + dz);
+        let y = generator.height(x, z) + 1;
+        let seed = i as u64 * 17;
+        commands
+            .spawn((Transform::from_xyz(x as f32 + 0.5, y as f32, z as f32 + 0.5), Visibility::default()))
+            .with_children(|fire| {
+                for angle in [0.6f32, -0.6] {
+                    fire.spawn((
+                        Mesh3d(log.clone()),
+                        MeshMaterial3d(wood.clone()),
+                        Transform::from_xyz(0.0, 0.08, 0.0).with_rotation(Quat::from_rotation_y(angle)),
+                        NotShadowCaster,
+                    ));
+                }
+                for (k, m) in flame_mats.iter().enumerate() {
+                    let off = Vec3::new((k as f32 - 1.0) * 0.12, 0.3, (k % 2) as f32 * 0.1 - 0.05);
+                    fire.spawn((
+                        Mesh3d(flame.clone()),
+                        MeshMaterial3d(m.clone()),
+                        Transform::from_translation(off),
+                        NotShadowCaster,
+                        Flame { seed: seed + k as u64 + 1 },
+                    ));
+                }
+                let base = Vec3::new(0.0, 0.7, 0.0);
+                fire.spawn((
+                    PointLight {
+                        color: Color::srgb(1.0, 0.55, 0.2),
+                        intensity: LUMENS,
+                        range: 24.0,
+                        radius: 0.15,
+                        shadow_maps_enabled: true,
+                        ..default()
+                    },
+                    Transform::from_translation(base),
+                    Flicker { seed, base },
+                ));
+            });
+    }
+}
+
+fn flicker(
+    clock: Res<SimClock>,
+    mut lights: Query<(&Flicker, &mut PointLight, &mut Transform), Without<Flame>>,
+    mut flames: Query<(&Flame, &mut Transform), Without<Flicker>>,
+) {
+    let t = clock.seconds;
+    for (f, mut light, mut tf) in &mut lights {
+        // Slow breathing plus fast crackle.
+        let n = 0.6 * value2(f.seed, t * 5.0, 0.5) + 0.4 * value2(f.seed + 7, t * 17.0, 0.5);
+        light.intensity = LUMENS * (0.55 + 0.7 * n);
+        let jitter =
+            Vec3::new(value2(f.seed + 3, t * 6.0, 0.0) - 0.5, 0.0, value2(f.seed + 5, t * 6.0, 0.0) - 0.5);
+        tf.translation = f.base + jitter * 0.12;
+    }
+    for (f, mut tf) in &mut flames {
+        let n = value2(f.seed, t * 9.0, 0.5);
+        tf.scale = Vec3::new(1.0 - 0.3 * n, 0.7 + 1.3 * n, 1.0 - 0.3 * n);
+    }
+}

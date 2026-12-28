@@ -5,6 +5,7 @@ use bevy::prelude::*;
 
 use crate::config::Settings;
 use crate::player::{Mode, Player};
+use crate::sky::DayTime;
 use crate::touch::TouchState;
 use crate::world::WorldProgress;
 
@@ -44,6 +45,7 @@ fn update(
     settings: Res<Settings>,
     player: Res<Player>,
     touch: Res<TouchState>,
+    day: Res<DayTime>,
     mut text: Single<&mut Text, With<HudText>>,
 ) {
     // In test mode the FPS number would make screenshots differ, so it is hidden.
@@ -60,14 +62,16 @@ fn update(
         Some(_) => format!("Welt {} Chunks", progress.total),
         None => format!("Lade {}/{}", progress.done, progress.total),
     };
-    let mut line = format!("{fps} | {load} | Seed {}", settings.seed);
+    let (h, m) = (day.hours as u32, (day.hours.fract() * 60.0) as u32);
+    let mut line = format!("{fps} | {h:02}:{m:02} Uhr | {load} | Seed {}", settings.seed);
     if !settings.orbit_view {
         let [x, y, z] = player.body.pos;
         let mode = if player.mode == Mode::Walk { "Laufen" } else { "Fliegen" };
         line += &format!("\n{mode} | X {x:.0} Y {y:.1} Z {z:.0}");
         if !touch.seen {
             line += "\nKlick: Maus fangen, Esc: loslassen | WASD | Leertaste: Springen/Hoch | F: Fliegen \
-                     | Shift: Runter | Strg: schnell";
+                     | Shift: Runter | Strg: schnell\
+                     \nLinke Maustaste halten: Block abbauen | T halten: Zeit vorspulen";
         }
     }
     if text.0 != line {

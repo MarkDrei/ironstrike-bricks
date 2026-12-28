@@ -21,6 +21,8 @@ pub struct Settings {
     pub start_flying: bool,
     /// Show the touch overlay from the start (`touch`), e.g. for screenshots.
     pub touch_ui: bool,
+    /// Time of day at start in hours (`time=20.5`).
+    pub start_hour: f32,
 }
 
 impl Default for Settings {
@@ -32,6 +34,7 @@ impl Default for Settings {
             orbit_view: false,
             start_flying: false,
             touch_ui: false,
+            start_hour: 7.0,
         }
     }
 }
@@ -46,6 +49,11 @@ impl Settings {
             "view" => self.orbit_view = value == Some("orbit"),
             "fly" => self.start_flying = value.is_none_or(|v| v != "0"),
             "touch" => self.touch_ui = value.is_none_or(|v| v != "0"),
+            "time" => {
+                if let Some(h) = value.and_then(|v| v.parse::<f32>().ok()) {
+                    self.start_hour = h.rem_euclid(24.0);
+                }
+            }
             "seed" => {
                 if let Some(seed) = value.and_then(|v| v.parse().ok()) {
                     self.seed = seed;
@@ -61,7 +69,7 @@ impl Settings {
         let mut s = Self::default();
         let search = web_sys::window().and_then(|w| w.location().search().ok()).unwrap_or_default();
         if let Ok(params) = web_sys::UrlSearchParams::new_with_str(&search) {
-            for key in ["test", "view", "fly", "touch", "seed", "step"] {
+            for key in ["test", "view", "fly", "touch", "time", "seed", "step"] {
                 if params.has(key) {
                     let v = params.get(key);
                     let v = v.as_deref().filter(|v| !v.is_empty());

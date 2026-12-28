@@ -25,14 +25,17 @@ impl ChunkPos {
 }
 
 /// A cube of CHUNK_SIZE³ blocks, indexed by local coordinates 0..CHUNK_SIZE.
+/// Chunks of a single block type (all air above ground, all stone deep down) take 1 byte
+/// instead of 32 KiB; they turn dense on the first differing `set`.
 #[derive(Clone)]
-pub struct Chunk {
-    blocks: Box<[Block]>,
+pub enum Chunk {
+    Uniform(Block),
+    Dense(Box<[Block]>),
 }
 
 impl Default for Chunk {
     fn default() -> Self {
-        Self { blocks: vec![Block::Air; VOLUME].into_boxed_slice() }
+        Chunk::Uniform(Block::Air)
     }
 }
 
@@ -45,31 +48,35 @@ impl Chunk {
 
     #[inline]
     pub fn get(&self, x: usize, y: usize, z: usize) -> Block {
-        self.blocks[Self::index(x, y, z)]
+        match self {
+            Chunk::Uniform(b) => *b,
+            Chunk::Dense(blocks) => blocks[Self::index(x, y, z)],
+        }
     }
 
-    #[inline]
     pub fn set(&mut self, x: usize, y: usize, z: usize, block: Block) {
-        self.blocks[Self::index(x, y, z)] = block;
+        if let Chunk::Uniform(b) = *self {
+            if b == block {
+                return;
+            }
+            *self = Chunk::Dense(vec![b; VOLUME].into_boxed_slice());
+        }
+        if let Chunk::Dense(blocks) = self {
+            blocks[Self::index(x, y, z)] = block;
+        }
     }
 
-    /// Block at local coordinates that may lie outside the chunk; outside counts as air.
-    #[inline]
-    pub fn get_i(&self, x: i32, y: i32, z: i32) -> Block {
-        let s = CHUNK_SIZE as i32;
-        if (0..s).contains(&x) && (0..s).contains(&y) && (0..s).contains(&z) {
-            self.get(x as usize, y as usize, z as usize)
-        } else {
-            Block::Air
+    /// Turn a dense chunk of one block type back into a uniform one.
+    pub fn compact(&mut self) {
+        if let Chunk::Dense(blocks) = self
+            && blocks.iter().all(|&b| b == blocks[0])
+        {
+            *self = Chunk::Uniform(blocks[0]);
         }
     }
 
     pub fn is_empty(&self) -> bool {
-        self.blocks.iter().all(|b| !b.is_solid())
-    }
-
-    pub fn solid_count(&self) -> usize {
-        self.blocks.iter().filter(|b| b.is_solid()).count()
+        matches!(self, Chunk::Uniform(Block::Air))
     }
 }
 
@@ -82,11 +89,12 @@ mod tests {
         let mut c = Chunk::default();
         assert!(c.is_empty());
         c.set(1, 2, 3, Block::Stone);
+        assert!(matches!(c, Chunk::Dense(_)));
         assert_eq!(c.get(1, 2, 3), Block::Stone);
         assert_eq!(c.get(3, 2, 1), Block::Air);
-        assert_eq!(c.solid_count(), 1);
-        assert_eq!(c.get_i(-1, 0, 0), Block::Air);
-        assert_eq!(c.get_i(1, 2, 3), Block::Stone);
+        c.set(1, 2, 3, Block::Air);
+        c.compact();
+        assert!(c.is_empty());
     }
 
     #[test]

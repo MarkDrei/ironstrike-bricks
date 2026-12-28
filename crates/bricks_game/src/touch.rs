@@ -1,5 +1,5 @@
 //! On-screen controller for touch devices (landscape): a floating stick on the left, look by
-//! dragging on the right, buttons bottom right. Appears after the first touch.
+//! dragging on the right (holding still there mines), buttons bottom right. Appears after the first touch.
 
 use bevy::platform::collections::HashMap;
 use bevy::prelude::*;
@@ -11,6 +11,8 @@ use crate::player::{Controls, Mode, Player};
 const LOOK_SENSITIVITY: f32 = 0.006;
 /// Touches starting left of this share of the width move the stick.
 const STICK_AREA: f32 = 0.45;
+/// A look touch that stays within this many pixels is a hold (mining), not a drag.
+const HOLD_SLOP: f32 = 12.0;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Component)]
 pub enum Button {
@@ -25,6 +27,8 @@ pub struct TouchState {
     pub seen: bool,
     stick: Option<(u64, Vec2)>,
     look: Option<u64>,
+    /// The look touch moved: it turns the view instead of mining.
+    look_moved: bool,
     buttons: HashMap<u64, Button>,
 }
 
@@ -89,6 +93,7 @@ pub fn read_touches(
             state.stick = Some((t.id(), p));
         } else if state.look.is_none() {
             state.look = Some(t.id());
+            state.look_moved = false;
         }
     }
     // Forget released touches.
@@ -108,7 +113,12 @@ pub fn read_touches(
         controls.movement += Vec2::new(v.x, -v.y);
     }
     if let Some(t) = state.look.and_then(|id| touches.get_pressed(id)) {
-        controls.look += t.delta() * LOOK_SENSITIVITY;
+        state.look_moved |= t.distance().length() > HOLD_SLOP;
+        if state.look_moved {
+            controls.look += t.delta() * LOOK_SENSITIVITY;
+        } else {
+            controls.hold_at = Some(t.position());
+        }
     }
     for b in state.buttons.values() {
         match b {
@@ -155,7 +165,6 @@ fn place(node: &mut Node, center: Vec2, radius: f32) {
     node.height = Val::Px(radius * 2.0);
 }
 
-#[allow(clippy::type_complexity, clippy::too_many_arguments)]
 fn draw_overlay(
     state: Res<TouchState>,
     settings: Res<Settings>,

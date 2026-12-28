@@ -126,6 +126,46 @@ impl Body {
     }
 }
 
+/// First solid block cell along a ray (voxel traversal, Amanatides & Woo).
+/// `dir` need not be normalised; `max` is in metres along it.
+pub fn raycast(
+    origin: [f32; 3],
+    dir: [f32; 3],
+    max: f32,
+    solid: impl Fn(i32, i32, i32) -> bool,
+) -> Option<[i32; 3]> {
+    let len = (dir[0] * dir[0] + dir[1] * dir[1] + dir[2] * dir[2]).sqrt();
+    if len == 0.0 {
+        return None;
+    }
+    let d = dir.map(|v| v / len);
+    let mut cell = origin.map(|v| v.floor() as i32);
+    let step = d.map(|v| if v > 0.0 { 1 } else { -1 });
+    // Distance along the ray to the next cell boundary on each axis, and between boundaries.
+    let mut next = [0.0f32; 3];
+    let mut delta = [f32::INFINITY; 3];
+    for a in 0..3 {
+        if d[a] != 0.0 {
+            delta[a] = 1.0 / d[a].abs();
+            let edge = if d[a] > 0.0 { cell[a] as f32 + 1.0 - origin[a] } else { origin[a] - cell[a] as f32 };
+            next[a] = edge * delta[a];
+        } else {
+            next[a] = f32::INFINITY;
+        }
+    }
+    loop {
+        if solid(cell[0], cell[1], cell[2]) {
+            return Some(cell);
+        }
+        let a = (0..3).min_by(|&i, &j| next[i].total_cmp(&next[j])).unwrap();
+        if next[a] > max {
+            return None;
+        }
+        cell[a] += step[a];
+        next[a] += delta[a];
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -141,6 +181,19 @@ mod tests {
             body.step(input, dt, solid);
             t += dt;
         }
+    }
+
+    #[test]
+    fn raycast_hits_and_respects_reach() {
+        // Looking straight down from 1.6 m above the ground hits the block under the feet.
+        assert_eq!(raycast([0.5, 2.6, 0.5], [0.0, -1.0, 0.0], 5.0, flat), Some([0, 0, 0]));
+        // A wall 4 m away is in reach, 6 m away is not.
+        let wall = |x: i32, _: i32, _: i32| x >= 4;
+        assert_eq!(raycast([0.5, 0.5, 0.5], [1.0, 0.0, 0.0], 5.0, wall), Some([4, 0, 0]));
+        assert_eq!(raycast([-1.5, 0.5, 0.5], [1.0, 0.0, 0.0], 5.0, wall), None);
+        // Diagonal rays step through cells without skipping corners.
+        let one = |x: i32, y: i32, z: i32| [x, y, z] == [3, 3, 0];
+        assert_eq!(raycast([0.5, 0.5, 0.5], [1.0, 1.0, 0.0], 5.0, one), Some([3, 3, 0]));
     }
 
     #[test]

@@ -1,6 +1,6 @@
 //! Builds the block world chunk by chunk, spread over frames (wasm has a single thread).
 
-use std::collections::VecDeque;
+use std::collections::{HashMap, HashSet, VecDeque};
 use std::time::Duration;
 
 use bevy::asset::RenderAssetUsages;
@@ -13,17 +13,17 @@ use crate::config::Settings;
 
 /// World size for this stage: WORLD_CHUNKS × WORLD_CHUNKS columns, WORLD_LAYERS chunks high.
 pub const WORLD_CHUNKS: i32 = 6;
-pub const WORLD_LAYERS: i32 = 2;
+pub const WORLD_LAYERS: i32 = 4;
 /// Time spent on generation per frame before handing back to rendering.
 const FRAME_BUDGET: Duration = Duration::from_millis(8);
 
 /// Centre of the generated area in world units.
 pub fn world_center() -> Vec3 {
     let half = (WORLD_CHUNKS * CHUNK_SIZE as i32) as f32 / 2.0;
-    Vec3::new(half, 20.0, half)
+    Vec3::new(half, 60.0, half)
 }
 
-/// Block data of all built chunks (for collision now, editing later).
+/// Block data of all built chunks.
 #[derive(Resource, Default)]
 pub struct Blocks(pub World);
 
@@ -54,10 +54,22 @@ impl WorldProgress {
 }
 
 #[derive(Resource)]
-struct BuildQueue {
-    generator: Generator,
+pub struct Terrain {
+    pub generator: Generator,
     pending: VecDeque<ChunkPos>,
+    /// Chunks whose blocks changed and need a new mesh.
+    dirty: HashSet<ChunkPos>,
+    entities: HashMap<ChunkPos, Entity>,
     material: Handle<StandardMaterial>,
+}
+
+impl Terrain {
+    /// Remesh the chunk holding this block, and neighbours whose faces touch it.
+    pub fn changed(&mut self, [x, y, z]: [i32; 3]) {
+        for [dx, dy, dz] in [[0, 0, 0], [1, 0, 0], [-1, 0, 0], [0, 1, 0], [0, -1, 0], [0, 0, 1], [0, 0, -1]] {
+            self.dirty.insert(World::split(x + dx, y + dy, z + dz).0);
+        }
+    }
 }
 
 pub struct WorldPlugin;
@@ -96,48 +108,80 @@ fn setup(
         reflectance: 0.1,
         ..default()
     });
-    commands.insert_resource(BuildQueue {
+    commands.insert_resource(Terrain {
         generator: Generator::new(settings.seed),
         pending: pending.into(),
+        dirty: HashSet::new(),
+        entities: HashMap::new(),
         material,
     });
 }
 
 fn build_chunks(
     mut commands: Commands,
-    mut queue: ResMut<BuildQueue>,
+    mut terrain: ResMut<Terrain>,
     mut meshes: ResMut<Assets<Mesh>>,
     mut progress: ResMut<WorldProgress>,
     mut blocks: ResMut<Blocks>,
     settings: Res<Settings>,
     time: Res<Time<Real>>,
 ) {
+    let terrain = &mut *terrain;
     let start = Instant::now();
     // Test mode builds a fixed number per frame so loading looks the same on every run.
     let max_per_frame = if settings.test { 4 } else { usize::MAX };
     let mut built = 0;
     while built < max_per_frame && (settings.test || start.elapsed() < FRAME_BUDGET) {
-        let Some(pos) = queue.pending.pop_front() else { break };
-        let generator = queue.generator;
-        let chunk = generator.chunk(pos);
-        let [ox, oy, oz] = pos.origin();
-        let data = mesh_chunk(&chunk, |x, y, z| generator.block(ox + x, oy + y, oz + z));
-        if !data.is_empty() {
-            commands.spawn((
-                Mesh3d(meshes.add(to_mesh(data))),
-                MeshMaterial3d(queue.material.clone()),
-                Transform::from_xyz(ox as f32, oy as f32, oz as f32),
-                Name::new(format!("chunk {} {} {}", pos.x, pos.y, pos.z)),
-            ));
-        }
-        blocks.0.insert(pos, chunk);
+        let Some(pos) = terrain.pending.pop_front() else { break };
+        blocks.0.insert(pos, terrain.generator.chunk(pos));
+        remesh(pos, &blocks.0, terrain, &mut commands, &mut meshes);
         progress.done += 1;
         built += 1;
+    }
+    for pos in std::mem::take(&mut terrain.dirty) {
+        remesh(pos, &blocks.0, terrain, &mut commands, &mut meshes);
     }
     if progress.ready() && progress.load_seconds.is_none() {
         progress.load_seconds = Some(time.elapsed_secs());
         info!("world ready: {} chunks in {:.2}s", progress.total, time.elapsed_secs());
     }
+}
+
+fn remesh(
+    pos: ChunkPos,
+    world: &World,
+    terrain: &mut Terrain,
+    commands: &mut Commands,
+    meshes: &mut Assets<Mesh>,
+) {
+    let Some(chunk) = world.chunk(pos) else { return };
+    let [ox, oy, oz] = pos.origin();
+    let generator = terrain.generator;
+    // Neighbouring chunks not built yet are still exactly what the generator says.
+    let outside = |x: i32, y: i32, z: i32| {
+        let (x, y, z) = (ox + x, oy + y, oz + z);
+        world.block(x, y, z).unwrap_or_else(|| generator.block(x, y, z))
+    };
+    let data = mesh_chunk(chunk, outside);
+    let old = terrain.entities.remove(&pos);
+    if data.is_empty() {
+        if let Some(e) = old {
+            commands.entity(e).despawn();
+        }
+        return;
+    }
+    let mesh = Mesh3d(meshes.add(to_mesh(data)));
+    let e = match old {
+        Some(e) => commands.entity(e).insert(mesh).id(),
+        None => commands
+            .spawn((
+                mesh,
+                MeshMaterial3d(terrain.material.clone()),
+                Transform::from_xyz(ox as f32, oy as f32, oz as f32),
+            ))
+            .id(),
+    };
+    terrain.entities.insert(pos, e);
 }
 
 fn to_mesh(data: MeshData) -> Mesh {

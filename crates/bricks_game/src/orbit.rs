@@ -8,7 +8,7 @@ use crate::testhook::SimClock;
 use crate::world::world_center;
 
 const RADIUS: f32 = 125.0;
-const HEIGHT: f32 = 70.0;
+const HEIGHT: f32 = 115.0;
 const SPEED: f32 = 0.12; // radians per second
 
 pub struct OrbitCameraPlugin;

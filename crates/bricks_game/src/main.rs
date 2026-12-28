@@ -2,14 +2,19 @@
 //! Ironstrike Bricks: Bevy shell around the engine-free `bricks_world` crate.
 
 mod config;
+mod fire;
 mod hud;
+mod mining;
 mod orbit;
 mod player;
+mod sky;
 mod testhook;
 mod touch;
 mod world;
 
+use bevy::camera::Hdr;
 use bevy::pbr::{DistanceFog, FogFalloff};
+use bevy::post_process::bloom::Bloom;
 use bevy::prelude::*;
 use bevy::window::PresentMode;
 
@@ -42,15 +47,20 @@ fn main() {
             orbit::OrbitCameraPlugin,
             player::PlayerPlugin,
             touch::TouchPlugin,
+            mining::MiningPlugin,
+            sky::SkyPlugin,
+            fire::FirePlugin,
             hud::HudPlugin,
         ))
-        .add_systems(Startup, (spawn_light, spawn_camera));
+        .add_systems(Startup, spawn_camera);
     app.run();
 }
 
 fn spawn_camera(mut commands: Commands) {
     commands.spawn((
         Camera3d::default(),
+        Hdr,
+        Bloom::NATURAL,
         Projection::Perspective(PerspectiveProjection { fov: 70f32.to_radians(), ..default() }),
         orbit::camera_transform(0.0),
         DistanceFog {
@@ -59,12 +69,5 @@ fn spawn_camera(mut commands: Commands) {
             ..default()
         },
         player::MainCamera,
-    ));
-}
-
-fn spawn_light(mut commands: Commands) {
-    commands.spawn((
-        DirectionalLight { illuminance: 9_000.0, shadow_maps_enabled: false, ..default() },
-        Transform::from_xyz(0.0, 0.0, 0.0).looking_to(Vec3::new(-0.4, -1.0, -0.6), Vec3::Y),
     ));
 }
