@@ -16,6 +16,12 @@ pub enum Command {
     /// Days pass this many times faster.
     TimeSpeed(f32),
     Give(Item, u32),
+    Food(f32),
+    Respawn,
+    /// x, height (or on the ground), z.
+    Teleport(f32, Option<f32>, f32),
+    /// Go to a parallel world, same place.
+    World(i32),
 }
 
 /// One word that can follow, with its explanation.
@@ -30,15 +36,22 @@ fn choices(words: &[&str]) -> Vec<Choice> {
             ("spawn", "etwas in die Welt setzen"),
             ("set", "Einstellungen zum Testen"),
             ("give", "Gegenstand in die Tasche legen"),
+            ("respawn", "zum Startpunkt in der Heimat"),
+            ("teleport", "zu einem Ort: X Z oder X Y Z"),
+            ("world", "in eine andere Welt, 0 = Heimat"),
         ],
         ["spawn"] => &[("boat", "Boot auf das Wasser vor dir"), ("fire", "Lagerfeuer vor dir")],
         ["set"] => &[
             ("mining", "Abbau-Tempo, 1 = normal"),
+            ("food", "Wie satt du bist, 0 bis 100"),
             ("time", "Uhrzeit, 0 bis 24"),
             ("timespeed", "Tempo der Tageszeit, 1 = normal, 0 = steht"),
         ],
         // Examples; any number works.
         ["set", "mining"] => &[("1", "normal"), ("3", ""), ("10", ""), ("1000", "sofort")],
+        ["set", "food"] => &[("0", "hungrig"), ("50", ""), ("100", "satt")],
+        ["teleport"] => &[("0 0", "Mitte der Welt"), ("1000 0", "nach Osten"), ("0 1000", "nach Sueden")],
+        ["world"] => &[("0", "Heimat"), ("1", ""), ("2", ""), ("-1", ""), ("-2", "")],
         ["set", "time"] => &[("6.5", "Morgen"), ("12", "Mittag"), ("18", "Abend"), ("22", "Nacht")],
         ["set", "timespeed"] => &[("0", "steht"), ("1", "normal"), ("20", ""), ("60", "")],
         ["give", _] => &[("1", ""), ("10", ""), ("99", "")],
@@ -99,6 +112,11 @@ pub fn parse(line: &str) -> Result<Command, String> {
         Ok(v) if (0.0..=max).contains(&v) => Ok(v),
         _ => Err(format!("{text}: Zahl von 0 bis {max} erwartet")),
     };
+    let place = |text: &str| match text.replace(',', ".").parse::<f32>() {
+        // Further out the numbers get too coarse for smooth walking.
+        Ok(v) if v.abs() <= 100_000.0 => Ok(v),
+        _ => Err(format!("{text}: Zahl von -100000 bis 100000 erwartet")),
+    };
     match words[..] {
         ["help"] => Ok(Command::Help),
         ["spawn", "boat"] => Ok(Command::SpawnBoat),
@@ -106,6 +124,16 @@ pub fn parse(line: &str) -> Result<Command, String> {
         ["set", "mining", v] => number(v, 1e6).map(Command::Mining),
         ["set", "time", v] => number(v, 24.0).map(Command::Time),
         ["set", "timespeed", v] => number(v, 1000.0).map(Command::TimeSpeed),
+        ["respawn"] => Ok(Command::Respawn),
+        ["teleport", x, z] => Ok(Command::Teleport(place(x)?, None, place(z)?)),
+        ["teleport", x, y, z] => {
+            Ok(Command::Teleport(place(x)?, Some(place(y)?.clamp(-60.0, 200.0)), place(z)?))
+        }
+        ["world", n] => match n.parse() {
+            Ok(n) if (-1000..=1000).contains(&n) => Ok(Command::World(n)),
+            _ => Err(format!("{n}: ganze Zahl erwartet, z. B. -1")),
+        },
+        ["set", "food", n] => number(n, 100.0).map(Command::Food),
         ["give", id, n] => {
             let item = Item::from_id(id).ok_or(format!("{id}: kein Gegenstand"))?;
             number(n, 999.0).map(|n| Command::Give(item, n as u32))
@@ -156,7 +184,7 @@ mod tests {
 
     #[test]
     fn options_follow_the_typing() {
-        assert_eq!(words("/"), ["help", "spawn", "set", "give"]);
+        assert_eq!(words("/"), ["help", "spawn", "set", "give", "respawn", "teleport", "world"]);
         assert_eq!(words("/s"), ["spawn", "set"]);
         assert_eq!(words("/spawn "), ["boat", "fire"]);
         assert_eq!(words("/spawn f"), ["fire"]);
@@ -179,6 +207,11 @@ mod tests {
         assert_eq!(parse("/spawn boat "), Ok(Command::SpawnBoat));
         assert_eq!(parse("/give wood 10"), Ok(Command::Give(Item::Block(crate::Block::Wood), 10)));
         assert!(parse("/give sword 1").unwrap_err().contains("sword"));
+        assert_eq!(parse("/respawn"), Ok(Command::Respawn));
+        assert_eq!(parse("/teleport -20 30.5"), Ok(Command::Teleport(-20.0, None, 30.5)));
+        assert_eq!(parse("/teleport 1 50 2"), Ok(Command::Teleport(1.0, Some(50.0), 2.0)));
+        assert!(parse("/teleport 1 inf").is_err() && parse("/teleport 1").is_err());
+        assert_eq!(parse("/world -1"), Ok(Command::World(-1)));
         assert_eq!(parse("/set mining 2,5"), Ok(Command::Mining(2.5)));
         assert_eq!(parse("/set time 25"), Err("25: Zahl von 0 bis 24 erwartet".into()));
         assert!(parse("/set mining NaN").is_err());

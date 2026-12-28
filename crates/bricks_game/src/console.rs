@@ -11,10 +11,11 @@ use crate::config::Settings;
 use crate::fire::FireParts;
 use crate::inventory::Bag;
 use crate::mining::Mining;
-use crate::player::Player;
+use crate::needs::Condition;
+use crate::shapes::Wood;
 use crate::sky::DayTime;
 use crate::ui::{Clickable, UiClick, capture, release};
-use crate::world::Blocks;
+use crate::world::Travel;
 
 /// Answers stay visible this long after the console closed.
 const MESSAGE_SECONDS: f32 = 6.0;
@@ -180,31 +181,47 @@ fn run(
     mut mining: ResMut<Mining>,
     mut day: ResMut<DayTime>,
     mut ship: ResMut<Ship>,
-    player: Res<Player>,
-    blocks: Res<Blocks>,
-    fire: Res<FireParts>,
+    mut travel: Travel,
+    (fire, wood): (Res<FireParts>, Res<Wood>),
     mut bag: ResMut<Bag>,
+    mut condition: ResMut<Condition>,
 ) {
-    let world = &blocks.0;
+    let (world, player) = (&travel.blocks.0, &*travel.player);
     let [x, _, z] = player.body.pos;
-    let ahead = |m: f32| [x - player.yaw.sin() * m, z - player.yaw.cos() * m];
     // Mistakes and help keep the console open.
     let (message, done) = match parse(&line) {
         Err(problem) => (problem, false),
         Ok(Command::Help) => (help(), false),
-        Ok(Command::SpawnBoat) => match ship.place(&player, world) {
+        Ok(Command::SpawnBoat) => match ship.place(player, world) {
             Ok(()) => ("Boot liegt im Wasser. Einsteigen: B oder Knopf \"Boot\"".into(), true),
             Err(problem) => (problem, false),
         },
         Ok(Command::SpawnFire) => {
-            let [fx, fz] = ahead(2.5);
-            match world.landing([fx, fz], 3.0) {
+            let ahead = [x - player.yaw.sin() * 2.5, z - player.yaw.cos() * 2.5];
+            match world.landing(ahead, 3.0) {
                 Some(p) => {
-                    fire.spawn(&mut commands, p.into(), world.generator.world);
+                    fire.spawn(&mut commands, &wood, p.into(), world.generator.world);
                     ("Lagerfeuer brennt (wird nicht gespeichert)".into(), true)
                 }
                 None => ("Hier ist kein Platz am Boden".into(), false),
             }
+        }
+        Ok(Command::Respawn) => {
+            travel.go_home();
+            ("Zurueck am Anfang".into(), true)
+        }
+        Ok(Command::Teleport(x, y, z)) => {
+            let number = world.generator.world;
+            travel.go(number, [x, z], y);
+            (format!("Jetzt bei X {x} Z {z}"), true)
+        }
+        Ok(Command::World(n)) => {
+            travel.go(n, [x, z], None);
+            (format!("Welt {n:+}"), true)
+        }
+        Ok(Command::Food(v)) => {
+            condition.needs.food = v;
+            (format!("Satt: {v}"), true)
         }
         Ok(Command::Give(item, n)) => {
             let left = bag.items.add(item, n);

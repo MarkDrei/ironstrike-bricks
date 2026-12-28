@@ -6,6 +6,7 @@ use bevy::ecs::system::SystemParam;
 use bevy::light::NotShadowCaster;
 use bevy::prelude::*;
 use bevy::window::{CursorOptions, PrimaryWindow};
+use bricks_world::noise::hash2;
 use bricks_world::physics::raycast;
 use bricks_world::{Block, Item, Skill, World};
 
@@ -14,7 +15,9 @@ use crate::config::Settings;
 use crate::console::Console;
 use crate::hotbar::Hotbar;
 use crate::inventory::Bag;
+use crate::needs::Condition;
 use crate::player::{Controls, MainCamera, Player};
+use crate::sky::DayTime;
 use crate::touch::TouchState;
 use crate::world::{Blocks, Terrain};
 
@@ -44,6 +47,8 @@ struct Hands<'w, 's> {
     bag: ResMut<'w, Bag>,
     ship: ResMut<'w, Ship>,
     console: ResMut<'w, Console>,
+    condition: ResMut<'w, Condition>,
+    day: ResMut<'w, DayTime>,
     cursor: Single<'w, 's, &'static mut CursorOptions, With<PrimaryWindow>>,
 }
 
@@ -145,7 +150,7 @@ fn mine(
     };
     let hit = ray.and_then(|(o, d)| {
         raycast(o.to_array(), d.to_array(), REACH, |x, y, z| {
-            blocks.0.block(x, y, z).is_some_and(|b| b.is_solid())
+            blocks.0.block(x, y, z).is_some_and(|b| !b.is_free())
         })
     });
     let target = hit.map(|(block, _)| block);
@@ -175,7 +180,10 @@ fn mine(
         Some((Item::Tool(t, stuff), _)) if block.tool() == Some(t) => stuff.speed(),
         _ => 1.0,
     };
-    let speed = state.factor * tool * skill.map_or(1.0, |s| hands.bag.skills.factor(s));
+    let speed = hands.condition.needs.strength()
+        * state.factor
+        * tool
+        * skill.map_or(1.0, |s| hands.bag.skills.factor(s));
     if mining && need.is_some() {
         state.seconds += clock.dt * speed;
     }
@@ -185,7 +193,7 @@ fn mine(
     }
     if progress >= 1.0 {
         // Nothing is lost: with a full bag the block stays.
-        if hands.bag.items.add(Item::Block(block), 1) > 0 {
+        if hands.bag.items.add(Item::Block(block.drops()), 1) > 0 {
             hands.console.say("Die Tasche ist voll".into());
             state.seconds = 0.0;
             return;
@@ -193,8 +201,10 @@ fn mine(
         if let (Some(skill), Some(work)) = (skill, need) {
             hands.bag.practise(skill, work, &mut hands.console);
         }
-        for cell in blocks.0.dig(t) {
-            terrain.changed(cell);
+        for part in blocks.0.bed_partner(t).into_iter().chain([t]) {
+            for cell in blocks.0.dig(part) {
+                terrain.changed(cell);
+            }
         }
         state.seconds = 0.0;
         state.broken += 1;
@@ -209,7 +219,7 @@ fn mine(
     }
 }
 
-/// Right click or tap: open a workbench, launch the boat, or place the held block.
+/// Right click or tap: use what is there (workbench, berries, bed), otherwise what is in the hand.
 fn use_item(
     hands: &mut Hands,
     hit: Option<([i32; 3], [i32; 3])>,
@@ -217,11 +227,27 @@ fn use_item(
     terrain: &mut Terrain,
     state: &mut Mining,
 ) {
-    if let Some(([x, y, z], _)) = hit
-        && world.block(x, y, z) == Some(Block::Workbench)
-    {
-        hands.bag.set_open(true, &mut hands.cursor);
-        return;
+    if let Some((at @ [x, y, z], _)) = hit {
+        match world.block(x, y, z) {
+            Some(Block::Workbench) => return hands.bag.set_open(true, &mut hands.cursor),
+            Some(Block::BerryBush) => {
+                let n = 2 + (hash2(world.changes, x, z) * 3.0) as u32;
+                if hands.bag.items.add(Item::Berries, n) < n && world.set(x, y, z, Block::PickedBush) {
+                    terrain.changed(at);
+                    hands.console.say(format!("{n} Beeren, morgen wachsen neue"));
+                }
+                return;
+            }
+            Some(Block::BedHead | Block::BedFoot) => {
+                let Hands { condition, day, console, .. } = hands;
+                match condition.sleep(day) {
+                    Ok(()) => console.say("Guten Morgen!".into()),
+                    Err(problem) => console.say(problem.into()),
+                }
+                return;
+            }
+            _ => {}
+        }
     }
     let slot = hands.hotbar.selected;
     match hands.bag.items.slots[slot] {
@@ -232,16 +258,41 @@ fn use_item(
             }
             Err(problem) => hands.console.say(problem),
         },
-        Some((Item::Block(block), _)) => {
-            if let Some((_, free)) = hit
-                && world.block(free[0], free[1], free[2]).is_some_and(|b| !b.is_solid())
-                && !hands.player.body.overlaps(free)
-                && world.set(free[0], free[1], free[2], block)
-            {
-                terrain.changed(free);
+        Some((item, _)) if item.food().is_some() => {
+            let full = item.food().is_some_and(|f| !hands.condition.needs.eat(f));
+            if full {
+                hands.console.say("Du bist satt".into());
+            } else {
                 hands.bag.items.take_one(slot);
-                state.placed += 1;
             }
+        }
+        Some((Item::Block(block), _)) => {
+            let Some((_, free)) = hit else { return };
+            let cells = match block {
+                // Away from the player, who stands at the foot.
+                Block::BedHead => {
+                    let (dx, dz) = (-hands.player.yaw.sin(), -hands.player.yaw.cos());
+                    let [dx, dz] =
+                        if dx.abs() > dz.abs() { [dx.signum() as i32, 0] } else { [0, dz.signum() as i32] };
+                    vec![(free, Block::BedFoot), ([free[0] + dx, free[1], free[2] + dz], Block::BedHead)]
+                }
+                // Bears berries the next morning.
+                Block::BerryBush => vec![(free, Block::PickedBush)],
+                _ => vec![(free, block)],
+            };
+            let fits = |&([x, y, z], b): &([i32; 3], Block)| {
+                world.block(x, y, z).is_some_and(|b| b.is_free())
+                    && !(b.is_solid() && hands.player.body.overlaps([x, y, z]))
+            };
+            if !cells.iter().all(fits) {
+                return;
+            }
+            for (cell @ [x, y, z], b) in cells {
+                world.set(x, y, z, b);
+                terrain.changed(cell);
+            }
+            hands.bag.items.take_one(slot);
+            state.placed += 1;
         }
         _ => {}
     }

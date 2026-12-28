@@ -53,10 +53,56 @@ impl World {
         })
     }
 
-    /// Blocks of a chunk that are shown as 3D models, by local position. Only players place them.
+    /// Blocks of a chunk that are shown as 3D models, by local position.
     pub fn models(&self, pos: ChunkPos) -> impl Iterator<Item = ([usize; 3], Block)> + '_ {
-        let edits = self.chunk_edits(pos).into_iter().flatten();
-        edits.filter(|(_, b)| b.is_solid() && !b.is_cube()).map(|(&i, &b)| (Chunk::local(i as usize), b))
+        let blocks = match self.chunk(pos) {
+            Some(Chunk::Dense(blocks)) => &**blocks,
+            _ => &[],
+        };
+        blocks.iter().enumerate().filter(|(_, b)| b.is_model()).map(|(i, &b)| (Chunk::local(i), b))
+    }
+
+    /// Berries grow again in all worlds. Returns the changed cells of this one.
+    pub fn regrow(&mut self) -> Vec<[i32; 3]> {
+        let mut here = Vec::new();
+        for (&world, chunks) in &mut self.edits {
+            for (pos, edits) in chunks {
+                let [ox, oy, oz] = pos.origin();
+                for (&i, block) in edits.iter_mut().filter(|(_, b)| **b == Block::PickedBush) {
+                    *block = Block::BerryBush;
+                    let [x, y, z] = Chunk::local(i as usize);
+                    if world == self.generator.world {
+                        here.push([ox + x as i32, oy + y as i32, oz + z as i32]);
+                    }
+                }
+            }
+        }
+        for &[x, y, z] in &here {
+            // Only where it is loaded; elsewhere the change above is enough.
+            if self.block(x, y, z).is_some() {
+                self.set(x, y, z, Block::BerryBush);
+            }
+        }
+        here
+    }
+
+    /// The other half of a bed.
+    pub fn bed_partner(&self, [x, y, z]: [i32; 3]) -> Option<[i32; 3]> {
+        let other = match self.block(x, y, z)? {
+            Block::BedHead => Block::BedFoot,
+            Block::BedFoot => Block::BedHead,
+            _ => return None,
+        };
+        [[1, 0], [-1, 0], [0, 1], [0, -1]]
+            .map(|[dx, dz]| [x + dx, y, z + dz])
+            .into_iter()
+            .find(|&[x, y, z]| self.block(x, y, z) == Some(other))
+    }
+
+    /// Whether anything solid is above this point.
+    pub fn has_roof(&self, [x, y, z]: [f32; 3]) -> bool {
+        let [x, y, z] = [x, y, z].map(|v| v.floor() as i32);
+        (y + 2..y + 32).any(|y| self.block(x, y, z).is_some_and(|b| b.is_solid()))
     }
 
     /// Whether this block stands within `reach` cells.
@@ -292,8 +338,29 @@ mod tests {
         assert!(w.set(5, 100, 6, Block::Workbench) && w.set(5, 101, 6, Block::Stone));
         let models: Vec<_> = w.models(ChunkPos::new(0, 3, 0)).collect();
         assert_eq!(models, [([5, 4, 6], Block::Workbench)]);
+        assert!(w.has_roof([5.5, 99.0, 6.5]) && !w.has_roof([6.5, 99.0, 6.5]));
         assert!(w.is_near([8.5, 99.0, 6.5], Block::Workbench, 3));
         assert!(!w.is_near([9.5, 99.0, 6.5], Block::Workbench, 3));
+    }
+
+    #[test]
+    fn picked_berries_grow_again_in_every_world() {
+        let mut w = world_with(&[[0, 0]]);
+        w.set(5, 100, 6, Block::PickedBush);
+        w.edits.entry(7).or_default().entry(ChunkPos::new(0, 3, 0)).or_default().insert(9, Block::PickedBush);
+        assert_eq!(w.regrow(), [[5, 100, 6]]);
+        assert_eq!(w.block(5, 100, 6), Some(Block::BerryBush));
+        assert_eq!(w.edits[&7][&ChunkPos::new(0, 3, 0)][&9], Block::BerryBush);
+    }
+
+    #[test]
+    fn a_bed_knows_its_other_half() {
+        let mut w = world_with(&[[0, 0]]);
+        w.set(5, 100, 6, Block::BedHead);
+        w.set(5, 100, 7, Block::BedFoot);
+        assert_eq!(w.bed_partner([5, 100, 6]), Some([5, 100, 7]));
+        assert_eq!(w.bed_partner([5, 100, 7]), Some([5, 100, 6]));
+        assert_eq!(w.bed_partner([5, 101, 7]), None);
     }
 
     #[test]

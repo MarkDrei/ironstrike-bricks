@@ -10,6 +10,7 @@ use bricks_world::{Body, MoveInput, Skill};
 use crate::config::Settings;
 use crate::console::Console;
 use crate::inventory::Bag;
+use crate::needs::Condition;
 use crate::save::Loaded;
 use crate::testhook::SimClock;
 use crate::touch::TouchState;
@@ -158,6 +159,7 @@ pub fn move_player(
     controls: Res<Controls>,
     clock: Res<SimClock>,
     blocks: Res<Blocks>,
+    condition: Res<Condition>,
     mut bag: ResMut<Bag>,
     mut console: ResMut<Console>,
 ) {
@@ -185,6 +187,7 @@ pub fn move_player(
             let water_depth = if depth > 0.0 { depth + 0.5 } else { 0.0 };
             p.swimming = water_depth > 1.0;
             let speed = WALK_SPEED
+                * condition.needs.strength()
                 * if controls.fast { SPRINT_FACTOR } else { 1.0 }
                 * if p.swimming {
                     SWIM_FACTOR * bag.skills.factor(Skill::Swimming)

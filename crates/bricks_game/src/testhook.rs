@@ -5,7 +5,8 @@
 //! `window.__bricksStep` to a higher number. On the web the state is written to the page title
 //! as `bricks frame=<n> step=<n> stepframe=<n> ready=<0|1> chunks=<done>/<total>
 //! pos=<x>,<y>,<z> mode=<Walk|Fly|Boat> world=<n> broken=<n> placed=<n> block=<slot> gfx=<levels> saves=<n> boat=<0|1>
-//! bag=<slot:item:count>,... open=<0|1>`. In test mode `window.__bricksUi` is a JSON text with the
+//! bag=<slot:item:count>,... open=<0|1>
+//! food=<0-100> unease=<0-100> hours=<0-24>`. In test mode `window.__bricksUi` is a JSON text with the
 //! position of every visible named button.
 
 use bevy::prelude::*;
@@ -86,6 +87,8 @@ fn report(
     save: Res<crate::save::SaveState>,
     ship: Res<crate::boat::Ship>,
     bag: Res<crate::inventory::Bag>,
+    condition: Res<crate::needs::Condition>,
+    day: Res<crate::sky::DayTime>,
     settings: Res<Settings>,
     buttons: crate::ui::UiHits,
 ) {
@@ -101,7 +104,7 @@ fn report(
     #[cfg(target_arch = "wasm32")]
     if let Some(doc) = web_sys::window().and_then(|w| w.document()) {
         doc.set_title(&format!(
-            "bricks frame={} step={} stepframe={} ready={} chunks={}/{} pos={:.3},{:.3},{:.3} mode={:?} world={} broken={} placed={} block={} gfx={} saves={} boat={} bag={} open={}",
+            "bricks frame={} step={} stepframe={} ready={} chunks={}/{} pos={:.3},{:.3},{:.3} mode={:?} world={} broken={} placed={} block={} gfx={} saves={} boat={} bag={} open={} food={:.1} unease={:.1} hours={:.2}",
             clock.frame,
             clock.steps,
             clock.step_frame,
@@ -120,7 +123,10 @@ fn report(
             save.count,
             ship.boat.is_some() as u8,
             things.join(","),
-            bag.open as u8
+            bag.open as u8,
+            condition.needs.food,
+            condition.needs.unease,
+            day.hours
         ));
     }
 }

@@ -61,13 +61,22 @@ fn paint(item: Item) -> Image {
 
 const WOOD: Vec3 = Vec3::new(0.62, 0.43, 0.26);
 const DARK: Vec3 = Vec3::new(0.4, 0.27, 0.16);
+const BERRY: Vec3 = Vec3::new(0.86, 0.12, 0.18);
+const LEAF: Vec3 = Vec3::new(0.32, 0.6, 0.25);
 const LIGHT: Vec3 = Vec3::new(0.8, 0.61, 0.4);
 
 /// sRGB colour of a picture at p (0..1, y down); `None` = transparent.
 fn color_at(item: Item, p: Vec2) -> Option<Vec3> {
     match item {
         Item::Block(Block::Workbench) => workbench(p),
+        Item::Block(Block::BerryBush) => bush(p),
+        Item::Block(Block::Torch) => torch(p),
+        Item::Block(Block::BedHead) => bed(p),
         Item::Block(b) => cube(b, p),
+        Item::Berries => [(0.36, 0.62), (0.64, 0.6), (0.5, 0.36)]
+            .into_iter()
+            .find_map(|(x, y)| ball(p, Vec2::new(x, y), 0.17, BERRY))
+            .or_else(|| ball(p, Vec2::new(0.72, 0.3), 0.12, LEAF)),
         Item::Stick => {
             let (d, side) = bar(p, Vec2::new(0.26, 0.82), Vec2::new(0.74, 0.18));
             (d < 0.045).then(|| WOOD * (1.0 + side * 6.0))
@@ -134,6 +143,55 @@ fn workbench(p: Vec2) -> Option<Vec3> {
     let arch = 0.5 - 0.1 * ((p.x - 0.18) / 0.64 * std::f32::consts::PI).sin();
     ((0.18..0.82).contains(&p.x) && ((p.y - arch - 0.05).abs() < 0.03 || (p.y - 0.73).abs() < 0.03))
         .then_some(DARK)
+}
+
+/// A ball lit from the upper left.
+fn ball(p: Vec2, centre: Vec2, r: f32, color: Vec3) -> Option<Vec3> {
+    let d = (p - centre) / r;
+    let shine = (1.0 - (d + 0.4).length()).max(0.0) * 0.5;
+    (d.length() < 1.0).then(|| color * (1.05 - 0.35 * d.dot(Vec2::splat(0.7))) + shine)
+}
+
+fn bush(p: Vec2) -> Option<Vec3> {
+    [(0.3, 0.5), (0.6, 0.3), (0.72, 0.6), (0.45, 0.7), (0.5, 0.48)]
+        .into_iter()
+        .find_map(|(x, y)| ball(p, Vec2::new(x, y), 0.055, BERRY))
+        .or_else(|| {
+            [(0.5, 0.42, 0.26), (0.28, 0.62, 0.21), (0.72, 0.62, 0.21), (0.5, 0.7, 0.2)]
+                .into_iter()
+                .find_map(|(x, y, r)| ball(p, Vec2::new(x, y), r, LEAF))
+        })
+}
+
+fn torch(p: Vec2) -> Option<Vec3> {
+    let up = (0.42 - p.y) / 0.34;
+    let half = 0.13 * (up.clamp(0.0, 1.0) * std::f32::consts::PI).sin().powf(0.7) * (1.3 - 0.7 * up);
+    let x = (p.x - 0.5).abs();
+    if (0.0..1.0).contains(&up) && x < half {
+        return Some(Vec3::new(1.0, 0.5, 0.12).lerp(Vec3::new(1.0, 0.92, 0.5), 1.0 - x / half));
+    }
+    if x < 0.075 && (0.38..0.5).contains(&p.y) {
+        return Some(DARK);
+    }
+    (x < 0.045 && (0.5..0.92).contains(&p.y)).then(|| WOOD * (1.1 - (p.x - 0.5) * 6.0))
+}
+
+fn bed(p: Vec2) -> Option<Vec3> {
+    let within = |x0: f32, x1: f32, y0: f32, y1: f32| (x0..x1).contains(&p.x) && (y0..y1).contains(&p.y);
+    if within(0.06, 0.14, 0.26, 0.84) || within(0.86, 0.94, 0.42, 0.84) {
+        return Some(DARK);
+    }
+    if within(0.14, 0.86, 0.66, 0.76) {
+        return Some(WOOD);
+    }
+    if ((p - Vec2::new(0.26, 0.48)) / Vec2::new(0.12, 0.07)).length() < 1.0 {
+        return Some(Vec3::new(0.97, 0.96, 0.92));
+    }
+    let top = 0.5 - 0.04 * ((p.x - 0.4) / 0.46 * std::f32::consts::PI).sin().max(0.0);
+    if within(0.38, 0.86, top, 0.68) {
+        return Some(Vec3::new(0.72, 0.22, 0.18) * if p.x < 0.44 { 1.4 } else { 1.1 - 0.3 * (p.y - top) });
+    }
+    within(0.14, 0.86, 0.53, 0.66).then_some(Vec3::new(0.9, 0.87, 0.78))
 }
 
 fn boat(p: Vec2) -> Option<Vec3> {

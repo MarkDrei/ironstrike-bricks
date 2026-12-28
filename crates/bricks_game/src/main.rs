@@ -12,6 +12,7 @@ mod hud;
 mod icons;
 mod inventory;
 mod mining;
+mod needs;
 mod orbit;
 mod pause;
 mod player;
@@ -63,6 +64,7 @@ fn main() {
         icons::IconsPlugin,
         inventory::InventoryPlugin,
         hand::HandPlugin,
+        needs::NeedsPlugin,
         gfx::GraphicsPlugin,
         hotbar::HotbarPlugin,
         hud::HudPlugin,

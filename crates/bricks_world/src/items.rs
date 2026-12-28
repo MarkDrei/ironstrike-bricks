@@ -21,14 +21,15 @@ pub enum Item {
     Stick,
     Tool(Tool, Material),
     Boat,
+    Berries,
 }
 
-use Item::{Boat, Stick};
+use Item::{Berries, Boat, Stick};
 use Material as M;
 use Tool as T;
 
 /// Every item with the word used in saves and the console, and its display name.
-pub const ITEMS: [(Item, &str, &str); 26] = [
+pub const ITEMS: [(Item, &str, &str); 30] = [
     (Item::Block(Block::Wood), "wood", "Holz"),
     (Item::Block(Block::Planks), "planks", "Bretter"),
     (Stick, "stick", "Stock"),
@@ -40,6 +41,10 @@ pub const ITEMS: [(Item, &str, &str); 26] = [
     (Item::Tool(T::Shovel, M::Stone), "stone_shovel", "Steinschaufel"),
     (Item::Tool(T::Axe, M::Stone), "stone_axe", "Steinaxt"),
     (Boat, "boat", "Ruderboot"),
+    (Berries, "berries", "Beeren"),
+    (Item::Block(Block::Torch), "torch", "Fackel"),
+    (Item::Block(Block::BedHead), "bed", "Bett"),
+    (Item::Block(Block::BerryBush), "berry_bush", "Beerenstrauch"),
     (Item::Block(Block::Stone), "stone", "Stein"),
     (Item::Block(Block::Dirt), "dirt", "Erde"),
     (Item::Block(Block::Grass), "grass", "Gras"),
@@ -68,6 +73,11 @@ impl Item {
 
     pub fn name(self) -> &'static str {
         self.entry().2
+    }
+
+    /// How much eating it fills.
+    pub fn food(self) -> Option<f32> {
+        (self == Berries).then_some(6.0)
     }
 
     pub fn from_id(id: &str) -> Option<Item> {
@@ -101,6 +111,7 @@ pub struct Recipe {
 const WOOD: Item = Item::Block(Block::Wood);
 const PLANKS: Item = Item::Block(Block::Planks);
 const STONE: Item = Item::Block(Block::Stone);
+const BED: Item = Item::Block(Block::BedHead);
 
 const fn hand(result: Item, count: u32, needs: &'static [(Item, u32)]) -> Recipe {
     Recipe { result, count, needs, workbench: false }
@@ -110,10 +121,14 @@ const fn bench(result: Item, needs: &'static [(Item, u32)]) -> Recipe {
     Recipe { result, count: 1, needs, workbench: true }
 }
 
-pub const RECIPES: [Recipe; 10] = [
+pub const RECIPES: [Recipe; 13] = [
     hand(PLANKS, 4, &[(WOOD, 1)]),
     hand(Stick, 4, &[(PLANKS, 2)]),
     hand(Item::Block(Block::Workbench), 1, &[(PLANKS, 6), (WOOD, 1)]),
+    hand(Item::Block(Block::Torch), 4, &[(WOOD, 1), (Stick, 2)]),
+    // Stuffed with whatever grows nearby.
+    bench(BED, &[(PLANKS, 6), (Item::Block(Block::Leaves), 8)]),
+    bench(BED, &[(PLANKS, 6), (Item::Block(Block::Needles), 8)]),
     bench(Item::Tool(T::Pickaxe, M::Wood), &[(PLANKS, 3), (Stick, 2)]),
     bench(Item::Tool(T::Shovel, M::Wood), &[(PLANKS, 2), (Stick, 2)]),
     bench(Item::Tool(T::Axe, M::Wood), &[(PLANKS, 3), (Stick, 2)]),
@@ -234,7 +249,7 @@ mod tests {
             assert!(name.is_ascii());
         }
         for b in (0..=255).map_while(Block::from_number).filter(|b| b.hand_seconds().is_some()) {
-            assert!(ITEMS.iter().any(|(i, ..)| *i == Item::Block(b)), "{b:?}");
+            assert!(ITEMS.iter().any(|(i, ..)| *i == Item::Block(b.drops())), "{b:?}");
         }
         for r in &RECIPES {
             assert!(r.needs.iter().chain([&(r.result, 1)]).all(|(i, _)| ITEMS.iter().any(|(k, ..)| k == i)));

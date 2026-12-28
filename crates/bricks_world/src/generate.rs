@@ -16,8 +16,15 @@ const SLATE_LEVEL: i32 = -36;
 /// Trees reach at most this far sideways and upwards from their foot.
 const TREE_RADIUS: i32 = 2;
 const TREE_HEIGHT: i32 = 11;
+/// Nothing grows on mountains above.
+const TREE_LINE: i32 = 34;
 /// One possible tree per cell of this size.
 const TREE_CELL: i32 = 6;
+/// The same for berry bushes.
+const BUSH_CELL: i32 = 5;
+/// Around the start of the home world so many berries grow that nobody starves.
+const HOME_RADIUS: f32 = 70.0;
+const HOME_BUSHES: f32 = 0.3;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum Biome {
@@ -48,6 +55,33 @@ impl Biome {
     }
 }
 
+/// What grows in a biome: the part of all possible places that is taken.
+struct Growth {
+    trees: f32,
+    /// Shortest trunk.
+    trunk: i32,
+    bushes: f32,
+}
+
+impl Biome {
+    fn growth(self) -> Growth {
+        let g = |trees, trunk, bushes| Growth { trees, trunk, bushes };
+        match self {
+            Biome::Forest => g(0.7, 4, 0.1),
+            Biome::Steppe => g(0.03, 3, 0.05),
+            Biome::Mountains => g(0.25, 5, 0.03),
+            Biome::Snow => g(0.2, 5, 0.01),
+            Biome::Desert => g(0.06, 2, 0.0),
+            Biome::River | Biome::Ice | Biome::Ash => g(0.0, 0, 0.0),
+        }
+    }
+
+    /// Whether the air is cold.
+    pub fn is_cold(self) -> bool {
+        matches!(self, Biome::Snow | Biome::Ice | Biome::Mountains)
+    }
+}
+
 #[derive(Clone, Copy, Debug)]
 pub struct Column {
     /// Topmost ground block (river bed under water).
@@ -65,6 +99,8 @@ pub struct Generator {
     /// Seed of everything on land.
     land: u64,
     rivers: Rivers,
+    /// Start of the home world.
+    home: Option<[i32; 2]>,
 }
 
 #[derive(Clone, Copy)]
@@ -72,6 +108,8 @@ enum TreeKind {
     Oak,
     Spruce,
     Cactus,
+    /// A berry bush counts as a tree of one block.
+    Bush,
 }
 
 #[derive(Clone, Copy)]
@@ -90,7 +128,11 @@ impl Tree {
             return None;
         }
         if dx + dz == 0 && up < self.trunk {
-            return Some(if matches!(self.kind, TreeKind::Cactus) { Block::Cactus } else { Block::Wood });
+            return Some(match self.kind {
+                TreeKind::Cactus => Block::Cactus,
+                TreeKind::Bush => Block::BerryBush,
+                _ => Block::Wood,
+            });
         }
         // Layers counted down from the tip.
         let down = self.trunk + 1 - up;
@@ -112,7 +154,7 @@ impl Tree {
                 let reach = if down == 0 { 0 } else { ((down + 1) / 3).min(2) + down % 2 };
                 (dx + dz <= reach).then_some(Block::Needles)
             }
-            TreeKind::Cactus => None,
+            TreeKind::Cactus | TreeKind::Bush => None,
         }
     }
 }
@@ -125,7 +167,9 @@ fn smoothstep(a: f32, b: f32, x: f32) -> f32 {
 impl Generator {
     pub fn new(seed: u64, world: i32) -> Self {
         let land = hash64(seed ^ hash64(world as u32 as u64));
-        Self { seed, world, land, rivers: Rivers::new(seed) }
+        let mut g = Self { seed, world, land, rivers: Rivers::new(seed), home: None };
+        g.home = (world == 0).then(|| g.start());
+        g
     }
 
     /// Metres to the nearest shore, negative in natural water. Equal in all worlds.
@@ -260,17 +304,37 @@ impl Generator {
                 let x = cx * TREE_CELL + (r(0x72) * TREE_CELL as f32) as i32;
                 let z = cz * TREE_CELL + (r(0x73) * TREE_CELL as f32) as i32;
                 let c = self.column(x, z);
-                let (density, kind, trunk) = match c.biome {
-                    Biome::Forest => (0.7, if r(0x74) < 0.8 { TreeKind::Oak } else { TreeKind::Spruce }, 4.0),
-                    Biome::Steppe => (0.03, TreeKind::Oak, 3.0),
-                    Biome::Mountains if c.height < 34 => (0.25, TreeKind::Spruce, 5.0),
-                    Biome::Snow => (0.2, TreeKind::Spruce, 5.0),
-                    Biome::Desert => (0.06, TreeKind::Cactus, 2.0),
-                    _ => continue,
+                let kind = match c.biome {
+                    Biome::Forest if r(0x74) < 0.8 => TreeKind::Oak,
+                    Biome::Steppe => TreeKind::Oak,
+                    Biome::Desert => TreeKind::Cactus,
+                    Biome::Mountains if c.height >= TREE_LINE => continue,
+                    _ => TreeKind::Spruce,
                 };
-                if chance < density && c.shore > 6.0 {
-                    let trunk = trunk as i32 + (r(0x75) * 4.0) as i32;
+                let growth = c.biome.growth();
+                if chance < growth.trees && c.shore > 6.0 {
+                    let trunk = growth.trunk + (r(0x75) * 4.0) as i32;
                     found.push(Tree { foot: [x, c.height + 1, z], trunk, kind });
+                }
+            }
+        }
+        // Bushes last: where a tree stands, the tree wins.
+        for cz in z0.div_euclid(BUSH_CELL)..=z1.div_euclid(BUSH_CELL) {
+            for cx in x0.div_euclid(BUSH_CELL)..=x1.div_euclid(BUSH_CELL) {
+                let r = |salt: u64| hash2(self.land ^ salt, cx, cz);
+                let chance = r(0x81);
+                if chance > HOME_BUSHES {
+                    continue;
+                }
+                let x = cx * BUSH_CELL + (r(0x82) * BUSH_CELL as f32) as i32;
+                let z = cz * BUSH_CELL + (r(0x83) * BUSH_CELL as f32) as i32;
+                let c = self.column(x, z);
+                let far = self.home.map_or(f32::MAX, |[hx, hz]| ((x - hx) as f32).hypot((z - hz) as f32));
+                let bare = c.biome == Biome::River || c.biome == Biome::Mountains && c.height >= TREE_LINE;
+                let density = if far < HOME_RADIUS { HOME_BUSHES } else { c.biome.growth().bushes };
+                // The start itself stays free.
+                if !bare && c.shore > 3.0 && far > 3.0 && chance < density {
+                    found.push(Tree { foot: [x, c.height + 1, z], trunk: 1, kind: TreeKind::Bush });
                 }
             }
         }
@@ -462,6 +526,21 @@ mod tests {
         }
         for b in [Block::Stone, Block::Slate, Block::Granite, Block::Gravel] {
             assert!(seen.contains(&b), "{b:?} never generated");
+        }
+    }
+
+    #[test]
+    fn berries_grow_around_the_start_and_are_rarer_elsewhere() {
+        for seed in [1, 2, 1234] {
+            let g = Generator::new(seed, 0);
+            let [hx, hz] = g.start();
+            let count = |x: i32, z: i32| {
+                let around = g.trees([x - 40, x + 40], [z - 40, z + 40]);
+                around.iter().filter(|t| matches!(t.kind, TreeKind::Bush)).count()
+            };
+            assert!(count(hx, hz) > 15, "seed {seed}: {}", count(hx, hz));
+            assert!(count(hx + 400, hz) < count(hx, hz));
+            assert_eq!(g.block(hx, g.height(hx, hz) + 1, hz), Block::Air);
         }
     }
 

@@ -1,0 +1,169 @@
+//! Hunger and unease of the player: what is around, the bars above the item bar, sleep and the
+//! berries that grow again every morning.
+
+use bevy::prelude::*;
+use bricks_world::Needs;
+use bricks_world::needs::{FULL, Surroundings};
+
+use crate::fire::Flicker;
+use crate::player::{Mode, Player};
+use crate::save::Loaded;
+use crate::sky::{DayTime, sun_direction};
+use crate::testhook::SimClock;
+use crate::world::{Blocks, Terrain};
+
+/// Light and warmth of a fire or torch reach this far.
+const LIGHT_REACH: f32 = 9.0;
+/// The picture comes back this slowly after sleeping.
+const WAKE_SECONDS: f32 = 2.5;
+const WAKE_HOUR: f32 = 6.5;
+
+#[derive(Resource, Default)]
+pub struct Condition {
+    pub needs: Needs,
+    /// 1 = eyes closed, 0 = awake.
+    pub eyelids: f32,
+}
+
+impl Condition {
+    /// Skip the night in a bed. Returns the reason if that is not possible.
+    pub fn sleep(&mut self, day: &mut DayTime) -> Result<(), &'static str> {
+        if (WAKE_HOUR..19.0).contains(&day.hours) {
+            return Err("Schlafen geht erst ab 19 Uhr");
+        }
+        day.hours = WAKE_HOUR;
+        self.needs.sleep();
+        self.eyelids = 1.0;
+        Ok(())
+    }
+}
+
+/// Which value a bar shows.
+#[derive(Component, Clone, Copy)]
+pub enum Gauge {
+    Food,
+    Unease,
+}
+
+impl Gauge {
+    pub const ALL: [(Gauge, &str, Color); 2] = [
+        (Gauge::Food, "Satt", Color::srgb(0.93, 0.62, 0.25)),
+        (Gauge::Unease, "Unbehagen", Color::srgb(0.6, 0.45, 0.9)),
+    ];
+
+    pub fn of(self, needs: &Needs) -> f32 {
+        match self {
+            Gauge::Food => needs.food,
+            Gauge::Unease => needs.unease,
+        }
+    }
+}
+
+#[derive(Component)]
+struct Eyelids;
+
+pub struct NeedsPlugin;
+
+impl Plugin for NeedsPlugin {
+    fn build(&self, app: &mut App) {
+        let needs = app.world().resource::<Loaded>().0.needs;
+        app.insert_resource(Condition { needs, ..default() })
+            .add_systems(Startup, spawn)
+            .add_systems(Update, (live, morning, show));
+    }
+}
+
+fn spawn(mut commands: Commands) {
+    let size = Val::Percent(100.0);
+    commands.spawn((
+        Node { position_type: PositionType::Absolute, width: size, height: size, ..default() },
+        BackgroundColor(Color::NONE),
+        GlobalZIndex(20),
+        Eyelids,
+    ));
+}
+
+/// The bars, as part of the item bar's column.
+pub fn spawn_gauges(root: &mut ChildSpawnerCommands) {
+    root.spawn(Node { column_gap: Val::Px(12.0), ..default() }).with_children(|row| {
+        for (gauge, name, color) in Gauge::ALL {
+            row.spawn(Node { align_items: AlignItems::Center, column_gap: Val::Px(5.0), ..default() })
+                .with_children(|g| {
+                    g.spawn((
+                        Text::new(name),
+                        TextFont::from_font_size(12.0),
+                        TextColor(Color::WHITE),
+                        TextShadow { offset: Vec2::splat(1.0), ..default() },
+                    ));
+                    let bar = |width| Node {
+                        width,
+                        height: Val::Px(7.0),
+                        border_radius: BorderRadius::MAX,
+                        ..default()
+                    };
+                    g.spawn((bar(Val::Px(80.0)), BackgroundColor(Color::srgba(0.0, 0.0, 0.0, 0.5))))
+                        .with_children(|b| {
+                            b.spawn((bar(Val::Percent(0.0)), BackgroundColor(color), gauge));
+                        });
+                });
+        }
+    });
+}
+
+fn live(
+    clock: Res<SimClock>,
+    player: Res<Player>,
+    blocks: Res<Blocks>,
+    day: Res<DayTime>,
+    lights: Query<(&GlobalTransform, &InheritedVisibility), With<Flicker>>,
+    mut condition: ResMut<Condition>,
+) {
+    if clock.dt <= 0.0 || player.mode == Mode::Fly {
+        return;
+    }
+    let at = Vec3::from(player.body.pos);
+    let near = |(tf, visible): (&GlobalTransform, &InheritedVisibility)| {
+        visible.get() && tf.translation().distance(at) < LIGHT_REACH
+    };
+    let around = Surroundings {
+        night: sun_direction(day.hours).y < 0.0,
+        // The boat has a lantern.
+        light: player.mode == Mode::Boat || lights.iter().any(near),
+        roof: blocks.0.has_roof(player.body.pos),
+        cold: blocks.0.generator.column(at.x.floor() as i32, at.z.floor() as i32).biome.is_cold(),
+    };
+    condition.needs.step(clock.dt, &around);
+}
+
+/// Every sunrise, also after sleeping, picked bushes bear again.
+fn morning(
+    day: Res<DayTime>,
+    mut blocks: ResMut<Blocks>,
+    mut terrain: ResMut<Terrain>,
+    mut was: Local<Option<bool>>,
+) {
+    let light = (6.0..18.0).contains(&day.hours);
+    if was.replace(light) == Some(false) && light {
+        for cell in blocks.0.regrow() {
+            terrain.changed(cell);
+        }
+    }
+}
+
+fn show(
+    time: Res<Time<Real>>,
+    mut condition: ResMut<Condition>,
+    mut eyelids: Single<&mut BackgroundColor, With<Eyelids>>,
+    mut gauges: Query<(&Gauge, &mut Node)>,
+) {
+    if condition.eyelids > 0.0 {
+        condition.eyelids = (condition.eyelids - time.delta_secs().min(0.1) / WAKE_SECONDS).max(0.0);
+        eyelids.0 = Color::srgba(0.0, 0.0, 0.02, (condition.eyelids * 1.5).min(1.0));
+    }
+    for (gauge, mut node) in &mut gauges {
+        let width = Val::Percent((gauge.of(&condition.needs) / FULL * 100.0).round());
+        if node.width != width {
+            node.width = width;
+        }
+    }
+}

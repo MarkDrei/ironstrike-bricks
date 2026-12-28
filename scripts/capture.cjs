@@ -54,7 +54,8 @@ function parseTitle(t) {
   return { frame: +m.frame, step: +m.step, stepframe: +m.stepframe, ready: m.ready === '1', chunks: m.chunks,
     pos: (m.pos || '').split(',').map(Number), mode: m.mode, world: +m.world, broken: +m.broken,
     placed: +m.placed, block: +m.block, gfx: m.gfx, saves: +m.saves, boat: +m.boat,
-    bag: m.bag || '', open: m.open === '1' };
+    bag: m.bag || '', open: m.open === '1',
+    food: +m.food, unease: +m.unease, hours: +m.hours };
 }
 
 async function state(page) {
@@ -244,7 +245,12 @@ async function e2eCraft(page) {
   const tap = await tapper(page);
   const size = page.viewportSize();
   const press = async (name) => {
-    const at = JSON.parse(await page.evaluate(() => window.__bricksUi))[name];
+    let at;
+    // A menu that has just opened is drawn one frame later.
+    for (let i = 0; i < 5 && !at; i++) {
+      if (i) await run(page, 1);
+      at = JSON.parse(await page.evaluate(() => window.__bricksUi))[name];
+    }
     if (!at) throw new Error(`FAILED: no button ${name}`);
     return tap(...at);
   };
@@ -275,6 +281,43 @@ async function e2eCraft(page) {
   check(s.open && s.placed === 1, 'a tap on the workbench opens it', s);
   s = await make('wood_shovel');
   check(count(s, 'wood_shovel') === 1, 'makes a shovel at the workbench', s);
+}
+
+async function e2eLive(page) {
+  const tap = await tapper(page);
+  const size = page.viewportSize();
+  const bush = [size.width * 0.52, size.height * 0.75]; // the left half is the stick
+  const bed = [size.width * 0.66, size.height * 0.66];
+  await command(page, 'set food 50');
+  let s = await command(page, 'give berries 2');
+  const hungry = s.food;
+  s = await tap(...bed);
+  check(s.food > hungry + 5 && count(s, 'berries') === 1, 'eats berries', s);
+  s = await tap(...bed);
+  await command(page, 'give berry_bush 1');
+  s = await tap(...bush);
+  check(s.placed === 1 && s.bag === '', 'plants a berry bush', s);
+  s = await tap(...bush);
+  check(count(s, 'berries') === 0, 'a new bush has no berries yet', s);
+  await command(page, 'give bed 1');
+  s = await tap(...bed);
+  check(s.placed === 2 && s.bag === '', 'puts up a bed', s);
+  await command(page, 'set time 12');
+  s = await tap(...bed);
+  check(s.hours > 11 && s.hours < 13, 'nobody sleeps at noon', s);
+  await command(page, 'set time 22');
+  s = await run(page, 30);
+  check(s.unease > 0, `a night outside is uneasy (${s.unease})`, s);
+  s = await tap(...bed);
+  check(s.hours > 6 && s.hours < 7 && s.unease === 0, 'sleeps until the morning', s);
+  s = await tap(...bush);
+  check(count(s, 'berries') >= 2, 'the bush bears berries in the morning', s);
+  await command(page, 'teleport 400 -300');
+  s = await run(page, 2);
+  check(Math.abs(s.pos[0] - 400) < 1 && Math.abs(s.pos[2] + 300) < 1, 'teleports', s);
+  await command(page, 'world -1');
+  s = await command(page, 'respawn');
+  check(s.world === 0 && Math.abs(s.pos[0] - 400) > 10 && count(s, 'berries') >= 2, 'respawns at home with the bag', s);
 }
 
 async function e2eSwim(page) {
@@ -358,6 +401,7 @@ async function e2eSwim(page) {
       // Short view distance: these parts check numbers, not pictures.
       const all = [
         [e2eCraft, 'view=player&gfx=221120', [800, 400]],
+        [e2eLive, 'view=player&gfx=221120', [800, 400]],
         [e2eBuild, 'view=player&gfx=20002'],
         [e2eMove, 'view=player&gfx=221120'],
         [e2eMine, 'view=player&gfx=221120'],

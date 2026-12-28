@@ -53,6 +53,10 @@ features and keep its status table current; brainstorm open points with the user
   phone short tap (< 0.25 s, still), tap a slot. Never inside the player's own body.
 - Player menu (`inventory.rs`): I, Tab, button "Tasche" or using a workbench; skills, bag, crafting side by side.
   Items, recipes and the bag live in `bricks_world::items`; mined blocks go into the bag, a full bag stops mining.
+- Needs (`bricks_world::needs`, game side `needs.rs`): food (empty after ~2.5 days, below 15 slower) and unease
+  (night, no light within 9 m, no roof, cold). Unease has no effect yet (user decision). Bed: from 19:00, skips to 6:30.
+  Berries: right click / tap on a bush; picked bushes bear again every morning (`World::regrow`). What grows where:
+  `Biome::growth`; around the start of world 0 there are always many bushes.
 - Skills grow by use (user decision, like the old Elder Scrolls games): `bricks_world::skills`, one per tool
   type plus running, swimming, rowing. Right tool and level make breaking faster (`Block::hand_seconds`, `tool`).
 - Phone: landscape, overlay controller: floating stick left, drag right half to look, buttons
@@ -103,7 +107,8 @@ features and keep its status table current; brainstorm open points with the user
 ## Console
 - "/" or its button. Logic, help and parsing in `bricks_world::console` (tested there), display and effects in
   `console.rs`. Tab completes, suggestions show while typing and can be tapped, arrow up = history (session only).
-  `/help`, `/spawn boat|fire`, `/set mining|time|timespeed <n>`. New test switches go here (user wish
+  `/help`, `/spawn boat|fire`, `/set mining|food|time|timespeed <n>`, `/give <item> <n>`, `/respawn`,
+  `/teleport x z` or `x y z`, `/world <n>` (moving: `world::Travel`). New test switches go here (user wish
   2026-12-28), not on new keys; only add what is needed.
 
 ## Models

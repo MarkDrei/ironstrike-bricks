@@ -70,6 +70,7 @@ fn make_wood(
     })));
 }
 
+#[derive(Clone)]
 pub struct Shape {
     positions: Vec<[f32; 3]>,
     normals: Vec<[f32; 3]>,
@@ -176,6 +177,32 @@ impl Shape {
                 if q < 2 { inner.z } else { -inner.z },
             );
             (centre + corner + n * round, n)
+        });
+    }
+
+    /// Copy another model into this one.
+    pub fn add(&mut self, other: &Shape, at: Transform) {
+        let first = self.positions.len() as u32;
+        self.positions.extend(other.positions.iter().map(|&p| at.transform_point(p.into()).to_array()));
+        self.normals.extend(other.normals.iter().map(|&n| (at.rotation * Vec3::from(n)).to_array()));
+        self.uvs.extend(&other.uvs);
+        self.colors.extend(&other.colors);
+        self.indices.extend(other.indices.iter().map(|i| i + first));
+    }
+
+    pub fn is_empty(&self) -> bool {
+        self.indices.is_empty()
+    }
+
+    /// A ball with a slightly uneven surface.
+    fn blob(&mut self, centre: Vec3, radius: f32, [rows, columns]: [usize; 2], uneven: f32) {
+        self.grid(rows, columns, |i, j| {
+            let pitch = (i as f32 / (rows - 1) as f32 - 0.5) * PI;
+            let yaw = (j % (columns - 1)) as f32 / (columns - 1) as f32 * TAU;
+            let n = Vec3::new(yaw.cos() * pitch.cos(), pitch.sin(), yaw.sin() * pitch.cos());
+            let r =
+                radius * (1.0 + uneven * (n.x * 9.0 + centre.z * 40.0).sin() * (n.y * 8.0 + n.z * 7.0).cos());
+            (centre + n * r, n)
         });
     }
 
@@ -305,8 +332,108 @@ pub fn oar() -> Mesh {
     s.build()
 }
 
+/// A flame around the origin, 0.3 m high.
+pub fn flame() -> Mesh {
+    let mut s = Shape::new();
+    s.grain = false;
+    s.color = Color::WHITE;
+    s.tube(&curve(12, |t| {
+        let belly = (t * PI).sin().max(0.0).powf(0.7) * (1.0 - t * 0.75);
+        (Vec3::new(0.012 * (t * 7.0).sin(), t * 0.3 - 0.12, 0.0), 0.085 * belly)
+    }));
+    s.build()
+}
+
+/// A log of a campfire along x.
+pub fn log() -> Mesh {
+    let mut s = Shape::new();
+    s.color = DARK_WOOD;
+    s.tube(&curve(6, |t| {
+        (Vec3::new(t - 0.5, 0.01 * (t * 9.0).sin(), 0.0), 0.075 + 0.012 * (t * 12.0).sin())
+    }));
+    s.build()
+}
+
+/// Berry bush in the middle of the cell floor (origin), with or without berries.
+pub fn bush(berries: bool) -> Shape {
+    let mut s = Shape::new();
+    s.grain = false;
+    let blobs = [
+        (Vec3::new(0.0, 0.42, 0.0), 0.3),
+        (Vec3::new(0.24, 0.27, 0.1), 0.23),
+        (Vec3::new(-0.22, 0.3, 0.12), 0.24),
+        (Vec3::new(0.08, 0.25, -0.25), 0.23),
+        (Vec3::new(-0.1, 0.2, 0.27), 0.2),
+    ];
+    for (i, (centre, r)) in blobs.into_iter().enumerate() {
+        let k = i as f32 * 0.035;
+        s.color = Color::srgb(0.2 + k, 0.42 + k, 0.17);
+        s.blob(centre, r, [8, 12], 0.1);
+    }
+    if berries {
+        s.color = Color::srgb(0.85, 0.07, 0.13);
+        for i in 0..14 {
+            // Spread over the outside of the blobs.
+            let (centre, r) = blobs[i % blobs.len()];
+            let yaw = i as f32 * 2.4;
+            let n = Vec3::new(yaw.cos(), 0.25 + 0.12 * (i % 4) as f32, yaw.sin()).normalize();
+            let away = if centre.x == 0.0 { n } else { (n + centre.with_y(0.0) * 3.0).normalize() };
+            s.blob(centre + away * r, 0.045, [5, 7], 0.0);
+        }
+    }
+    s
+}
+
+/// Where the flame of an upright torch burns.
+pub const TORCH_TIP: Vec3 = Vec3::new(0.0, 0.66, 0.0);
+
+/// Torch standing on the origin.
+pub fn torch() -> Shape {
+    let mut s = Shape::new();
+    s.color = WOOD;
+    s.tube(&curve(8, |t| (Vec3::Y * t * 0.52, 0.026 + 0.012 * t)));
+    s.color = DARK_WOOD;
+    s.tube(&curve(8, |t| (Vec3::Y * (0.44 + 0.14 * t), 0.045 + 0.012 * (t * PI * 3.0).sin().abs())));
+    s
+}
+
+/// Bed over two cells; the head is in the cell 0..1, the foot towards +z.
+pub fn bed() -> Shape {
+    let mut s = Shape::new();
+    s.color = WOOD;
+    for x in [0.06, 0.94] {
+        s.rounded_box(Vec3::new(x, 0.26, 1.0), Vec3::new(0.07, 0.16, 1.86), 0.03);
+        for (z, top) in [(0.07, 0.85), (1.93, 0.55)] {
+            s.tube(&curve(14, |t| (Vec3::new(x, t * top, z), 0.036 + 0.012 * (t * PI * 4.0).sin().abs())));
+        }
+    }
+    // Curved head and foot boards.
+    for (z, low, side, middle) in [(0.07, 0.3, 0.74, 1.0), (1.93, 0.2, 0.44, 0.56)] {
+        let top = |t: f32| side + (middle - side) * (t * PI).sin();
+        s.color = LIGHT_WOOD;
+        for back in [-0.02, 0.02] {
+            s.surface(2, 17, |i, j| {
+                let t = j as f32 / 16.0;
+                Vec3::new(0.06 + 0.88 * t, if i == 0 { low } else { top(t) }, z + back)
+            });
+        }
+        s.color = DARK_WOOD;
+        s.tube(&curve(16, |t| (Vec3::new(0.06 + 0.88 * t, top(t), z), 0.032)));
+    }
+    s.grain = false;
+    s.color = Color::srgb(0.9, 0.87, 0.78);
+    s.rounded_box(Vec3::new(0.5, 0.38, 1.0), Vec3::new(0.82, 0.2, 1.8), 0.07);
+    s.color = Color::srgb(0.97, 0.96, 0.92);
+    s.rounded_box(Vec3::new(0.5, 0.51, 0.34), Vec3::new(0.6, 0.14, 0.34), 0.068);
+    s.color = Color::srgb(0.68, 0.2, 0.17);
+    s.rounded_box(Vec3::new(0.5, 0.41, 1.27), Vec3::new(0.87, 0.22, 1.2), 0.09);
+    s.color = Color::srgb(0.9, 0.78, 0.5);
+    s.rounded_box(Vec3::new(0.5, 0.42, 0.72), Vec3::new(0.885, 0.23, 0.16), 0.07);
+    s
+}
+
 /// Workbench standing in the cell 0..1.
-pub fn workbench() -> Mesh {
+pub fn workbench() -> Shape {
     let mut s = Shape::new();
     s.color = LIGHT_WOOD;
     for i in 0..3 {
@@ -345,7 +472,7 @@ pub fn workbench() -> Mesh {
         let along = Vec3::new(-0.56, 0.0, 0.83) * (t - 0.5) * 0.2;
         (Vec3::new(0.48, 1.0, 0.3) + along, 0.046 + 0.008 * (t * PI).sin())
     }));
-    s.build()
+    s
 }
 
 /// A tool; the hand holds it at the origin, the handle points up, the working end to -z.

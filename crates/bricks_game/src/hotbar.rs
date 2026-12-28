@@ -7,6 +7,7 @@ use bricks_world::items::{BAR, Slot as Stack};
 use crate::config::Settings;
 use crate::icons::Icons;
 use crate::inventory::{Bag, fill_slot};
+use crate::needs::spawn_gauges;
 use crate::ui::{Clickable, UiClick};
 
 #[derive(Resource, Default)]
@@ -43,6 +44,7 @@ fn spawn(mut commands: Commands, settings: Res<Settings>) {
             ..default()
         })
         .with_children(|root| {
+            spawn_gauges(root);
             root.spawn((
                 Text::new(""),
                 TextFont::from_font_size(15.0),

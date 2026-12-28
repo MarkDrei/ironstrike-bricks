@@ -10,6 +10,7 @@ use bricks_world::{Block, Inventory, Skill, Skills};
 use crate::config::Settings;
 use crate::console::Console;
 use crate::icons::Icons;
+use crate::needs::{Condition, Gauge};
 use crate::player::Player;
 use crate::save::Loaded;
 use crate::ui::{Clickable, UiClick, capture, release};
@@ -51,6 +52,8 @@ struct View {
     items: Inventory,
     /// Level and progress in percent.
     skills: Vec<(u32, u32)>,
+    /// In percent, in the order of `Gauge::ALL`.
+    gauges: Vec<u32>,
     bench: bool,
     /// Slot that the next tap moves.
     picked: Option<usize>,
@@ -147,6 +150,7 @@ fn menu(
     icons: Res<Icons>,
     player: Res<Player>,
     blocks: Res<Blocks>,
+    condition: Res<Condition>,
     root: Single<(Entity, &mut Visibility), With<Menu>>,
     mut cursor: Single<&mut CursorOptions, With<PrimaryWindow>>,
     mut bag: ResMut<Bag>,
@@ -188,6 +192,7 @@ fn menu(
         _ => {}
     }
     view.items = bag.items.clone();
+    view.gauges = Gauge::ALL.iter().map(|(g, ..)| g.of(&condition.needs) as u32).collect();
     view.skills = SKILLS
         .iter()
         .map(|(s, ..)| bag.skills.level(*s))
@@ -204,7 +209,7 @@ fn column(width: f32) -> Node {
     Node {
         width: Val::Vw(width),
         flex_direction: FlexDirection::Column,
-        row_gap: Val::Px(5.0),
+        row_gap: Val::Px(4.0),
         padding: UiRect::all(Val::Px(10.0)),
         ..default()
     }
@@ -222,19 +227,27 @@ fn draw(root: &mut ChildSpawnerCommands, view: &View, icons: &Icons) {
 }
 
 fn draw_skills(c: &mut ChildSpawnerCommands, view: &View) {
+    c.spawn(label("Zustand", 18.0, Color::WHITE));
+    for ((_, name, color), percent) in Gauge::ALL.into_iter().zip(&view.gauges) {
+        draw_level(c, name, *percent, *percent, color);
+    }
     c.spawn(label("Talente", 18.0, Color::WHITE));
     for ((_, _, name, _), (level, progress)) in SKILLS.iter().zip(&view.skills) {
-        c.spawn(Node { justify_content: JustifyContent::SpaceBetween, ..default() }).with_children(|line| {
-            line.spawn(label(*name, 14.0, Color::WHITE));
-            line.spawn(label(level.to_string(), 14.0, GOLD));
-        });
-        let bar =
-            |width: Val| Node { width, height: Val::Px(5.0), border_radius: BorderRadius::MAX, ..default() };
-        c.spawn((bar(Val::Percent(100.0)), BackgroundColor(SOFT))).with_children(|b| {
-            b.spawn((bar(Val::Percent(*progress as f32)), BackgroundColor(GOLD)));
-        });
+        draw_level(c, name, *level, *progress, GOLD);
     }
-    c.spawn(label("Steigen durch Benutzen", 12.0, Color::srgb(0.65, 0.68, 0.75)));
+}
+
+/// Name and number above a bar.
+fn draw_level(c: &mut ChildSpawnerCommands, name: &str, number: u32, percent: u32, color: Color) {
+    c.spawn(Node { justify_content: JustifyContent::SpaceBetween, ..default() }).with_children(|line| {
+        line.spawn(label(name, 13.0, Color::WHITE));
+        line.spawn(label(number.to_string(), 13.0, color));
+    });
+    let bar =
+        |width: Val| Node { width, height: Val::Px(4.0), border_radius: BorderRadius::MAX, ..default() };
+    c.spawn((bar(Val::Percent(100.0)), BackgroundColor(SOFT))).with_children(|b| {
+        b.spawn((bar(Val::Percent(percent as f32)), BackgroundColor(color)));
+    });
 }
 
 fn draw_bag(c: &mut ChildSpawnerCommands, view: &View, icons: &Icons) {

@@ -5,17 +5,20 @@ use std::collections::{HashMap, HashSet};
 use std::time::Duration;
 
 use bevy::asset::RenderAssetUsages;
+use bevy::ecs::system::SystemParam;
 use bevy::light::NotShadowCaster;
 use bevy::mesh::{Indices, PrimitiveTopology};
 use bevy::platform::time::Instant;
 use bevy::prelude::*;
-use bricks_world::{Block, CHUNK_SIZE, ChunkPos, Generator, MeshData, World, mesh_chunk};
+use bricks_world::noise::hash2;
+use bricks_world::{Block, Body, CHUNK_SIZE, ChunkPos, Generator, MeshData, World, mesh_chunk};
 
 use crate::config::Settings;
+use crate::fire::FireParts;
 use crate::gfx::Graphics;
-use crate::player::Player;
+use crate::player::{Mode, Player};
 use crate::save::{Loaded, load_game};
-use crate::shapes::{self, Wood};
+use crate::shapes::{self, Shape, Wood};
 use crate::surface::SurfaceMaterial;
 
 /// Time spent on building per frame before handing back to rendering.
@@ -68,7 +71,8 @@ pub struct Terrain {
     dirty: HashSet<ChunkPos>,
     /// Ground mesh, water mesh and 3D models of each chunk.
     entities: HashMap<ChunkPos, [Option<Entity>; 3]>,
-    workbench: (Mesh3d, MeshMaterial3d<StandardMaterial>),
+    models: HashMap<Block, Shape>,
+    wood: Wood,
     materials: [Handle<SurfaceMaterial>; 2],
 }
 
@@ -110,12 +114,7 @@ impl Plugin for WorldPlugin {
     }
 }
 
-fn setup(
-    mut commands: Commands,
-    wood: Res<Wood>,
-    mut meshes: ResMut<Assets<Mesh>>,
-    mut materials: ResMut<Assets<SurfaceMaterial>>,
-) {
+fn setup(mut commands: Commands, wood: Res<Wood>, mut materials: ResMut<Assets<SurfaceMaterial>>) {
     let ground = StandardMaterial {
         base_color: Color::WHITE,
         perceptual_roughness: 1.0,
@@ -138,7 +137,14 @@ fn setup(
         meshed: HashSet::new(),
         dirty: HashSet::new(),
         entities: HashMap::new(),
-        workbench: (Mesh3d(meshes.add(shapes::workbench())), MeshMaterial3d(wood.0.clone())),
+        models: HashMap::from([
+            (Block::Workbench, shapes::workbench()),
+            (Block::BerryBush, shapes::bush(true)),
+            (Block::PickedBush, shapes::bush(false)),
+            (Block::Torch, shapes::torch()),
+            (Block::BedHead, shapes::bed()),
+        ]),
+        wood: wood.clone(),
         materials: [ground, water].map(|base| materials.add(SurfaceMaterial { base, extension: default() })),
     });
 }
@@ -153,6 +159,7 @@ fn build_chunks(
     gfx: Res<Graphics>,
     player: Res<Player>,
     start: Res<Start>,
+    fire: Res<FireParts>,
     time: Res<Time<Real>>,
     mut next: Local<usize>,
 ) {
@@ -189,7 +196,7 @@ fn build_chunks(
 
     for pos in std::mem::take(&mut terrain.dirty) {
         world.ensure(pos);
-        remesh(pos, world, terrain, &mut commands, &mut meshes);
+        remesh(pos, world, terrain, &mut commands, &mut meshes, &fire);
     }
 
     // Test mode does a fixed amount per frame so loading looks the same on every run.
@@ -210,7 +217,7 @@ fn build_chunks(
             continue;
         }
         for pos in world.column_chunks(c).collect::<Vec<_>>() {
-            remesh(pos, world, terrain, &mut commands, &mut meshes);
+            remesh(pos, world, terrain, &mut commands, &mut meshes, &fire);
         }
         terrain.meshed.insert(c);
         *next += 1;
@@ -222,12 +229,89 @@ fn build_chunks(
     }
 }
 
+/// Where a model stands in its cell.
+fn model_place(world: &World, [x, y, z]: [i32; 3], block: Block) -> Transform {
+    let middle = Vec3::new(0.5, 0.0, 0.5);
+    match block {
+        Block::BerryBush | Block::PickedBush => {
+            let r = hash2(77, x, z);
+            Transform::from_translation(middle)
+                .with_rotation(Quat::from_rotation_y(r * 6.3))
+                .with_scale(Vec3::splat(0.9 + 0.3 * r))
+        }
+        Block::Torch => {
+            let cube =
+                |[dx, dy, dz]: [i32; 3]| world.block(x + dx, y + dy, z + dz).is_some_and(|b| b.is_solid());
+            // Without ground below it leans out from a wall.
+            let wall = [[1, 0, 0], [-1, 0, 0], [0, 0, 1], [0, 0, -1]].into_iter().find(|&d| cube(d));
+            match wall {
+                Some(d) if !cube([0, -1, 0]) => {
+                    let d = IVec3::from(d).as_vec3();
+                    Transform::from_translation(middle + d * 0.46 + Vec3::Y * 0.2)
+                        .with_rotation(Quat::from_axis_angle(d.cross(Vec3::Y), 0.45))
+                }
+                _ => Transform::from_translation(middle),
+            }
+        }
+        Block::BedHead => {
+            let [fx, _, fz] = world.bed_partner([x, y, z]).unwrap_or([x, y, z + 1]);
+            let turn = Quat::from_rotation_y(((fx - x) as f32).atan2((fz - z) as f32));
+            Transform::from_translation(middle - turn * middle).with_rotation(turn)
+        }
+        _ => Transform::IDENTITY,
+    }
+}
+
+/// Everything that changes when the player is suddenly somewhere else.
+#[derive(SystemParam)]
+pub struct Travel<'w, 's> {
+    pub player: ResMut<'w, Player>,
+    pub blocks: ResMut<'w, Blocks>,
+    pub start: Res<'w, Start>,
+    terrain: ResMut<'w, Terrain>,
+    commands: Commands<'w, 's>,
+}
+
+impl Travel<'_, '_> {
+    /// Put the player at a place of a world: on the ground, or at height y in the air.
+    pub fn go(&mut self, number: i32, [x, z]: [f32; 2], y: Option<f32>) {
+        let world = &mut self.blocks.0;
+        if world.generator.world != number {
+            world.enter(number);
+            self.terrain.clear(&mut self.commands);
+        }
+        let (bx, bz) = (x.floor() as i32, z.floor() as i32);
+        let column = World::split(bx, 0, bz).0;
+        if !world.is_loaded([column.x, column.z]) {
+            world.load([column.x, column.z]);
+        }
+        let ground = world.generator.height(bx, bz).max(-1) + 1;
+        let mut feet = y.unwrap_or(ground as f32);
+        // Out of trees and whatever was built there.
+        let solid = |y: i32| world.block(bx, y, bz).is_some_and(|b| b.is_solid());
+        while (0..2).any(|up| solid(feet.floor() as i32 + up)) {
+            feet = feet.floor() + 1.0;
+        }
+        // The middle of the block keeps clear of its neighbours.
+        self.player.body = Body::new([bx as f32 + 0.5, feet, bz as f32 + 0.5]);
+        if self.player.mode == Mode::Boat {
+            self.player.mode = Mode::Walk;
+        }
+    }
+
+    pub fn go_home(&mut self) {
+        let home = self.start.0;
+        self.go(0, [home.x, home.z], None);
+    }
+}
+
 fn remesh(
     pos: ChunkPos,
     world: &World,
     terrain: &mut Terrain,
     commands: &mut Commands,
     meshes: &mut Assets<Mesh>,
+    fire: &FireParts,
 ) {
     let Some(chunk) = world.chunk(pos) else { return };
     let [ox, oy, oz] = pos.origin();
@@ -236,13 +320,28 @@ fn remesh(
     if let Some(e) = slots[2].take() {
         commands.entity(e).despawn();
     }
-    let models: Vec<_> = world.models(pos).collect();
-    if !models.is_empty() {
-        let at = Transform::from_xyz(ox as f32, oy as f32, oz as f32);
-        let mut group = commands.spawn((at, Visibility::default()));
+    let mut group = Shape::new();
+    let mut torches = Vec::new();
+    for ([x, y, z], block) in world.models(pos) {
+        let cell = [ox + x as i32, oy + y as i32, oz + z as i32];
+        let at = Transform::from_xyz(x as f32, y as f32, z as f32) * model_place(world, cell, block);
+        // The foot of a bed is drawn with the head.
+        if let Some(model) = terrain.models.get(&block) {
+            group.add(model, at);
+        }
+        if block == Block::Torch {
+            torches.push((at * shapes::TORCH_TIP, IVec3::from(cell).as_vec3()));
+        }
+    }
+    if !group.is_empty() {
+        let mut group = commands.spawn((
+            Mesh3d(meshes.add(group.build())),
+            MeshMaterial3d(terrain.wood.0.clone()),
+            Transform::from_xyz(ox as f32, oy as f32, oz as f32),
+        ));
         group.with_children(|g| {
-            for ([x, y, z], _) in models {
-                g.spawn((terrain.workbench.clone(), Transform::from_xyz(x as f32, y as f32, z as f32)));
+            for (tip, seed) in torches {
+                fire.light_torch(g, tip, seed);
             }
         });
         slots[2] = Some(group.id());

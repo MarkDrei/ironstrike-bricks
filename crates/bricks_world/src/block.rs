@@ -30,12 +30,19 @@ pub enum Block {
     Planks,
     /// Stands in its cell as a 3D model, not as a cube.
     Workbench,
+    /// Bears berries; picked ones bear again the next morning.
+    BerryBush,
+    PickedBush,
+    Torch,
+    /// A bed takes two cells next to each other.
+    BedHead,
+    BedFoot,
 }
 
 impl Block {
     /// The block with this number, the reverse of `block as u8`.
     pub fn from_number(n: u8) -> Option<Block> {
-        const ALL: [Block; 21] = [
+        const ALL: [Block; 26] = [
             Block::Air,
             Block::Grass,
             Block::Dirt,
@@ -57,18 +64,42 @@ impl Block {
             Block::Ash,
             Block::Planks,
             Block::Workbench,
+            Block::BerryBush,
+            Block::PickedBush,
+            Block::Torch,
+            Block::BedHead,
+            Block::BedFoot,
         ];
         ALL.get(n as usize).copied()
     }
 
     /// Whether the block is a cube that hides the faces of its neighbours.
     pub fn is_cube(self) -> bool {
-        self.is_solid() && self != Block::Workbench
+        self.is_solid() && !matches!(self, Block::Workbench | Block::BedHead | Block::BedFoot)
+    }
+
+    /// Whether something can be built here.
+    pub fn is_free(self) -> bool {
+        matches!(self, Block::Air | Block::Water)
+    }
+
+    /// Shown as a 3D model.
+    pub fn is_model(self) -> bool {
+        !self.is_free() && !self.is_cube()
+    }
+
+    /// What the player gets for breaking it.
+    pub fn drops(self) -> Block {
+        match self {
+            Block::PickedBush => Block::BerryBush,
+            Block::BedFoot => Block::BedHead,
+            b => b,
+        }
     }
 
     /// Whether the block stops the player.
     pub fn is_solid(self) -> bool {
-        !matches!(self, Block::Air | Block::Water)
+        !self.is_free() && !matches!(self, Block::BerryBush | Block::PickedBush | Block::Torch)
     }
 
     /// Base colour in sRGB, 0..=255.
@@ -93,7 +124,9 @@ impl Block {
             Block::Sandstone => [196, 170, 116],
             Block::Ice => [160, 204, 236],
             Block::Ash => [78, 72, 74],
-            Block::Planks | Block::Workbench => [176, 130, 80],
+            Block::Planks | Block::Workbench | Block::BedHead | Block::BedFoot => [176, 130, 80],
+            Block::BerryBush | Block::PickedBush => [70, 130, 52],
+            Block::Torch => [255, 190, 90],
         }
     }
 
@@ -101,13 +134,14 @@ impl Block {
     pub fn hand_seconds(self) -> Option<f32> {
         Some(match self {
             Block::Air | Block::Bedrock | Block::Water => return None,
+            Block::Torch => 0.1,
             Block::Leaves | Block::Needles => 0.3,
             Block::Snow => 0.6,
             Block::Sand | Block::Ash => 0.8,
-            Block::Dirt | Block::Cactus => 0.9,
+            Block::Dirt | Block::Cactus | Block::BerryBush | Block::PickedBush => 0.9,
             Block::Grass | Block::DryGrass => 1.0,
             Block::Gravel => 1.3,
-            Block::Workbench => 1.5,
+            Block::Workbench | Block::BedHead | Block::BedFoot => 1.5,
             Block::Planks => 2.0,
             Block::Wood | Block::Ice => 3.0,
             Block::Sandstone => 4.0,
@@ -130,7 +164,12 @@ impl Block {
             | Block::Snow
             | Block::Gravel
             | Block::Ash => Some(Tool::Shovel),
-            Block::Wood | Block::Planks | Block::Workbench | Block::Cactus => Some(Tool::Axe),
+            Block::Wood
+            | Block::Planks
+            | Block::Workbench
+            | Block::Cactus
+            | Block::BedHead
+            | Block::BedFoot => Some(Tool::Axe),
             _ => None,
         }
     }
@@ -152,7 +191,7 @@ mod tests {
     #[test]
     fn numbers_round_trip() {
         let all: Vec<Block> = (0..=255).map_while(Block::from_number).collect();
-        assert_eq!(all.last(), Some(&Block::Workbench), "add new blocks to from_number");
+        assert_eq!(all.last(), Some(&Block::BedFoot), "add new blocks to from_number");
         assert!(all.iter().enumerate().all(|(i, &b)| b as usize == i));
     }
 

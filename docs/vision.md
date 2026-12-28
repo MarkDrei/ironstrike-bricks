@@ -72,6 +72,12 @@ noch nicht entschieden.
 - [M] Der Fährmann: leuchtende Gestalt im Boot auf dem Fluss.
 - [M] Quests lassen sich auswählen, ein Marker zeigt dann die Richtung.
 
+- [V] Entwurf der Geschichte (in Diskussion, 2026-12-28): Bootsbauer Jonte schrieb die Briefe; er suchte jemanden,
+  der flussabwärts verschwand. Offen: wen, was aus ihm wurde (Bewohner oder selbst der Fährmann), Ton, Name.
+
+## Klang (Nutzer, 2026-12-28)
+- [M] Effekte für alles, was passiert; ruhige Hintergrundmusik; Geräusche je nach Biom (Fluss, Vögel, ...).
+
 ## Zwei Richtungen (Nutzer, 2026-12-28)
 - [M] Welten nach oben (+1, +2, ...) sind immer friedlich und tragen das Hauptspiel.
 - [M] Welten nach unten (-1, -2, ...) sind ein zweites Spiel mit Gegnern, Kampf und Leben, nicht unbedingt kinderfrei.
@@ -92,7 +98,8 @@ noch nicht entschieden.
 |---|---|---|
 | Abbauen und Bauen | Inventar, Werkbank, Werkzeuge aus Holz und Stein | Glas, Türen, Formen |
 | Talente | steigen durch Benutzen: Spitzhacke, Schaufel, Axt, Laufen, Schwimmen, Rudern | weitere, Belohnungen |
-| Licht | Tag/Nacht, Feuer als Deko | Lichtquellen zum Setzen |
+| Licht | Tag/Nacht, Fackeln, Lagerfeuer als Deko | Lampen |
+| Überleben | Hunger, Beeren, Unbehagen (nur Anzeige), Bett | Wirkung des Unbehagens, warme Kleidung, mehr Essen |
 | Speichern | automatisch, je Seed ein Spielstand | Neue Welt aus dem Spiel heraus starten |
 | Biome | Steppe, Wald, Berge, Schneeland, Sandmeer; in fernen Welten Eisfeld und Aschenland | Inhalt, Hürden |
 | Bewohner | nichts | Raumerkennung, Figuren, Wünsche |

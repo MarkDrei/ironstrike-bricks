@@ -8,7 +8,7 @@ use std::str::FromStr;
 
 use crate::skills::SKILLS;
 use crate::store::ChunkEdits;
-use crate::{Block, ChunkPos, Inventory, Item, Skills};
+use crate::{Block, ChunkPos, Inventory, Item, Needs, Skills};
 
 /// Changes per parallel world and chunk.
 pub type Edits = BTreeMap<i32, HashMap<ChunkPos, ChunkEdits>>;
@@ -27,6 +27,7 @@ pub struct Save {
     pub aboard: bool,
     pub inventory: Inventory,
     pub skills: Skills,
+    pub needs: Needs,
 }
 
 const DIGITS: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
@@ -50,6 +51,7 @@ impl Save {
         if let Some(b) = &self.boat {
             floats("boat", b);
         }
+        floats("needs", &[self.needs.food, self.needs.unease]);
         if self.aboard {
             out += "aboard yes\n";
         }
@@ -90,6 +92,7 @@ impl Save {
                 "hours" => save.hours = Some(rest.parse().ok()?),
                 "boat" => save.boat = Some(numbers(rest)?),
                 "aboard" => save.aboard = true,
+                "needs" => [save.needs.food, save.needs.unease] = numbers(rest)?,
                 "item" => {
                     let [slot, id, n] = rest.split(' ').collect::<Vec<_>>().try_into().ok()?;
                     let slot = save.inventory.slots.get_mut(slot.parse::<usize>().ok()?)?;
@@ -138,6 +141,7 @@ mod tests {
         inventory.add(Item::Block(Block::Wood), 120);
         let save = Save {
             inventory,
+            needs: Needs { food: 42.5, unease: 7.0 },
             skills: Skills([1.5, 0.0, 77.25, 1e4, 0.0, 3.0]),
             seed: u64::MAX - 5,
             world: -2,
