@@ -79,9 +79,8 @@ mod tests {
 
     #[test]
     fn list_is_in_order() {
-        for (i, (skill, _, name, _)) in SKILLS.iter().enumerate() {
+        for (i, (skill, _, _, _)) in SKILLS.iter().enumerate() {
             assert_eq!(*skill as usize, i);
-            assert!(name.is_ascii());
         }
     }
 

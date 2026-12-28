@@ -74,7 +74,7 @@ noch nicht entschieden.
 
 - [M] Wen der Schreiber sucht, bleibt offen; es braucht eine starke Pointe. Ganz am Ende kann man ihn vielleicht finden:
   Er wohnt am Ende der Welt, hat sich zur Ruhe gesetzt und sein Ziel erreicht. Noch nicht einbauen.
-- [M] Ton oben: ein bisschen lustig und leichtmütig. "Jonte" gefällt nicht. [V] Fiete Quast, Ole Pfriem, Tjark Bohle,
+- [M] Ton oben: ein bisschen lustig und leichtmütig. "Jonte" gefällt nicht. [E] **Fiete Kiesel**. Verworfen: Ole Pfriem, Tjark Bohle,
   Knut Kiesel, Balduin Spant.
 - [M] In den dunklen Welten läuft eine Parallelgeschichte mit ganz anderem Ton und Verlauf. Ob man Aufgaben eher auf
   der Plus- oder der Minusseite erfüllt, wirkt sich auf die jeweils andere Welt aus.
@@ -106,14 +106,15 @@ noch nicht entschieden.
 | Talente | steigen durch Benutzen: Spitzhacke, Schaufel, Axt, Laufen, Schwimmen, Rudern | weitere, Belohnungen |
 | Licht | Tag/Nacht, Fackeln, Lagerfeuer als Deko | Lampen |
 | Überleben | Hunger, Beeren, Unbehagen (nur Anzeige), Bett | Wirkung des Unbehagens, warme Kleidung, mehr Essen |
-| Speichern | automatisch, je Seed ein Spielstand | Neue Welt aus dem Spiel heraus starten |
+| Speichern | automatisch, je Seed ein Spielstand | Neue Welt im Menü (bisher Befehl `/new`) |
 | Biome | Steppe, Wald, Berge, Schneeland, Sandmeer; in fernen Welten Eisfeld und Aschenland | Inhalt, Hürden |
 | Bewohner | nichts | Raumerkennung, Figuren, Wünsche |
 | Welt | endlos | |
 | Wasser und Flüsse | Flussnetz, Seen, Schwimmen, Strömung fürs Boot | |
 | Schiffe | ein Ruderboot, an der Werkbank baubar, Strömung | weitere Typen, Fracht |
 | Parallele Welten | Wechsel im Boot, zum Testen sofort möglich, beliebig viele Welten | Freischalten, Mitnahme-Regeln |
+| Klang | Effekte, Fluss, Wind, Vögel, Grillen, Feuer, ruhige Musik | Stimmen |
 | Welten unten | Dämmerwald, Moor, drei Gegner, Schwerter, Leben, böser Traum | Zugang, Geschichte, mehr Gegner und Beute |
-| Geschichte | Entwurf der Briefe in `story.md` | Flaschenpost, Quests, Marker, Fährmann, Stimmen |
+| Geschichte | sechs Briefe als Flaschenpost mit Rezepten, Aufgaben, Marker, altes Haus | Fährmann, Stimmen, Fortsetzung |
 | Druck durch Klima | nichts | Temperatur, Ausrüstung |
 | Fliegen | immer möglich, zum Testen | Kreativmodus davon trennen |

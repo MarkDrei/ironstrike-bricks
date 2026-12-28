@@ -82,6 +82,9 @@ features and keep its status table current; brainstorm open points with the user
   exe. Test mode only saves with `save`. Old saves may be lost for now (user decision 2026-12-28), so the
   generator can change freely.
 
+- Default seed 731 (`save::HOME_SEED`): flat, green, wooded start (user wish), found with
+  `cargo run --release -p bricks_world --example seeds -- 20000`. Tests keep seed 1234.
+
 ## Worlds below home
 - Negative worlds: gloomy light (`sky.rs`), biomes Gloomwood and Mire, creatures (`bricks_world::creatures`: slime by
   day, shade at night and afraid of fire light, golem from world -2; game side `beasts.rs`). Worlds >= 0 stay peaceful.
@@ -89,6 +92,15 @@ features and keep its status table current; brainstorm open points with the user
   At 0 life the player wakes at the start in world 0 and keeps everything (user decision). Creatures ignore flyers.
 - Access is open for now via `/world -1` and the boat; `/spawn slime|shade|golem` for testing.
 - Story texts and voice scripts: `docs/story.md` (draft); the TextToSpeech session makes the recordings.
+
+## Story
+- `bricks_world::story`: letters in bottles (texts are read from `docs/story.md`), each teaches recipes and sets a task
+  (`Deed`); recipes in no letter are known from the start. The writer's half-ruined house stands south of the start; it is
+  put into the edits of a new game (`World::furnish`). `quests.rs`: bottle, letter, list of tasks (J). The writer is
+  Fiete Kiesel (user decision).
+- `guide.rs` shows the way without disturbing (user wish): compass, pillar of light at the place, a swarm of lights that
+  flies ahead every 8 s, but not while the player already walks there. Option "Wegweiser" turns it down.
+- `/set story 6` gives all recipes for testing. Voices will be added as `assets/voice/<id>.ogg`.
 
 ## Lighting
 - Day/night (`sky.rs`, 10 min per day, T fast-forwards, `time=` sets the start hour): one
@@ -101,7 +113,10 @@ features and keep its status table current; brainstorm open points with the user
   best, the default, and never reduced for weak devices (user decision 2026-12-28). Test mode ignores the
   saved choice, so screenshots and videos always show full graphics; `gfx=221120` overrides, `menu` opens it.
 - Pixel 7 at full graphics near the fires: ~15 FPS (user, 2026-12-28).
-- Bevy's built-in font has no umlauts: avoid them in game text, or add a font.
+- Overlay look (user wish 2026-12-28: modern, cool): everything uses `style.rs` (fonts, colours, `panel`, `pill`,
+  `corner` buttons). Symbols, touch controls, parchment and wax seal are drawn by `style.wesl` (`Icon`); no text on
+  touch buttons. Alpha blends in linear space: light fields need tiny alphas. Fonts in `crates/bricks_game/fonts` (OFL):
+  Chakra Petch replaces Bevy's default (umlauts work), Caveat for letters.
 - The choice is kept in localStorage (web) or `gfx.txt` next to the exe (Windows).
 
 ## Look and pause
@@ -112,11 +127,19 @@ features and keep its status table current; brainstorm open points with the user
   paused; the e2e test checks that the frame counter stands still.
 - PC at full graphics (RX 6800 class): three-digit FPS at 70 % GPU load, before textures (user, 2026-12-28).
 
+## Sound
+- All sounds are computed (`bricks_world::sound`, no files): effects, five loops (river, wind, crickets, fire, gloom),
+  animal calls, and a `Composer` that writes quiet music with long rests. Recorded voices will be the exception.
+- `sound.rs` in the game: `Sounds::play` from any system; steps, hits and levels are noticed in `listen`. The browser
+  plays through `window.bricksAudio` (index.html), Windows through Bevy audio, other systems are silent.
+- Options menu: "Musik" and "Klang" (an, leise, aus). Listen without the game:
+  `cargo run -p bricks_world --example sounds > all.wav`.
+
 ## Console
 - "/" or its button. Logic, help and parsing in `bricks_world::console` (tested there), display and effects in
   `console.rs`. Tab completes, suggestions show while typing and can be tapped, arrow up = history (session only).
   `/help`, `/spawn boat|fire`, `/set mining|food|time|timespeed <n>`, `/give <item> <n>`, `/respawn`,
-  `/teleport x z` or `x y z`, `/world <n>` (moving: `world::Travel`). New test switches go here (user wish
+  `/new [seed]` (new game, old save stays as `<slot>-alt`), `/teleport x z` or `x y z`, `/world <n>` (moving: `world::Travel`). New test switches go here (user wish
   2026-12-28), not on new keys; only add what is needed.
 
 ## Models

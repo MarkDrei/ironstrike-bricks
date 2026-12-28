@@ -5,14 +5,19 @@ use bevy::prelude::*;
 use bevy::window::{CursorOptions, PrimaryWindow};
 use bricks_world::items::{BAR, RECIPES, Recipe, SLOTS, Slot};
 use bricks_world::skills::SKILLS;
-use bricks_world::{Block, Inventory, Skill, Skills};
+use bricks_world::sound::Sound;
+use bricks_world::story::{Deed, LETTERS};
+use bricks_world::{Block, Inventory, Skill, Skills, Story};
 
 use crate::config::Settings;
 use crate::console::Console;
 use crate::icons::Icons;
 use crate::needs::{Condition, Gauge};
 use crate::player::Player;
+use crate::quests::Tale;
 use crate::save::Loaded;
+use crate::sound::Sounds;
+use crate::style::{ACCENT, DIM, FIELD, GOLD, INK, Icon, RED, Style, TEXT, panel, pill, text as label};
 use crate::ui::{Clickable, UiClick, capture, release};
 use crate::world::Blocks;
 
@@ -55,6 +60,7 @@ struct View {
     /// In percent, in the order of `Gauge::ALL`.
     gauges: Vec<u32>,
     bench: bool,
+    story: Story,
     /// Slot that the next tap moves.
     picked: Option<usize>,
     recipe: usize,
@@ -80,31 +86,9 @@ impl Plugin for InventoryPlugin {
     }
 }
 
-fn label(text: impl Into<String>, size: f32, color: Color) -> impl Bundle {
-    (Text::new(text), TextFont::from_font_size(size), TextColor(color))
-}
-
-const DARK: Color = Color::srgba(0.0, 0.0, 0.0, 0.45);
-const SOFT: Color = Color::srgba(1.0, 1.0, 1.0, 0.1);
-const GOLD: Color = Color::srgb(1.0, 0.85, 0.5);
-
-fn spawn(mut commands: Commands, settings: Res<Settings>) {
+fn spawn(mut commands: Commands, settings: Res<Settings>, style: Res<Style>) {
     if !settings.test || settings.menu {
-        commands.spawn((
-            label("Tasche", 16.0, Color::WHITE),
-            BackgroundColor(DARK),
-            Node {
-                position_type: PositionType::Absolute,
-                top: Val::Px(6.0),
-                // Left of the console button.
-                right: Val::Px(322.0),
-                padding: UiRect::axes(Val::Px(12.0), Val::Px(9.0)),
-                ..default()
-            },
-            Clickable,
-            Name::new("bag"),
-            Button::Toggle,
-        ));
+        commands.spawn((style.corner(4, Icon::Bag), Name::new("bag"), Button::Toggle));
     }
     commands.spawn((
         Node {
@@ -130,7 +114,7 @@ pub fn fill_slot(slot: &mut ChildSpawnerCommands, content: Slot, icons: &Icons) 
     slot.spawn((ImageNode::new(icons.get(item)), Node { width: size, height: size, ..default() }));
     if n > 1 {
         slot.spawn((
-            label(n.to_string(), 13.0, Color::WHITE),
+            label(n.to_string(), 13.0, TEXT),
             TextShadow { offset: Vec2::splat(1.0), ..default() },
             Node {
                 position_type: PositionType::Absolute,
@@ -155,6 +139,8 @@ fn menu(
     mut cursor: Single<&mut CursorOptions, With<PrimaryWindow>>,
     mut bag: ResMut<Bag>,
     mut console: ResMut<Console>,
+    mut sounds: ResMut<Sounds>,
+    mut tale: ResMut<Tale>,
     mut view: Local<View>,
     mut shown: Local<Option<View>>,
 ) {
@@ -185,13 +171,17 @@ fn menu(
         Some(Button::Craft) => {
             let recipe = &RECIPES[view.recipe];
             // Without room for the result nothing is used up.
-            if !bag.items.craft(recipe, view.bench) && bag.items.can_craft(recipe, view.bench) {
+            if bag.items.craft(recipe, view.bench) {
+                sounds.play(Sound::Craft);
+                tale.deeds.push(Deed::Made(recipe.result));
+            } else if bag.items.can_craft(recipe, view.bench) {
                 console.say("Die Tasche ist voll".into());
             }
         }
         _ => {}
     }
     view.items = bag.items.clone();
+    view.story = tale.story;
     view.gauges = Gauge::ALL.iter().map(|(g, ..)| g.of(&condition.needs) as u32).collect();
     view.skills = SKILLS
         .iter()
@@ -216,36 +206,34 @@ fn column(width: f32) -> Node {
 }
 
 fn draw(root: &mut ChildSpawnerCommands, view: &View, icons: &Icons) {
-    let panel = Color::srgba(0.06, 0.07, 0.1, 0.9);
     root.spawn(Node { column_gap: Val::Px(8.0), align_items: AlignItems::Stretch, ..default() })
         .with_children(|row| {
-            row.spawn((column(21.0), BackgroundColor(panel))).with_children(|c| draw_skills(c, view));
-            row.spawn((column(44.0), BackgroundColor(panel))).with_children(|c| draw_bag(c, view, icons));
-            row.spawn((column(28.0), BackgroundColor(panel)))
-                .with_children(|c| draw_crafting(c, view, icons));
+            row.spawn(panel(column(21.0))).with_children(|c| draw_skills(c, view));
+            row.spawn(panel(column(44.0))).with_children(|c| draw_bag(c, view, icons));
+            row.spawn(panel(column(28.0))).with_children(|c| draw_crafting(c, view, icons));
         });
 }
 
 fn draw_skills(c: &mut ChildSpawnerCommands, view: &View) {
-    c.spawn(label("Zustand", 18.0, Color::WHITE));
+    c.spawn(label("Zustand", 18.0, TEXT));
     for ((_, name, color), percent) in Gauge::ALL.into_iter().zip(&view.gauges) {
         draw_level(c, name, *percent, *percent, color);
     }
-    c.spawn(label("Talente", 18.0, Color::WHITE));
+    c.spawn(label("Talente", 18.0, TEXT));
     for ((_, _, name, _), (level, progress)) in SKILLS.iter().zip(&view.skills) {
-        draw_level(c, name, *level, *progress, GOLD);
+        draw_level(c, name, *level, *progress, ACCENT);
     }
 }
 
 /// Name and number above a bar.
 fn draw_level(c: &mut ChildSpawnerCommands, name: &str, number: u32, percent: u32, color: Color) {
     c.spawn(Node { justify_content: JustifyContent::SpaceBetween, ..default() }).with_children(|line| {
-        line.spawn(label(name, 13.0, Color::WHITE));
+        line.spawn(label(name, 13.0, TEXT));
         line.spawn(label(number.to_string(), 13.0, color));
     });
     let bar =
         |width: Val| Node { width, height: Val::Px(4.0), border_radius: BorderRadius::MAX, ..default() };
-    c.spawn((bar(Val::Percent(100.0)), BackgroundColor(SOFT))).with_children(|b| {
+    c.spawn((bar(Val::Percent(100.0)), BackgroundColor(FIELD))).with_children(|b| {
         b.spawn((bar(Val::Percent(percent as f32)), BackgroundColor(color)));
     });
 }
@@ -255,7 +243,7 @@ fn draw_bag(c: &mut ChildSpawnerCommands, view: &View, icons: &Icons) {
         Some((item, _)) => format!("{}: Ziel antippen", item.name()),
         None => "Tasche".into(),
     };
-    c.spawn(label(title, 18.0, Color::WHITE));
+    c.spawn(label(title, 18.0, TEXT));
     // The bar at the bottom of the screen is the last row.
     for row in [1, 2, 3, 0] {
         let gap = if row == 0 { 8.0 } else { 0.0 };
@@ -263,16 +251,16 @@ fn draw_bag(c: &mut ChildSpawnerCommands, view: &View, icons: &Icons) {
             .with_children(|line| {
                 for i in row * BAR..(row + 1) * BAR {
                     debug_assert!(i < SLOTS);
-                    let edge = if view.picked == Some(i) { GOLD } else { Color::srgba(1.0, 1.0, 1.0, 0.18) };
+                    let edge = if view.picked == Some(i) { ACCENT } else { Color::NONE };
                     line.spawn((
                         Node {
                             width: Val::Percent(10.6),
                             aspect_ratio: Some(1.0),
                             border: UiRect::all(Val::Px(2.0)),
-                            border_radius: BorderRadius::all(Val::Px(6.0)),
+                            border_radius: BorderRadius::all(Val::Px(11.0)),
                             ..default()
                         },
-                        BackgroundColor(DARK),
+                        BackgroundColor(FIELD),
                         BorderColor::all(edge),
                         Clickable,
                         Name::new(format!("slot{i}")),
@@ -285,22 +273,22 @@ fn draw_bag(c: &mut ChildSpawnerCommands, view: &View, icons: &Icons) {
 }
 
 fn draw_crafting(c: &mut ChildSpawnerCommands, view: &View, icons: &Icons) {
-    c.spawn(label("Herstellen", 18.0, Color::WHITE));
+    c.spawn(label("Herstellen", 18.0, TEXT));
     c.spawn(Node { flex_wrap: FlexWrap::Wrap, column_gap: Val::Px(4.0), row_gap: Val::Px(4.0), ..default() })
         .with_children(|tiles| {
-            for (i, recipe) in RECIPES.iter().enumerate() {
+            for (i, recipe) in RECIPES.iter().enumerate().filter(|(_, r)| view.story.knows(r)) {
                 let possible = view.items.can_craft(recipe, view.bench);
-                let edge = if view.recipe == i { GOLD } else { Color::srgba(1.0, 1.0, 1.0, 0.18) };
+                let edge = if view.recipe == i { ACCENT } else { Color::NONE };
                 tiles
                     .spawn((
                         Node {
                             width: Val::Percent(17.5),
                             aspect_ratio: Some(1.0),
                             border: UiRect::all(Val::Px(2.0)),
-                            border_radius: BorderRadius::all(Val::Px(6.0)),
+                            border_radius: BorderRadius::all(Val::Px(11.0)),
                             ..default()
                         },
-                        BackgroundColor(if possible { Color::srgba(0.35, 0.6, 0.3, 0.45) } else { DARK }),
+                        BackgroundColor(if possible { ACCENT.with_alpha(0.16) } else { FIELD }),
                         BorderColor::all(edge),
                         Clickable,
                         Name::new(format!("recipe:{}", recipe.result.id())),
@@ -316,13 +304,15 @@ fn draw_crafting(c: &mut ChildSpawnerCommands, view: &View, icons: &Icons) {
                     });
             }
         });
+    if view.story.found < LETTERS.len() {
+        c.spawn(label("Mehr Rezepte: Flaschenpost", 13.0, GOLD));
+    }
     draw_recipe(c, view, &RECIPES[view.recipe], icons);
 }
 
 fn draw_recipe(c: &mut ChildSpawnerCommands, view: &View, recipe: &Recipe, icons: &Icons) {
-    let red = Color::srgb(1.0, 0.55, 0.45);
     let count = if recipe.count > 1 { format!("{}x ", recipe.count) } else { String::new() };
-    c.spawn(label(format!("{count}{}", recipe.result.name()), 16.0, Color::WHITE));
+    c.spawn(label(format!("{count}{}", recipe.result.name()), 16.0, TEXT));
     for &(item, n) in recipe.needs {
         let have = view.items.count(item);
         c.spawn(Node { align_items: AlignItems::Center, column_gap: Val::Px(6.0), ..default() })
@@ -332,25 +322,15 @@ fn draw_recipe(c: &mut ChildSpawnerCommands, view: &View, recipe: &Recipe, icons
                     ImageNode::new(icons.get(item)),
                     Node { width: size, height: size, ..default() },
                 ));
-                let color = if have >= n { Color::WHITE } else { red };
+                let color = if have >= n { TEXT } else { RED };
                 line.spawn(label(format!("{} {have}/{n}", item.name()), 14.0, color));
             });
     }
     if recipe.workbench && !view.bench {
-        c.spawn(label("Braucht eine Werkbank", 14.0, red));
+        c.spawn(label("Braucht eine Werkbank", 14.0, RED));
     }
     let possible = view.items.can_craft(recipe, view.bench);
-    c.spawn((
-        label("Herstellen", 16.0, if possible { Color::WHITE } else { Color::srgb(0.5, 0.5, 0.55) }),
-        BackgroundColor(if possible { Color::srgb(0.3, 0.52, 0.26) } else { SOFT }),
-        Node {
-            padding: UiRect::axes(Val::Px(14.0), Val::Px(9.0)),
-            align_self: AlignSelf::FlexStart,
-            border_radius: BorderRadius::all(Val::Px(6.0)),
-            ..default()
-        },
-        Clickable,
-        Name::new("craft"),
-        Button::Craft,
-    ));
+    c.spawn((pill(possible), Name::new("craft"), Button::Craft)).with_children(|b| {
+        b.spawn(label("Herstellen", 15.0, if possible { INK } else { DIM }));
+    });
 }

@@ -8,7 +8,7 @@ use std::str::FromStr;
 
 use crate::skills::SKILLS;
 use crate::store::ChunkEdits;
-use crate::{Block, ChunkPos, Inventory, Item, Needs, Skills};
+use crate::{Block, ChunkPos, Inventory, Item, Needs, Skills, Story};
 
 /// Changes per parallel world and chunk.
 pub type Edits = BTreeMap<i32, HashMap<ChunkPos, ChunkEdits>>;
@@ -28,6 +28,8 @@ pub struct Save {
     pub inventory: Inventory,
     pub skills: Skills,
     pub needs: Needs,
+    /// `None` in a new game (and in saves older than the story).
+    pub story: Option<Story>,
 }
 
 const DIGITS: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
@@ -55,6 +57,9 @@ impl Save {
         floats("needs", &[self.needs.food, self.needs.unease]);
         if self.aboard {
             out += "aboard yes\n";
+        }
+        if let Some(s) = &self.story {
+            let _ = writeln!(out, "story {} {} {}", s.found, s.done, s.visited as u32);
         }
         for (i, slot) in self.inventory.slots.iter().enumerate() {
             if let Some((item, n)) = slot {
@@ -95,6 +100,11 @@ impl Save {
                 "aboard" => save.aboard = true,
                 "life" => save.needs.life = rest.parse().ok()?,
                 "needs" => [save.needs.food, save.needs.unease] = numbers(rest)?,
+                "story" => {
+                    let [found, done, visited] = numbers::<u32, 3>(rest)?;
+                    let found = (found as usize).min(crate::story::LETTERS.len());
+                    save.story = Some(Story { found, done, visited: visited != 0 });
+                }
                 "item" => {
                     let [slot, id, n] = rest.split(' ').collect::<Vec<_>>().try_into().ok()?;
                     let slot = save.inventory.slots.get_mut(slot.parse::<usize>().ok()?)?;
@@ -146,6 +156,7 @@ mod tests {
             needs: Needs { life: 80.0, food: 42.5, unease: 7.0, ..Needs::default() },
             skills: Skills([1.5, 0.0, 77.25, 1e4, 0.0, 3.0, 0.5]),
             seed: u64::MAX - 5,
+            story: Some(Story { found: 3, done: 5, visited: true }),
             world: -2,
             player: Some([1.5, -0.25, 100_000.1, 0.6, -0.15]),
             hours: Some(13.37),

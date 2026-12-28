@@ -56,7 +56,8 @@ function parseTitle(t) {
     placed: +m.placed, block: +m.block, gfx: m.gfx, saves: +m.saves, boat: +m.boat,
     bag: m.bag || '', open: m.open === '1',
     food: +m.food, unease: +m.unease, hours: +m.hours,
-    life: +m.life, beasts: +m.beasts };
+    life: +m.life, beasts: +m.beasts,
+    letters: +m.letters, reading: m.reading === '1', place: (m.place || '').split(',').map(Number) };
 }
 
 async function state(page) {
@@ -168,14 +169,14 @@ async function e2eBuild(page) {
   const tap = await tapper(page);
   await command(page, 'give boat 5'); // one per slot
   let s = await command(page, 'give stone 2');
-  check(s.gfx === '200020', 'starts with the chosen graphics', s);
-  // Seven menu rows, 41 px apart, around the middle of the window.
+  check(s.gfx === '200020000', 'starts with the chosen graphics', s);
   await page.focus('#bricks');
   await page.keyboard.press('KeyG', { delay: 50 });
   await run_(2);
-  await tap(w / 2, h / 2 - 41);
-  s = await tap(w / 2, h / 2);
-  check(s.gfx === '201120' && s.placed === 0, 'graphics menu changes smoothing and glow', s);
+  const ui = JSON.parse(await page.evaluate(() => window.__bricksUi));
+  await tap(...ui.gfx2);
+  s = await tap(...ui.gfx3);
+  check(s.gfx === '201120000' && s.placed === 0, 'graphics menu changes smoothing and glow', s);
   await page.keyboard.press('KeyG', { delay: 50 });
   await run_(2);
 
@@ -187,6 +188,17 @@ async function e2eBuild(page) {
   check(s.block === 5 && s.placed === 0, 'tapping a slot selects it and builds nothing', s);
   s = await tap(w / 2, h * 0.8);
   check(s.placed === 1 && s.broken === 0 && count(s, 'stone') === 1, 'a tap on the ground places a block from the bag', s);
+
+  // Numbers as in Sound::ALL.
+  const heard = await page.evaluate(() => window.bricksAudio.count);
+  check(heard[10] === 1 && heard[15] >= 2, 'placing and buttons make sounds', heard);
+  // One sound is computed per frame, so the last ones need a moment.
+  let around = {};
+  for (let i = 0; i < 60 && !(around[32] > 0 && around[35] > 0); i++) {
+    await run(page, 1);
+    around = await page.evaluate(() => window.bricksAudio.loops);
+  }
+  check(around[32] > 0 && around[35] > 0, 'the river and the fires can be heard', around);
 
   await page.keyboard.press('KeyP', { delay: 50 });
   await page.waitForTimeout(5000); // frames that were already on their way
@@ -229,7 +241,11 @@ async function e2eSave(page, load) {
   const before = await run_(34);
   check(before.placed === 1 && before.saves > 0, 'saves a second after building', before);
   const text = () => page.evaluate(() => localStorage.getItem('welt-1234'));
-  const edits = (t) => t.split('\n').filter((l) => l.startsWith('edits')).join();
+  // Chunks and their blocks (4 characters each) are saved in any order.
+  const edits = (t) => t.split('\n').filter((l) => l.startsWith('edits')).map((l) => {
+    const at = l.lastIndexOf(' ') + 1;
+    return l.slice(0, at) + l.slice(at).match(/.{4}/g).sort().join('');
+  }).sort().join();
   const saved = await text();
   await load();
   const after = await run(page, 1);
@@ -240,11 +256,20 @@ async function e2eSave(page, load) {
   const again = await run(page, 310);
   check(again.saves > 0 && edits(saved).length > 10 && edits(await text()) === edits(saved),
     'reload keeps the blocks', again);
+  await page.keyboard.press('/');
+  await page.keyboard.type('new 77', { delay: 15 });
+  // The page loads again by itself and starts without steps.
+  const loaded = page.waitForEvent('load', { timeout: 60000 });
+  await page.keyboard.press('Enter');
+  await loaded;
+  const fresh = await waitFor(page, 'a new game', (x) => x.ready && x.step === 0);
+  check(/^seed 77$/m.test(await text()) && count(fresh, 'stone') === 0, 'a new game with a chosen seed', fresh);
 }
 
 async function e2eCraft(page) {
   const tap = await tapper(page);
   const size = page.viewportSize();
+  await command(page, 'set story 6'); // all recipes
   const press = async (name) => {
     let at;
     // A menu that has just opened is drawn one frame later.
@@ -346,6 +371,38 @@ async function e2eFight(page) {
   check(hurt && s.world === 0 && s.life === 100 && count(s, 'stone_sword') === 1, 'dying is a bad dream and costs nothing', s);
 }
 
+async function e2eStory(page) {
+  const tap = await tapper(page);
+  const size = page.viewportSize();
+  const ui = async () => JSON.parse(await page.evaluate(() => window.__bricksUi));
+  let s = await run(page, 2);
+  check(s.letters === 0 && s.place[0] !== 0, 'the first bottle waits at the bank', s);
+  await page.keyboard.press('KeyI', { delay: 50 });
+  await run(page, 2);
+  let known = Object.keys(await ui()).filter((n) => n.startsWith('recipe:'));
+  check(known.length === 2, 'only planks and sticks are known at first', known);
+  await page.keyboard.press('KeyI', { delay: 50 });
+  s = await run(page, 2);
+  check(!s.open, 'I closes the bag', s);
+  s = await command(page, `teleport ${s.place[0]} ${s.place[1]}`);
+  s = await run(page, 3);
+  check(s.letters === 1 && s.reading, 'finds the first letter and shows it', s);
+  await run(page, 1);
+  await tap(...(await ui()).close);
+  await command(page, 'respawn');
+  await command(page, 'give workbench 1');
+  await run(page, 5);
+  s = await tap(size.width / 2, size.height * 0.7);
+  await run(page, 2);
+  s = await run(page, 1);
+  check(!s.reading && s.placed === 1 && s.place[0] !== 0, 'the workbench finishes the task, the next bottle appears', s);
+  await tap(...(await ui()).quests);
+  await run(page, 2);
+  await tap(...(await ui()).letter0);
+  s = await run(page, 1);
+  check(s.reading && s.letters === 1, 'old letters can be read again', s);
+}
+
 async function e2eSwim(page) {
   const run_ = (n) => run(page, n);
   await page.focus('#bricks');
@@ -425,15 +482,17 @@ async function e2eSwim(page) {
 
     if (mode === 'e2e') {
       // Short view distance: these parts check numbers, not pictures.
+      // Longest first, so the three workers finish at about the same time.
       const all = [
-        [e2eCraft, 'view=player&gfx=221120', [800, 400]],
-        [e2eLive, 'view=player&gfx=221120', [800, 400]],
         [e2eFight, 'view=player&gfx=221120', [600, 300]],
-        [e2eBuild, 'view=player&gfx=20002'],
-        [e2eMove, 'view=player&gfx=221120'],
-        [e2eMine, 'view=player&gfx=221120'],
+        [e2eCraft, 'view=player&gfx=221120', [800, 400]],
         [e2eSave, 'view=player&gfx=221120&save'],
         [e2eSwim, `view=player&gfx=221120&cam=${RIVER},0,0`],
+        [e2eLive, 'view=player&gfx=221120', [800, 400]],
+        [e2eStory, 'view=player&gfx=221120', [800, 400]],
+        [e2eBuild, 'view=player&gfx=20002'],
+        [e2eMine, 'view=player&gfx=221120'],
+        [e2eMove, 'view=player&gfx=221120'],
       ];
       // --only e2eCraft,e2eMine plays just these.
       const parts = all.filter(([part]) => !opt.only || opt.only.split(',').includes(part.name));
@@ -448,12 +507,14 @@ async function e2eSwim(page) {
       await Promise.all([worker(), worker(), worker()]);
     } else if (mode === 'shot') {
       const page = await open(opt.query || '');
-      // --do 'give wood 9;KeyI;tap 450 300': console commands, keys and taps before the picture.
+      // --do 'give wood 9;KeyI;tap 450 300': console commands, keys, taps and
+      // 'wait <steps>' before the picture.
       for (const step of (opt.do || '').split(';').filter(Boolean)) {
         if (/^[A-Z]/.test(step)) {
           await page.keyboard.press(step, { delay: 50 });
           await run(page, 1);
-        } else if (step.startsWith('tap ')) await (await tapper(page))(...step.split(' ').slice(1).map(Number));
+        } else if (step.startsWith('wait ')) await run(page, Number(step.slice(5)));
+        else if (step.startsWith('tap ')) await (await tapper(page))(...step.split(' ').slice(1).map(Number));
         else await command(page, step);
       }
       const images = await grab(page, Number(opt.at || 1));
@@ -472,6 +533,10 @@ async function e2eSwim(page) {
       let next = 0;
       const worker = async () => { while (next < cuts.length) await render(next++); };
       await Promise.all([worker(), worker(), worker()]);
+      // --keep 80,95 also writes these frames as pictures next to the video.
+      for (const n of (opt.keep || '').split(',').filter(Boolean)) {
+        fs.writeFileSync(`${out}.${n}.jpg`, Buffer.from(frames.flat()[n].split(',')[1], 'base64'));
+      }
       const ff = spawn(FFMPEG, ['-y', '-loglevel', 'error', '-f', 'image2pipe', '-framerate', opt.fps || '30',
         '-c:v', 'mjpeg', '-i', 'pipe:0', '-c:v', 'libvpx-vp9', '-b:v', '2M', '-deadline', 'realtime', '-cpu-used', '8', out],
       { stdio: ['pipe', 'inherit', 'inherit'] });

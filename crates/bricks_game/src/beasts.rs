@@ -7,6 +7,7 @@ use bevy::light::NotShadowCaster;
 use bevy::prelude::*;
 use bricks_world::creatures::{Creature, Kind, limit, pick};
 use bricks_world::noise::hash2;
+use bricks_world::sound::Sound;
 
 use crate::console::Console;
 use crate::fire::Flicker;
@@ -14,6 +15,7 @@ use crate::needs::Condition;
 use crate::player::Mode;
 use crate::shapes::{self, Wood};
 use crate::sky::{DayTime, sun_direction};
+use crate::sound::Sounds;
 use crate::testhook::SimClock;
 use crate::world::{Blocks, Travel};
 
@@ -155,6 +157,7 @@ fn live(
     lights: Query<(&GlobalTransform, &InheritedVisibility), With<Flicker>>,
     mut condition: ResMut<Condition>,
     mut console: ResMut<Console>,
+    mut sounds: ResMut<Sounds>,
     mut travel: Travel,
 ) {
     if clock.dt <= 0.0 {
@@ -170,14 +173,20 @@ fn live(
         let depth = travel.blocks.water_depth([x, y + 0.5, z]);
         let depth = if depth > 0.0 { depth + 0.5 } else { 0.0 };
         let blocks = &travel.blocks;
+        let stood = c.body.on_ground;
         damage += c.step(clock.dt, prey, lit, depth, &|x, y, z| blocks.solid(x, y, z));
+        if c.kind == Kind::Slime && stood && c.body.vel[1] > 3.0 {
+            let far = Vec3::from(c.body.pos).distance(travel.player.body.pos.into());
+            sounds.play_as(Sound::Hop, (1.0 - far / 18.0).max(0.0), 1.0);
+        }
     }
     if damage > 0.0 && condition.needs.hit(damage) {
         // Dying only ends a bad dream; the bag stays as it is.
         condition.needs.wake();
         condition.eyelids = 1.0;
         travel.go_home();
-        console.say("Du schreckst hoch. Es war nur ein boeser Traum ...".into());
+        sounds.play(Sound::Dream);
+        console.say("Du schreckst hoch. Es war nur ein böser Traum ...".into());
     }
 }
 

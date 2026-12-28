@@ -9,7 +9,9 @@ use bevy::winit::{UpdateMode, WinitSettings};
 
 use crate::config::Settings;
 use crate::inventory::Bag;
-use crate::ui::{Clickable, UiClick, release};
+use crate::quests::Tale;
+use crate::style::{self, ACCENT, Icon, Style, TEXT, halo};
+use crate::ui::{UiClick, release};
 
 #[derive(Resource, Default)]
 pub struct Pause(pub bool);
@@ -29,24 +31,9 @@ impl Plugin for PausePlugin {
     }
 }
 
-fn spawn(mut commands: Commands, settings: Res<Settings>) {
-    let text = |s: &str, size: f32| (Text::new(s), TextFont::from_font_size(size), TextColor(Color::WHITE));
+fn spawn(mut commands: Commands, settings: Res<Settings>, style: Res<Style>) {
     if !settings.test || settings.menu {
-        commands.spawn((
-            text("Pause", 16.0),
-            BackgroundColor(Color::srgba(0.0, 0.0, 0.0, 0.45)),
-            Node {
-                position_type: PositionType::Absolute,
-                top: Val::Px(6.0),
-                // Left of the graphics button.
-                right: Val::Px(188.0),
-                padding: UiRect::axes(Val::Px(12.0), Val::Px(9.0)),
-                ..default()
-            },
-            Clickable,
-            Name::new("pause"),
-            PauseButton,
-        ));
+        commands.spawn((style.corner(2, Icon::Pause), Name::new("pause"), PauseButton));
     }
     commands
         .spawn((
@@ -66,8 +53,8 @@ fn spawn(mut commands: Commands, settings: Res<Settings>) {
             Overlay,
         ))
         .with_children(|c| {
-            c.spawn(text("Pause", 40.0));
-            c.spawn(text("Weiter mit P, Klick oder Tippen", 18.0));
+            c.spawn((style::text("PAUSE", 46.0, TEXT), halo()));
+            c.spawn((style::text("Tippen, klicken oder P zum Weiterspielen", 16.0, ACCENT), halo()));
         });
 }
 
@@ -79,6 +66,7 @@ fn pause(
     buttons: Query<(), With<PauseButton>>,
     settings: Res<Settings>,
     bag: Res<Bag>,
+    tale: Res<Tale>,
     window: Single<(&Window, &mut CursorOptions), With<PrimaryWindow>>,
     mut state: ResMut<Pause>,
     mut winit: ResMut<WinitSettings>,
@@ -100,7 +88,8 @@ fn pause(
                 touches.clear_just_pressed(id);
             }
         }
-    } else if keys.just_pressed(KeyCode::Escape) && !bag.open || !settings.test && lost_focus(window, locked)
+    } else if keys.just_pressed(KeyCode::Escape) && !bag.open && !tale.open()
+        || !settings.test && lost_focus(window, locked)
     {
         state.0 = true;
     }

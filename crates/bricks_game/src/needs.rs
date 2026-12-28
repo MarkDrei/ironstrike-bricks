@@ -9,6 +9,7 @@ use crate::fire::Flicker;
 use crate::player::{Mode, Player};
 use crate::save::Loaded;
 use crate::sky::{DayTime, sun_direction};
+use crate::style::{Icon, Style};
 use crate::testhook::SimClock;
 use crate::world::{Blocks, Terrain};
 
@@ -48,10 +49,18 @@ pub enum Gauge {
 
 impl Gauge {
     pub const ALL: [(Gauge, &str, Color); 3] = [
-        (Gauge::Life, "Leben", Color::srgb(0.88, 0.25, 0.25)),
-        (Gauge::Food, "Satt", Color::srgb(0.93, 0.62, 0.25)),
-        (Gauge::Unease, "Unbehagen", Color::srgb(0.6, 0.45, 0.9)),
+        (Gauge::Life, "Leben", Color::srgb(1.0, 0.36, 0.4)),
+        (Gauge::Food, "Satt", Color::srgb(1.0, 0.7, 0.3)),
+        (Gauge::Unease, "Unbehagen", Color::srgb(0.68, 0.56, 1.0)),
     ];
+
+    pub fn icon(self) -> Icon {
+        match self {
+            Gauge::Life => Icon::Heart,
+            Gauge::Food => Icon::Berry,
+            Gauge::Unease => Icon::Moon,
+        }
+    }
 
     pub fn of(self, needs: &Needs) -> f32 {
         match self {
@@ -87,24 +96,23 @@ fn spawn(mut commands: Commands) {
 }
 
 /// The bars, as part of the item bar's column.
-pub fn spawn_gauges(root: &mut ChildSpawnerCommands) {
-    root.spawn(Node { column_gap: Val::Px(12.0), ..default() }).with_children(|row| {
-        for (gauge, name, color) in Gauge::ALL {
+pub fn spawn_gauges(root: &mut ChildSpawnerCommands, style: &Style) {
+    root.spawn(Node { column_gap: Val::Px(14.0), ..default() }).with_children(|row| {
+        for (gauge, _, color) in Gauge::ALL {
             row.spawn(Node { align_items: AlignItems::Center, column_gap: Val::Px(5.0), ..default() })
                 .with_children(|g| {
+                    let size = Val::Px(17.0);
                     g.spawn((
-                        Text::new(name),
-                        TextFont::from_font_size(12.0),
-                        TextColor(Color::WHITE),
-                        TextShadow { offset: Vec2::splat(1.0), ..default() },
+                        Node { width: size, height: size, flex_shrink: 0.0, ..default() },
+                        style.icon(gauge.icon(), false),
                     ));
                     let bar = |width| Node {
                         width,
-                        height: Val::Px(7.0),
+                        height: Val::Px(5.0),
                         border_radius: BorderRadius::MAX,
                         ..default()
                     };
-                    g.spawn((bar(Val::Px(60.0)), BackgroundColor(Color::srgba(0.0, 0.0, 0.0, 0.5))))
+                    g.spawn((bar(Val::Px(72.0)), BackgroundColor(Color::srgba(0.0, 0.0, 0.0, 0.5))))
                         .with_children(|b| {
                             b.spawn((bar(Val::Percent(0.0)), BackgroundColor(color), gauge));
                         });

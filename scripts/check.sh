@@ -12,6 +12,8 @@ if [ "${1:-}" != build ]; then
   nice cargo clippy -q -p bricks_world --all-targets -- -D warnings
   nice cargo clippy -q -p bricks_game --target $wasm -- -D warnings
   nice cargo test -q -p bricks_world
+  # Code that only exists on Windows (sound).
+  nice cargo check -q -p bricks_game --target x86_64-pc-windows-gnu
 fi
 nice cargo build -q -p bricks_game --target $wasm
 nice wasm-bindgen --target web --no-typescript --out-dir target/web target/$wasm/debug/bricks_game.wasm

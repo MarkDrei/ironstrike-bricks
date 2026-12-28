@@ -54,7 +54,7 @@ impl Biome {
             Biome::Desert => "Sandmeer",
             Biome::Ice => "Eisfeld",
             Biome::Ash => "Aschenland",
-            Biome::Gloomwood => "Daemmerwald",
+            Biome::Gloomwood => "Dämmerwald",
             Biome::Mire => "Moor",
         }
     }

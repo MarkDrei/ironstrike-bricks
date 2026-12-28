@@ -46,8 +46,8 @@ pub const ITEMS: [(Item, &str, &str); 37] = [
     (Item::Tool(T::Sword, M::Stone), "stone_sword", "Steinschwert"),
     (Boat, "boat", "Ruderboot"),
     (Slime, "slime", "Schleimklumpen"),
-    (Item::Block(Block::GloomGrass), "gloom_grass", "Daemmergras"),
-    (Item::Block(Block::GloomLeaves), "gloom_leaves", "Daemmerlaub"),
+    (Item::Block(Block::GloomGrass), "gloom_grass", "Dämmergras"),
+    (Item::Block(Block::GloomLeaves), "gloom_leaves", "Dämmerlaub"),
     (Item::Block(Block::Mud), "mud", "Schlamm"),
     (Item::Block(Block::Glowcap), "glowcap", "Leuchtpilz"),
     (Berries, "berries", "Beeren"),
@@ -270,7 +270,6 @@ mod tests {
         for (item, id, name) in ITEMS {
             assert_eq!(Item::from_id(id), Some(item));
             assert_eq!((item.id(), item.name()), (id, name));
-            assert!(name.is_ascii());
         }
         for b in (0..=255).map_while(Block::from_number).filter(|b| b.hand_seconds().is_some()) {
             assert!(ITEMS.iter().any(|(i, ..)| *i == Item::Block(b.drops())), "{b:?}");

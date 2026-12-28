@@ -19,7 +19,11 @@ pub enum Command {
     TimeSpeed(f32),
     Give(Item, u32),
     Food(f32),
+    /// This many letters are found and their tasks done.
+    Story(usize),
     Respawn,
+    /// Start a new game, with this seed or a random one.
+    New(Option<u64>),
     /// x, height (or on the ground), z.
     Teleport(f32, Option<f32>, f32),
     /// Go to a parallel world, same place.
@@ -29,7 +33,7 @@ pub enum Command {
 /// One word that can follow, with its explanation.
 pub type Choice = (&'static str, &'static str);
 
-/// What can follow these complete words. The text has no umlauts (game font).
+/// What can follow these complete words.
 fn choices(words: &[&str]) -> Vec<Choice> {
     let fixed: &[Choice] = match words {
         ["give"] => return ITEMS.iter().map(|&(_, id, name)| (id, name)).collect(),
@@ -39,6 +43,7 @@ fn choices(words: &[&str]) -> Vec<Choice> {
             ("set", "Einstellungen zum Testen"),
             ("give", "Gegenstand in die Tasche legen"),
             ("respawn", "zum Startpunkt in der Heimat"),
+            ("new", "neues Spiel, auch mit Seed: /new 42 (ersetzt den Spielstand)"),
             ("teleport", "zu einem Ort: X Z oder X Y Z"),
             ("world", "in eine andere Welt, 0 = Heimat"),
         ],
@@ -52,13 +57,15 @@ fn choices(words: &[&str]) -> Vec<Choice> {
         ["set"] => &[
             ("mining", "Abbau-Tempo, 1 = normal"),
             ("food", "Wie satt du bist, 0 bis 100"),
+            ("story", "Gefundene Briefe, 6 = alle Rezepte"),
             ("time", "Uhrzeit, 0 bis 24"),
             ("timespeed", "Tempo der Tageszeit, 1 = normal, 0 = steht"),
         ],
         // Examples; any number works.
         ["set", "mining"] => &[("1", "normal"), ("3", ""), ("10", ""), ("1000", "sofort")],
         ["set", "food"] => &[("0", "hungrig"), ("50", ""), ("100", "satt")],
-        ["teleport"] => &[("0 0", "Mitte der Welt"), ("1000 0", "nach Osten"), ("0 1000", "nach Sueden")],
+        ["set", "story"] => &[("0", "von vorn"), ("6", "alle Rezepte")],
+        ["teleport"] => &[("0 0", "Mitte der Welt"), ("1000 0", "nach Osten"), ("0 1000", "nach Süden")],
         ["world"] => &[("0", "Heimat"), ("1", ""), ("2", ""), ("-1", ""), ("-2", "")],
         ["set", "time"] => &[("6.5", "Morgen"), ("12", "Mittag"), ("18", "Abend"), ("22", "Nacht")],
         ["set", "timespeed"] => &[("0", "steht"), ("1", "normal"), ("20", ""), ("60", "")],
@@ -111,7 +118,7 @@ pub fn help() -> String {
         more.extend((next.len() > 3).then_some("..."));
         out += &format!("/{command} {}  - {about}\n", more.join(" | "));
     }
-    out + "Tab: ergaenzen, Pfeil hoch / runter: letzte Befehle, Esc: zu"
+    out + "Tab: ergänzen, Pfeil hoch / runter: letzte Befehle, Esc: zu"
 }
 
 pub fn parse(line: &str) -> Result<Command, String> {
@@ -135,6 +142,11 @@ pub fn parse(line: &str) -> Result<Command, String> {
         ["set", "mining", v] => number(v, 1e6).map(Command::Mining),
         ["set", "time", v] => number(v, 24.0).map(Command::Time),
         ["set", "timespeed", v] => number(v, 1000.0).map(Command::TimeSpeed),
+        ["new"] => Ok(Command::New(None)),
+        ["new", seed] => match seed.parse() {
+            Ok(seed) => Ok(Command::New(Some(seed))),
+            Err(_) => Err(format!("{seed}: ganze Zahl ab 0 erwartet")),
+        },
         ["respawn"] => Ok(Command::Respawn),
         ["teleport", x, z] => Ok(Command::Teleport(place(x)?, None, place(z)?)),
         ["teleport", x, y, z] => {
@@ -145,6 +157,7 @@ pub fn parse(line: &str) -> Result<Command, String> {
             _ => Err(format!("{n}: ganze Zahl erwartet, z. B. -1")),
         },
         ["set", "food", n] => number(n, 100.0).map(Command::Food),
+        ["set", "story", n] => number(n, 6.0).map(|n| Command::Story(n as usize)),
         ["give", id, n] => {
             let item = Item::from_id(id).ok_or(format!("{id}: kein Gegenstand"))?;
             number(n, 999.0).map(|n| Command::Give(item, n as u32))
@@ -195,7 +208,7 @@ mod tests {
 
     #[test]
     fn options_follow_the_typing() {
-        assert_eq!(words("/"), ["help", "spawn", "set", "give", "respawn", "teleport", "world"]);
+        assert_eq!(words("/"), ["help", "spawn", "set", "give", "respawn", "new", "teleport", "world"]);
         assert_eq!(words("/s"), ["spawn", "set"]);
         assert_eq!(words("/spawn "), ["boat", "fire", "slime", "shade", "golem"]);
         assert_eq!(words("/spawn f"), ["fire"]);
@@ -219,6 +232,10 @@ mod tests {
         assert_eq!(parse("/give wood 10"), Ok(Command::Give(Item::Block(crate::Block::Wood), 10)));
         assert!(parse("/give sword 1").unwrap_err().contains("sword"));
         assert_eq!(parse("/respawn"), Ok(Command::Respawn));
+        assert_eq!(parse("/new 42"), Ok(Command::New(Some(42))));
+        assert_eq!(parse("/new"), Ok(Command::New(None)));
+        assert!(parse("/new -1").is_err() && parse("/new haus").is_err());
+        assert_eq!(parse("/set story 6"), Ok(Command::Story(6)));
         assert_eq!(parse("/teleport -20 30.5"), Ok(Command::Teleport(-20.0, None, 30.5)));
         assert_eq!(parse("/teleport 1 50 2"), Ok(Command::Teleport(1.0, Some(50.0), 2.0)));
         assert!(parse("/teleport 1 inf").is_err() && parse("/teleport 1").is_err());
@@ -244,7 +261,6 @@ mod tests {
                 }
             }
         }
-        assert!(help().is_ascii());
     }
 
     #[test]

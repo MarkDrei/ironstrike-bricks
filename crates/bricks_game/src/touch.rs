@@ -8,6 +8,7 @@ use bevy::window::PrimaryWindow;
 use crate::boat::Ship;
 use crate::config::Settings;
 use crate::player::{Controls, Mode, Player};
+use crate::style::{Drawing, Icon, Style};
 use crate::testhook::SimClock;
 use crate::ui::UiHits;
 
@@ -59,7 +60,6 @@ pub struct TouchState {
 }
 
 struct Layout {
-    scale: f32,
     stick_home: Vec2,
     stick_radius: f32,
     buttons: [(Button, Vec2, f32); 6],
@@ -68,16 +68,15 @@ struct Layout {
 fn layout(w: f32, h: f32) -> Layout {
     let s = (w.min(h) / 400.0).clamp(0.8, 1.6);
     Layout {
-        scale: s,
-        stick_home: Vec2::new(120.0 * s, h - 120.0 * s),
+        stick_home: Vec2::new(104.0 * s, h - 104.0 * s),
         stick_radius: 65.0 * s,
         buttons: [
-            (Button::Jump, Vec2::new(w - 95.0 * s, h - 95.0 * s), 55.0 * s),
-            (Button::Down, Vec2::new(w - 215.0 * s, h - 70.0 * s), 42.0 * s),
-            (Button::Fly, Vec2::new(w - 85.0 * s, h - 230.0 * s), 38.0 * s),
-            (Button::Boat, Vec2::new(w - 185.0 * s, h - 185.0 * s), 38.0 * s),
-            (Button::WorldDown, Vec2::new(w - 275.0 * s, h - 225.0 * s), 38.0 * s),
-            (Button::WorldUp, Vec2::new(w - 180.0 * s, h - 285.0 * s), 38.0 * s),
+            (Button::Jump, Vec2::new(w - 78.0 * s, h - 82.0 * s), 44.0 * s),
+            (Button::Down, Vec2::new(w - 172.0 * s, h - 56.0 * s), 32.0 * s),
+            (Button::Fly, Vec2::new(w - 50.0 * s, h - 188.0 * s), 28.0 * s),
+            (Button::Boat, Vec2::new(w - 146.0 * s, h - 146.0 * s), 32.0 * s),
+            (Button::WorldDown, Vec2::new(w - 216.0 * s, h - 196.0 * s), 28.0 * s),
+            (Button::WorldUp, Vec2::new(w - 136.0 * s, h - 226.0 * s), 28.0 * s),
         ],
     }
 }
@@ -86,8 +85,6 @@ fn layout(w: f32, h: f32) -> Layout {
 struct StickBase;
 #[derive(Component)]
 struct StickKnob;
-#[derive(Component)]
-struct ButtonLabel(Button);
 
 pub struct TouchPlugin;
 
@@ -176,32 +173,12 @@ pub fn read_touches(
     }
 }
 
-fn circle(color: Color) -> impl Bundle {
-    (
-        Node {
-            position_type: PositionType::Absolute,
-            border_radius: BorderRadius::MAX,
-            justify_content: JustifyContent::Center,
-            align_items: AlignItems::Center,
-            ..default()
-        },
-        BackgroundColor(color),
-        Visibility::Hidden,
-    )
-}
-
-fn spawn_overlay(mut commands: Commands) {
-    commands.spawn((circle(Color::srgba(1.0, 1.0, 1.0, 0.18)), StickBase));
-    commands.spawn((circle(Color::srgba(1.0, 1.0, 1.0, 0.45)), StickKnob));
+fn spawn_overlay(mut commands: Commands, style: Res<Style>) {
+    let hidden = (Node { position_type: PositionType::Absolute, ..default() }, Visibility::Hidden);
+    commands.spawn((hidden.clone(), style.icon(Icon::Stick, false), StickBase));
+    commands.spawn((hidden.clone(), style.icon(Icon::Knob, false), StickKnob));
     for b in Button::ALL {
-        commands.spawn((circle(Color::srgba(1.0, 1.0, 1.0, 0.25)), b)).with_children(|c| {
-            c.spawn((
-                Text::new(""),
-                TextFont::from_font_size(16.0),
-                TextColor(Color::srgba(1.0, 1.0, 1.0, 0.9)),
-                ButtonLabel(b),
-            ));
-        });
+        commands.spawn((hidden.clone(), MaterialNode::<Drawing>::default(), b));
     }
 }
 
@@ -222,10 +199,10 @@ fn draw_overlay(
     mut base: Single<(&mut Node, &mut Visibility), (With<StickBase>, Without<StickKnob>, Without<Button>)>,
     mut knob: Single<(&mut Node, &mut Visibility), (With<StickKnob>, Without<StickBase>, Without<Button>)>,
     mut buttons: Query<
-        (&Button, &mut Node, &mut Visibility, &mut BackgroundColor),
+        (&Button, &mut Node, &mut Visibility, &mut MaterialNode<Drawing>),
         (Without<StickBase>, Without<StickKnob>),
     >,
-    mut labels: Query<(&ButtonLabel, &mut Text, &mut TextFont)>,
+    style: Res<Style>,
 ) {
     let show = state.seen && !settings.orbit_view;
     let vis = if show { Visibility::Inherited } else { Visibility::Hidden };
@@ -237,35 +214,25 @@ fn draw_overlay(
     };
     place(&mut base.0, origin, l.stick_radius);
     *base.1 = vis;
-    place(&mut knob.0, knob_pos, l.stick_radius * 0.45);
+    place(&mut knob.0, knob_pos, l.stick_radius * 0.4);
     *knob.1 = vis;
 
-    for (b, mut node, mut v, mut bg) in &mut buttons {
+    for (b, mut node, mut v, mut drawing) in &mut buttons {
         let Some(&(_, c, r)) = l.buttons.iter().find(|(x, ..)| x == b) else { continue };
         place(&mut node, c, r);
         let active = b.usable(&player, &ship);
         *v = if show && active { Visibility::Inherited } else { Visibility::Hidden };
         let pressed = state.buttons.values().any(|x| x == b);
-        bg.0 = Color::srgba(1.0, 1.0, 1.0, if pressed { 0.45 } else { 0.25 });
-    }
-    for (label, mut text, mut font) in &mut labels {
-        let s = match (label.0, player.mode) {
-            (Button::Jump, Mode::Fly) => "Hoch",
-            (Button::Jump, _) => "Sprung",
-            (Button::Down, _) => "Runter",
-            (Button::Fly, Mode::Fly) => "Laufen",
-            (Button::Fly, _) => "Flug",
-            (Button::Boat, Mode::Boat) => "Raus",
-            (Button::Boat, _) => "Boot",
-            (Button::WorldDown, _) => "Welt -",
-            (Button::WorldUp, _) => "Welt +",
+        let icon = match (b, player.mode) {
+            (Button::Jump, _) => Icon::Up,
+            (Button::Down, _) => Icon::Down,
+            (Button::Fly, Mode::Fly) => Icon::Walk,
+            (Button::Fly, _) => Icon::Fly,
+            (Button::Boat, Mode::Boat) => Icon::Leave,
+            (Button::Boat, _) => Icon::Boat,
+            (Button::WorldDown, _) => Icon::WorldDown,
+            (Button::WorldUp, _) => Icon::WorldUp,
         };
-        if text.0 != s {
-            text.0 = s.to_string();
-        }
-        let size = 15.0 * l.scale;
-        if font.font_size != size.into() {
-            *font = TextFont::from_font_size(size);
-        }
+        drawing.set_if_neq(style.icon(icon, pressed));
     }
 }

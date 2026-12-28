@@ -11,7 +11,7 @@ pub const TEST_STEP_SECONDS: f32 = 1.0 / 30.0;
 pub struct Settings {
     /// Reproducible mode: fixed seed, fixed camera path, fixed time steps.
     pub test: bool,
-    /// World seed (`seed=7`). Without it: the seed of the save, or 1234 in a new game.
+    /// World seed (`seed=7`). Without it: the seed of the save, or `HOME_SEED` in a new game.
     pub seed: Option<u64>,
     /// Parallel world of a new game (`world=-2`).
     pub world: i32,

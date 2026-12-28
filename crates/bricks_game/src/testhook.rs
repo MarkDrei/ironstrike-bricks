@@ -6,7 +6,8 @@
 //! as `bricks frame=<n> step=<n> stepframe=<n> ready=<0|1> chunks=<done>/<total>
 //! pos=<x>,<y>,<z> mode=<Walk|Fly|Boat> world=<n> broken=<n> placed=<n> block=<slot> gfx=<levels> saves=<n> boat=<0|1>
 //! bag=<slot:item:count>,... open=<0|1>
-//! food=<0-100> unease=<0-100> hours=<0-24> life=<0-100> beasts=<n>`. In test mode `window.__bricksUi` is a JSON text with the
+//! food=<0-100> unease=<0-100> hours=<0-24> life=<0-100> beasts=<n> letters=<found>
+//! reading=<0|1> place=<x>,<z of the current task>`. In test mode `window.__bricksUi` is a JSON text with the
 //! position of every visible named button.
 
 use bevy::prelude::*;
@@ -90,6 +91,7 @@ fn report(
     condition: Res<crate::needs::Condition>,
     day: Res<crate::sky::DayTime>,
     beasts: Query<&crate::beasts::Beast>,
+    tale: Res<crate::quests::Tale>,
     settings: Res<Settings>,
     buttons: crate::ui::UiHits,
 ) {
@@ -102,10 +104,11 @@ fn report(
     {
         let _ = js_sys::Reflect::set(&window, &"__bricksUi".into(), &buttons.positions().into());
     }
+    let place = tale.quest().and_then(|q| q.place).unwrap_or_default();
     #[cfg(target_arch = "wasm32")]
     if let Some(doc) = web_sys::window().and_then(|w| w.document()) {
         doc.set_title(&format!(
-            "bricks frame={} step={} stepframe={} ready={} chunks={}/{} pos={:.3},{:.3},{:.3} mode={:?} world={} broken={} placed={} block={} gfx={} saves={} boat={} bag={} open={} food={:.1} unease={:.1} hours={:.2} life={:.1} beasts={}",
+            "bricks frame={} step={} stepframe={} ready={} chunks={}/{} pos={:.3},{:.3},{:.3} mode={:?} world={} broken={} placed={} block={} gfx={} saves={} boat={} bag={} open={} food={:.1} unease={:.1} hours={:.2} life={:.1} beasts={} letters={} reading={} place={:.1},{:.1}",
             clock.frame,
             clock.steps,
             clock.step_frame,
@@ -129,7 +132,11 @@ fn report(
             condition.needs.unease,
             day.hours,
             condition.needs.life,
-            beasts.iter().len()
+            beasts.iter().len(),
+            tale.story.found,
+            tale.open() as u8,
+            place[0],
+            place[1]
         ));
     }
 }

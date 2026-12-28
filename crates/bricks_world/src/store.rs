@@ -32,6 +32,15 @@ impl World {
         self.columns.clear();
     }
 
+    /// Put a building into the home world, as if somebody had built it.
+    pub fn furnish(&mut self, blocks: impl IntoIterator<Item = ([i32; 3], Block)>) {
+        let edits = self.edits.entry(0).or_default();
+        for ([x, y, z], block) in blocks {
+            let (pos, [lx, ly, lz]) = Self::split(x, y, z);
+            edits.entry(pos).or_default().insert(Chunk::index(lx, ly, lz) as u16, block);
+        }
+    }
+
     /// Whether a boat can float in this cell: water with room for people above.
     pub fn navigable(&self, x: i32, z: i32) -> bool {
         self.block(x, -1, z) == Some(Block::Water)

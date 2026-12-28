@@ -4,6 +4,7 @@
 use bevy::input::keyboard::{Key, KeyboardInput};
 use bevy::prelude::*;
 use bevy::window::{CursorOptions, PrimaryWindow};
+use bricks_world::Story;
 use bricks_world::console::{Command, Input, choose, complete, help, options, parse};
 use bricks_world::creatures::Creature;
 
@@ -14,8 +15,11 @@ use crate::fire::FireParts;
 use crate::inventory::Bag;
 use crate::mining::Mining;
 use crate::needs::Condition;
+use crate::quests::Tale;
+use crate::save::SaveState;
 use crate::shapes::Wood;
 use crate::sky::DayTime;
+use crate::style::{self, ACCENT, DIM, FIELD, Icon, Style, TEXT, panel};
 use crate::ui::{Clickable, UiClick, capture, release};
 use crate::world::Travel;
 
@@ -53,27 +57,12 @@ impl Plugin for ConsolePlugin {
     }
 }
 
-fn spawn(mut commands: Commands, settings: Res<Settings>) {
+fn spawn(mut commands: Commands, settings: Res<Settings>, style: Res<Style>) {
     if !settings.test || settings.menu {
-        commands.spawn((
-            Text::new(" / "),
-            TextFont::from_font_size(16.0),
-            TextColor(Color::WHITE),
-            BackgroundColor(Color::srgba(0.0, 0.0, 0.0, 0.45)),
-            Node {
-                position_type: PositionType::Absolute,
-                top: Val::Px(6.0),
-                // Left of the pause button.
-                right: Val::Px(270.0),
-                padding: UiRect::axes(Val::Px(8.0), Val::Px(9.0)),
-                ..default()
-            },
-            Clickable,
-            ConsoleButton,
-        ));
+        commands.spawn((style.corner(3, Icon::Console), ConsoleButton));
     }
     commands.spawn((
-        Node {
+        panel(Node {
             position_type: PositionType::Absolute,
             // Below the status lines.
             top: Val::Px(62.0),
@@ -82,10 +71,9 @@ fn spawn(mut commands: Commands, settings: Res<Settings>) {
             flex_direction: FlexDirection::Column,
             align_items: AlignItems::FlexStart,
             row_gap: Val::Px(4.0),
-            padding: UiRect::all(Val::Px(8.0)),
+            padding: UiRect::axes(Val::Px(14.0), Val::Px(9.0)),
             ..default()
-        },
-        BackgroundColor(Color::srgba(0.03, 0.04, 0.07, 0.82)),
+        }),
         GlobalZIndex(8),
         Visibility::Hidden,
         Clickable,
@@ -184,9 +172,10 @@ fn run(
     mut day: ResMut<DayTime>,
     mut ship: ResMut<Ship>,
     mut travel: Travel,
-    (fire, wood, beasts): (Res<FireParts>, Res<Wood>, Res<BeastParts>),
+    (fire, wood, beasts, mut tale): (Res<FireParts>, Res<Wood>, Res<BeastParts>, ResMut<Tale>),
     mut bag: ResMut<Bag>,
     mut condition: ResMut<Condition>,
+    (time, mut save): (Res<Time<Real>>, ResMut<SaveState>),
 ) {
     let (world, player) = (&travel.blocks.0, &*travel.player);
     let [x, _, z] = player.body.pos;
@@ -208,9 +197,15 @@ fn run(
                 None => ("Hier ist kein Platz am Boden".into(), false),
             }
         }
+        Ok(Command::New(seed)) => {
+            // Without a wish the clock decides.
+            let seed = seed.unwrap_or((time.elapsed_secs_f64() * 1e6) as u64 % 1_000_000);
+            save.restart = Some(seed);
+            (format!("Neue Welt mit Seed {seed} ..."), true)
+        }
         Ok(Command::Respawn) => {
             travel.go_home();
-            ("Zurueck am Anfang".into(), true)
+            ("Zurück am Anfang".into(), true)
         }
         Ok(Command::Teleport(x, y, z)) => {
             let number = world.generator.world;
@@ -224,6 +219,10 @@ fn run(
         Ok(Command::Food(v)) => {
             condition.needs.food = v;
             (format!("Satt: {v}"), true)
+        }
+        Ok(Command::Story(n)) => {
+            tale.story = Story { found: n, done: (1 << n) - 1, visited: false };
+            (format!("{n} Briefe gefunden"), true)
         }
         Ok(Command::SpawnCreature(kind)) => {
             let ahead = [x - player.yaw.sin() * 4.0, z - player.yaw.cos() * 4.0];
@@ -275,29 +274,30 @@ fn show(
         return;
     }
     *visible = if now.0 || !now.2.is_empty() { Visibility::Inherited } else { Visibility::Hidden };
-    let text = |s: String, color: Color| (Text::new(s), TextFont::from_font_size(16.0), TextColor(color));
+    let text = |s: String, color: Color| style::text(s, 15.0, color);
     commands.entity(panel).despawn_children().with_children(|p| {
         if !now.2.is_empty() {
-            p.spawn(text(now.2.clone(), Color::srgb(0.8, 0.9, 0.75)));
+            p.spawn(text(now.2.clone(), TEXT));
         }
         if !now.0 {
             return;
         }
-        p.spawn(text(format!("{}_", now.1), Color::WHITE));
+        p.spawn(text(format!("{}_", now.1), ACCENT));
         for (word, about) in options(&now.1) {
             p.spawn((
                 Node {
-                    padding: UiRect::axes(Val::Px(8.0), Val::Px(5.0)),
+                    padding: UiRect::axes(Val::Px(12.0), Val::Px(5.0)),
                     column_gap: Val::Px(12.0),
+                    border_radius: BorderRadius::MAX,
                     ..default()
                 },
-                BackgroundColor(Color::srgba(1.0, 1.0, 1.0, 0.12)),
+                BackgroundColor(FIELD),
                 Clickable,
                 Suggestion(word),
             ))
             .with_children(|row| {
-                row.spawn(text(word.into(), Color::srgb(1.0, 0.85, 0.5)));
-                row.spawn(text(about.into(), Color::srgb(0.75, 0.78, 0.85)));
+                row.spawn(text(word.into(), TEXT));
+                row.spawn(text(about.into(), DIM));
             });
         }
     });

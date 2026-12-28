@@ -1,8 +1,9 @@
 # Geschichte: Texte und Sprachskripte
 
 Entwurf von Claude (2026-12-28), vom Nutzer noch nicht abgenommen. Jeder Text wird im Spiel gezeigt und vorgelesen.
+Das Spiel liest die Zeilen mit `>` direkt aus dieser Datei; Änderungen hier ändern also die Briefe.
 Die Kennung ist zugleich der Dateiname der Aufnahme: `assets/voice/<kennung>.ogg` (Ogg Vorbis, mono).
-Der Name des Schreibers ist noch offen und kommt deshalb in keinem gesprochenen Text vor.
+Der Schreiber heißt Fiete Kiesel (Entscheidung des Nutzers); der Name kommt bisher in keinem gesprochenen Text vor.
 
 ## Sprecher
 - **schreiber**: Bootsbauer, Mitte 50, norddeutsche Färbung. Warm, redselig, stur, ein bisschen eitel; nimmt sich

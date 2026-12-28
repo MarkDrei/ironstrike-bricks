@@ -17,7 +17,9 @@ pub mod physics;
 pub mod river;
 pub mod save;
 pub mod skills;
+pub mod sound;
 pub mod store;
+pub mod story;
 
 pub use block::Block;
 pub use boat::Boat;
@@ -29,3 +31,4 @@ pub use needs::Needs;
 pub use physics::{Body, MoveInput};
 pub use skills::{Skill, Skills};
 pub use store::World;
+pub use story::Story;

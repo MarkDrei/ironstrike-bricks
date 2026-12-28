@@ -10,6 +10,7 @@ use crate::inventory::Bag;
 use crate::needs::Condition;
 use crate::pause::Pause;
 use crate::player::{Mode, Player};
+use crate::quests::Tale;
 use crate::sky::DayTime;
 use crate::testhook::SimClock;
 use crate::world::Blocks;
@@ -17,6 +18,9 @@ use crate::world::Blocks;
 /// Changed blocks are saved after one second, everything else (position, time) less often.
 const EDIT_SECONDS: f32 = 1.0;
 const IDLE_SECONDS: f32 = 10.0;
+
+/// World of a first game: flat, green and wooded around the start (found with the example `seeds`).
+const HOME_SEED: u64 = 731;
 
 /// What was loaded at start (or the defaults).
 #[derive(Resource, Clone, Default)]
@@ -27,6 +31,8 @@ pub struct SaveState {
     /// Number of finished saves (reported to the tests).
     pub count: u32,
     pub failed: bool,
+    /// Begin a new game with this seed.
+    pub restart: Option<u64>,
     since: f32,
     saved_changes: u64,
 }
@@ -42,7 +48,7 @@ fn slot(settings: &Settings) -> String {
 
 pub fn load_game(settings: &Settings) -> (Save, Edits) {
     let fresh = Save {
-        seed: settings.seed.unwrap_or(1234),
+        seed: settings.seed.unwrap_or(HOME_SEED),
         world: settings.world,
         boat: settings.cam.filter(|_| settings.boat).map(|[x, _, z, yaw, _]| [x, z, yaw]),
         aboard: settings.boat,
@@ -77,8 +83,19 @@ fn autosave(
     pause: Res<Pause>,
     bag: Res<Bag>,
     condition: Res<Condition>,
+    tale: Res<Tale>,
     mut state: ResMut<SaveState>,
 ) {
+    if let Some(seed) = state.restart {
+        // The old game stays as a copy until the next restart.
+        let name = slot(&settings);
+        if let Some(old) = load(&name) {
+            store(&format!("{name}-alt"), &old);
+        }
+        store(&name, &Save { seed, ..default() }.write(&Edits::new()));
+        start_again();
+        return;
+    }
     state.since += clock.dt;
     let edited = blocks.0.changes != state.saved_changes;
     // Also when pausing: a phone may close the page soon after.
@@ -98,11 +115,28 @@ fn autosave(
         inventory: bag.items.clone(),
         skills: bag.skills,
         needs: condition.needs,
+        story: Some(tale.story),
     };
     state.failed = !store(&slot(&settings), &save.write(&blocks.0.edits));
     state.count += 1;
     state.since = 0.0;
     state.saved_changes = blocks.0.changes;
+}
+
+/// Load the page again; it reads the new save.
+#[cfg(target_arch = "wasm32")]
+fn start_again() {
+    if let Some(window) = web_sys::window() {
+        let _ = window.location().reload();
+    }
+}
+
+#[cfg(not(target_arch = "wasm32"))]
+fn start_again() {
+    if let Ok(program) = std::env::current_exe() {
+        let _ = std::process::Command::new(program).args(std::env::args().skip(1)).spawn();
+    }
+    std::process::exit(0);
 }
 
 #[cfg(target_arch = "wasm32")]

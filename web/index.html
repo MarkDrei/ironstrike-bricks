@@ -11,11 +11,10 @@
          color: #fff; text-shadow: 0 1px 3px #0008; font-size: 18px; text-align: center; padding: 1em; pointer-events: none; }
   #msg a { color: #fff; pointer-events: auto; }
   /* Touch devices: fullscreen button and a hint to hold the phone sideways. */
-  #fs, #rotate { display: none; position: fixed; color: #fff; font-size: 14px; background: #0006; border: 0;
-                 border-radius: 6px; padding: 6px 10px; }
-  #fs { top: 6px; right: 6px; }
-  #rotate { bottom: 40%; left: 50%; transform: translateX(-50%); pointer-events: none; }
-  @media (pointer: coarse) { #fs { display: block; } }
+  #fs { position: fixed; top: 8px; right: 8px; width: 40px; height: 40px; padding: 0; border-radius: 50%; color: #fff;
+        border: 1.5px solid #ffffff4d; background: linear-gradient(#5a6270a6, #0d1420a6); }
+  #rotate { display: none; position: fixed; bottom: 40%; left: 50%; transform: translateX(-50%); pointer-events: none;
+            color: #fff; font-size: 15px; background: #0b111cd9; border-radius: 99px; padding: 10px 18px; }
   @media (pointer: coarse) and (orientation: portrait) { #rotate { display: block; } }
   :fullscreen #fs { display: none; }
 </style>
@@ -23,7 +22,8 @@
 <body>
 <canvas id="bricks"></canvas>
 <div id="msg">Lade Ironstrike Bricks …</div>
-<button id="fs">Vollbild</button>
+<button id="fs" aria-label="Vollbild"><svg width="18" height="18" viewBox="0 0 18 18" fill="none" stroke="currentColor"
+  stroke-width="2.2" stroke-linecap="round"><path d="M2 6V2h4M12 2h4v4M16 12v4h-4M6 16H2v-4"/></svg></button>
 <div id="rotate">Bitte quer halten</div>
 <script type="module">
   const msg = document.getElementById('msg');
@@ -33,6 +33,51 @@
       await screen.orientation?.lock?.('landscape');
     } catch (e) { console.warn('fullscreen/orientation:', e); }
   });
+  // Plays the sounds that the game computes (crates/bricks_game/src/sound.rs).
+  window.bricksAudio = (() => {
+    const Context = window.AudioContext || window.webkitAudioContext;
+    const none = { add() {}, play() {}, repeat() {}, pause() {} };
+    if (!Context) return none;
+    const ctx = new Context();
+    const all = ctx.createDynamicsCompressor();
+    all.connect(ctx.destination);
+    const buffers = [], loops = [];
+    let paused = false;
+    // Browsers only allow sound after the first touch, click or key.
+    const wake = () => { if (!paused && ctx.state !== 'running') ctx.resume(); };
+    for (const e of ['pointerup', 'touchend', 'mousedown', 'keydown']) window.addEventListener(e, wake, true);
+    const start = (id, volume, speed, when, loop) => {
+      const source = ctx.createBufferSource(), gain = ctx.createGain();
+      source.buffer = buffers[id];
+      source.loop = loop;
+      source.playbackRate.value = speed;
+      gain.gain.value = volume;
+      source.connect(gain).connect(all);
+      source.start(when);
+      return gain.gain;
+    };
+    return {
+      count: {}, loops: {},  // for the tests
+      add(id, samples, rate) {
+        buffers[id] = ctx.createBuffer(1, samples.length, rate);
+        buffers[id].copyToChannel(new Float32Array(samples), 0);
+      },
+      play(id, volume, speed, after) {
+        this.count[id] = (this.count[id] || 0) + 1;
+        // While the browser still blocks sound, nothing piles up.
+        if (volume > 0.001 && ctx.state === 'running') start(id, volume, speed, ctx.currentTime + after, false);
+      },
+      repeat(id, volume) {
+        this.loops[id] = volume;
+        loops[id] ??= start(id, 0, 1, 0, true);
+        loops[id].setTargetAtTime(volume, ctx.currentTime, 0.2);
+      },
+      pause(on) {
+        paused = on;
+        if (on) ctx.suspend(); else wake();
+      },
+    };
+  })();
   const fail = (text) => { msg.innerHTML = text; window.__bricksError = text; };
   if (!navigator.gpu) {
     fail('Dieser Browser unterstützt kein WebGPU.<br>Bitte aktuelles Chrome, Edge oder Safari verwenden ' +

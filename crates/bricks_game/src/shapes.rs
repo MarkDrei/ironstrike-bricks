@@ -397,6 +397,20 @@ pub fn torch() -> Shape {
     s
 }
 
+/// Bottle with a cork and a rolled letter, lying around its middle.
+pub fn bottle() -> Mesh {
+    let mut s = Shape::new();
+    s.grain = false;
+    let line = |points: &[(f32, f32)]| points.iter().map(|&(y, r)| (Vec3::Y * y, r)).collect::<Vec<_>>();
+    s.color = Color::srgb(0.2, 0.5, 0.34);
+    s.tube(&line(&[(-0.24, 0.08), (-0.22, 0.1), (0.04, 0.1), (0.12, 0.07), (0.17, 0.04), (0.29, 0.036)]));
+    s.color = Color::srgb(0.95, 0.9, 0.75);
+    s.tube(&line(&[(-0.14, 0.106), (0.0, 0.106)]));
+    s.color = LIGHT_WOOD;
+    s.tube(&line(&[(0.28, 0.03), (0.35, 0.034)]));
+    s.build()
+}
+
 /// Bed over two cells; the head is in the cell 0..1, the foot towards +z.
 pub fn bed() -> Shape {
     let mut s = Shape::new();

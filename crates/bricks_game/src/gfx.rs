@@ -1,4 +1,4 @@
-//! Graphics options with a small menu (button or G key). Level 0 is always full quality and the
+//! Graphics and sound options with a small menu (button or G key). Level 0 is always full quality and the
 //! default; test mode ignores saved choices, so screenshots show the full graphics.
 
 use bevy::camera::{ImageRenderTarget, RenderTarget};
@@ -10,16 +10,19 @@ use bevy::window::{CursorOptions, PrimaryWindow};
 use crate::config::Settings;
 use crate::player::MainCamera;
 use crate::save::{load, store};
+use crate::style::{self, ACCENT, DIM, FIELD, INK, Icon, Style, TEXT, panel, pill};
 use crate::ui::{Clickable, UiClick, release};
 
-// The built-in font has no umlauts.
-const ROWS: [(&str, &[&str]); 6] = [
+const ROWS: [(&str, &[&str]); 9] = [
     ("Bildpunkte", &["100 %", "75 %", "50 %"]),
-    ("Schatten", &["Sonne, Mond und Feuer", "nur Sonne und Mond", "aus"]),
+    ("Schatten", &["alle", "nur Sonne", "aus"]),
     ("Glatte Kanten", &["an", "aus"]),
     ("Leuchteffekt", &["an", "aus"]),
     ("Sichtweite", &["250 m", "190 m", "130 m"]),
     ("Texturen", &["an", "aus"]),
+    ("Musik", &["an", "leise", "aus"]),
+    ("Klang", &["an", "leise", "aus"]),
+    ("Wegweiser", &["Licht und Kompass", "nur Kompass", "aus"]),
 ];
 const SCALES: [f32; 3] = [1.0, 0.75, 0.5];
 
@@ -38,6 +41,20 @@ impl Graphics {
     /// How far the world is built around the player, in chunks.
     pub fn view_chunks(&self) -> i32 {
         [8, 6, 4][self.levels[4]]
+    }
+
+    /// Loudness of music and of everything else.
+    pub fn music(&self) -> f32 {
+        [1.0, 0.4, 0.0][self.levels[6]]
+    }
+
+    pub fn effects(&self) -> f32 {
+        [1.0, 0.4, 0.0][self.levels[7]]
+    }
+
+    /// 0 = lights and compass, 1 = compass only, 2 = nothing shows the way.
+    pub fn guide(&self) -> usize {
+        self.levels[8]
     }
 
     pub fn textures(&self) -> bool {
@@ -64,6 +81,9 @@ struct MenuButton;
 struct Menu;
 #[derive(Component)]
 struct Row(usize);
+/// The chosen option of a row.
+#[derive(Component)]
+struct Choice(usize);
 /// Camera and image that enlarge the smaller 3D picture to the window.
 #[derive(Component)]
 struct Upscaler;
@@ -82,25 +102,9 @@ impl Plugin for GraphicsPlugin {
     }
 }
 
-fn spawn(mut commands: Commands, settings: Res<Settings>) {
-    let label = |text: &str| (Text::new(text), TextFont::from_font_size(16.0), TextColor(Color::WHITE));
-    let dark = BackgroundColor(Color::srgba(0.0, 0.0, 0.0, 0.45));
-    let pad = UiRect::axes(Val::Px(12.0), Val::Px(9.0));
+fn spawn(mut commands: Commands, settings: Res<Settings>, style: Res<Style>) {
     if !settings.test || settings.menu {
-        commands.spawn((
-            label("Grafik"),
-            dark,
-            Node {
-                position_type: PositionType::Absolute,
-                top: Val::Px(6.0),
-                // Leaves room for the page's fullscreen button on phones.
-                right: Val::Px(96.0),
-                padding: pad,
-                ..default()
-            },
-            Clickable,
-            MenuButton,
-        ));
+        commands.spawn((style.corner(1, Icon::Options), MenuButton));
     }
     commands
         .spawn((
@@ -118,33 +122,40 @@ fn spawn(mut commands: Commands, settings: Res<Settings>) {
         ))
         .with_children(|root| {
             root.spawn((
-                Node {
-                    flex_direction: FlexDirection::Column,
-                    row_gap: Val::Px(4.0),
-                    padding: pad,
+                panel(Node {
+                    // Two columns, so it fits on a phone.
+                    display: Display::Grid,
+                    grid_template_columns: RepeatedGridTrack::auto(2),
+                    row_gap: Val::Px(5.0),
+                    column_gap: Val::Px(6.0),
+                    padding: UiRect::all(Val::Px(16.0)),
                     ..default()
-                },
-                BackgroundColor(Color::srgba(0.05, 0.06, 0.09, 0.85)),
+                }),
                 Clickable,
             ))
             .with_children(|panel| {
-                for i in 0..ROWS.len() {
-                    panel.spawn((
-                        label(""),
-                        dark,
-                        Node { padding: pad, ..default() },
-                        Clickable,
-                        Name::new(format!("gfx{i}")),
-                        Row(i),
-                    ));
+                let title = Node { grid_column: GridPlacement::span(2), ..default() };
+                panel.spawn((style::text("Optionen", 20.0, TEXT), title));
+                for (i, (name, _)) in ROWS.into_iter().enumerate() {
+                    let row = Node {
+                        min_width: Val::Px(230.0),
+                        justify_content: JustifyContent::SpaceBetween,
+                        column_gap: Val::Px(18.0),
+                        padding: UiRect::axes(Val::Px(14.0), Val::Px(8.0)),
+                        border_radius: BorderRadius::all(Val::Px(10.0)),
+                        ..default()
+                    };
+                    let name_tag = Name::new(format!("gfx{i}"));
+                    panel.spawn((row, BackgroundColor(FIELD), Clickable, name_tag, Row(i))).with_children(
+                        |r| {
+                            r.spawn(style::text(name, 15.0, DIM));
+                            r.spawn((style::text("", 15.0, TEXT), Choice(i)));
+                        },
+                    );
                 }
-                panel.spawn((
-                    label("Fertig"),
-                    dark,
-                    Node { padding: pad, ..default() },
-                    Clickable,
-                    MenuButton,
-                ));
+                panel.spawn((pill(true), MenuButton)).with_children(|b| {
+                    b.spawn(style::text("Fertig", 15.0, INK));
+                });
             });
         });
 }
@@ -153,7 +164,8 @@ fn menu(
     keys: Res<ButtonInput<KeyCode>>,
     click: Res<UiClick>,
     buttons: Query<(), With<MenuButton>>,
-    mut rows: Query<(Entity, &Row, &mut Text)>,
+    rows: Query<&Row>,
+    mut choices: Query<(&Choice, &mut Text, &mut TextColor)>,
     mut root: Single<&mut Visibility, With<Menu>>,
     mut cursor: Single<&mut CursorOptions, With<PrimaryWindow>>,
     settings: Res<Settings>,
@@ -166,15 +178,15 @@ fn menu(
         }
     }
     **root = if gfx.open { Visibility::Inherited } else { Visibility::Hidden };
-    for (e, &Row(i), mut text) in &mut rows {
-        let (name, options) = ROWS[i];
-        if click.0 == Some(e) {
-            gfx.levels[i] = (gfx.levels[i] + 1) % options.len();
-            if !settings.test {
-                store("gfx", &gfx.levels.map(|l| l.to_string()).concat());
-            }
+    if let Some(&Row(i)) = click.0.and_then(|e| rows.get(e).ok()) {
+        gfx.levels[i] = (gfx.levels[i] + 1) % ROWS[i].1.len();
+        if !settings.test {
+            store("gfx", &gfx.levels.map(|l| l.to_string()).concat());
         }
-        text.set_if_neq(Text::new(format!("{name}: {}", options[gfx.levels[i]])));
+    }
+    for (&Choice(i), mut text, mut color) in &mut choices {
+        text.set_if_neq(Text::new(ROWS[i].1[gfx.levels[i]]));
+        color.set_if_neq(TextColor(if gfx.levels[i] == 0 { ACCENT } else { TEXT }));
     }
 }
 

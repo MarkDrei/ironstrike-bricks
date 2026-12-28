@@ -108,6 +108,9 @@ impl Plugin for WorldPlugin {
         let y = home.height(x, z) + 1;
         let mut world = World::new(Generator::new(save.seed, save.world));
         world.edits = edits;
+        if save.story.is_none() {
+            world.furnish(bricks_world::story::house(&home));
+        }
         app.init_resource::<WorldProgress>()
             .insert_resource(Blocks(world))
             .insert_resource(Loaded(save))

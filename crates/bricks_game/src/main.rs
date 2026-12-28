@@ -7,6 +7,7 @@ mod config;
 mod console;
 mod fire;
 mod gfx;
+mod guide;
 mod hand;
 mod hotbar;
 mod hud;
@@ -17,9 +18,12 @@ mod needs;
 mod orbit;
 mod pause;
 mod player;
+mod quests;
 mod save;
 mod shapes;
 mod sky;
+mod sound;
+mod style;
 mod surface;
 mod testhook;
 mod touch;
@@ -50,6 +54,7 @@ fn main() {
     .insert_resource(settings.clone())
     .add_plugins((
         testhook::TestHookPlugin,
+        style::StylePlugin,
         world::WorldPlugin,
         orbit::OrbitCameraPlugin,
         player::PlayerPlugin,
@@ -67,6 +72,9 @@ fn main() {
         hand::HandPlugin,
         needs::NeedsPlugin,
         beasts::BeastsPlugin,
+        quests::QuestsPlugin,
+        guide::GuidePlugin,
+        sound::SoundPlugin,
         gfx::GraphicsPlugin,
         hotbar::HotbarPlugin,
         hud::HudPlugin,

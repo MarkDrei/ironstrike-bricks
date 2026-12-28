@@ -8,6 +8,8 @@ use bevy::prelude::*;
 use bevy::window::{CursorOptions, PrimaryWindow};
 use bricks_world::noise::hash2;
 use bricks_world::physics::raycast;
+use bricks_world::sound::Sound;
+use bricks_world::story::Deed;
 use bricks_world::{Block, Item, Skill, World};
 
 use crate::beasts::{Beast, Fading};
@@ -18,7 +20,9 @@ use crate::hotbar::Hotbar;
 use crate::inventory::Bag;
 use crate::needs::Condition;
 use crate::player::{Controls, MainCamera, Player};
+use crate::quests::Tale;
 use crate::sky::DayTime;
+use crate::sound::Sounds;
 use crate::touch::TouchState;
 use crate::world::{Blocks, Terrain};
 
@@ -40,7 +44,7 @@ pub struct Mining {
     pub placed: u32,
     /// Working on a block or fighting right now.
     pub working: bool,
-    /// Seconds until the next blow.
+    /// Seconds until the next blow, or the next sound of digging.
     rest: f32,
 }
 
@@ -53,6 +57,8 @@ struct Hands<'w, 's> {
     bag: ResMut<'w, Bag>,
     ship: ResMut<'w, Ship>,
     console: ResMut<'w, Console>,
+    sounds: ResMut<'w, Sounds>,
+    tale: ResMut<'w, Tale>,
     condition: ResMut<'w, Condition>,
     day: ResMut<'w, DayTime>,
     beasts: Query<'w, 's, (Entity, &'static mut Beast)>,
@@ -213,6 +219,10 @@ fn mine(
         * skill.map_or(1.0, |s| hands.bag.skills.factor(s));
     if mining && need.is_some() {
         state.seconds += clock.dt * speed;
+        if state.rest == 0.0 {
+            state.rest = 0.26;
+            hands.sounds.play_as(Sound::Step(block.stuff()), 0.9, 0.8);
+        }
     }
     let progress = need.map_or(0.0, |n| (state.seconds / n).min(1.0));
     if let Some(mut m) = materials.get_mut(&mat.0) {
@@ -235,6 +245,7 @@ fn mine(
         }
         state.seconds = 0.0;
         state.broken += 1;
+        hands.sounds.play(Sound::Break(block.stuff()));
         let [r, g, b] = block.srgb();
         commands.spawn((
             Mesh3d(meshes.add(Cuboid::from_length(0.6))),
@@ -248,13 +259,15 @@ fn mine(
 
 /// One blow with whatever is in the hand.
 fn strike(commands: &mut Commands, hands: &mut Hands, foe: Entity) {
-    let Hands { beasts, bag, hotbar, player, console, condition, .. } = hands;
+    let Hands { beasts, bag, hotbar, player, console, condition, sounds, .. } = hands;
+    sounds.play(Sound::Blow);
     let Ok((e, mut beast)) = beasts.get_mut(foe) else { return };
     let held = bag.items.slots[hotbar.selected].map(|(item, _)| item);
     let damage = Item::damage(held) * bag.skills.factor(Skill::Fighting) * condition.needs.strength();
     let last = beast.0.hurt(damage, player.body.pos);
     bag.practise(Skill::Fighting, damage / 8.0, console);
     if last {
+        sounds.play(Sound::Defeat);
         commands.entity(e).remove::<Beast>().insert(Fading(0.0));
         let traits = beast.0.kind.traits();
         let mut message = format!("{} besiegt", traits.name);
@@ -281,14 +294,19 @@ fn use_item(
                 let n = 2 + (hash2(world.changes, x, z) * 3.0) as u32;
                 if hands.bag.items.add(Item::Berries, n) < n && world.set(x, y, z, Block::PickedBush) {
                     terrain.changed(at);
+                    hands.sounds.play(Sound::Pick);
                     hands.console.say(format!("{n} Beeren, morgen wachsen neue"));
                 }
                 return;
             }
             Some(Block::BedHead | Block::BedFoot) => {
-                let Hands { condition, day, console, .. } = hands;
+                let Hands { condition, day, console, sounds, tale, .. } = hands;
                 match condition.sleep(day) {
-                    Ok(()) => console.say("Guten Morgen!".into()),
+                    Ok(()) => {
+                        sounds.play(Sound::Sleep);
+                        tale.deeds.push(Deed::Slept);
+                        console.say("Guten Morgen!".into());
+                    }
                     Err(problem) => console.say(problem.into()),
                 }
                 return;
@@ -301,6 +319,7 @@ fn use_item(
         Some((Item::Boat, _)) => match hands.ship.launch(&hands.player, world) {
             Ok(()) => {
                 hands.bag.items.take_one(slot);
+                hands.sounds.play(Sound::Splash);
                 hands.console.say("Einsteigen: B oder Knopf \"Boot\"".into());
             }
             Err(problem) => hands.console.say(problem),
@@ -311,6 +330,7 @@ fn use_item(
                 hands.console.say("Du bist satt".into());
             } else {
                 hands.bag.items.take_one(slot);
+                hands.sounds.play(Sound::Eat);
             }
         }
         Some((Item::Block(block), _)) => {
@@ -340,6 +360,8 @@ fn use_item(
             }
             hands.bag.items.take_one(slot);
             state.placed += 1;
+            hands.sounds.play(Sound::Place);
+            hands.tale.deeds.push(Deed::Built(block));
         }
         _ => {}
     }
