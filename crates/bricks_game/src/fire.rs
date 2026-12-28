@@ -6,6 +6,7 @@ use bricks_world::Generator;
 use bricks_world::noise::value2;
 
 use crate::config::Settings;
+use crate::gfx::Graphics;
 use crate::player::MainCamera;
 use crate::sky::{DayTime, sun_direction};
 use crate::testhook::SimClock;
@@ -98,13 +99,14 @@ fn spawn(
 fn flicker(
     clock: Res<SimClock>,
     day: Res<DayTime>,
+    gfx: Res<Graphics>,
     camera: Single<&GlobalTransform, With<MainCamera>>,
     mut lights: Query<(&Flicker, &mut PointLight, &mut Transform, &GlobalTransform), Without<Flame>>,
     mut flames: Query<(&Flame, &mut Transform), Without<Flicker>>,
 ) {
     let t = clock.seconds;
     // In full daylight a fire's shadows are invisible anyway.
-    let dim = sun_direction(day.hours).y < 0.35;
+    let dim = gfx.fire_shadows() && sun_direction(day.hours).y < 0.35;
     for (f, mut light, mut tf, at) in &mut lights {
         light.shadow_maps_enabled = dim && at.translation().distance(camera.translation()) < SHADOW_DISTANCE;
         // Slow breathing plus fast crackle.

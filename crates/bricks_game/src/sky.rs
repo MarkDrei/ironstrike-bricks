@@ -8,6 +8,7 @@ use bevy::pbr::DistanceFog;
 use bevy::prelude::*;
 
 use crate::config::Settings;
+use crate::gfx::Graphics;
 use crate::player::MainCamera;
 use crate::testhook::SimClock;
 
@@ -50,7 +51,7 @@ fn spawn(
 ) {
     commands.insert_resource(DayTime { hours: settings.start_hour });
     commands.spawn((
-        DirectionalLight { shadow_maps_enabled: true, ..default() },
+        DirectionalLight::default(),
         CascadeShadowConfigBuilder {
             num_cascades: 3,
             first_cascade_far_bound: 16.0,
@@ -125,6 +126,7 @@ fn update(
     clock: Res<SimClock>,
     keys: Res<ButtonInput<KeyCode>>,
     settings: Res<Settings>,
+    gfx: Res<Graphics>,
     mut day: ResMut<DayTime>,
     mut meshes: ResMut<Assets<Mesh>>,
     mut ambient: ResMut<GlobalAmbientLight>,
@@ -152,6 +154,7 @@ fn update(
     } else {
         (-sun, 400.0 * smoothstep(0.03, 0.2, -e), Vec3::new(0.62, 0.72, 1.0))
     };
+    dl.shadow_maps_enabled = gfx.sky_shadows();
     dl.illuminance = lux;
     dl.color = rgb(color);
     *tf = Transform::IDENTITY.looking_to(-dir, Vec3::Y);

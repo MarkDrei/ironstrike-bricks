@@ -1,12 +1,15 @@
-//! Breaking blocks: aim (crosshair or touch point), hold until the block's break time has passed,
-//! then it pops away. Also draws the crosshair and the highlight on the aimed block.
+//! Breaking and placing blocks: aim (crosshair or touch point), hold until the block's break time
+//! has passed, then it pops away; right click or a short tap places the selected block. Also draws the crosshair and the highlight on the aimed block.
 
 use bevy::light::NotShadowCaster;
 use bevy::prelude::*;
+use bevy::window::PrimaryWindow;
+use bricks_world::Block;
 use bricks_world::physics::raycast;
 
 use crate::config::Settings;
-use crate::player::{Controls, MainCamera};
+use crate::hotbar::{BLOCKS, Hotbar};
+use crate::player::{Controls, MainCamera, Player};
 use crate::touch::TouchState;
 use crate::world::{Blocks, Terrain};
 
@@ -20,6 +23,7 @@ pub struct Mining {
     seconds: f32,
     /// Blocks broken so far (reported to the tests).
     pub broken: u32,
+    pub placed: u32,
 }
 
 #[derive(Component)]
@@ -81,6 +85,9 @@ fn mine(
     controls: Res<Controls>,
     settings: Res<Settings>,
     touch: Res<TouchState>,
+    player: Res<Player>,
+    hotbar: Res<Hotbar>,
+    window: Single<&Window, With<PrimaryWindow>>,
     clock: Res<crate::testhook::SimClock>,
     mut blocks: ResMut<Blocks>,
     mut terrain: ResMut<Terrain>,
@@ -99,17 +106,35 @@ fn mine(
     **crosshair = if pc { Visibility::Inherited } else { Visibility::Hidden };
 
     // PC aims through the screen centre all the time; touch only while a finger holds still.
-    let ray = match controls.hold_at {
-        Some(p) => cam.viewport_to_world(cam_tf, p).ok().map(|r| (r.origin, *r.direction)),
+    let ray = match controls.hold_at.or(controls.tap_at) {
+        // The camera's picture may be smaller than the window (graphics option).
+        Some(p) => cam
+            .viewport_to_world(
+                cam_tf,
+                p / window.size() * cam.logical_viewport_size().unwrap_or(window.size()),
+            )
+            .ok()
+            .map(|r| (r.origin, *r.direction)),
         None if pc => Some((cam_tf.translation(), *cam_tf.forward())),
         None => None,
     };
-    let target = ray.and_then(|(o, d)| {
+    let hit = ray.and_then(|(o, d)| {
         raycast(o.to_array(), d.to_array(), REACH, |x, y, z| {
             blocks.0.block(x, y, z).is_some_and(|b| b.is_solid())
         })
     });
+    let target = hit.map(|(block, _)| block);
     let mining = controls.mine || controls.hold_at.is_some();
+
+    if (controls.place || controls.tap_at.is_some())
+        && let Some((_, free)) = hit
+        && blocks.0.block(free[0], free[1], free[2]) == Some(Block::Air)
+        && !player.body.overlaps(free)
+    {
+        blocks.0.set(free[0], free[1], free[2], BLOCKS[hotbar.selected]);
+        terrain.changed(free);
+        state.placed += 1;
+    }
 
     if target != state.target || !mining {
         state.seconds = 0.0;
@@ -133,7 +158,7 @@ fn mine(
         m.base_color = Color::srgba(0.0, 0.0, 0.0, 0.15 + 0.5 * progress);
     }
     if progress >= 1.0 {
-        blocks.0.set(t[0], t[1], t[2], bricks_world::Block::Air);
+        blocks.0.set(t[0], t[1], t[2], Block::Air);
         terrain.changed(t);
         state.seconds = 0.0;
         state.broken += 1;

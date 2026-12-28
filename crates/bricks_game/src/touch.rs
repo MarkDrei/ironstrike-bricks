@@ -1,5 +1,5 @@
 //! On-screen controller for touch devices (landscape): a floating stick on the left, look by
-//! dragging on the right (holding still there mines), buttons bottom right. Appears after the first touch.
+//! dragging on the right (holding still there mines, a short tap builds), buttons bottom right. Appears after the first touch.
 
 use bevy::platform::collections::HashMap;
 use bevy::prelude::*;
@@ -7,12 +7,16 @@ use bevy::window::PrimaryWindow;
 
 use crate::config::Settings;
 use crate::player::{Controls, Mode, Player};
+use crate::testhook::SimClock;
+use crate::ui::UiHits;
 
 const LOOK_SENSITIVITY: f32 = 0.006;
 /// Touches starting left of this share of the width move the stick.
 const STICK_AREA: f32 = 0.45;
 /// A look touch that stays within this many pixels is a hold (mining), not a drag.
 const HOLD_SLOP: f32 = 12.0;
+/// A still touch released within this many seconds is a tap (place a block).
+const TAP_SECONDS: f32 = 0.25;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Component)]
 pub enum Button {
@@ -29,6 +33,7 @@ pub struct TouchState {
     look: Option<u64>,
     /// The look touch moved: it turns the view instead of mining.
     look_moved: bool,
+    look_seconds: f32,
     buttons: HashMap<u64, Button>,
 }
 
@@ -78,6 +83,8 @@ pub fn read_touches(
     touches: Res<Touches>,
     window: Single<&Window, With<PrimaryWindow>>,
     player: Res<Player>,
+    clock: Res<SimClock>,
+    hits: UiHits,
     mut state: ResMut<TouchState>,
     mut controls: ResMut<Controls>,
 ) {
@@ -85,6 +92,9 @@ pub fn read_touches(
     for t in touches.iter_just_pressed() {
         state.seen = true;
         let p = t.start_position();
+        if hits.at(p).is_some() {
+            continue;
+        }
         // The down button is hidden while walking and must not swallow touches then.
         let usable = |b: Button| b != Button::Down || player.mode == Mode::Fly;
         if let Some(&(b, ..)) = l.buttons.iter().find(|(b, c, r)| usable(*b) && p.distance(*c) <= *r * 1.15) {
@@ -97,6 +107,7 @@ pub fn read_touches(
         } else if state.look.is_none() {
             state.look = Some(t.id());
             state.look_moved = false;
+            state.look_seconds = 0.0;
         }
     }
     // Forget released touches.
@@ -105,7 +116,10 @@ pub fn read_touches(
     if state.stick.is_some_and(|(id, _)| !alive(id)) {
         state.stick = None;
     }
-    if state.look.is_some_and(|id| !alive(id)) {
+    if let Some(id) = state.look.filter(|&id| !alive(id)) {
+        if !state.look_moved && state.look_seconds < TAP_SECONDS {
+            controls.tap_at = touches.get_released(id).map(|t| t.position());
+        }
         state.look = None;
     }
 
@@ -120,6 +134,7 @@ pub fn read_touches(
         if state.look_moved {
             controls.look += t.delta() * LOOK_SENSITIVITY;
         } else {
+            state.look_seconds += clock.dt;
             controls.hold_at = Some(t.position());
         }
     }

@@ -73,7 +73,8 @@ fn update(
         if !touch.seen && !settings.test && time.elapsed_secs() < 30.0 {
             line += "\nKlick: Maus fangen, Esc: loslassen | WASD | Leertaste: Springen/Hoch | F: Fliegen \
                      | Shift: Runter | Strg: schnell\
-                     \nLinke Maustaste halten: Block abbauen | T halten: Zeit vorspulen";
+                     \nLinke Maustaste halten: Block abbauen | Rechtsklick: Block setzen | 1-8 oder Mausrad: Blocktyp\
+                     \nG: Grafik | T halten: Zeit vorspulen";
         }
     }
     if text.0 != line {

@@ -50,7 +50,8 @@ function parseTitle(t) {
   const m = {};
   for (const part of t.split(' ').slice(1)) { const [k, v] = part.split('='); m[k] = v; }
   return { frame: +m.frame, step: +m.step, stepframe: +m.stepframe, ready: m.ready === '1', chunks: m.chunks,
-    pos: (m.pos || '').split(',').map(Number), mode: m.mode, broken: +m.broken };
+    pos: (m.pos || '').split(',').map(Number), mode: m.mode, broken: +m.broken,
+    placed: +m.placed, block: +m.block, gfx: m.gfx };
 }
 
 async function state(page) {
@@ -78,7 +79,7 @@ async function stepTo(page, step) {
   await waitFor(page, `frames after step ${step}`, (x) => x.frame >= s.stepframe + 1);
 }
 
-// Play-through with real browser input, in two independent parts that run side by side.
+// Play-through with real browser input, in three independent parts that run side by side.
 // Every check throws on failure.
 const check = (ok, what, s) => {
   if (!ok) throw new Error(`FAILED: ${what} ${JSON.stringify(s)}`);
@@ -127,7 +128,7 @@ async function e2eMine(page) {
   // Hold a finger still on the ground right of the middle: mines the block there.
   const cdp = await page.context().newCDPSession(page);
   const touch = (type, touchPoints) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints });
-  await touch('touchStart', [{ x: w * 0.5, y: h * 0.95 }]);
+  await touch('touchStart', [{ x: w * 0.5, y: h * 0.8 }]);
   s = await run_(8);
   check(s.broken === 0, 'a short hold does not break the block', s);
   s = await run_(17);
@@ -139,6 +140,37 @@ async function e2eMine(page) {
   s = await run_(25);
   await touch('touchEnd', []);
   check(s.broken === before, 'dragging looks around and does not mine', s);
+}
+
+async function e2eBuild(page) {
+  const run_ = (n) => run(page, n);
+  const cdp = await page.context().newCDPSession(page);
+  const tap = async (x, y) => {
+    await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x, y }] });
+    await run_(2);
+    await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+    return run_(2);
+  };
+  let s = await run_(2);
+  check(s.gfx === '0000', 'starts with full graphics', s);
+  // Menu rows are 41 px apart around the middle of the window.
+  await page.focus('#bricks');
+  await page.keyboard.press('KeyG', { delay: 50 });
+  await run_(2);
+  await tap(w / 2, h / 2);
+  s = await tap(w / 2, h / 2 - 82);
+  check(s.gfx === '1010' && s.placed === 0, 'graphics menu changes resolution and smoothing', s);
+  await page.keyboard.press('KeyG', { delay: 50 });
+  await run_(2);
+
+  await page.keyboard.press('Digit3', { delay: 50 });
+  s = await run_(2);
+  check(s.block === 2, 'key 3 selects the third block', s);
+  // Slots are 5 % of the width plus 2 px wide; this is the sixth.
+  s = await tap(w / 2 + 1.5 * (w * 0.05 + 2), h - 6 - w * 0.025);
+  check(s.block === 5 && s.placed === 0, 'tapping a slot selects it and builds nothing', s);
+  s = await tap(w / 2, h * 0.8);
+  check(s.placed === 1 && s.broken === 0, 'a tap on the ground places a block', s);
 }
 
 (async () => {
@@ -173,7 +205,7 @@ async function e2eMine(page) {
     };
 
     if (mode === 'e2e') {
-      await Promise.all([e2eMove, e2eMine].map(async (part) => {
+      await Promise.all([e2eMove, e2eMine, e2eBuild].map(async (part) => {
         const page = await open('view=player');
         try { await part(page); } finally { await page.screenshot({ path: out.replace('.png', `-${part.name}.png`) }); }
       }));

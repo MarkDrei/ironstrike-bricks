@@ -39,6 +39,22 @@ impl Block {
         }
     }
 
+    /// Name shown to the player.
+    pub fn name(self) -> &'static str {
+        match self {
+            Block::Air => "Luft",
+            Block::Grass => "Gras",
+            Block::Dirt => "Erde",
+            Block::Stone => "Stein",
+            Block::Sand => "Sand",
+            Block::Snow => "Schnee",
+            Block::Gravel => "Kies",
+            Block::Granite => "Granit",
+            Block::Slate => "Schiefer",
+            Block::Bedrock => "Grundgestein",
+        }
+    }
+
     /// Seconds of holding to break it; `None` = unbreakable.
     pub fn break_seconds(self) -> Option<f32> {
         match self {

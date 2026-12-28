@@ -3,6 +3,8 @@
 
 mod config;
 mod fire;
+mod gfx;
+mod hotbar;
 mod hud;
 mod mining;
 mod orbit;
@@ -10,11 +12,11 @@ mod player;
 mod sky;
 mod testhook;
 mod touch;
+mod ui;
 mod world;
 
 use bevy::camera::Hdr;
 use bevy::pbr::{DistanceFog, FogFalloff};
-use bevy::post_process::bloom::Bloom;
 use bevy::prelude::*;
 use bevy::window::PresentMode;
 
@@ -44,6 +46,8 @@ fn main() {
         mining::MiningPlugin,
         sky::SkyPlugin,
         fire::FirePlugin,
+        gfx::GraphicsPlugin,
+        hotbar::HotbarPlugin,
         hud::HudPlugin,
     ))
     .add_systems(Startup, spawn_camera);
@@ -54,7 +58,6 @@ fn spawn_camera(mut commands: Commands) {
     commands.spawn((
         Camera3d::default(),
         Hdr,
-        Bloom::NATURAL,
         Projection::Perspective(PerspectiveProjection { fov: 70f32.to_radians(), ..default() }),
         orbit::camera_transform(0.0),
         DistanceFog {

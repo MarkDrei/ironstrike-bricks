@@ -90,6 +90,12 @@ impl Body {
         (min, max)
     }
 
+    /// Whether the box reaches into this block cell (then nothing can be placed there).
+    pub fn overlaps(&self, cell: [i32; 3]) -> bool {
+        let (min, max) = Self::aabb(self.pos);
+        (0..3).all(|a| min[a] < cell[a] as f32 + 1.0 && max[a] > cell[a] as f32)
+    }
+
     /// Move along one axis; on collision stop flush against the block. Returns true on collision.
     fn move_axis(&mut self, axis: usize, d: f32, solid: &impl Fn(i32, i32, i32) -> bool) -> bool {
         if d == 0.0 {
@@ -126,20 +132,22 @@ impl Body {
     }
 }
 
-/// First solid block cell along a ray (voxel traversal, Amanatides & Woo).
+/// First solid block cell along a ray and the free cell in front of it (voxel traversal,
+/// Amanatides & Woo). Starting inside a solid block gives that block for both.
 /// `dir` need not be normalised; `max` is in metres along it.
 pub fn raycast(
     origin: [f32; 3],
     dir: [f32; 3],
     max: f32,
     solid: impl Fn(i32, i32, i32) -> bool,
-) -> Option<[i32; 3]> {
+) -> Option<([i32; 3], [i32; 3])> {
     let len = (dir[0] * dir[0] + dir[1] * dir[1] + dir[2] * dir[2]).sqrt();
     if len == 0.0 {
         return None;
     }
     let d = dir.map(|v| v / len);
     let mut cell = origin.map(|v| v.floor() as i32);
+    let mut before = cell;
     let step = d.map(|v| if v > 0.0 { 1 } else { -1 });
     // Distance along the ray to the next cell boundary on each axis, and between boundaries.
     let mut next = [0.0f32; 3];
@@ -155,12 +163,13 @@ pub fn raycast(
     }
     loop {
         if solid(cell[0], cell[1], cell[2]) {
-            return Some(cell);
+            return Some((cell, before));
         }
         let a = (0..3).min_by(|&i, &j| next[i].total_cmp(&next[j])).unwrap();
         if next[a] > max {
             return None;
         }
+        before = cell;
         cell[a] += step[a];
         next[a] += delta[a];
     }
@@ -186,14 +195,14 @@ mod tests {
     #[test]
     fn raycast_hits_and_respects_reach() {
         // Looking straight down from 1.6 m above the ground hits the block under the feet.
-        assert_eq!(raycast([0.5, 2.6, 0.5], [0.0, -1.0, 0.0], 5.0, flat), Some([0, 0, 0]));
+        assert_eq!(raycast([0.5, 2.6, 0.5], [0.0, -1.0, 0.0], 5.0, flat), Some(([0, 0, 0], [0, 1, 0])));
         // A wall 4 m away is in reach, 6 m away is not.
         let wall = |x: i32, _: i32, _: i32| x >= 4;
-        assert_eq!(raycast([0.5, 0.5, 0.5], [1.0, 0.0, 0.0], 5.0, wall), Some([4, 0, 0]));
+        assert_eq!(raycast([0.5, 0.5, 0.5], [1.0, 0.0, 0.0], 5.0, wall), Some(([4, 0, 0], [3, 0, 0])));
         assert_eq!(raycast([-1.5, 0.5, 0.5], [1.0, 0.0, 0.0], 5.0, wall), None);
         // Diagonal rays step through cells without skipping corners.
         let one = |x: i32, y: i32, z: i32| [x, y, z] == [3, 3, 0];
-        assert_eq!(raycast([0.5, 0.5, 0.5], [1.0, 1.0, 0.0], 5.0, one), Some([3, 3, 0]));
+        assert_eq!(raycast([0.5, 0.5, 0.5], [1.0, 1.0, 0.0], 5.0, one).map(|h| h.0), Some([3, 3, 0]));
     }
 
     #[test]
@@ -225,6 +234,14 @@ mod tests {
             );
             assert!(b.on_ground);
         }
+    }
+
+    #[test]
+    fn overlaps_own_cells_only() {
+        let mut b = Body::new([0.5, 1.0, 0.5]);
+        b.step(MoveInput::default(), 1.0 / 60.0, &flat);
+        assert!(b.overlaps([0, 1, 0]) && b.overlaps([0, 2, 0]));
+        assert!(!b.overlaps([0, 0, 0]) && !b.overlaps([0, 3, 0]) && !b.overlaps([1, 1, 0]));
     }
 
     #[test]

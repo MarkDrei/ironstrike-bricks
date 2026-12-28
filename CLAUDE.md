@@ -9,6 +9,8 @@ Lasting decisions and working rules for this repo (project brief of 2026-12-28, 
 ## Goal
 A block-world game in Rust: a very large, procedurally generated world of blocks (in the spirit of
 block-building games, but our own). Web version plus a Windows download. Single player only.
+Peaceful, with progress through residents and biomes: `docs/vision.md` (German). Check it before larger
+features and keep its status table current; brainstorm open points with the user, do not build them unasked.
 
 ## Working with the user
 - The user steers from the Claude mobile app, usually on a phone. Answer in German, short.
@@ -42,6 +44,8 @@ block-building games, but our own). Web version plus a Windows download. Single 
   steps become jumpable later. Physics lives in `bricks_world::physics` with tests.
 - Walk mode (collision, gravity) and fly mode (free, no collision), switchable.
 - PC: WASD, mouse look (click captures the mouse), Space jump/up, Shift down, Ctrl fast, F fly.
+- Building (`hotbar.rs`, `mining.rs`): 8 block types, unlimited supply; PC right click, 1-8 or wheel;
+  phone short tap (< 0.25 s, still), tap a slot. Never inside the player's own body.
 - Phone: landscape, overlay controller: floating stick left, drag right half to look, buttons
   right (jump/up, down, fly toggle). Fullscreen button locks landscape where supported.
 
@@ -60,6 +64,14 @@ block-building games, but our own). Web version plus a Windows download. Single 
   shadow-casting directional light is sun or moon; sky, fog and ambient follow the sun height
   (warm and long shadows at dawn and dusk). HDR + bloom. Campfires (`fire.rs`): flickering
   shadow-casting point lights. Fires are decoration entities, not blocks (yet).
+
+## Graphics options
+- `gfx.rs`, menu button or G: resolution, shadows, anti-aliasing, bloom. Level 0 of every row is the
+  best, the default, and never reduced for weak devices (user decision 2026-12-28). Test mode ignores the
+  saved choice, so screenshots and videos always show full graphics; `gfx=2211` overrides, `menu` opens it.
+- Pixel 7 at full graphics near the fires: ~15 FPS (user, 2026-12-28).
+- Bevy's built-in font has no umlauts: avoid them in game text, or add a font.
+- The choice is kept in localStorage (web) or `grafik.txt` next to the exe (Windows).
 
 ## Testability
 - Test mode: `?test&seed=N&step=manual` (web) or `--test --seed N` (native); `view=player`, `fly`,

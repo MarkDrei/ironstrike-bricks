@@ -4,7 +4,7 @@
 //! advances by a fixed step per frame, or (manual stepping) only when the page sets
 //! `window.__bricksStep` to a higher number. On the web the state is written to the page title
 //! as `bricks frame=<n> step=<n> stepframe=<n> ready=<0|1> chunks=<done>/<total>
-//! pos=<x>,<y>,<z> mode=<Walk|Fly> broken=<n>`.
+//! pos=<x>,<y>,<z> mode=<Walk|Fly> broken=<n> placed=<n> block=<slot> gfx=<levels>`.
 
 use bevy::prelude::*;
 
@@ -69,11 +69,13 @@ fn report(
     progress: Res<WorldProgress>,
     player: Res<crate::player::Player>,
     mining: Res<crate::mining::Mining>,
+    hotbar: Res<crate::hotbar::Hotbar>,
+    gfx: Res<crate::gfx::Graphics>,
 ) {
     #[cfg(target_arch = "wasm32")]
     if let Some(doc) = web_sys::window().and_then(|w| w.document()) {
         doc.set_title(&format!(
-            "bricks frame={} step={} stepframe={} ready={} chunks={}/{} pos={:.3},{:.3},{:.3} mode={:?} broken={}",
+            "bricks frame={} step={} stepframe={} ready={} chunks={}/{} pos={:.3},{:.3},{:.3} mode={:?} broken={} placed={} block={} gfx={}",
             clock.frame,
             clock.steps,
             clock.step_frame,
@@ -84,7 +86,10 @@ fn report(
             player.body.pos[1],
             player.body.pos[2],
             player.mode,
-            mining.broken
+            mining.broken,
+            mining.placed,
+            hotbar.selected,
+            gfx.levels.map(|l| l.to_string()).concat()
         ));
     }
 }

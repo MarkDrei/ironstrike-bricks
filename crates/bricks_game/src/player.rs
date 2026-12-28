@@ -10,6 +10,7 @@ use bricks_world::{Body, Generator, MoveInput};
 use crate::config::Settings;
 use crate::testhook::SimClock;
 use crate::touch::TouchState;
+use crate::ui::{UiClick, ui_click};
 use crate::world::{Blocks, WorldProgress, world_center};
 
 const FLY_SPEED: f32 = 12.0;
@@ -49,6 +50,10 @@ pub struct Controls {
     pub mine: bool,
     /// Mine the block under this screen point (touch hold).
     pub hold_at: Option<Vec2>,
+    /// Place a block at the screen centre (PC).
+    pub place: bool,
+    /// Place a block at this screen point (short tap).
+    pub tap_at: Option<Vec2>,
 }
 
 #[derive(Component)]
@@ -59,8 +64,12 @@ pub struct PlayerPlugin;
 impl Plugin for PlayerPlugin {
     fn build(&self, app: &mut App) {
         app.init_resource::<Controls>()
+            .init_resource::<UiClick>()
             .add_systems(Startup, spawn_player)
-            .add_systems(PreUpdate, (reset_controls, keyboard_mouse).chain().after(bevy::input::InputSystems))
+            .add_systems(
+                PreUpdate,
+                (reset_controls, ui_click, keyboard_mouse).chain().after(bevy::input::InputSystems),
+            )
             .add_systems(Update, (move_player, place_camera).chain().after(crate::touch::read_touches));
     }
 }
@@ -88,6 +97,7 @@ fn keyboard_mouse(
     buttons: Res<ButtonInput<MouseButton>>,
     motion: Res<AccumulatedMouseMotion>,
     touch: Res<TouchState>,
+    click: Res<UiClick>,
     settings: Res<Settings>,
     mut cursor: Single<&mut CursorOptions, With<PrimaryWindow>>,
     mut controls: ResMut<Controls>,
@@ -104,7 +114,10 @@ fn keyboard_mouse(
     if touch.seen || settings.orbit_view {
         return;
     }
-    if buttons.just_pressed(MouseButton::Left) && cursor.grab_mode == CursorGrabMode::None {
+    if click.0.is_none()
+        && buttons.just_pressed(MouseButton::Left)
+        && cursor.grab_mode == CursorGrabMode::None
+    {
         cursor.grab_mode = CursorGrabMode::Locked;
         cursor.visible = false;
     }
@@ -115,6 +128,7 @@ fn keyboard_mouse(
     if cursor.grab_mode != CursorGrabMode::None {
         controls.look += motion.delta * MOUSE_SENSITIVITY;
         controls.mine = buttons.pressed(MouseButton::Left) && !buttons.just_pressed(MouseButton::Left);
+        controls.place = buttons.just_pressed(MouseButton::Right);
     }
 }
 
