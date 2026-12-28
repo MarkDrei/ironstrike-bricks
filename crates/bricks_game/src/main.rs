@@ -3,6 +3,7 @@
 
 mod boat;
 mod config;
+mod console;
 mod fire;
 mod gfx;
 mod hotbar;
@@ -51,12 +52,15 @@ fn main() {
         mining::MiningPlugin,
         sky::SkyPlugin,
         fire::FirePlugin,
+        surface::SurfacePlugin,
+    ))
+    .add_plugins((
         gfx::GraphicsPlugin,
         hotbar::HotbarPlugin,
         hud::HudPlugin,
         save::SavePlugin,
+        console::ConsolePlugin,
         pause::PausePlugin,
-        surface::SurfacePlugin,
     ))
     .add_systems(Startup, spawn_camera);
     app.run();

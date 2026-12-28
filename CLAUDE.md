@@ -44,7 +44,7 @@ features and keep its status table current; brainstorm open points with the user
   steps become jumpable later. Physics lives in `bricks_world::physics` with tests.
 - Walk mode (collision, gravity) and fly mode (free, no collision), switchable.
 - PC: WASD, mouse look (click captures the mouse), Space jump/up, Shift down, Ctrl fast, F fly.
-- Boat (`boat.rs` in both crates): one boat, called to water within 5 m with B / "Boot" (free for now), rows
+- Boat (`boat.rs` in both crates): one boat, created with `/spawn boat`, boarded within 5 m with B / "Boot", rows
   10 m/s, current runs south; first-person, look stays free. In the boat on natural water Q / E or
   "Welt -/+" change the parallel world at the same position, unless something solid was built there. Unlocking
   and carry limits are not built yet. Fog closes and opens while the new world loads (`sky.rs`, `sight`).
@@ -95,6 +95,12 @@ features and keep its status table current; brainstorm open points with the user
 - `pause.rs`: P, Esc, button or lost focus. Uses Bevy's reactive update mode, so nothing is rendered while
   paused; the e2e test checks that the frame counter stands still.
 - PC at full graphics (RX 6800 class): three-digit FPS at 70 % GPU load, before textures (user, 2026-12-28).
+
+## Console
+- "/" or its button. Logic, help and parsing in `bricks_world::console` (tested there), display and effects in
+  `console.rs`. Tab completes, suggestions show while typing and can be tapped, arrow up = history (session only).
+  `/help`, `/spawn boat|fire`, `/set mining|time|timespeed <n>`. New test switches go here (user wish
+  2026-12-28), not on new keys; only add what is needed.
 
 ## Testability
 - Test mode: `?test&seed=N&step=manual` (web) or `--test --seed N` (native); `view=player`, `fly`,

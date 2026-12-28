@@ -6,6 +6,7 @@
 pub mod block;
 pub mod boat;
 pub mod chunk;
+pub mod console;
 pub mod generate;
 pub mod mesh;
 pub mod noise;

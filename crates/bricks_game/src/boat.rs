@@ -1,4 +1,4 @@
-//! The rowing boat: call it to nearby water, row it, and cross into parallel worlds with it.
+//! The rowing boat: board it from nearby, row it, and cross into parallel worlds with it.
 
 use bevy::prelude::*;
 use bricks_world::Boat;
@@ -10,7 +10,7 @@ use crate::sky::{DayTime, sun_direction};
 use crate::testhook::SimClock;
 use crate::world::{Blocks, Terrain};
 
-/// How far away the boat can be called to the water, and land can be stepped on.
+/// How far away the boat can be boarded, and land can be stepped on.
 const REACH: f32 = 5.0;
 /// Standing height in the boat.
 const DECK: f32 = 0.05;
@@ -105,9 +105,8 @@ fn sail(
     let world = &mut blocks.0;
     let feet = p.body.pos;
     let here = [feet[0], feet[2]];
-    let launch = || Boat::launch(here, p.yaw, REACH, &|x, z| world.navigable(x, z));
-    // Only close to the water level can a boat be reached.
-    ship.usable = p.mode == Mode::Boat || (p.mode == Mode::Walk && feet[1] < 4.0 && launch().is_some());
+    let near = ship.boat.is_some_and(|b| Vec3::new(b.pos[0], 0.0, b.pos[1]).distance(feet.into()) < REACH);
+    ship.usable = p.mode == Mode::Boat || p.mode == Mode::Walk && near;
 
     if controls.boat && ship.usable {
         if p.mode == Mode::Boat {
@@ -116,7 +115,6 @@ fn sail(
             // Without land in reach the player jumps into the water.
             p.body.pos = world.landing(here, REACH).unwrap_or(feet);
         } else {
-            ship.boat = launch();
             p.mode = Mode::Boat;
         }
     }

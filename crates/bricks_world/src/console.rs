@@ -1,0 +1,206 @@
+//! The command console without its display: line editing, history, completion and parsing.
+//! A new command needs an entry in `choices` (that is also its help) and in `parse`.
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Command {
+    Help,
+    SpawnBoat,
+    SpawnFire,
+    /// Blocks break this many times faster.
+    Mining(f32),
+    /// Hour of the day.
+    Time(f32),
+    /// Days pass this many times faster.
+    TimeSpeed(f32),
+}
+
+/// One word that can follow, with its explanation.
+pub type Choice = (&'static str, &'static str);
+
+/// What can follow these complete words. The text has no umlauts (game font).
+fn choices(words: &[&str]) -> &'static [Choice] {
+    match words {
+        [] => &[
+            ("help", "alle Befehle"),
+            ("spawn", "etwas in die Welt setzen"),
+            ("set", "Einstellungen zum Testen"),
+        ],
+        ["spawn"] => &[("boat", "Boot auf das Wasser vor dir"), ("fire", "Lagerfeuer vor dir")],
+        ["set"] => &[
+            ("mining", "Abbau-Tempo, 1 = normal"),
+            ("time", "Uhrzeit, 0 bis 24"),
+            ("timespeed", "Tempo der Tageszeit, 1 = normal, 0 = steht"),
+        ],
+        // Examples; any number works.
+        ["set", "mining"] => &[("1", "normal"), ("3", ""), ("10", ""), ("1000", "sofort")],
+        ["set", "time"] => &[("6.5", "Morgen"), ("12", "Mittag"), ("18", "Abend"), ("22", "Nacht")],
+        ["set", "timespeed"] => &[("0", "steht"), ("1", "normal"), ("20", ""), ("60", "")],
+        _ => &[],
+    }
+}
+
+/// Splits into the complete words and the one being typed.
+fn split(line: &str) -> (Vec<&str>, &str) {
+    let line = line.trim_start().trim_start_matches('/');
+    let (done, last) = line.rsplit_once(' ').unwrap_or(("", line));
+    (done.split_whitespace().collect(), last)
+}
+
+/// Words that fit what is being typed.
+pub fn options(line: &str) -> Vec<Choice> {
+    let (words, last) = split(line);
+    choices(&words).iter().copied().filter(|(w, _)| w.starts_with(last)).collect()
+}
+
+/// The line with the word being typed replaced by a chosen one.
+pub fn choose(line: &str, word: &str) -> String {
+    let (_, last) = split(line);
+    format!("{}{word} ", &line[..line.len() - last.len()])
+}
+
+/// Tab: completes as far as the word is unambiguous.
+pub fn complete(line: &str) -> String {
+    let fitting = options(line);
+    let Some(&(first, _)) = fitting.first() else { return line.into() };
+    if fitting.len() == 1 {
+        return choose(line, first);
+    }
+    let common = (0..=first.len())
+        .rev()
+        .find(|&n| fitting.iter().all(|(w, _)| w.starts_with(&first[..n])))
+        .unwrap_or(0);
+    let (_, last) = split(line);
+    format!("{}{}", line, &first[last.len().min(common)..common])
+}
+
+/// One line per command.
+pub fn help() -> String {
+    let mut out = String::new();
+    for (command, about) in choices(&[]) {
+        let more: Vec<_> = choices(&[command]).iter().map(|(w, _)| *w).collect();
+        out += &format!("/{command} {}  - {about}\n", more.join(" | "));
+    }
+    out + "Tab: ergaenzen, Pfeil hoch / runter: letzte Befehle, Esc: zu"
+}
+
+pub fn parse(line: &str) -> Result<Command, String> {
+    let words: Vec<&str> = line.trim().trim_start_matches('/').split_whitespace().collect();
+    let number = |text: &str, max: f32| match text.replace(',', ".").parse::<f32>() {
+        Ok(v) if (0.0..=max).contains(&v) => Ok(v),
+        _ => Err(format!("{text}: Zahl von 0 bis {max} erwartet")),
+    };
+    match words[..] {
+        ["help"] => Ok(Command::Help),
+        ["spawn", "boat"] => Ok(Command::SpawnBoat),
+        ["spawn", "fire"] => Ok(Command::SpawnFire),
+        ["set", "mining", v] => number(v, 1e6).map(Command::Mining),
+        ["set", "time", v] => number(v, 24.0).map(Command::Time),
+        ["set", "timespeed", v] => number(v, 1000.0).map(Command::TimeSpeed),
+        [] => Err("Befehl fehlt, /help zeigt alle".into()),
+        _ if !choices(&words).is_empty() => {
+            let next: Vec<_> = choices(&words).iter().map(|(w, _)| *w).collect();
+            Err(format!("Es fehlt noch etwas, z. B. {}", next.join(", ")))
+        }
+        _ => Err(format!("{}: unbekannt, /help zeigt alle Befehle", words.join(" "))),
+    }
+}
+
+/// The line being edited and the commands of this session.
+#[derive(Default, Debug)]
+pub struct Input {
+    pub line: String,
+    history: Vec<String>,
+    /// Entry of the history on display; its length means the new line.
+    at: usize,
+}
+
+impl Input {
+    /// Take the line for execution and remember it.
+    pub fn submit(&mut self) -> String {
+        let line = std::mem::take(&mut self.line).trim().to_string();
+        if line.len() > 1 && self.history.last() != Some(&line) {
+            self.history.push(line.clone());
+        }
+        self.at = self.history.len();
+        line
+    }
+
+    /// Arrow keys: -1 = older, 1 = newer.
+    pub fn browse(&mut self, step: isize) {
+        self.at = self.at.saturating_add_signed(step).min(self.history.len());
+        self.line = self.history.get(self.at).cloned().unwrap_or("/".into());
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn words(line: &str) -> Vec<&'static str> {
+        options(line).into_iter().map(|(w, _)| w).collect()
+    }
+
+    #[test]
+    fn options_follow_the_typing() {
+        assert_eq!(words("/"), ["help", "spawn", "set"]);
+        assert_eq!(words("/s"), ["spawn", "set"]);
+        assert_eq!(words("/spawn "), ["boat", "fire"]);
+        assert_eq!(words("/spawn f"), ["fire"]);
+        assert!(words("/spawn x").is_empty() && words("/spawn boat ").is_empty());
+    }
+
+    #[test]
+    fn tab_completes_as_far_as_it_is_clear() {
+        assert_eq!(complete("/sp"), "/spawn ");
+        assert_eq!(complete("/s"), "/s");
+        assert_eq!(complete("/set t"), "/set time");
+        assert_eq!(complete("/set times"), "/set timespeed ");
+        assert_eq!(complete("/spawn b"), "/spawn boat ");
+        assert_eq!(complete("/nothing"), "/nothing");
+        assert_eq!(choose("/set mi", "mining"), "/set mining ");
+    }
+
+    #[test]
+    fn parses_commands_and_explains_mistakes() {
+        assert_eq!(parse("/spawn boat "), Ok(Command::SpawnBoat));
+        assert_eq!(parse("/set mining 2,5"), Ok(Command::Mining(2.5)));
+        assert_eq!(parse("/set time 25"), Err("25: Zahl von 0 bis 24 erwartet".into()));
+        assert!(parse("/set mining NaN").is_err());
+        assert!(parse("/spawn").unwrap_err().contains("boat"));
+        assert!(parse("/fly").unwrap_err().contains("unbekannt"));
+        assert!(parse("/").is_err());
+    }
+
+    #[test]
+    fn every_offered_command_exists() {
+        let mut open = vec![String::from("/")];
+        while let Some(line) = open.pop() {
+            for (word, _) in options(&line) {
+                let next = choose(&line, word);
+                if options(&next).is_empty() {
+                    assert!(parse(&next).is_ok(), "{next}");
+                } else {
+                    open.push(next);
+                }
+            }
+        }
+        assert!(help().is_ascii());
+    }
+
+    #[test]
+    fn history_goes_back_and_forth() {
+        let mut i = Input::default();
+        for line in ["/help", "/spawn boat", "/spawn boat"] {
+            i.line = line.into();
+            i.submit();
+        }
+        i.browse(-1);
+        assert_eq!(i.line, "/spawn boat");
+        i.browse(-1);
+        i.browse(-1);
+        assert_eq!(i.line, "/help");
+        i.browse(1);
+        i.browse(1);
+        assert_eq!(i.line, "/");
+    }
+}

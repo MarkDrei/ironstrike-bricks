@@ -90,7 +90,7 @@ fn update(
             line += "\nKlick: Maus fangen | P / Esc: Pause | WASD | Leertaste: Springen/Hoch | F: Fliegen \
                      | Shift: Runter/Tauchen | Strg: schnell\
                      \nLinke Maustaste halten: Block abbauen | Rechtsklick: Block setzen | 1-9 oder Mausrad: Blocktyp\
-                     \nB: Boot (am Wasser) | Q / E im Boot: Welt wechseln | G: Grafik | T halten: Zeit vorspulen";
+                     \nB: Boot | / Befehle | Q / E im Boot: Welt wechseln | G: Grafik | T halten: Zeit vorspulen";
         }
     }
     if text.0 != line {

@@ -16,13 +16,21 @@ use crate::world::{Blocks, Terrain};
 pub const REACH: f32 = 5.0;
 const POP_SECONDS: f32 = 0.35;
 
-#[derive(Resource, Default)]
+#[derive(Resource)]
 pub struct Mining {
+    /// Blocks break this many times faster (console).
+    pub factor: f32,
     target: Option<[i32; 3]>,
     seconds: f32,
     /// Blocks broken so far (reported to the tests).
     pub broken: u32,
     pub placed: u32,
+}
+
+impl Default for Mining {
+    fn default() -> Self {
+        Self { factor: 1.0, target: None, seconds: 0.0, broken: 0, placed: 0 }
+    }
 }
 
 #[derive(Component)]
@@ -150,7 +158,7 @@ fn mine(
     let block = blocks.0.block(t[0], t[1], t[2]).unwrap_or_default();
     let need = block.break_seconds();
     if mining && need.is_some() {
-        state.seconds += clock.dt;
+        state.seconds += clock.dt * state.factor;
     }
     let progress = need.map_or(0.0, |n| (state.seconds / n).min(1.0));
     if let Some(mut m) = materials.get_mut(&mat.0) {

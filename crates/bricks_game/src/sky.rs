@@ -26,6 +26,8 @@ const DISC_DISTANCE: f32 = 400.0;
 pub struct DayTime {
     /// 0.0..24.0
     pub hours: f32,
+    /// Runs this many times faster than normal.
+    pub speed: f32,
 }
 
 #[derive(Component)]
@@ -53,7 +55,10 @@ fn spawn(
     mut meshes: ResMut<Assets<Mesh>>,
     mut materials: ResMut<Assets<StandardMaterial>>,
 ) {
-    commands.insert_resource(DayTime { hours: settings.start_hour.or(loaded.0.hours).unwrap_or(7.0) });
+    commands.insert_resource(DayTime {
+        hours: settings.start_hour.or(loaded.0.hours).unwrap_or(7.0),
+        speed: settings.lapse,
+    });
     commands.spawn((
         DirectionalLight::default(),
         CascadeShadowConfigBuilder {
@@ -145,7 +150,7 @@ fn update(
     >,
     mut discs: Query<(&Disc, &mut Transform, &mut Visibility), (Without<SkyLight>, Without<MainCamera>)>,
 ) {
-    let speed = if keys.pressed(KeyCode::KeyT) { FAST_FORWARD } else { settings.lapse };
+    let speed = if keys.pressed(KeyCode::KeyT) { FAST_FORWARD } else { day.speed };
     day.hours = (day.hours + clock.dt * 24.0 / DAY_SECONDS * speed).rem_euclid(24.0);
 
     let sun = sun_direction(day.hours);

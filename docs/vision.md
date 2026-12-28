@@ -76,7 +76,7 @@ noch nicht entschieden.
 | Bewohner | nichts | Raumerkennung, Figuren, Wünsche |
 | Welt | endlos | |
 | Wasser und Flüsse | Flussnetz, Seen, Schwimmen, Strömung fürs Boot | |
-| Schiffe | ein Ruderboot, kostenlos rufbar, Strömung | Bauen, weitere Typen, Fracht |
+| Schiffe | ein Ruderboot (Konsole: `/spawn boat`), Strömung | Bauen, weitere Typen, Fracht |
 | Parallele Welten | Wechsel im Boot, zum Testen sofort möglich, beliebig viele Welten | Freischalten, Mitnahme-Regeln |
 | Druck durch Klima | nichts | Temperatur, Ausrüstung |
 | Fliegen | immer möglich, zum Testen | Kreativmodus davon trennen |

@@ -4,7 +4,7 @@
 //! advances by a fixed step per frame, or (manual stepping) only when the page sets
 //! `window.__bricksStep` to a higher number. On the web the state is written to the page title
 //! as `bricks frame=<n> step=<n> stepframe=<n> ready=<0|1> chunks=<done>/<total>
-//! pos=<x>,<y>,<z> mode=<Walk|Fly|Boat> world=<n> broken=<n> placed=<n> block=<slot> gfx=<levels> saves=<n>`.
+//! pos=<x>,<y>,<z> mode=<Walk|Fly|Boat> world=<n> broken=<n> placed=<n> block=<slot> gfx=<levels> saves=<n> boat=<0|1>`.
 
 use bevy::prelude::*;
 
@@ -82,11 +82,12 @@ fn report(
     hotbar: Res<crate::hotbar::Hotbar>,
     gfx: Res<crate::gfx::Graphics>,
     save: Res<crate::save::SaveState>,
+    ship: Res<crate::boat::Ship>,
 ) {
     #[cfg(target_arch = "wasm32")]
     if let Some(doc) = web_sys::window().and_then(|w| w.document()) {
         doc.set_title(&format!(
-            "bricks frame={} step={} stepframe={} ready={} chunks={}/{} pos={:.3},{:.3},{:.3} mode={:?} world={} broken={} placed={} block={} gfx={} saves={}",
+            "bricks frame={} step={} stepframe={} ready={} chunks={}/{} pos={:.3},{:.3},{:.3} mode={:?} world={} broken={} placed={} block={} gfx={} saves={} boat={}",
             clock.frame,
             clock.steps,
             clock.step_frame,
@@ -102,7 +103,8 @@ fn report(
             mining.placed,
             hotbar.selected,
             gfx.levels.map(|l| l.to_string()).concat(),
-            save.count
+            save.count,
+            ship.boat.is_some() as u8
         ));
     }
 }

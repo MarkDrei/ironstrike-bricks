@@ -51,7 +51,7 @@ function parseTitle(t) {
   for (const part of t.split(' ').slice(1)) { const [k, v] = part.split('='); m[k] = v; }
   return { frame: +m.frame, step: +m.step, stepframe: +m.stepframe, ready: m.ready === '1', chunks: m.chunks,
     pos: (m.pos || '').split(',').map(Number), mode: m.mode, world: +m.world, broken: +m.broken,
-    placed: +m.placed, block: +m.block, gfx: m.gfx, saves: +m.saves };
+    placed: +m.placed, block: +m.block, gfx: m.gfx, saves: +m.saves, boat: +m.boat };
 }
 
 async function state(page) {
@@ -229,6 +229,17 @@ async function e2eSwim(page) {
   await page.keyboard.up('ShiftLeft');
   check(s.pos[1] < -2.5, `dives (${s.pos[1]})`, s);
   await run_(45);
+  // Tab completes "sp" to "spawn " and "b" to "boat "; typed letters must not trigger game keys.
+  await page.keyboard.press('/');
+  await page.keyboard.type('sp', { delay: 30 });
+  await page.keyboard.press('Tab');
+  await page.keyboard.type('b', { delay: 30 });
+  await page.keyboard.press('Tab');
+  s = await run_(2);
+  check(s.mode === 'Walk' && s.boat === 0, 'typing in the console does not control the game', s);
+  await page.keyboard.press('Enter');
+  s = await run_(2);
+  check(s.boat === 1, 'the console spawns a boat', s);
   await page.keyboard.press('KeyB', { delay: 50 });
   const start = await run_(2);
   check(start.mode === 'Boat' && start.pos[1] > 0, 'boards the boat from the water', start);

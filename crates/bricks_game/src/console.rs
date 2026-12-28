@@ -1,0 +1,275 @@
+//! Command console, opened with "/" or its button. Suggestions can also be tapped, so it works
+//! on phones without a keyboard. The commands themselves are in `bricks_world::console`.
+
+use bevy::input::keyboard::{Key, KeyboardInput};
+use bevy::prelude::*;
+use bevy::window::{CursorGrabMode, CursorOptions, PrimaryWindow};
+use bricks_world::Boat;
+use bricks_world::console::{Command, Input, choose, complete, help, options, parse};
+
+use crate::boat::Ship;
+use crate::config::Settings;
+use crate::fire::FireParts;
+use crate::mining::Mining;
+use crate::player::Player;
+use crate::sky::DayTime;
+use crate::ui::{Clickable, UiClick};
+use crate::world::Blocks;
+
+/// Answers stay visible this long after the console closed.
+const MESSAGE_SECONDS: f32 = 6.0;
+/// A new boat may appear this far away.
+const BOAT_REACH: f32 = 10.0;
+
+#[derive(Resource, Default)]
+pub struct Console {
+    input: Input,
+    pub open: bool,
+    message: String,
+    /// Real time at which the message disappears.
+    until: f32,
+    /// The mouse was captured before the console opened.
+    recapture: bool,
+}
+
+#[derive(Component)]
+struct ConsoleButton;
+#[derive(Component)]
+struct Panel;
+/// A suggested word that can be tapped.
+#[derive(Component)]
+struct Suggestion(&'static str);
+
+pub struct ConsolePlugin;
+
+impl Plugin for ConsolePlugin {
+    fn build(&self, app: &mut App) {
+        app.init_resource::<Console>()
+            .add_systems(Startup, spawn)
+            .add_systems(PreUpdate, read_keys.after(bevy::input::InputSystems).before(crate::ui::ui_click))
+            .add_systems(Update, (tap, show).chain());
+    }
+}
+
+fn spawn(mut commands: Commands, settings: Res<Settings>) {
+    if !settings.test || settings.menu {
+        commands.spawn((
+            Text::new(" / "),
+            TextFont::from_font_size(16.0),
+            TextColor(Color::WHITE),
+            BackgroundColor(Color::srgba(0.0, 0.0, 0.0, 0.45)),
+            Node {
+                position_type: PositionType::Absolute,
+                top: Val::Px(6.0),
+                // Left of the pause button.
+                right: Val::Px(270.0),
+                padding: UiRect::axes(Val::Px(8.0), Val::Px(9.0)),
+                ..default()
+            },
+            Clickable,
+            ConsoleButton,
+        ));
+    }
+    commands.spawn((
+        Node {
+            position_type: PositionType::Absolute,
+            // Below the status lines.
+            top: Val::Px(62.0),
+            left: Val::Px(6.0),
+            max_width: Val::Percent(70.0),
+            flex_direction: FlexDirection::Column,
+            align_items: AlignItems::FlexStart,
+            row_gap: Val::Px(4.0),
+            padding: UiRect::all(Val::Px(8.0)),
+            ..default()
+        },
+        BackgroundColor(Color::srgba(0.03, 0.04, 0.07, 0.82)),
+        GlobalZIndex(8),
+        Visibility::Hidden,
+        Clickable,
+        Panel,
+    ));
+}
+
+impl Console {
+    fn set_open(&mut self, open: bool, cursor: &mut CursorOptions) {
+        self.open = open;
+        if open {
+            self.input.line = "/".into();
+            self.message.clear();
+            self.recapture = cursor.grab_mode != CursorGrabMode::None;
+            cursor.grab_mode = CursorGrabMode::None;
+            cursor.visible = true;
+        } else if self.recapture {
+            cursor.grab_mode = CursorGrabMode::Locked;
+            cursor.visible = false;
+        }
+    }
+}
+
+fn read_keys(
+    mut events: MessageReader<KeyboardInput>,
+    mut keys: ResMut<ButtonInput<KeyCode>>,
+    mut cursor: Single<&mut CursorOptions, With<PrimaryWindow>>,
+    mut console: ResMut<Console>,
+    mut commands: Commands,
+) {
+    let was_open = console.open;
+    for event in events.read().filter(|e| e.state.is_pressed()) {
+        let c = &mut *console;
+        if !c.open {
+            // The character, not the key: on German keyboards it is Shift+7.
+            if event.text.as_deref() == Some("/") {
+                c.set_open(true, &mut cursor);
+            }
+            continue;
+        }
+        match &event.logical_key {
+            Key::Enter => {
+                let line = c.input.submit();
+                commands.run_system_cached_with(run, line);
+            }
+            Key::Escape => c.set_open(false, &mut cursor),
+            Key::Tab => c.input.line = complete(&c.input.line),
+            Key::ArrowUp => c.input.browse(-1),
+            Key::ArrowDown => c.input.browse(1),
+            Key::Backspace => {
+                c.input.line.pop();
+            }
+            _ => c.input.line.extend(event.text.iter().flat_map(|t| t.chars()).filter(|t| !t.is_control())),
+        }
+    }
+    // Typing must not move the player or trigger other keys.
+    if was_open || console.open {
+        keys.reset_all();
+    }
+}
+
+fn tap(
+    click: Res<UiClick>,
+    buttons: Query<(), With<ConsoleButton>>,
+    suggestions: Query<&Suggestion>,
+    mut cursor: Single<&mut CursorOptions, With<PrimaryWindow>>,
+    mut console: ResMut<Console>,
+    mut commands: Commands,
+) {
+    let Some(e) = click.0 else { return };
+    if buttons.contains(e) {
+        let open = !console.open;
+        console.set_open(open, &mut cursor);
+    } else if let Ok(&Suggestion(word)) = suggestions.get(e) {
+        let line = choose(&console.input.line, word);
+        // The last word was chosen: run it, there may be no Enter key.
+        if options(&line).is_empty() {
+            console.input.line = line;
+            let line = console.input.submit();
+            commands.run_system_cached_with(run, line);
+        } else {
+            console.input.line = line;
+        }
+    }
+}
+
+fn run(
+    In(line): In<String>,
+    mut commands: Commands,
+    mut console: ResMut<Console>,
+    mut cursor: Single<&mut CursorOptions, With<PrimaryWindow>>,
+    mut mining: ResMut<Mining>,
+    mut day: ResMut<DayTime>,
+    mut ship: ResMut<Ship>,
+    player: Res<Player>,
+    blocks: Res<Blocks>,
+    fire: Res<FireParts>,
+    time: Res<Time<Real>>,
+) {
+    let world = &blocks.0;
+    let [x, _, z] = player.body.pos;
+    let ahead = |m: f32| [x - player.yaw.sin() * m, z - player.yaw.cos() * m];
+    // Mistakes and help keep the console open.
+    let (message, done) = match parse(&line) {
+        Err(problem) => (problem, false),
+        Ok(Command::Help) => (help(), false),
+        Ok(Command::SpawnBoat) => {
+            match Boat::launch(ahead(2.0), player.yaw, BOAT_REACH, &|x, z| world.navigable(x, z)) {
+                Some(boat) => {
+                    ship.boat = Some(boat);
+                    ("Boot liegt im Wasser. Einsteigen: B oder Knopf \"Boot\"".into(), true)
+                }
+                None => (format!("Kein freies Wasser im Umkreis von {BOAT_REACH} m"), false),
+            }
+        }
+        Ok(Command::SpawnFire) => {
+            let [fx, fz] = ahead(2.5);
+            match world.landing([fx, fz], 3.0) {
+                Some(p) => {
+                    fire.spawn(&mut commands, p.into(), world.generator.world);
+                    ("Lagerfeuer brennt (wird nicht gespeichert)".into(), true)
+                }
+                None => ("Hier ist kein Platz am Boden".into(), false),
+            }
+        }
+        Ok(Command::Mining(v)) => {
+            mining.factor = v;
+            (format!("Abbau-Tempo: {v}x"), true)
+        }
+        Ok(Command::Time(v)) => {
+            day.hours = v % 24.0;
+            (format!("Uhrzeit: {v}"), true)
+        }
+        Ok(Command::TimeSpeed(v)) => {
+            day.speed = v;
+            (format!("Tempo der Tageszeit: {v}x"), true)
+        }
+    };
+    console.message = message;
+    console.until = time.elapsed_secs() + MESSAGE_SECONDS;
+    if done {
+        console.set_open(false, &mut cursor);
+    } else {
+        console.input.line = "/".into();
+    }
+}
+
+fn show(
+    mut commands: Commands,
+    console: Res<Console>,
+    time: Res<Time<Real>>,
+    panel: Single<(Entity, &mut Visibility), With<Panel>>,
+    mut shown: Local<(bool, String, String)>,
+) {
+    let (panel, mut visible) = panel.into_inner();
+    let message = if console.open || time.elapsed_secs() < console.until { &*console.message } else { "" };
+    let now = (console.open, console.input.line.clone(), message.to_string());
+    if *shown == now {
+        return;
+    }
+    *visible = if now.0 || !now.2.is_empty() { Visibility::Inherited } else { Visibility::Hidden };
+    let text = |s: String, color: Color| (Text::new(s), TextFont::from_font_size(16.0), TextColor(color));
+    commands.entity(panel).despawn_children().with_children(|p| {
+        if !now.2.is_empty() {
+            p.spawn(text(now.2.clone(), Color::srgb(0.8, 0.9, 0.75)));
+        }
+        if !now.0 {
+            return;
+        }
+        p.spawn(text(format!("{}_", now.1), Color::WHITE));
+        for (word, about) in options(&now.1) {
+            p.spawn((
+                Node {
+                    padding: UiRect::axes(Val::Px(8.0), Val::Px(5.0)),
+                    column_gap: Val::Px(12.0),
+                    ..default()
+                },
+                BackgroundColor(Color::srgba(1.0, 1.0, 1.0, 0.12)),
+                Clickable,
+                Suggestion(word),
+            ))
+            .with_children(|row| {
+                row.spawn(text(word.into(), Color::srgb(1.0, 0.85, 0.5)));
+                row.spawn(text(about.into(), Color::srgb(0.75, 0.78, 0.85)));
+            });
+        }
+    });
+    *shown = now;
+}
