@@ -3,7 +3,8 @@
 //! [`SimClock`] drives everything that moves. Normally it follows real time; in test mode it
 //! advances by a fixed step per frame, or (manual stepping) only when the page sets
 //! `window.__bricksStep` to a higher number. On the web the state is written to the page title
-//! as `bricks frame=<n> step=<n> stepframe=<n> ready=<0|1> chunks=<done>/<total>`.
+//! as `bricks frame=<n> step=<n> stepframe=<n> ready=<0|1> chunks=<done>/<total>
+//! pos=<x>,<y>,<z> mode=<Walk|Fly> broken=<n>`.
 
 use bevy::prelude::*;
 
@@ -63,17 +64,27 @@ fn requested_step() -> Option<u64> {
 }
 
 #[allow(unused_variables)]
-fn report(clock: Res<SimClock>, progress: Res<WorldProgress>) {
+fn report(
+    clock: Res<SimClock>,
+    progress: Res<WorldProgress>,
+    player: Res<crate::player::Player>,
+    mining: Res<crate::mining::Mining>,
+) {
     #[cfg(target_arch = "wasm32")]
     if let Some(doc) = web_sys::window().and_then(|w| w.document()) {
         doc.set_title(&format!(
-            "bricks frame={} step={} stepframe={} ready={} chunks={}/{}",
+            "bricks frame={} step={} stepframe={} ready={} chunks={}/{} pos={:.3},{:.3},{:.3} mode={:?} broken={}",
             clock.frame,
             clock.steps,
             clock.step_frame,
             progress.ready() as u8,
             progress.done,
-            progress.total
+            progress.total,
+            player.body.pos[0],
+            player.body.pos[1],
+            player.body.pos[2],
+            player.mode,
+            mining.broken
         ));
     }
 }

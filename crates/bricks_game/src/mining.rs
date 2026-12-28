@@ -15,9 +15,11 @@ pub const REACH: f32 = 5.0;
 const POP_SECONDS: f32 = 0.35;
 
 #[derive(Resource, Default)]
-struct Mining {
+pub struct Mining {
     target: Option<[i32; 3]>,
     seconds: f32,
+    /// Blocks broken so far (reported to the tests).
+    pub broken: u32,
 }
 
 #[derive(Component)]
@@ -93,7 +95,7 @@ fn mine(
     mut meshes: ResMut<Assets<Mesh>>,
 ) {
     let (cam, cam_tf) = *camera;
-    let pc = !touch.seen && !settings.orbit_view;
+    let pc = !touch.seen && !settings.orbit_view && settings.cam.is_none();
     **crosshair = if pc { Visibility::Inherited } else { Visibility::Hidden };
 
     // PC aims through the screen centre all the time; touch only while a finger holds still.
@@ -134,6 +136,7 @@ fn mine(
         blocks.0.set(t[0], t[1], t[2], bricks_world::Block::Air);
         terrain.changed(t);
         state.seconds = 0.0;
+        state.broken += 1;
         let [r, g, b] = block.srgb();
         commands.spawn((
             Mesh3d(meshes.add(Cuboid::from_length(0.6))),

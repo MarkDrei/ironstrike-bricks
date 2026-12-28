@@ -17,9 +17,12 @@ block-building games, but our own). Web version plus a Windows download. Single 
 
 ## Machine limits (VPS ironstrike.de, shared)
 - 6 cores, ~3.5 GB RAM free, no GPU, ~11 other sessions and live sites. Keep RAM low.
-- Full Bevy builds (web, Windows) run in GitHub Actions, not here. Locally only: `cargo test -p bricks_world`
-  and at most `cargo check -j2 --target wasm32-unknown-unknown` for the game. Rust is in `~/.cargo` (rustup).
-  Clean `target/` when it grows; close browsers and servers after each test.
+- **Work locally, never wait for CI** (user decision 2026-12-28). `scripts/check.sh` is the gate before
+  every push: format, clippy, unit tests, local web build (dev profile, 3 jobs, niced), then a
+  play-through in headless Chromium. Push when it is green and carry on; look at the CI result later
+  and fix or revert if it failed. New behaviour gets a unit test or an e2e step in `capture.cjs`.
+  CI alone builds the optimised web version and Windows, and publishes.
+- Rust is in `~/.cargo` (rustup). Keep `target/` for incremental builds; close browsers and servers.
 - The repo is public (user decision 2026-12-28), so standard Actions runners are free. Still use caching
   and avoid needless runs (docs/scripts changes do not trigger CI). Windows is cross-compiled on Linux
   (x86_64-pc-windows-gnu). Nothing secret belongs in the repo.
@@ -46,8 +49,8 @@ block-building games, but our own). Web version plus a Windows download. Single 
 - World 6×6×4 chunks (128 m deep): bedrock at y = 0, slate below ~y 24, stone with granite and
   gravel pockets, 3–5 dirt, grass/sand/snow on top. Mining: aim (PC crosshair / touch hold still),
   reach 5 m, break time per block type (`Block::break_seconds`), bedrock unbreakable.
-- RAM: 1 byte per block; chunks of one block type (air above, solid stone below) are
-  `Chunk::Uniform` (1 byte instead of 32 KiB).
+- RAM: 1 byte per block; chunks of one block type are `Chunk::Uniform` (1 byte instead of 32 KiB).
+  Measured: 57 of 144 chunks, all air; rock chunks hold pockets, so they stay dense (87 × 32 KiB = 2.7 MB).
 - Saving (not built yet): the terrain is deterministic from the seed, so a save is the seed plus the
   changed blocks only: per chunk a list of (local index u16, block u8) = 3 bytes per edit, compressed.
   Upgrade to 4-bit palettes per chunk only if RAM becomes a problem in the endless world.

@@ -77,6 +77,7 @@ impl Plugin for TouchPlugin {
 pub fn read_touches(
     touches: Res<Touches>,
     window: Single<&Window, With<PrimaryWindow>>,
+    player: Res<Player>,
     mut state: ResMut<TouchState>,
     mut controls: ResMut<Controls>,
 ) {
@@ -84,7 +85,9 @@ pub fn read_touches(
     for t in touches.iter_just_pressed() {
         state.seen = true;
         let p = t.start_position();
-        if let Some(&(b, ..)) = l.buttons.iter().find(|(_, c, r)| p.distance(*c) <= *r * 1.15) {
+        // The down button is hidden while walking and must not swallow touches then.
+        let usable = |b: Button| b != Button::Down || player.mode == Mode::Fly;
+        if let Some(&(b, ..)) = l.buttons.iter().find(|(b, c, r)| usable(*b) && p.distance(*c) <= *r * 1.15) {
             state.buttons.insert(t.id(), b);
             if b == Button::Fly {
                 controls.toggle_fly = true;

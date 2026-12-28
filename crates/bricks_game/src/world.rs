@@ -129,7 +129,7 @@ fn build_chunks(
     let terrain = &mut *terrain;
     let start = Instant::now();
     // Test mode builds a fixed number per frame so loading looks the same on every run.
-    let max_per_frame = if settings.test { 4 } else { usize::MAX };
+    let max_per_frame = if settings.test { 24 } else { usize::MAX };
     let mut built = 0;
     while built < max_per_frame && (settings.test || start.elapsed() < FRAME_BUDGET) {
         let Some(pos) = terrain.pending.pop_front() else { break };

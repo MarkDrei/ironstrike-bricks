@@ -69,11 +69,13 @@ fn spawn_player(mut commands: Commands, settings: Res<Settings>) {
     let c = world_center();
     let (x, z) = (c.x.floor(), c.z.floor());
     let ground = Generator::new(settings.seed).height(x as i32, z as i32) + 1;
+    let [cx, cy, cz, yaw, pitch] = settings.cam.unwrap_or([x + 0.5, ground as f32, z + 0.5, 0.6, -0.15]);
+    let fly = settings.start_flying || settings.cam.is_some();
     commands.insert_resource(Player {
-        body: Body::new([x + 0.5, ground as f32, z + 0.5]),
-        yaw: 0.6,
-        pitch: -0.15,
-        mode: if settings.start_flying { Mode::Fly } else { Mode::Walk },
+        body: Body::new([cx, cy, cz]),
+        yaw,
+        pitch,
+        mode: if fly { Mode::Fly } else { Mode::Walk },
     });
 }
 

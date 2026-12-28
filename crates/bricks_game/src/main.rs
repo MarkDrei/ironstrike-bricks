@@ -23,36 +23,30 @@ use config::Settings;
 fn main() {
     let settings = Settings::from_env();
     let mut app = App::new();
-    app.insert_resource(ClearColor(Color::srgb(0.53, 0.72, 0.92)))
-        .insert_resource(GlobalAmbientLight {
-            color: Color::srgb(0.75, 0.82, 1.0),
-            brightness: 900.0,
+    app.add_plugins(DefaultPlugins.set(WindowPlugin {
+        primary_window: Some(Window {
+            title: "Ironstrike Bricks".into(),
+            canvas: Some("#bricks".into()),
+            fit_canvas_to_parent: true,
+            prevent_default_event_handling: true,
+            present_mode: PresentMode::AutoVsync,
             ..default()
-        })
-        .add_plugins(DefaultPlugins.set(WindowPlugin {
-            primary_window: Some(Window {
-                title: "Ironstrike Bricks".into(),
-                canvas: Some("#bricks".into()),
-                fit_canvas_to_parent: true,
-                prevent_default_event_handling: true,
-                present_mode: PresentMode::AutoVsync,
-                ..default()
-            }),
-            ..default()
-        }))
-        .insert_resource(settings.clone())
-        .add_plugins((
-            testhook::TestHookPlugin,
-            world::WorldPlugin,
-            orbit::OrbitCameraPlugin,
-            player::PlayerPlugin,
-            touch::TouchPlugin,
-            mining::MiningPlugin,
-            sky::SkyPlugin,
-            fire::FirePlugin,
-            hud::HudPlugin,
-        ))
-        .add_systems(Startup, spawn_camera);
+        }),
+        ..default()
+    }))
+    .insert_resource(settings.clone())
+    .add_plugins((
+        testhook::TestHookPlugin,
+        world::WorldPlugin,
+        orbit::OrbitCameraPlugin,
+        player::PlayerPlugin,
+        touch::TouchPlugin,
+        mining::MiningPlugin,
+        sky::SkyPlugin,
+        fire::FirePlugin,
+        hud::HudPlugin,
+    ))
+    .add_systems(Startup, spawn_camera);
     app.run();
 }
 

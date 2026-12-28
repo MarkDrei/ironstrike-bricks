@@ -3,6 +3,8 @@
 //
 //   node scripts/capture.cjs shot  <webdir> <out.png>  [--seed N] [--at STEP] [--size 1280x720] [--query 'view=player&touch']
 //   node scripts/capture.cjs video <webdir> <out.webm> [--seed N] [--frames 90] [--fps 30] [--size 854x480]
+//         --cuts 'query1;query2;...' splits the frames over several views, rendered in parallel
+//   node scripts/capture.cjs e2e   <webdir> <last.png>   plays the game with real input events, exits 1 on failure
 //
 // <webdir> holds the wasm-bindgen output plus index.html (e.g. from scripts/fetch-web.sh).
 // The game runs in test mode with manual stepping (?test&step=manual): time only advances when this
@@ -22,14 +24,14 @@ const FFMPEG = process.env.FFMPEG || `${HOME}/.cache/ms-playwright/ffmpeg-1013/f
 const LIBS = `${HOME}/.local/opt/chromium-libs/usr/lib/x86_64-linux-gnu`;
 
 const [mode, webdir, out, ...rest] = process.argv.slice(2);
-if (!['shot', 'video'].includes(mode) || !webdir || !out) {
-  console.error(fs.readFileSync(__filename, 'utf8').split('\n').slice(1, 6).join('\n'));
+if (!['shot', 'video', 'e2e'].includes(mode) || !webdir || !out) {
+  console.error(fs.readFileSync(__filename, 'utf8').split('\n').slice(1, 8).join('\n'));
   process.exit(2);
 }
 const opt = {};
 for (let i = 0; i < rest.length; i += 2) opt[rest[i].replace(/^--/, '')] = rest[i + 1];
 const seed = opt.seed || '1234';
-const [w, h] = (opt.size || (mode === 'shot' ? '1280x720' : '854x480')).split('x').map(Number);
+const [w, h] = (opt.size || ({ shot: '1280x720', video: '854x480', e2e: '640x360' }[mode])).split('x').map(Number);
 
 const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.wasm': 'application/wasm' };
 
@@ -47,7 +49,8 @@ function serve(dir) {
 function parseTitle(t) {
   const m = {};
   for (const part of t.split(' ').slice(1)) { const [k, v] = part.split('='); m[k] = v; }
-  return { frame: +m.frame, step: +m.step, stepframe: +m.stepframe, ready: m.ready === '1', chunks: m.chunks };
+  return { frame: +m.frame, step: +m.step, stepframe: +m.stepframe, ready: m.ready === '1', chunks: m.chunks,
+    pos: (m.pos || '').split(',').map(Number), mode: m.mode, broken: +m.broken };
 }
 
 async function state(page) {
@@ -63,7 +66,7 @@ async function waitFor(page, what, test, timeoutMs = 240000) {
     const s = await state(page);
     if (s && test(s)) return s;
     if (Date.now() > end) throw new Error(`timeout waiting for ${what}; last state ${JSON.stringify(s)}`);
-    await page.waitForTimeout(100);
+    await page.waitForTimeout(20);
   }
 }
 
@@ -73,6 +76,64 @@ async function stepTo(page, step) {
   await waitFor(page, `step ${step}`, (s) => s.step === step);
   const s = await state(page);
   await waitFor(page, `frames after step ${step}`, (x) => x.frame >= s.stepframe + 1);
+}
+
+// Play-through with real browser input, in two independent parts that run side by side.
+// Every check throws on failure.
+const check = (ok, what, s) => {
+  if (!ok) throw new Error(`FAILED: ${what} ${JSON.stringify(s)}`);
+  console.log('ok:', what);
+};
+const run = async (page, n) => { await stepTo(page, (await state(page)).step + n); return state(page); };
+
+async function e2eMove(page) {
+  const run_ = (n) => run(page, n);
+  const dist = (a, b) => Math.hypot(a.pos[0] - b.pos[0], a.pos[2] - b.pos[2]);
+
+  const start = await run_(5);
+  check(Math.abs(start.pos[1] % 1) < 0.01 && start.mode === 'Walk', 'stands on the ground', start);
+
+  await page.focus('#bricks');
+  await page.keyboard.down('Space');
+  await run_(1);
+  await page.keyboard.up('Space');
+  let top = 0;
+  for (let i = 0; i < 14; i++) top = Math.max(top, (await run_(1)).pos[1] - start.pos[1]);
+  check(top > 1.45 && top < 1.51, `jumps 1.5 m (${top.toFixed(3)})`, start);
+  let s = await run_(12);
+  check(Math.abs(s.pos[1] - start.pos[1]) < 0.01, 'lands again', s);
+
+  await page.keyboard.down('KeyW');
+  s = await run_(10);
+  await page.keyboard.up('KeyW');
+  check(dist(s, start) > 0.5, `walks (${dist(s, start).toFixed(2)} m)`, s);
+
+  await page.keyboard.press('KeyF', { delay: 50 });
+  s = await run_(2);
+  check(s.mode === 'Fly', 'F switches to flying', s);
+  await page.keyboard.press('KeyF', { delay: 50 });
+  s = await run_(15);
+  check(s.mode === 'Walk', 'F switches back to walking', s);
+}
+
+async function e2eMine(page) {
+  const run_ = (n) => run(page, n);
+  let s = await run_(3);
+  // Hold a finger still on the ground right of the middle: mines the block there.
+  const cdp = await page.context().newCDPSession(page);
+  const touch = (type, touchPoints) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints });
+  await touch('touchStart', [{ x: w * 0.5, y: h * 0.95 }]);
+  s = await run_(8);
+  check(s.broken === 0, 'a short hold does not break the block', s);
+  s = await run_(17);
+  await touch('touchEnd', []);
+  check(s.broken >= 1, 'holding breaks the block', s);
+  const before = s.broken;
+  await touch('touchStart', [{ x: w * 0.5, y: h * 0.6 }]);
+  await touch('touchMove', [{ x: w * 0.6, y: h * 0.6 }]);
+  s = await run_(25);
+  await touch('touchEnd', []);
+  check(s.broken === before, 'dragging looks around and does not mine', s);
 }
 
 (async () => {
@@ -86,40 +147,63 @@ async function stepTo(page, step) {
   });
   const started = Date.now();
   try {
-    const page = await browser.newPage({ viewport: { width: w, height: h } });
-    page.on('console', (m) => { if (['error', 'warning'].includes(m.type())) console.log(`[${m.type()}]`, m.text()); });
-    page.on('pageerror', (e) => console.log('[pageerror]', e.message));
-    const extra = opt.query ? '&' + opt.query : '';
-    const url = `http://127.0.0.1:${server.address().port}/?test&step=manual&seed=${seed}${extra}`;
-    await page.goto(url);
-    const ready = await waitFor(page, 'world ready', (s) => s.ready);
-    console.log(`ready after ${((Date.now() - started) / 1000).toFixed(1)} s (frame ${ready.frame}, chunks ${ready.chunks})`);
+    let errors = 0;
+    // Opens the game with these extra parameters and waits until the world is built.
+    const open = async (query) => {
+      const page = await browser.newPage({ viewport: { width: w, height: h }, hasTouch: mode === 'e2e' });
+      page.on('console', (m) => {
+        if (m.type() === 'error') errors++;
+        if (['error', 'warning'].includes(m.type())) console.log(`[${m.type()}]`, m.text());
+      });
+      page.on('pageerror', (e) => {
+        if (!e.message.includes('Using exceptions for control flow')) errors++;
+        console.log('[pageerror]', e.message);
+      });
+      await page.goto(`http://127.0.0.1:${server.address().port}/?test&step=manual&seed=${seed}&${query}`);
+      await waitFor(page, 'world ready', (s) => s.ready);
+      console.log(`ready after ${((Date.now() - started) / 1000).toFixed(1)} s`);
+      return page;
+    };
 
-    if (mode === 'shot') {
+    if (mode === 'e2e') {
+      await Promise.all([e2eMove, e2eMine].map(async (part) => {
+        const page = await open('view=player');
+        try { await part(page); } finally { await page.screenshot({ path: out.replace('.png', `-${part.name}.png`) }); }
+      }));
+    } else if (mode === 'shot') {
+      const page = await open(opt.query || '');
       await stepTo(page, Number(opt.at || 1));
       await page.screenshot({ path: out });
-      console.log('wrote', out);
     } else {
-      const frames = Number(opt.frames || 90);
-      const fps = Number(opt.fps || 30);
-      const ff = spawn(FFMPEG, ['-y', '-loglevel', 'error', '-f', 'image2pipe', '-framerate', String(fps),
+      // Views render side by side; the frames are encoded in order afterwards.
+      const cuts = (opt.cuts || opt.query || '').split(';');
+      const perCut = Math.ceil(Number(opt.frames || 90) / cuts.length);
+      const frames = [];
+      const render = async (n) => {
+        const page = await open(cuts[n]);
+        const list = [];
+        for (let i = 1; i <= perCut; i++) {
+          await stepTo(page, i);
+          // Playwright's ffmpeg only decodes MJPEG, so frames go in as high-quality JPEG.
+          list.push(await page.screenshot({ type: 'jpeg', quality: 92 }));
+        }
+        await page.close();
+        frames[n] = list;
+      };
+      // Three pages at a time: more would not fit next to the other services on the VPS.
+      let next = 0;
+      const worker = async () => { while (next < cuts.length) await render(next++); };
+      await Promise.all([worker(), worker(), worker()]);
+      const ff = spawn(FFMPEG, ['-y', '-loglevel', 'error', '-f', 'image2pipe', '-framerate', opt.fps || '30',
         '-c:v', 'mjpeg', '-i', 'pipe:0', '-c:v', 'libvpx-vp9', '-b:v', '2M', '-deadline', 'realtime', '-cpu-used', '8', out],
       { stdio: ['pipe', 'inherit', 'inherit'] });
-      let ffError = null;
-      const done = new Promise((ok) => ff.on('close', (c) => { if (c !== 0) ffError = new Error('ffmpeg exit ' + c); ok(); }));
       ff.stdin.on('error', () => {});
-      for (let i = 1; i <= frames; i++) {
-        if (ffError) break;
-        await stepTo(page, i);
-        // Playwright's ffmpeg only decodes MJPEG, so frames go in as high-quality JPEG.
-        ff.stdin.write(await page.screenshot({ type: 'jpeg', quality: 92 }));
-        if (i % 10 === 0) console.log(`frame ${i}/${frames}`);
-      }
-      ff.stdin.end();
-      await done;
-      if (ffError) throw ffError;
-      console.log('wrote', out);
+      ff.stdin.end(Buffer.concat(frames.flat()));
+      const code = await new Promise((ok) => ff.on('close', ok));
+      if (code !== 0) throw new Error('ffmpeg exit ' + code);
     }
+    if (errors) throw new Error(`FAILED: ${errors} error(s) in the browser console`);
+    console.log(mode === 'e2e' ? 'e2e passed' : `wrote ${out}`);
   } finally {
     await browser.close();
     server.close();

@@ -26,6 +26,9 @@ pub struct DayTime {
 
 #[derive(Component)]
 struct SkyLight;
+/// Sphere around the camera, coloured per vertex as the sky gradient.
+#[derive(Component)]
+struct Dome;
 #[derive(Component)]
 struct Disc {
     moon: bool,
@@ -56,6 +59,20 @@ fn spawn(
         }
         .build(),
         SkyLight,
+    ));
+    let mut dome = Sphere::new(1.0).mesh().uv(48, 32);
+    dome.insert_attribute(Mesh::ATTRIBUTE_COLOR, vec![[0.0f32; 4]; dome.count_vertices()]);
+    commands.spawn((
+        Mesh3d(meshes.add(dome)),
+        MeshMaterial3d(materials.add(StandardMaterial {
+            unlit: true,
+            fog_enabled: false,
+            cull_mode: None,
+            ..default()
+        })),
+        Transform::from_scale(Vec3::splat(DISC_DISTANCE * 1.5)),
+        NotShadowCaster,
+        Dome,
     ));
     // Black base and strong emission: the discs glow (bloom) and ignore scene light and fog.
     for (moon, radius, glow) in
@@ -91,22 +108,40 @@ pub fn sun_direction(hours: f32) -> Vec3 {
     Vec3::new(a.cos(), a.sin(), 0.35).normalize()
 }
 
+/// Sky colour (sRGB) in a view direction: horizon to zenith gradient by daylight, plus a warm glow
+/// around the horizon at dawn and dusk, strongest on the sun's side.
+fn sky_color(dir: Vec3, sun: Vec3) -> Vec3 {
+    let daylight = smoothstep(-0.25, 0.2, sun.y);
+    let up = dir.y.max(0.0);
+    let zenith = Vec3::new(0.008, 0.012, 0.035).lerp(Vec3::new(0.2, 0.43, 0.85), daylight);
+    let horizon = Vec3::new(0.03, 0.045, 0.09).lerp(Vec3::new(0.62, 0.79, 0.96), daylight);
+    let base = horizon.lerp(zenith, up.powf(0.6));
+    let facing = (dir.xz().normalize_or_zero().dot(sun.xz().normalize_or_zero()) + 1.0) / 2.0;
+    let glow = (1.0 - smoothstep(0.0, 0.35, sun.y.abs())) * (-up * 3.5).exp() * (0.2 + 0.8 * facing * facing);
+    base.lerp(Vec3::new(1.0, 0.47, 0.2), glow * 0.9)
+}
+
 fn update(
     clock: Res<SimClock>,
     keys: Res<ButtonInput<KeyCode>>,
+    settings: Res<Settings>,
     mut day: ResMut<DayTime>,
-    mut clear: ResMut<ClearColor>,
+    mut meshes: ResMut<Assets<Mesh>>,
     mut ambient: ResMut<GlobalAmbientLight>,
     light: Single<(&mut DirectionalLight, &mut Transform), With<SkyLight>>,
     camera: Single<(&Transform, &mut DistanceFog), (With<MainCamera>, Without<SkyLight>)>,
+    dome: Single<
+        (&Mesh3d, &mut Transform),
+        (With<Dome>, Without<SkyLight>, Without<MainCamera>, Without<Disc>),
+    >,
     mut discs: Query<(&Disc, &mut Transform, &mut Visibility), (Without<SkyLight>, Without<MainCamera>)>,
 ) {
-    let speed = if keys.pressed(KeyCode::KeyT) { FAST_FORWARD } else { 1.0 };
+    let speed = if keys.pressed(KeyCode::KeyT) { FAST_FORWARD } else { settings.lapse };
     day.hours = (day.hours + clock.dt * 24.0 / DAY_SECONDS * speed).rem_euclid(24.0);
 
     let sun = sun_direction(day.hours);
     let e = sun.y;
-    let daylight = smoothstep(-0.12, 0.15, e);
+    let daylight = smoothstep(-0.3, 0.2, e);
     // 1 when the sun is near the horizon (dawn, dusk), 0 high up or deep below.
     let low = 1.0 - smoothstep(0.0, 0.3, e.abs());
 
@@ -115,23 +150,33 @@ fn update(
         let warm = Vec3::new(1.0, 0.98, 0.92).lerp(Vec3::new(1.0, 0.5, 0.25), low);
         (sun, 11_000.0 * smoothstep(-0.03, 0.25, e), warm)
     } else {
-        (-sun, 400.0 * smoothstep(0.0, 0.2, -e), Vec3::new(0.62, 0.72, 1.0))
+        (-sun, 400.0 * smoothstep(0.03, 0.2, -e), Vec3::new(0.62, 0.72, 1.0))
     };
     dl.illuminance = lux;
     dl.color = rgb(color);
     *tf = Transform::IDENTITY.looking_to(-dir, Vec3::Y);
 
-    let night = Vec3::new(0.012, 0.018, 0.045);
-    let sky_day = Vec3::new(0.45, 0.66, 0.92);
-    let sunset = Vec3::new(0.95, 0.48, 0.28);
-    let sky = night.lerp(sky_day, daylight).lerp(sunset, low * 0.65 * smoothstep(-0.25, 0.0, e));
-    clear.0 = rgb(sky);
     let (cam, mut fog) = camera.into_inner();
-    fog.color = rgb(sky);
+    let (dome_mesh, mut dome_tf) = dome.into_inner();
+    dome_tf.translation = cam.translation;
+    if let Some(mut mesh) = meshes.get_mut(&dome_mesh.0) {
+        let colors: Vec<[f32; 4]> = mesh
+            .attribute(Mesh::ATTRIBUTE_POSITION)
+            .and_then(|a| a.as_float3())
+            .into_iter()
+            .flatten()
+            .map(|&p| rgb(sky_color(p.into(), sun)).to_linear().to_f32_array())
+            .collect();
+        mesh.insert_attribute(Mesh::ATTRIBUTE_COLOR, colors);
+    }
+    // Distant terrain fades into the sky behind it.
+    let ahead = cam.forward().with_y(0.0).normalize_or_zero();
+    fog.color = rgb(sky_color(ahead, sun));
 
-    ambient.brightness = 30.0 + 670.0 * daylight;
-    ambient.color =
-        rgb(Vec3::new(0.45, 0.55, 1.0).lerp(Vec3::new(0.8, 0.85, 1.0), daylight).lerp(sunset, low * 0.3));
+    ambient.brightness = 50.0 + 600.0 * daylight;
+    ambient.color = rgb(Vec3::new(0.45, 0.55, 1.0)
+        .lerp(Vec3::new(0.8, 0.85, 1.0), daylight)
+        .lerp(Vec3::new(1.0, 0.6, 0.4), low * 0.4));
 
     for (disc, mut t, mut v) in &mut discs {
         let d = if disc.moon { -sun } else { sun };

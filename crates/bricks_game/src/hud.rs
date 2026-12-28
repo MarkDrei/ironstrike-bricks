@@ -46,6 +46,7 @@ fn update(
     player: Res<Player>,
     touch: Res<TouchState>,
     day: Res<DayTime>,
+    time: Res<Time<Real>>,
     mut text: Single<&mut Text, With<HudText>>,
 ) {
     // In test mode the FPS number would make screenshots differ, so it is hidden.
@@ -68,7 +69,8 @@ fn update(
         let [x, y, z] = player.body.pos;
         let mode = if player.mode == Mode::Walk { "Laufen" } else { "Fliegen" };
         line += &format!("\n{mode} | X {x:.0} Y {y:.1} Z {z:.0}");
-        if !touch.seen {
+        // Key help for the first half minute on PCs.
+        if !touch.seen && !settings.test && time.elapsed_secs() < 30.0 {
             line += "\nKlick: Maus fangen, Esc: loslassen | WASD | Leertaste: Springen/Hoch | F: Fliegen \
                      | Shift: Runter | Strg: schnell\
                      \nLinke Maustaste halten: Block abbauen | T halten: Zeit vorspulen";

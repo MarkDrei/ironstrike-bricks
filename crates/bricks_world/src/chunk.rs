@@ -25,7 +25,7 @@ impl ChunkPos {
 }
 
 /// A cube of CHUNK_SIZE³ blocks, indexed by local coordinates 0..CHUNK_SIZE.
-/// Chunks of a single block type (all air above ground, all stone deep down) take 1 byte
+/// Chunks of a single block type (mostly the air above ground) take 1 byte
 /// instead of 32 KiB; they turn dense on the first differing `set`.
 #[derive(Clone)]
 pub enum Chunk {
