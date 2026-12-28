@@ -73,19 +73,24 @@ fn update(
     }
     if !settings.orbit_view {
         let [x, y, z] = player.body.pos;
+        let place = match blocks.0.generator.world {
+            0 => "Heimat".to_string(),
+            n => format!("Welt {n:+}"),
+        };
         let biome = blocks.0.generator.column(x.floor() as i32, z.floor() as i32).biome.name();
         let mode = match player.mode {
             Mode::Fly => "Fliegen",
+            Mode::Boat => "Boot",
             Mode::Walk if player.swimming => "Schwimmen",
             Mode::Walk => "Laufen",
         };
-        line += &format!("\n{biome} | {mode} | X {x:.0} Y {y:.1} Z {z:.0}");
+        line += &format!("\n{place} | {biome} | {mode} | X {x:.0} Y {y:.1} Z {z:.0}");
         // Key help for the first half minute on PCs.
         if !touch.seen && !settings.test && time.elapsed_secs() < 30.0 {
             line += "\nKlick: Maus fangen, Esc: loslassen | WASD | Leertaste: Springen/Hoch | F: Fliegen \
                      | Shift: Runter/Tauchen | Strg: schnell\
                      \nLinke Maustaste halten: Block abbauen | Rechtsklick: Block setzen | 1-9 oder Mausrad: Blocktyp\
-                     \nG: Grafik | T halten: Zeit vorspulen";
+                     \nB: Boot (am Wasser) | Q / E im Boot: Welt wechseln | G: Grafik | T halten: Zeit vorspulen";
         }
     }
     if text.0 != line {

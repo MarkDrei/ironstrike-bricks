@@ -70,6 +70,16 @@ pub struct Terrain {
 }
 
 impl Terrain {
+    /// Forget everything built, after a change of worlds.
+    pub fn clear(&mut self, commands: &mut Commands) {
+        for e in self.entities.drain().flat_map(|(_, slots)| slots).flatten() {
+            commands.entity(e).despawn();
+        }
+        self.meshed.clear();
+        self.dirty.clear();
+        self.radius = 0;
+    }
+
     /// Remesh the chunk holding this block, and neighbours whose faces touch it.
     pub fn changed(&mut self, [x, y, z]: [i32; 3]) {
         for [dx, dy, dz] in [[0, 0, 0], [1, 0, 0], [-1, 0, 0], [0, 1, 0], [0, -1, 0], [0, 0, 1], [0, 0, -1]] {

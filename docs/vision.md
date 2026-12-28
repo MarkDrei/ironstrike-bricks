@@ -75,8 +75,8 @@ noch nicht entschieden.
 | Biome | Steppe, Wald, Berge, Schneeland, Sandmeer; in fernen Welten Eisfeld und Aschenland | Inhalt, Hürden |
 | Bewohner | nichts | Raumerkennung, Figuren, Wünsche |
 | Welt | endlos | |
-| Wasser und Flüsse | Flussnetz, Seen, Schwimmen | Strömung |
-| Schiffe | nichts | Bauen, Fahren, Fracht |
-| Parallele Welten | nichts | Weltnummer im Generator, Wechsel, Mitnahme-Regeln |
+| Wasser und Flüsse | Flussnetz, Seen, Schwimmen, Strömung fürs Boot | |
+| Schiffe | ein Ruderboot, kostenlos rufbar, Strömung | Bauen, weitere Typen, Fracht |
+| Parallele Welten | Wechsel im Boot, zum Testen sofort möglich, beliebig viele Welten | Freischalten, Mitnahme-Regeln |
 | Druck durch Klima | nichts | Temperatur, Ausrüstung |
 | Fliegen | immer möglich, zum Testen | Kreativmodus davon trennen |

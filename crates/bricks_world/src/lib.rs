@@ -4,6 +4,7 @@
 //! turns [`MeshData`] into GPU meshes; everything here can be tested on its own.
 
 pub mod block;
+pub mod boat;
 pub mod chunk;
 pub mod generate;
 pub mod mesh;
@@ -14,6 +15,7 @@ pub mod save;
 pub mod store;
 
 pub use block::Block;
+pub use boat::Boat;
 pub use chunk::{CHUNK_SIZE, Chunk, ChunkPos};
 pub use generate::{Biome, Generator};
 pub use mesh::{ChunkMesh, MeshData, mesh_chunk};

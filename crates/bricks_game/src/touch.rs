@@ -5,6 +5,7 @@ use bevy::platform::collections::HashMap;
 use bevy::prelude::*;
 use bevy::window::PrimaryWindow;
 
+use crate::boat::Ship;
 use crate::config::Settings;
 use crate::player::{Controls, Mode, Player};
 use crate::testhook::SimClock;
@@ -23,6 +24,26 @@ pub enum Button {
     Jump,
     Down,
     Fly,
+    Boat,
+    WorldDown,
+    WorldUp,
+}
+
+impl Button {
+    const ALL: [Button; 6] =
+        [Button::Jump, Button::Down, Button::Fly, Button::Boat, Button::WorldDown, Button::WorldUp];
+
+    /// Buttons without effect are hidden and let touches through.
+    fn usable(self, player: &Player, ship: &Ship) -> bool {
+        match self {
+            Button::Jump => player.mode != Mode::Boat,
+            Button::Fly => true,
+            Button::Down => player.can_sink(),
+            Button::Boat => ship.usable,
+            Button::WorldDown => ship.passage[0],
+            Button::WorldUp => ship.passage[1],
+        }
+    }
 }
 
 #[derive(Resource, Default)]
@@ -41,7 +62,7 @@ struct Layout {
     scale: f32,
     stick_home: Vec2,
     stick_radius: f32,
-    buttons: [(Button, Vec2, f32); 3],
+    buttons: [(Button, Vec2, f32); 6],
 }
 
 fn layout(w: f32, h: f32) -> Layout {
@@ -54,6 +75,9 @@ fn layout(w: f32, h: f32) -> Layout {
             (Button::Jump, Vec2::new(w - 95.0 * s, h - 95.0 * s), 55.0 * s),
             (Button::Down, Vec2::new(w - 215.0 * s, h - 70.0 * s), 42.0 * s),
             (Button::Fly, Vec2::new(w - 85.0 * s, h - 230.0 * s), 38.0 * s),
+            (Button::Boat, Vec2::new(w - 185.0 * s, h - 185.0 * s), 38.0 * s),
+            (Button::WorldDown, Vec2::new(w - 275.0 * s, h - 225.0 * s), 38.0 * s),
+            (Button::WorldUp, Vec2::new(w - 180.0 * s, h - 285.0 * s), 38.0 * s),
         ],
     }
 }
@@ -83,6 +107,7 @@ pub fn read_touches(
     touches: Res<Touches>,
     window: Single<&Window, With<PrimaryWindow>>,
     player: Res<Player>,
+    ship: Res<Ship>,
     clock: Res<SimClock>,
     hits: UiHits,
     mut state: ResMut<TouchState>,
@@ -95,12 +120,16 @@ pub fn read_touches(
         if hits.at(p).is_some() {
             continue;
         }
-        // The down button is hidden on land and must not swallow touches then.
-        let usable = |b: Button| b != Button::Down || player.can_sink();
-        if let Some(&(b, ..)) = l.buttons.iter().find(|(b, c, r)| usable(*b) && p.distance(*c) <= *r * 1.15) {
+        if let Some(&(b, ..)) =
+            l.buttons.iter().find(|(b, c, r)| b.usable(&player, &ship) && p.distance(*c) <= *r * 1.15)
+        {
             state.buttons.insert(t.id(), b);
-            if b == Button::Fly {
-                controls.toggle_fly = true;
+            match b {
+                Button::Fly => controls.toggle_fly = true,
+                Button::Boat => controls.boat = true,
+                Button::WorldDown => controls.travel = -1,
+                Button::WorldUp => controls.travel = 1,
+                Button::Jump | Button::Down => {}
             }
         } else if p.x < window.width() * STICK_AREA && state.stick.is_none() {
             state.stick = Some((t.id(), p));
@@ -142,7 +171,7 @@ pub fn read_touches(
         match b {
             Button::Jump => controls.up = true,
             Button::Down => controls.down = true,
-            Button::Fly => {}
+            _ => {}
         }
     }
 }
@@ -164,7 +193,7 @@ fn circle(color: Color) -> impl Bundle {
 fn spawn_overlay(mut commands: Commands) {
     commands.spawn((circle(Color::srgba(1.0, 1.0, 1.0, 0.18)), StickBase));
     commands.spawn((circle(Color::srgba(1.0, 1.0, 1.0, 0.45)), StickKnob));
-    for b in [Button::Jump, Button::Down, Button::Fly] {
+    for b in Button::ALL {
         commands.spawn((circle(Color::srgba(1.0, 1.0, 1.0, 0.25)), b)).with_children(|c| {
             c.spawn((
                 Text::new(""),
@@ -187,6 +216,7 @@ fn draw_overlay(
     state: Res<TouchState>,
     settings: Res<Settings>,
     player: Res<Player>,
+    ship: Res<Ship>,
     touches: Res<Touches>,
     window: Single<&Window, With<PrimaryWindow>>,
     mut base: Single<(&mut Node, &mut Visibility), (With<StickBase>, Without<StickKnob>, Without<Button>)>,
@@ -213,19 +243,22 @@ fn draw_overlay(
     for (b, mut node, mut v, mut bg) in &mut buttons {
         let Some(&(_, c, r)) = l.buttons.iter().find(|(x, ..)| x == b) else { continue };
         place(&mut node, c, r);
-        // The down button only matters while flying or swimming.
-        let active = *b != Button::Down || player.can_sink();
+        let active = b.usable(&player, &ship);
         *v = if show && active { Visibility::Inherited } else { Visibility::Hidden };
         let pressed = state.buttons.values().any(|x| x == b);
         bg.0 = Color::srgba(1.0, 1.0, 1.0, if pressed { 0.45 } else { 0.25 });
     }
     for (label, mut text, mut font) in &mut labels {
         let s = match (label.0, player.mode) {
-            (Button::Jump, Mode::Walk) => "Sprung",
             (Button::Jump, Mode::Fly) => "Hoch",
+            (Button::Jump, _) => "Sprung",
             (Button::Down, _) => "Runter",
-            (Button::Fly, Mode::Walk) => "Flug",
             (Button::Fly, Mode::Fly) => "Laufen",
+            (Button::Fly, _) => "Flug",
+            (Button::Boat, Mode::Boat) => "Raus",
+            (Button::Boat, _) => "Boot",
+            (Button::WorldDown, _) => "Welt -",
+            (Button::WorldUp, _) => "Welt +",
         };
         if text.0 != s {
             text.0 = s.to_string();

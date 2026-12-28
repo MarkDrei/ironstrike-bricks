@@ -1,6 +1,7 @@
 #![cfg_attr(all(windows, not(debug_assertions)), windows_subsystem = "windows")]
 //! Ironstrike Bricks: Bevy shell around the engine-free `bricks_world` crate.
 
+mod boat;
 mod config;
 mod fire;
 mod gfx;
@@ -44,6 +45,7 @@ fn main() {
         orbit::OrbitCameraPlugin,
         player::PlayerPlugin,
         touch::TouchPlugin,
+        boat::BoatPlugin,
         mining::MiningPlugin,
         sky::SkyPlugin,
         fire::FirePlugin,

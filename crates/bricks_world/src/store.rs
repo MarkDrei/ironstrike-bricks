@@ -25,6 +25,59 @@ impl World {
         Self { generator, chunks: HashMap::new(), columns: HashMap::new(), edits: Edits::new(), changes: 0 }
     }
 
+    /// Go to a parallel world. Everything must be loaded again.
+    pub fn enter(&mut self, world: i32) {
+        self.generator = Generator::new(self.generator.seed, world);
+        self.chunks.clear();
+        self.columns.clear();
+    }
+
+    /// Whether a boat can float in this cell: water with room for people above.
+    pub fn navigable(&self, x: i32, z: i32) -> bool {
+        self.block(x, -1, z) == Some(Block::Water)
+            && (0..2).all(|y| self.block(x, y, z).is_some_and(|b| !b.is_solid()))
+    }
+
+    /// Whether nothing was built in the way on this natural water in another world.
+    pub fn is_clear_in(&self, world: i32, x: i32, z: i32) -> bool {
+        const R: i32 = 2;
+        let Some(edits) = self.edits.get(&world) else { return true };
+        (-1..2).all(|y| {
+            (-R..=R).all(|dz| {
+                (-R..=R).all(|dx| {
+                    let (pos, [lx, ly, lz]) = Self::split(x + dx, y, z + dz);
+                    let edit = edits.get(&pos).and_then(|e| e.get(&(Chunk::index(lx, ly, lz) as u16)));
+                    edit.is_none_or(|b| !b.is_solid())
+                })
+            })
+        })
+    }
+
+    /// Closest dry place to stand within `reach` metres of a point at the water, as feet position.
+    pub fn landing(&self, [px, pz]: [f32; 2], reach: f32) -> Option<[f32; 3]> {
+        let r = reach.ceil() as i32;
+        let free = |x, y, z| self.block(x, y, z) == Some(Block::Air);
+        let mut best: Option<(f32, [f32; 3])> = None;
+        for z in pz.floor() as i32 - r..=pz.floor() as i32 + r {
+            for x in px.floor() as i32 - r..=px.floor() as i32 + r {
+                let (cx, cz) = (x as f32 + 0.5, z as f32 + 0.5);
+                let d = (cx - px).hypot(cz - pz);
+                if d > reach || best.is_some_and(|(b, _)| b <= d) {
+                    continue;
+                }
+                let ground = (-1..4).find(|&y| {
+                    self.block(x, y - 1, z).is_some_and(|b| b.is_solid())
+                        && free(x, y, z)
+                        && free(x, y + 1, z)
+                });
+                if let Some(y) = ground {
+                    best = Some((d, [cx, y as f32, cz]));
+                }
+            }
+        }
+        best.map(|(_, p)| p)
+    }
+
     fn chunk_edits(&self, pos: ChunkPos) -> Option<&ChunkEdits> {
         self.edits.get(&self.generator.world)?.get(&pos)
     }
@@ -200,6 +253,36 @@ mod tests {
         assert_eq!(w.block(70, -50, -9), None);
         w.load([2, -1]);
         assert_eq!(w.block(70, -50, -9), Some(Block::Snow));
+    }
+
+    #[test]
+    fn worlds_keep_their_own_changes_and_built_up_water_blocks_passage() {
+        let mut w = world_with(&[]);
+        let [x, z] = shore_line(&w.generator);
+        let (x, column) = (x + 8, [(x + 8).div_euclid(32), 0]);
+        w.load(column);
+        assert!(w.is_clear_in(0, x, z));
+        assert!(w.set(x, 0, z, Block::Wood));
+        w.enter(1);
+        w.load(column);
+        assert_eq!(w.block(x, 0, z), Some(Block::Air));
+        assert_eq!(w.block(x, -1, z), Some(Block::Water));
+        assert!(!w.is_clear_in(0, x, z) && w.is_clear_in(2, x, z));
+        w.enter(0);
+        w.load(column);
+        assert_eq!(w.block(x, 0, z), Some(Block::Wood));
+    }
+
+    #[test]
+    fn landing_is_dry_ground() {
+        let mut w = world_with(&[]);
+        let [x, z] = shore_line(&w.generator);
+        for d in -1..=1 {
+            w.load([x.div_euclid(32) + d, 0]);
+        }
+        let [lx, ly, lz] = w.landing([x as f32 + 1.0, z as f32], 5.0).unwrap();
+        let below = w.block(lx.floor() as i32, ly as i32 - 1, lz.floor() as i32).unwrap();
+        assert!(below.is_solid() && lx < x as f32 + 1.0);
     }
 
     #[test]

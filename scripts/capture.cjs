@@ -50,7 +50,7 @@ function parseTitle(t) {
   const m = {};
   for (const part of t.split(' ').slice(1)) { const [k, v] = part.split('='); m[k] = v; }
   return { frame: +m.frame, step: +m.step, stepframe: +m.stepframe, ready: m.ready === '1', chunks: m.chunks,
-    pos: (m.pos || '').split(',').map(Number), mode: m.mode, broken: +m.broken,
+    pos: (m.pos || '').split(',').map(Number), mode: m.mode, world: +m.world, broken: +m.broken,
     placed: +m.placed, block: +m.block, gfx: m.gfx, saves: +m.saves };
 }
 
@@ -219,6 +219,26 @@ async function e2eSwim(page) {
   s = await run_(20);
   await page.keyboard.up('ShiftLeft');
   check(s.pos[1] < -2.5, `dives (${s.pos[1]})`, s);
+  await run_(45);
+  await page.keyboard.press('KeyB', { delay: 50 });
+  const start = await run_(2);
+  check(start.mode === 'Boat' && start.pos[1] > 0, 'boards the boat from the water', start);
+  await page.keyboard.down('KeyW');
+  s = await run_(45);
+  await page.keyboard.up('KeyW');
+  const way = Math.hypot(s.pos[0] - start.pos[0], s.pos[2] - start.pos[2]);
+  check(way > 2, `rows (${way.toFixed(1)} m)`, s);
+  await page.keyboard.press('KeyE', { delay: 50 });
+  const there = await run_(2);
+  check(there.world === 1 && there.mode === 'Boat' && Math.hypot(there.pos[0] - s.pos[0], there.pos[2] - s.pos[2]) < 1,
+    'crosses to the next world at the same place', there);
+  await waitFor(page, 'the other world to be built', (x) => x.chunks.split('/')[0] === x.chunks.split('/')[1]);
+  await page.keyboard.press('KeyQ', { delay: 50 });
+  s = await run_(2);
+  check(s.world === 0, 'and back home', s);
+  await page.keyboard.press('KeyB', { delay: 50 });
+  s = await run_(2);
+  check(s.mode === 'Walk', 'leaves the boat', s);
 }
 
 (async () => {

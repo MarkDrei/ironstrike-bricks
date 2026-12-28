@@ -13,6 +13,10 @@ pub struct Settings {
     pub test: bool,
     /// World seed (`seed=7`). Without it: the seed of the save, or 1234 in a new game.
     pub seed: Option<u64>,
+    /// Parallel world of a new game (`world=-2`).
+    pub world: i32,
+    /// Start in the boat at the `cam` position (`boat`), for test images.
+    pub boat: bool,
     /// Save and load even in test mode (`save`).
     pub save: bool,
     /// Test mode only: time advances only when the page asks for it (frame-by-frame videos).
@@ -41,6 +45,8 @@ impl Default for Settings {
         Self {
             test: false,
             seed: None,
+            world: 0,
+            boat: false,
             save: false,
             manual_step: false,
             orbit_view: false,
@@ -65,6 +71,8 @@ impl Settings {
             "view" => self.orbit_view = value == Some("orbit"),
             "fly" => self.start_flying = value.is_none_or(|v| v != "0"),
             "touch" => self.touch_ui = value.is_none_or(|v| v != "0"),
+            "world" => self.world = value.and_then(|v| v.parse().ok()).unwrap_or(0),
+            "boat" => self.boat = value.is_none_or(|v| v != "0"),
             "save" => self.save = value.is_none_or(|v| v != "0"),
             "gfx" => self.gfx = value.map(str::to_string),
             "menu" => self.menu = value.is_none_or(|v| v != "0"),
@@ -94,7 +102,8 @@ impl Settings {
         let search = web_sys::window().and_then(|w| w.location().search().ok()).unwrap_or_default();
         if let Ok(params) = web_sys::UrlSearchParams::new_with_str(&search) {
             for key in [
-                "test", "view", "fly", "touch", "time", "lapse", "cam", "gfx", "menu", "save", "seed", "step",
+                "test", "view", "fly", "touch", "time", "lapse", "cam", "gfx", "menu", "save", "world",
+                "boat", "seed", "step",
             ] {
                 if params.has(key) {
                     let v = params.get(key);

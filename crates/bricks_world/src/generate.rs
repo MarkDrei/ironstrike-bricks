@@ -133,6 +133,12 @@ impl Generator {
         self.rivers.shore(x, z)
     }
 
+    /// River current in m/s.
+    pub fn current(&self, x: i32, z: i32) -> [f32; 2] {
+        const STRENGTH: f32 = 1.5;
+        self.rivers.flow(x, z).map(|v| v * STRENGTH)
+    }
+
     pub fn column(&self, x: i32, z: i32) -> Column {
         let (fx, fz) = (x as f32, z as f32);
         let shore = self.shore(x, z);

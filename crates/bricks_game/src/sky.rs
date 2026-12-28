@@ -13,7 +13,7 @@ use crate::gfx::Graphics;
 use crate::player::MainCamera;
 use crate::save::Loaded;
 use crate::testhook::SimClock;
-use crate::world::Blocks;
+use crate::world::{Blocks, WorldProgress};
 
 /// Real seconds for one full day.
 pub const DAY_SECONDS: f32 = 600.0;
@@ -132,6 +132,8 @@ fn update(
     settings: Res<Settings>,
     gfx: Res<Graphics>,
     blocks: Res<Blocks>,
+    progress: Res<WorldProgress>,
+    mut sight: Local<(i32, f32)>,
     mut day: ResMut<DayTime>,
     mut meshes: ResMut<Assets<Mesh>>,
     mut ambient: ResMut<GlobalAmbientLight>,
@@ -165,6 +167,19 @@ fn update(
     *tf = Transform::IDENTITY.looking_to(-dir, Vec3::Y);
 
     let (cam, mut fog) = camera.into_inner();
+    // Fog hides what is not built yet; after a change of worlds it opens slowly.
+    let view = (gfx.view_chunks() * CHUNK_SIZE as i32) as f32;
+    let built = (progress.done as f32 / progress.total.max(1) as f32).sqrt();
+    let number = blocks.0.generator.world;
+    if settings.test {
+        *sight = (number, 1.0);
+    } else if sight.0 != number {
+        *sight = (number, 0.0);
+    }
+    sight.1 += (built - sight.1) * (1.0 - (-clock.dt * 1.5).exp());
+    let clear = sight.1;
+    let ahead = cam.forward().with_y(0.0).normalize_or_zero();
+    let mist = sky_color(ahead, sun);
     let (dome_mesh, mut dome_tf) = dome.into_inner();
     dome_tf.translation = cam.translation;
     if let Some(mut mesh) = meshes.get_mut(&dome_mesh.0) {
@@ -173,15 +188,15 @@ fn update(
             .and_then(|a| a.as_float3())
             .into_iter()
             .flatten()
-            .map(|&p| rgb(sky_color(p.into(), sun)).to_linear().to_f32_array())
+            .map(|&p| {
+                rgb(mist.lerp(sky_color(p.into(), sun), (clear * 1.6).min(1.0))).to_linear().to_f32_array()
+            })
             .collect();
         mesh.insert_attribute(Mesh::ATTRIBUTE_COLOR, colors);
     }
     // Distant terrain fades into the sky behind it.
-    let ahead = cam.forward().with_y(0.0).normalize_or_zero();
-    let view = (gfx.view_chunks() * CHUNK_SIZE as i32) as f32;
-    fog.color = rgb(sky_color(ahead, sun));
-    fog.falloff = FogFalloff::Linear { start: view * 0.55, end: view * 0.95 };
+    fog.color = rgb(mist);
+    fog.falloff = FogFalloff::Linear { start: view * 0.55 * clear, end: view * 0.95 * clear + 2.0 };
     if blocks.water_depth(cam.translation.to_array()) > 0.0 {
         fog.color = rgb(Vec3::new(0.03, 0.16, 0.24) * (0.15 + 0.85 * daylight));
         fog.falloff = FogFalloff::Linear { start: 0.0, end: 22.0 };

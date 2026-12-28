@@ -34,24 +34,53 @@ impl Rivers {
         if j.rem_euclid(2) == 1 { (i, i + 1) } else { (i - 1, i) }
     }
 
-    /// Distance to the nearest shore in metres (roughly): positive on land, negative in water.
-    pub fn shore(&self, x: i32, z: i32) -> f32 {
+    /// Position on the straight lattice: bending it gives rivers natural curves.
+    fn bend(&self, x: i32, z: i32) -> [f32; 2] {
         let (fx, fz) = (x as f32, z as f32);
-        // Bend the straight lattice lines into natural curves.
         let bend = |salt: u64| (fbm2(self.seed ^ salt, fx / 260.0, fz / 260.0, 3) - 0.5) * 170.0;
-        let p = [fx + bend(3), fz + bend(4)];
-        let half_width = 8.0 + 9.0 * value2(self.seed ^ 5, fx / 300.0, fz / 300.0);
+        [fx + bend(3), fz + bend(4)]
+    }
 
-        let (row, col) = ((p[1] / ROW).floor() as i32, (p[0] / SPACING).floor() as i32);
-        let mut nearest = f32::INFINITY;
+    /// Lattice row and column of a bent position.
+    fn cell(p: [f32; 2]) -> (i32, i32) {
+        ((p[1] / ROW).floor() as i32, (p[0] / SPACING).floor() as i32)
+    }
+
+    /// The closest river piece: (distance to its middle line, start, end).
+    fn nearest(&self, p: [f32; 2]) -> (f32, [f32; 2], [f32; 2]) {
+        let (row, col) = Self::cell(p);
+        let mut best = (f32::INFINITY, [0.0; 2], [0.0; 2]);
         for j in row - 1..=row + 1 {
             for i in col - 1..=col + 2 {
                 let a = self.node(i, j);
                 let (w, e) = Self::below(i, j);
-                nearest = nearest.min(segment_distance(p, a, self.node(w, j + 1)));
-                nearest = nearest.min(segment_distance(p, a, self.node(e, j + 1)));
+                for b in [self.node(w, j + 1), self.node(e, j + 1)] {
+                    let d = segment_distance(p, a, b);
+                    if d < best.0 {
+                        best = (d, a, b);
+                    }
+                }
             }
         }
+        best
+    }
+
+    /// Direction and strength (up to 1) of the current; still water in lakes.
+    pub fn flow(&self, x: i32, z: i32) -> [f32; 2] {
+        let (d, a, b) = self.nearest(self.bend(x, z));
+        let v = [b[0] - a[0], b[1] - a[1]];
+        let k = (1.0 - (d - 17.0) / 20.0).clamp(0.0, 1.0) / v[0].hypot(v[1]);
+        [v[0] * k, v[1] * k]
+    }
+
+    /// Distance to the nearest shore in metres (roughly): positive on land, negative in water.
+    pub fn shore(&self, x: i32, z: i32) -> f32 {
+        let (fx, fz) = (x as f32, z as f32);
+        let p = self.bend(x, z);
+        let half_width = 8.0 + 9.0 * value2(self.seed ^ 5, fx / 300.0, fz / 300.0);
+
+        let (row, col) = Self::cell(p);
+        let nearest = self.nearest(p).0;
         // A lake cell is the diamond below a node.
         for j in row - 2..=row {
             for i in col - 1..=col + 2 {
@@ -127,6 +156,19 @@ mod tests {
         assert!((600..2200).contains(&longest), "longest land stretch {longest}");
         let share = water as f32 / total as f32;
         assert!((0.03..0.25).contains(&share), "water share {share}");
+    }
+
+    #[test]
+    fn current_runs_south_in_rivers() {
+        let r = Rivers::new(3);
+        let wet = (0..4000).map(|x| (x, 900)).filter(|&(x, z)| (-20.0..0.0).contains(&r.shore(x, z)));
+        let mut n = 0;
+        for (x, z) in wet {
+            let [vx, vz] = r.flow(x, z);
+            assert!(vz >= 0.0 && vx.hypot(vz) <= 1.01);
+            n += (vz > 0.3) as i32;
+        }
+        assert!(n > 20);
     }
 
     #[test]

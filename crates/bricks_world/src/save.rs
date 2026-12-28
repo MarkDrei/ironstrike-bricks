@@ -20,6 +20,10 @@ pub struct Save {
     /// Feet position, yaw, pitch.
     pub player: Option<[f32; 5]>,
     pub hours: Option<f32>,
+    /// The boat: x, z, yaw.
+    pub boat: Option<[f32; 3]>,
+    /// The player sits in the boat.
+    pub aboard: bool,
 }
 
 const DIGITS: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
@@ -39,6 +43,12 @@ impl Save {
         }
         if let Some(h) = self.hours {
             floats("hours", &[h]);
+        }
+        if let Some(b) = &self.boat {
+            floats("boat", b);
+        }
+        if self.aboard {
+            out += "aboard yes\n";
         }
         for (world, chunks) in edits {
             for (p, blocks) in chunks {
@@ -67,6 +77,8 @@ impl Save {
                 "world" => save.world = rest.parse().ok()?,
                 "player" => save.player = Some(numbers(rest)?),
                 "hours" => save.hours = Some(rest.parse().ok()?),
+                "boat" => save.boat = Some(numbers(rest)?),
+                "aboard" => save.aboard = true,
                 "edits" => {
                     let (place, blocks) = rest.rsplit_once(' ')?;
                     let [world, x, y, z] = numbers(place)?;
@@ -104,6 +116,8 @@ mod tests {
             world: -2,
             player: Some([1.5, -0.25, 100_000.1, 0.6, -0.15]),
             hours: Some(13.37),
+            boat: Some([3.0, -4.5, 0.1]),
+            aboard: true,
         };
         let mut edits = Edits::new();
         let blocks = ChunkEdits::from([(0, Block::Air), (32767, Block::Ash), (4242, Block::Wood)]);

@@ -1,4 +1,5 @@
-//! Turns a chunk into triangle meshes: only faces next to air or water, with per-vertex ambient
+//! Turns a chunk into triangle meshes, one quad per face (merged quads leave visible cracks where
+//! their edges meet smaller ones): only faces next to air or water, with per-vertex ambient
 //! occlusion. Water is a mesh of its own because it is transparent.
 
 use crate::{Block, CHUNK_SIZE, Chunk};
@@ -74,9 +75,6 @@ pub fn mesh_chunk(chunk: &Chunk, outside: impl Fn(i32, i32, i32) -> Block) -> Ch
     if chunk.is_empty() {
         return mesh;
     }
-    // Equal unshaded faces in a row become one long quad. Per face direction and x: the last such
-    // quad as (cell after its end, block, first vertex). Rows run along x, for x faces along z.
-    let mut rows = [[([0; 3], Block::Air, 0usize); CHUNK_SIZE]; 6];
     for y in 0..s {
         for z in 0..s {
             for x in 0..s {
@@ -88,7 +86,7 @@ pub fn mesh_chunk(chunk: &Chunk, outside: impl Fn(i32, i32, i32) -> Block) -> Ch
                 let m = if water { &mut mesh.water } else { &mut mesh.solid };
                 let p = [x, y, z];
                 let base = block.linear();
-                for (f, &(n, u, v)) in FACES.iter().enumerate() {
+                for &(n, u, v) in &FACES {
                     let front = add(p, n);
                     let next = at(front);
                     if next.is_solid() || water && next == Block::Water {
@@ -115,24 +113,6 @@ pub fn mesh_chunk(chunk: &Chunk, outside: impl Fn(i32, i32, i32) -> Block) -> Ch
                         m.normals.push(n.map(|c| c as f32));
                         m.colors.push([base[0] * l, base[1] * l, base[2] * l, 1.0]);
                     }
-                    if ao == [3; 4] {
-                        let along = if n[0] == 0 { [1, 0, 0] } else { [0, 0, 1] };
-                        let row = &mut rows[f][if n[0] == 0 { 0 } else { x as usize }];
-                        if row.0 == p && row.1 == block {
-                            let axis = if n[0] == 0 { 0 } else { 2 };
-                            for corner in &mut m.positions[row.2..row.2 + 4] {
-                                if corner[axis] == p[axis] as f32 {
-                                    corner[axis] += 1.0;
-                                }
-                            }
-                            m.positions.truncate(first as usize);
-                            m.normals.truncate(first as usize);
-                            m.colors.truncate(first as usize);
-                            row.0 = add(p, along);
-                            continue;
-                        }
-                        *row = (add(p, along), block, first as usize);
-                    }
                     // Split the quad along the brighter diagonal so AO interpolates evenly.
                     if ao[0] + ao[2] >= ao[1] + ao[3] {
                         m.indices.extend([0, 1, 2, 0, 2, 3].map(|i| first + i));
@@ -152,12 +132,6 @@ mod tests {
 
     fn air(_: i32, _: i32, _: i32) -> Block {
         Block::Air
-    }
-
-    /// Total area in block faces, however the faces are merged.
-    fn area(m: &MeshData) -> f32 {
-        let quads = m.positions.chunks(4);
-        quads.map(|q| cross(sub(q[1], q[0]), sub(q[3], q[0])).iter().map(|v| v.abs()).sum::<f32>()).sum()
     }
 
     fn cross(a: [f32; 3], b: [f32; 3]) -> [f32; 3] {
@@ -204,9 +178,7 @@ mod tests {
         c.set(2, 2, 2, Block::Stone);
         c.set(3, 2, 2, Block::Stone);
         let m = mesh_chunk(&c, air).solid;
-        assert_eq!(area(&m), 10.0);
-        // The four long sides are one quad each.
-        assert_eq!(m.face_count(), 6);
+        assert_eq!(m.face_count(), 10);
 
         // A block on the floor gets darker bottom corners on its side faces.
         let mut c = Chunk::default();
@@ -257,7 +229,6 @@ mod tests {
             }
         }
         let m = mesh_chunk(&c, air).solid;
-        assert_eq!(area(&m), (6 * CHUNK_SIZE * CHUNK_SIZE) as f32);
-        assert_eq!(m.face_count(), 6 * CHUNK_SIZE);
+        assert_eq!(m.face_count(), 6 * CHUNK_SIZE * CHUNK_SIZE);
     }
 }

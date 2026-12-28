@@ -24,6 +24,7 @@ const MAX_PITCH: f32 = 1.54;
 pub enum Mode {
     Walk,
     Fly,
+    Boat,
 }
 
 #[derive(Resource, Debug)]
@@ -55,6 +56,10 @@ pub struct Controls {
     pub down: bool,
     pub fast: bool,
     pub toggle_fly: bool,
+    /// Board or leave the boat.
+    pub boat: bool,
+    /// Cross to the next (1) or previous (-1) parallel world.
+    pub travel: i32,
     /// Mine the block under the screen centre (PC crosshair).
     pub mine: bool,
     /// Mine the block under this screen point (touch hold).
@@ -86,12 +91,18 @@ impl Plugin for PlayerPlugin {
 fn spawn_player(mut commands: Commands, settings: Res<Settings>, start: Res<Start>, loaded: Res<Loaded>) {
     let s = start.0;
     let [cx, cy, cz, yaw, pitch] = settings.cam.or(loaded.0.player).unwrap_or([s.x, s.y, s.z, 0.6, -0.15]);
-    let fly = settings.start_flying || settings.cam.is_some();
+    let fly = settings.start_flying || settings.cam.is_some() && !settings.boat;
     commands.insert_resource(Player {
         body: Body::new([cx, cy, cz]),
         yaw,
         pitch,
-        mode: if fly { Mode::Fly } else { Mode::Walk },
+        mode: if fly {
+            Mode::Fly
+        } else if loaded.0.aboard {
+            Mode::Boat
+        } else {
+            Mode::Walk
+        },
         swimming: false,
     });
 }
@@ -117,6 +128,8 @@ fn keyboard_mouse(
     controls.down |= keys.pressed(KeyCode::ShiftLeft) || keys.pressed(KeyCode::ShiftRight);
     controls.fast |= keys.pressed(KeyCode::ControlLeft);
     controls.toggle_fly |= keys.just_pressed(KeyCode::KeyF);
+    controls.boat |= keys.just_pressed(KeyCode::KeyB);
+    controls.travel += keys.just_pressed(KeyCode::KeyE) as i32 - keys.just_pressed(KeyCode::KeyQ) as i32;
 
     // Touch devices also send emulated mouse events: ignore the mouse there.
     if touch.seen || settings.orbit_view {
@@ -150,7 +163,7 @@ pub fn move_player(
     p.yaw -= controls.look.x;
     p.pitch = (p.pitch - controls.look.y).clamp(-MAX_PITCH, MAX_PITCH);
     if controls.toggle_fly {
-        p.mode = if p.mode == Mode::Walk { Mode::Fly } else { Mode::Walk };
+        p.mode = if p.mode == Mode::Fly { Mode::Walk } else { Mode::Fly };
         p.body.vel = [0.0; 3];
     }
 
@@ -176,6 +189,8 @@ pub fn move_player(
             let input = MoveInput { wish, jump: controls.up, water_depth, dive: controls.down };
             p.body.step(input, dt, &|x, y, z| blocks.solid(x, y, z));
         }
+        // Moved by the boat.
+        Mode::Boat => p.swimming = false,
         Mode::Fly => {
             p.swimming = false;
             let speed = FLY_SPEED * if controls.fast { FAST_FACTOR } else { 1.0 };

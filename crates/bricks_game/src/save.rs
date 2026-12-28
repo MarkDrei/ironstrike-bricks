@@ -4,8 +4,9 @@
 use bevy::prelude::*;
 use bricks_world::save::{Edits, Save};
 
+use crate::boat::Ship;
 use crate::config::Settings;
-use crate::player::Player;
+use crate::player::{Mode, Player};
 use crate::sky::DayTime;
 use crate::testhook::SimClock;
 use crate::world::Blocks;
@@ -37,7 +38,13 @@ fn slot(settings: &Settings) -> String {
 }
 
 pub fn load_game(settings: &Settings) -> (Save, Edits) {
-    let fresh = Save { seed: settings.seed.unwrap_or(1234), ..default() };
+    let fresh = Save {
+        seed: settings.seed.unwrap_or(1234),
+        world: settings.world,
+        boat: settings.cam.filter(|_| settings.boat).map(|[x, _, z, yaw, _]| [x, z, yaw]),
+        aboard: settings.boat,
+        ..default()
+    };
     let Some(text) = load(&slot(settings)).filter(|_| enabled(settings)) else {
         return (fresh, Edits::new());
     };
@@ -63,6 +70,7 @@ fn autosave(
     blocks: Res<Blocks>,
     player: Res<Player>,
     day: Res<DayTime>,
+    ship: Res<Ship>,
     mut state: ResMut<SaveState>,
 ) {
     state.since += clock.dt;
@@ -76,6 +84,8 @@ fn autosave(
         world: blocks.0.generator.world,
         player: Some([x, y, z, player.yaw, player.pitch]),
         hours: Some(day.hours),
+        boat: ship.boat.map(|b| [b.pos[0], b.pos[1], b.yaw]),
+        aboard: player.mode == Mode::Boat,
     };
     state.failed = !store(&slot(&settings), &save.write(&blocks.0.edits));
     state.count += 1;

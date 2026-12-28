@@ -2,8 +2,8 @@
 
 use bevy::light::NotShadowCaster;
 use bevy::prelude::*;
-use bricks_world::Block;
 use bricks_world::noise::value2;
+use bricks_world::{Block, Generator};
 
 use crate::gfx::Graphics;
 use crate::player::MainCamera;
@@ -16,6 +16,10 @@ const SPOTS: [(i32, i32); 3] = [(-5, -6), (3, -9), (-2, -15)];
 const LUMENS: f32 = 400_000.0;
 /// Fires cast shadows only this close to the camera (six shadow renders per fire and frame).
 const SHADOW_DISTANCE: f32 = 40.0;
+
+/// The fires stand in the home world only.
+#[derive(Component)]
+struct Campfire;
 
 #[derive(Component)]
 struct Flicker {
@@ -32,7 +36,7 @@ pub struct FirePlugin;
 
 impl Plugin for FirePlugin {
     fn build(&self, app: &mut App) {
-        app.add_systems(Startup, spawn).add_systems(Update, flicker);
+        app.add_systems(Startup, spawn).add_systems(Update, (flicker, home_only));
     }
 }
 
@@ -43,7 +47,7 @@ fn spawn(
     mut meshes: ResMut<Assets<Mesh>>,
     mut materials: ResMut<Assets<StandardMaterial>>,
 ) {
-    let generator = &blocks.0.generator;
+    let generator = Generator::new(blocks.0.generator.seed, 0);
     let c = start.0;
     let log = meshes.add(Cuboid::new(1.0, 0.16, 0.16));
     let wood = materials.add(Color::srgb(0.25, 0.15, 0.08));
@@ -62,7 +66,11 @@ fn spawn(
         }
         let seed = i as u64 * 17;
         commands
-            .spawn((Transform::from_xyz(x as f32 + 0.5, y as f32, z as f32 + 0.5), Visibility::default()))
+            .spawn((
+                Transform::from_xyz(x as f32 + 0.5, y as f32, z as f32 + 0.5),
+                Visibility::default(),
+                Campfire,
+            ))
             .with_children(|fire| {
                 for angle in [0.6f32, -0.6] {
                     fire.spawn((
@@ -96,6 +104,13 @@ fn spawn(
                     Flicker { seed, base },
                 ));
             });
+    }
+}
+
+fn home_only(blocks: Res<Blocks>, mut fires: Query<&mut Visibility, With<Campfire>>) {
+    let home = blocks.0.generator.world == 0;
+    for mut v in &mut fires {
+        v.set_if_neq(if home { Visibility::Inherited } else { Visibility::Hidden });
     }
 }
 

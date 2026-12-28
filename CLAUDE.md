@@ -44,6 +44,10 @@ features and keep its status table current; brainstorm open points with the user
   steps become jumpable later. Physics lives in `bricks_world::physics` with tests.
 - Walk mode (collision, gravity) and fly mode (free, no collision), switchable.
 - PC: WASD, mouse look (click captures the mouse), Space jump/up, Shift down, Ctrl fast, F fly.
+- Boat (`boat.rs` in both crates): one boat, called to water within 5 m with B / "Boot" (free for now), rows
+  10 m/s, current runs south; first-person, look stays free. In the boat on natural water Q / E or
+  "Welt -/+" change the parallel world at the same position, unless something solid was built there. Unlocking
+  and carry limits are not built yet. Fog closes and opens while the new world loads (`sky.rs`, `sight`).
 - Swimming: floats by itself, Shift / Down dives, jump against a bank climbs out.
 - Building (`hotbar.rs`, `mining.rs`): 9 block types, unlimited supply; PC right click, 1-9 or wheel;
   phone short tap (< 0.25 s, still), tap a slot. Never inside the player's own body.
@@ -63,7 +67,7 @@ features and keep its status table current; brainstorm open points with the user
   (`World::ensure`). `World::dig` lets water flow into holes below y = 0. `World.edits` holds all changes.
 - `world.rs`: columns load around the player (8 ms per frame), dropped 2 chunks beyond the view distance.
 - RAM: 1 byte per block; chunks of one block type are `Chunk::Uniform`. View 8 chunks: ~400 chunks, ~13 MB.
-- Mesher joins equal unshaded faces into rows (about a quarter fewer quads).
+- One quad per block face. Merging faces into rows saved a quarter but left bright pixel cracks (T-junctions).
 - Saving (`bricks_world::save` format, `save.rs` in the game): seed, world number, player, time and changed
   blocks only (4 characters each), as text lines; new keys can be added freely. Saved 1 s after a block
   change, otherwise every 10 s; localStorage key `welt` (or `welt-N` with `seed=N`), Windows: file next to the
@@ -87,7 +91,8 @@ features and keep its status table current; brainstorm open points with the user
 ## Testability
 - Test mode: `?test&seed=N&step=manual` (web) or `--test --seed N` (native); `view=player`, `fly`,
   `touch` (show overlay), `cam=x,y,z,yaw,pitch`, `time=HH`, `lapse=N` for other test images
-  (`view=player` is needed with `cam`, otherwise the camera orbits the start).
+  (`view=player` is needed with `cam`, otherwise the camera orbits the start; `world=N`; `boat` starts in
+  the boat at the `cam` position).
 - `capture.cjs video --cuts 'q1;q2'` renders several views side by side (240 frames at 640x360: ~4 min).
   Never run more than three game pages at once: they take all cores of the shared VPS. Fixed seed, camera path
   driven by a simulated clock with fixed steps; HUD hides the FPS number. The page title reports
