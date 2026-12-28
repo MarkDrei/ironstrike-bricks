@@ -2,12 +2,12 @@
 // Screenshots and short videos of the web build on this VPS (headless Chromium, WebGPU via SwiftShader).
 //
 //   node scripts/capture.cjs shot  <webdir> <out.png>  [--seed N] [--at STEP] [--size 1280x720]
-//   node scripts/capture.cjs video <webdir> <out.webm> [--seed N] [--frames 90] [--fps 30] [--size 960x540]
+//   node scripts/capture.cjs video <webdir> <out.webm> [--seed N] [--frames 90] [--fps 30] [--size 854x480]
 //
 // <webdir> holds the wasm-bindgen output plus index.html (e.g. from scripts/fetch-web.sh).
 // The game runs in test mode with manual stepping (?test&step=manual): time only advances when this
 // script raises window.__bricksStep, so every image is reproducible however slow the renderer is.
-// Videos are rendered frame by frame and encoded with Playwright's ffmpeg (VP8 WebM).
+// Videos are rendered frame by frame and encoded with Playwright's ffmpeg (JPEG frames -> VP9 WebM).
 
 const http = require('http');
 const fs = require('fs');
@@ -29,7 +29,7 @@ if (!['shot', 'video'].includes(mode) || !webdir || !out) {
 const opt = {};
 for (let i = 0; i < rest.length; i += 2) opt[rest[i].replace(/^--/, '')] = rest[i + 1];
 const seed = opt.seed || '1234';
-const [w, h] = (opt.size || (mode === 'shot' ? '1280x720' : '960x540')).split('x').map(Number);
+const [w, h] = (opt.size || (mode === 'shot' ? '1280x720' : '854x480')).split('x').map(Number);
 
 const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.wasm': 'application/wasm' };
 
@@ -67,12 +67,12 @@ async function waitFor(page, what, test, timeoutMs = 240000) {
   }
 }
 
-// Set the step and wait until it was taken and two more frames were rendered with it.
+// Set the step and wait until it was taken and the frame after it has run (the step's frame is presented).
 async function stepTo(page, step) {
   await page.evaluate((n) => { window.__bricksStep = n; }, step);
   await waitFor(page, `step ${step}`, (s) => s.step === step);
   const s = await state(page);
-  await waitFor(page, `frames after step ${step}`, (x) => x.frame >= s.stepframe + 2);
+  await waitFor(page, `frames after step ${step}`, (x) => x.frame >= s.stepframe + 1);
 }
 
 (async () => {
@@ -102,16 +102,21 @@ async function stepTo(page, step) {
       const frames = Number(opt.frames || 90);
       const fps = Number(opt.fps || 30);
       const ff = spawn(FFMPEG, ['-y', '-loglevel', 'error', '-f', 'image2pipe', '-framerate', String(fps),
-        '-c:v', 'png', '-i', '-', '-c:v', 'libvpx', '-b:v', '3M', '-auto-alt-ref', '0', out],
+        '-c:v', 'mjpeg', '-i', 'pipe:0', '-c:v', 'libvpx-vp9', '-b:v', '2M', '-deadline', 'realtime', '-cpu-used', '8', out],
       { stdio: ['pipe', 'inherit', 'inherit'] });
-      const done = new Promise((ok, fail) => ff.on('close', (c) => (c === 0 ? ok() : fail(new Error('ffmpeg ' + c)))));
+      let ffError = null;
+      const done = new Promise((ok) => ff.on('close', (c) => { if (c !== 0) ffError = new Error('ffmpeg exit ' + c); ok(); }));
+      ff.stdin.on('error', () => {});
       for (let i = 1; i <= frames; i++) {
+        if (ffError) break;
         await stepTo(page, i);
-        ff.stdin.write(await page.screenshot({ type: 'png' }));
+        // Playwright's ffmpeg only decodes MJPEG, so frames go in as high-quality JPEG.
+        ff.stdin.write(await page.screenshot({ type: 'jpeg', quality: 92 }));
         if (i % 10 === 0) console.log(`frame ${i}/${frames}`);
       }
       ff.stdin.end();
       await done;
+      if (ffError) throw ffError;
       console.log('wrote', out);
     }
   } finally {
