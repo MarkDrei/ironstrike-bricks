@@ -28,6 +28,7 @@ mod surface;
 mod testhook;
 mod touch;
 mod ui;
+mod voice;
 mod world;
 
 use bevy::camera::Hdr;
@@ -55,6 +56,7 @@ fn main() {
     .add_plugins((
         testhook::TestHookPlugin,
         style::StylePlugin,
+        voice::VoicePlugin,
         world::WorldPlugin,
         orbit::OrbitCameraPlugin,
         player::PlayerPlugin,

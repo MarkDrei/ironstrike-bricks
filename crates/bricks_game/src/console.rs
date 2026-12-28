@@ -21,6 +21,7 @@ use crate::shapes::Wood;
 use crate::sky::DayTime;
 use crate::style::{self, ACCENT, DIM, FIELD, Icon, Style, TEXT, panel};
 use crate::ui::{Clickable, UiClick, capture, release};
+use crate::voice::Voice;
 use crate::world::Travel;
 
 /// Answers stay visible this long after the console closed.
@@ -175,7 +176,7 @@ fn run(
     (fire, wood, beasts, mut tale): (Res<FireParts>, Res<Wood>, Res<BeastParts>, ResMut<Tale>),
     mut bag: ResMut<Bag>,
     mut condition: ResMut<Condition>,
-    (time, mut save): (Res<Time<Real>>, ResMut<SaveState>),
+    (time, mut save, mut voice): (Res<Time<Real>>, ResMut<SaveState>, ResMut<Voice>),
 ) {
     let (world, player) = (&travel.blocks.0, &*travel.player);
     let [x, _, z] = player.body.pos;
@@ -234,6 +235,10 @@ fn run(
         Ok(Command::Give(item, n)) => {
             let left = bag.items.add(item, n);
             (format!("{}x {} in der Tasche", n - left, item.name()), true)
+        }
+        Ok(Command::Voice(id)) => {
+            voice.say(id);
+            (format!("Stimme: {id}"), true)
         }
         Ok(Command::Mining(v)) => {
             mining.factor = v;

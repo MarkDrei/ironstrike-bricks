@@ -115,6 +115,6 @@ noch nicht entschieden.
 | Parallele Welten | Wechsel im Boot, zum Testen sofort möglich, beliebig viele Welten | Freischalten, Mitnahme-Regeln |
 | Klang | Effekte, Fluss, Wind, Vögel, Grillen, Feuer, ruhige Musik | Stimmen |
 | Welten unten | Dämmerwald, Moor, drei Gegner, Schwerter, Leben, böser Traum | Zugang, Geschichte, mehr Gegner und Beute |
-| Geschichte | sechs Briefe als Flaschenpost mit Rezepten, Aufgaben, Marker, altes Haus | Fährmann, Stimmen, Fortsetzung |
+| Geschichte | sechs Briefe als Flaschenpost, vorgelesen, mit Rezepten, Aufgaben, Marker, altes Haus | Fährmann (Aufnahmen da, über `/voice`), Fortsetzung |
 | Druck durch Klima | nichts | Temperatur, Ausrüstung |
 | Fliegen | immer möglich, zum Testen | Kreativmodus davon trennen |

@@ -35,7 +35,7 @@ for (let i = 0; i < rest.length; i += 2) opt[rest[i].replace(/^--/, '')] = rest[
 const seed = opt.seed || '1234';
 const [w, h] = (opt.size || ({ shot: '1280x720', video: '854x480', e2e: '320x180' }[mode])).split('x').map(Number);
 
-const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.wasm': 'application/wasm' };
+const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.wasm': 'application/wasm', '.ogg': 'audio/ogg' };
 
 function serve(dir) {
   const server = http.createServer((req, res) => {
@@ -346,6 +346,13 @@ async function e2eLive(page) {
   check(s.world === 0 && Math.abs(s.pos[0] - 400) > 10 && count(s, 'berries') >= 2, 'respawns at home with the bag', s);
 }
 
+// The recording is really playing: its position moves on.
+const heard = async (page, id) => {
+  await page.waitForFunction((file) => window.__voice?.src.endsWith(file) && window.__voice.currentTime > 0.2,
+    `/voice/${id}.ogg`, { timeout: 30000 });
+  console.log('ok: speaks', id);
+};
+
 async function e2eFight(page) {
   const size = page.viewportSize();
   let s = await run(page, 60);
@@ -369,6 +376,14 @@ async function e2eFight(page) {
     hurt = hurt || s.life < 100;
   }
   check(hurt && s.world === 0 && s.life === 100 && count(s, 'stone_sword') === 1, 'dying is a bad dream and costs nothing', s);
+  await heard(page, 'traum');
+  await command(page, 'voice brief_1');
+  await heard(page, 'brief_1');
+  await page.keyboard.press('KeyP', { delay: 50 });
+  await page.waitForFunction(() => window.__voice.paused, null, { timeout: 30000 });
+  await page.keyboard.press('KeyP', { delay: 50 });
+  await page.waitForFunction(() => !window.__voice.paused, null, { timeout: 30000 });
+  console.log('ok: the voice stops during the pause');
 }
 
 async function e2eStory(page) {
@@ -387,8 +402,10 @@ async function e2eStory(page) {
   s = await command(page, `teleport ${s.place[0]} ${s.place[1]}`);
   s = await run(page, 3);
   check(s.letters === 1 && s.reading, 'finds the first letter and shows it', s);
+  await heard(page, 'brief_1');
   await run(page, 1);
   await tap(...(await ui()).close);
+  await page.waitForFunction(() => window.__voice.paused, null, { timeout: 30000 });
   await command(page, 'respawn');
   await command(page, 'give workbench 1');
   await run(page, 5);
@@ -470,6 +487,10 @@ async function e2eSwim(page) {
       page.on('pageerror', (e) => {
         if (!e.message.includes('Using exceptions for control flow')) { errors++; page.crash = e.message; }
         console.log('[pageerror]', e.message);
+      });
+      // Keeps the last voice for the checks.
+      await page.addInitScript(() => {
+        window.Audio = class extends Audio { constructor(src) { super(src); window.__voice = this; } };
       });
       page.load = async () => {
         await page.goto(`http://127.0.0.1:${server.address().port}/?test&step=manual&seed=${seed}&${query}`);

@@ -100,7 +100,8 @@ features and keep its status table current; brainstorm open points with the user
   Fiete Kiesel (user decision).
 - `guide.rs` shows the way without disturbing (user wish): compass, pillar of light at the place, a swarm of lights that
   flies ahead every 8 s, but not while the player already walks there. Option "Wegweiser" turns it down.
-- `/set story 6` gives all recipes for testing. Voices will be added as `assets/voice/<id>.ogg`.
+- `/set story 6` gives all recipes for testing. Voices: `voice.rs`, `Voice::say(<id>)` plays `assets/voice/<id>.ogg`
+  (made by the TextToSpeech session; loudness follows "Klang"); letters are read aloud while open, `/voice <id>` for all.
 
 ## Lighting
 - Day/night (`sky.rs`, 10 min per day, T fast-forwards, `time=` sets the start hour): one
@@ -129,7 +130,7 @@ features and keep its status table current; brainstorm open points with the user
 
 ## Sound
 - All sounds are computed (`bricks_world::sound`, no files): effects, five loops (river, wind, crickets, fire, gloom),
-  animal calls, and a `Composer` that writes quiet music with long rests. Recorded voices will be the exception.
+  animal calls, and a `Composer` that writes quiet music with long rests. The recorded voices are the exception.
 - `sound.rs` in the game: `Sounds::play` from any system; steps, hits and levels are noticed in `listen`. The browser
   plays through `window.bricksAudio` (index.html), Windows through Bevy audio, other systems are silent.
 - Options menu: "Musik" and "Klang" (an, leise, aus). Listen without the game:

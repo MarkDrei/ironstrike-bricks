@@ -18,6 +18,7 @@ use crate::sound::Sounds;
 use crate::style::{DIM, GOLD, INK, Icon, Style, TEXT, panel, pill, text as label};
 use crate::testhook::SimClock;
 use crate::ui::{Clickable, UiClick, capture, release};
+use crate::voice::Voice;
 use crate::world::Blocks;
 
 /// A bottle is fished out, and a place counts as visited, from this far away.
@@ -202,6 +203,7 @@ fn pages(
     paper: Single<(Entity, &mut Visibility), With<Paper>>,
     mut cursor: Single<&mut CursorOptions, With<PrimaryWindow>>,
     mut tale: ResMut<Tale>,
+    mut voice: ResMut<Voice>,
     mut shown: Local<Option<(Page, String)>>,
 ) {
     let pressed = click.0.and_then(|e| buttons.get(e).ok().copied());
@@ -219,6 +221,12 @@ fn pages(
     let now = tale.page.map(|p| (p, tale.quest().map(|q| q.title.clone()).unwrap_or_default()));
     if *shown == now {
         return;
+    }
+    // Letters are read aloud until they are closed.
+    match now.as_ref().map(|(p, _)| *p) {
+        page if page == shown.as_ref().map(|(p, _)| *p) => {}
+        Some(Page::Letter(n)) => voice.say(LETTERS[n].id),
+        _ => voice.hush(),
     }
     let (paper, mut visible) = paper.into_inner();
     *visible = if now.is_some() { Visibility::Inherited } else { Visibility::Hidden };
