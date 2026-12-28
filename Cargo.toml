@@ -10,7 +10,14 @@ publish = false
 
 [profile.release]
 lto = "thin"
-strip = "debuginfo"
+strip = true
+
+# Web build: smaller wasm (download size on phones), whole-program optimisation.
+[profile.wasm-release]
+inherits = "release"
+opt-level = "s"
+lto = "fat"
+codegen-units = 1
 
 # Faster debug builds: optimise dependencies (Bevy) even in dev.
 [profile.dev.package."*"]

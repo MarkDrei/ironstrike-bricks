@@ -7,7 +7,26 @@ publish.workspace = true
 
 [dependencies]
 bricks_world = { path = "../bricks_world" }
-bevy = { version = "0.20.1", default-features = false, features = ["3d", "ui", "webgpu"] }
+# Only what the game uses (keeps the wasm small). Add features here when a new Bevy part is needed.
+bevy = { version = "0.20.1", default-features = false, features = [
+    "std",
+    "async_executor",
+    "multi_threaded",
+    "bevy_asset",
+    "bevy_log",
+    "bevy_winit",
+    "bevy_window",
+    "bevy_render",
+    "bevy_core_pipeline",
+    "bevy_pbr",
+    "bevy_ui",
+    "bevy_ui_render",
+    "bevy_text",
+    "default_font",
+    "tonemapping_luts",
+    "zstd_rust",
+    "webgpu",
+] }
 
 [target.'cfg(target_arch = "wasm32")'.dependencies]
 bevy = { version = "0.20.1", default-features = false, features = ["web"] }
