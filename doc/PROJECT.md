@@ -48,6 +48,13 @@ block-building games, but our own). Web version plus a Windows download. Single 
 - Platform (`~/clones/config`) belongs to the Orchestrator session; message it for changes there.
   Deploy logs: `~/clones/config/logs/`.
 
+## Measured (2026-12-28, first CI runs)
+- CI cold cache: web ~13 min, Windows ~18 min (cross-build), test < 1 min. Watch Actions minutes.
+- Web: wasm 25.7 MB, 6.6 MB gzipped (profile `wasm-release`: opt-level s, fat LTO). Windows zip 22.8 MB.
+- The workflow's GITHUB_TOKEN push to `deploy` does trigger the VPS webhook (deploy log 007).
+- SwiftShader: world of 72 chunks ready after ~20 s; ~5–10 s per video frame when the VPS is busy.
+  Two different builds gave byte-identical test screenshots.
+
 ## Roadmap
 1. Tiny Bevy scene through the whole chain (CI build, VPS screenshot, live site, Windows download).
    If Bevy does not fit, stop and tell the user.
