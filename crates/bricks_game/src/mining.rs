@@ -4,7 +4,6 @@
 use bevy::light::NotShadowCaster;
 use bevy::prelude::*;
 use bevy::window::PrimaryWindow;
-use bricks_world::Block;
 use bricks_world::physics::raycast;
 
 use crate::config::Settings;
@@ -128,10 +127,10 @@ fn mine(
 
     if (controls.place || controls.tap_at.is_some())
         && let Some((_, free)) = hit
-        && blocks.0.block(free[0], free[1], free[2]) == Some(Block::Air)
+        && blocks.0.block(free[0], free[1], free[2]).is_some_and(|b| !b.is_solid())
         && !player.body.overlaps(free)
+        && blocks.0.set(free[0], free[1], free[2], BLOCKS[hotbar.selected])
     {
-        blocks.0.set(free[0], free[1], free[2], BLOCKS[hotbar.selected]);
         terrain.changed(free);
         state.placed += 1;
     }
@@ -158,8 +157,9 @@ fn mine(
         m.base_color = Color::srgba(0.0, 0.0, 0.0, 0.15 + 0.5 * progress);
     }
     if progress >= 1.0 {
-        blocks.0.set(t[0], t[1], t[2], Block::Air);
-        terrain.changed(t);
+        for cell in blocks.0.dig(t) {
+            terrain.changed(cell);
+        }
         state.seconds = 0.0;
         state.broken += 1;
         let [r, g, b] = block.srgb();

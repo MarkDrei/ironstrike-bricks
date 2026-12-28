@@ -1,4 +1,4 @@
-//! Bar at the bottom to choose the block type for building (1-8, mouse wheel, or tap).
+//! Bar at the bottom to choose the block type for building (1-9, mouse wheel, or tap).
 
 use bevy::input::mouse::AccumulatedMouseScroll;
 use bevy::prelude::*;
@@ -8,7 +8,7 @@ use crate::config::Settings;
 use crate::ui::{Clickable, UiClick};
 
 /// Block types for building. The supply is unlimited until there is an inventory.
-pub const BLOCKS: [Block; 8] = [
+pub const BLOCKS: [Block; 9] = [
     Block::Grass,
     Block::Dirt,
     Block::Stone,
@@ -17,6 +17,7 @@ pub const BLOCKS: [Block; 8] = [
     Block::Gravel,
     Block::Granite,
     Block::Slate,
+    Block::Wood,
 ];
 
 #[derive(Resource, Default)]
@@ -96,7 +97,7 @@ fn select(
     mut slots: Query<(Entity, &Slot, &mut BorderColor)>,
     mut name: Query<&mut Text, With<SelectedName>>,
 ) {
-    const DIGITS: [KeyCode; 8] = [
+    const DIGITS: [KeyCode; 9] = [
         KeyCode::Digit1,
         KeyCode::Digit2,
         KeyCode::Digit3,
@@ -105,6 +106,7 @@ fn select(
         KeyCode::Digit6,
         KeyCode::Digit7,
         KeyCode::Digit8,
+        KeyCode::Digit9,
     ];
     if let Some(i) = DIGITS.iter().position(|&k| keys.just_pressed(k)) {
         bar.selected = i;

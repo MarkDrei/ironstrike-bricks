@@ -12,18 +12,19 @@ use crate::player::MainCamera;
 use crate::ui::{Clickable, UiClick};
 
 // The built-in font has no umlauts.
-const ROWS: [(&str, &[&str]); 4] = [
+const ROWS: [(&str, &[&str]); 5] = [
     ("Bildpunkte", &["100 %", "75 %", "50 %"]),
     ("Schatten", &["Sonne, Mond und Feuer", "nur Sonne und Mond", "aus"]),
     ("Glatte Kanten", &["an", "aus"]),
     ("Leuchteffekt", &["an", "aus"]),
+    ("Sichtweite", &["250 m", "190 m", "130 m"]),
 ];
 const SCALES: [f32; 3] = [1.0, 0.75, 0.5];
 
 #[derive(Resource)]
 pub struct Graphics {
     /// Chosen level per row of `ROWS`, 0 = best.
-    pub levels: [usize; 4],
+    pub levels: [usize; ROWS.len()],
     open: bool,
 }
 
@@ -32,14 +33,19 @@ impl Graphics {
         self.levels[1] < 2
     }
 
+    /// How far the world is built around the player, in chunks.
+    pub fn view_chunks(&self) -> i32 {
+        [8, 6, 4][self.levels[4]]
+    }
+
     pub fn fire_shadows(&self) -> bool {
         self.levels[1] == 0
     }
 }
 
 /// One digit per row, e.g. "1200"; anything missing or invalid means full quality.
-fn parse(text: &str) -> [usize; 4] {
-    let mut levels = [0; 4];
+fn parse(text: &str) -> [usize; ROWS.len()] {
+    let mut levels = [0; ROWS.len()];
     for ((level, (_, options)), c) in levels.iter_mut().zip(ROWS).zip(text.chars()) {
         *level = c.to_digit(10).map(|d| d as usize).filter(|&d| d < options.len()).unwrap_or(0);
     }
@@ -168,14 +174,14 @@ fn apply(
     camera: Single<Entity, With<MainCamera>>,
     upscalers: Query<Entity, With<Upscaler>>,
     mut images: ResMut<Assets<Image>>,
-    mut done: Local<Option<([usize; 4], UVec2)>>,
+    mut done: Local<Option<([usize; ROWS.len()], UVec2)>>,
 ) {
     let now = Some((gfx.levels, window.physical_size()));
     if *done == now {
         return;
     }
     *done = now;
-    let [scale, _, msaa, bloom] = gfx.levels;
+    let [scale, _, msaa, bloom, _] = gfx.levels;
     let mut camera = commands.entity(*camera);
     camera.insert(if msaa == 0 { Msaa::Sample4 } else { Msaa::Off });
     if bloom == 0 {

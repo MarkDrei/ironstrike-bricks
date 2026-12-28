@@ -16,7 +16,7 @@ mod ui;
 mod world;
 
 use bevy::camera::Hdr;
-use bevy::pbr::{DistanceFog, FogFalloff};
+use bevy::pbr::DistanceFog;
 use bevy::prelude::*;
 use bevy::window::PresentMode;
 
@@ -59,12 +59,8 @@ fn spawn_camera(mut commands: Commands) {
         Camera3d::default(),
         Hdr,
         Projection::Perspective(PerspectiveProjection { fov: 70f32.to_radians(), ..default() }),
-        orbit::camera_transform(0.0),
-        DistanceFog {
-            color: Color::srgb(0.53, 0.72, 0.92),
-            falloff: FogFalloff::Linear { start: 120.0, end: 300.0 },
-            ..default()
-        },
+        Transform::default(),
+        DistanceFog { color: Color::srgb(0.53, 0.72, 0.92), ..default() },
         player::MainCamera,
     ));
 }

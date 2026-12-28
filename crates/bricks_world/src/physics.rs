@@ -12,6 +12,10 @@ pub const GRAVITY: f32 = 25.0;
 pub const JUMP_HEIGHT: f32 = 1.5;
 pub const WALK_SPEED: f32 = 4.5;
 /// Largest distance moved per collision sub-step, well below one block so nothing tunnels.
+/// Swimming: feet this far below the surface (eyes just above it), and slower than walking.
+const FLOAT_DEPTH: f32 = 1.35;
+pub const SWIM_FACTOR: f32 = 0.7;
+const DIVE_SPEED: f32 = 3.0;
 const MAX_SUBSTEP: f32 = 0.25;
 /// Gap left between the box and a block it stops against, so resting contact is never overlap.
 const SKIN: f32 = 1e-3;
@@ -27,6 +31,8 @@ pub struct Body {
     pub pos: [f32; 3],
     pub vel: [f32; 3],
     pub on_ground: bool,
+    /// Walked against a wall in the last step.
+    pub blocked: bool,
 }
 
 /// What the player wants this step.
@@ -35,6 +41,9 @@ pub struct MoveInput {
     /// Desired horizontal velocity (x, z) in m/s.
     pub wish: [f32; 2],
     pub jump: bool,
+    /// How far the feet are below the water surface, 0 on land.
+    pub water_depth: f32,
+    pub dive: bool,
 }
 
 impl Body {
@@ -48,16 +57,26 @@ impl Body {
     pub fn step(&mut self, input: MoveInput, dt: f32, solid: &impl Fn(i32, i32, i32) -> bool) {
         self.vel[0] = input.wish[0];
         self.vel[2] = input.wish[1];
-        if input.jump && self.on_ground {
+        let depth = input.water_depth;
+        let swims = depth > 1.0;
+        if swims {
+            // Float up to the surface by itself; no gravity.
+            self.vel[1] = if input.dive { -DIVE_SPEED } else { (depth - FLOAT_DEPTH) * 4.0 };
+            self.vel[1] = self.vel[1].clamp(-DIVE_SPEED, DIVE_SPEED);
+        }
+        // At a bank the same jump helps out of the water.
+        if input.jump && (self.on_ground || swims && self.blocked && depth < PLAYER_HEIGHT) {
             self.vel[1] = jump_velocity();
             self.on_ground = false;
         }
-        let speed = self.vel.iter().map(|v| v.abs()).fold(0.0, f32::max) + GRAVITY * dt;
+        let gravity = if swims && self.vel[1] <= DIVE_SPEED { 0.0 } else { GRAVITY };
+        self.blocked = false;
+        let speed = self.vel.iter().map(|v| v.abs()).fold(0.0, f32::max) + gravity * dt;
         let n = ((speed * dt / MAX_SUBSTEP).ceil() as usize).clamp(1, 64);
         let h = dt / n as f32;
         for _ in 0..n {
-            let dy = self.vel[1] * h - 0.5 * GRAVITY * h * h;
-            self.vel[1] -= GRAVITY * h;
+            let dy = self.vel[1] * h - 0.5 * gravity * h * h;
+            self.vel[1] -= gravity * h;
             if self.move_axis(1, dy, solid) {
                 if dy < 0.0 {
                     self.on_ground = true;
@@ -69,6 +88,7 @@ impl Body {
             for axis in [0, 2] {
                 if self.move_axis(axis, self.vel[axis] * h, solid) {
                     self.vel[axis] = 0.0;
+                    self.blocked = true;
                 }
             }
         }
@@ -237,6 +257,29 @@ mod tests {
     }
 
     #[test]
+    fn swims_at_the_surface_dives_and_climbs_out() {
+        // Water from y = -8 up to 0, a bank rising to y = 0 at x >= 3.
+        let bank = |x: i32, y: i32, _: i32| y < -8 || (x >= 3 && y < 0);
+        let mut b = Body::new([0.5, 0.0, 0.5]);
+        let step = |b: &mut Body, input: MoveInput, seconds: f32| {
+            for _ in 0..(seconds * 60.0) as i32 {
+                let wet = b.pos[0] < 3.0 && b.pos[1] < 0.0;
+                b.step(
+                    MoveInput { water_depth: if wet { -b.pos[1] } else { 0.0 }, ..input },
+                    1.0 / 60.0,
+                    &bank,
+                );
+            }
+        };
+        step(&mut b, MoveInput::default(), 4.0);
+        assert!((b.pos[1] + FLOAT_DEPTH).abs() < 0.4, "floats at {}", b.pos[1]);
+        step(&mut b, MoveInput { dive: true, ..Default::default() }, 1.0);
+        assert!(b.pos[1] < -3.0, "dived to {}", b.pos[1]);
+        step(&mut b, MoveInput { wish: [3.0, 0.0], jump: true, ..Default::default() }, 4.0);
+        assert!(b.pos[0] > 3.5 && b.pos[1] > -0.01, "climbed out to {:?}", b.pos);
+    }
+
+    #[test]
     fn overlaps_own_cells_only() {
         let mut b = Body::new([0.5, 1.0, 0.5]);
         b.step(MoveInput::default(), 1.0 / 60.0, &flat);
@@ -248,7 +291,7 @@ mod tests {
     fn wall_stops_walking() {
         let wall = |x: i32, y: i32, _: i32| y < 1 || (x >= 5 && y < 3);
         let mut b = Body::new([0.5, 1.0, 0.5]);
-        let walk = MoveInput { wish: [WALK_SPEED, 0.0], jump: false };
+        let walk = MoveInput { wish: [WALK_SPEED, 0.0], jump: false, ..Default::default() };
         run(&mut b, walk, 3.0, 1.0 / 60.0, &wall);
         assert!((b.pos[0] - (5.0 - PLAYER_HALF_WIDTH)).abs() < 2e-3, "{:?}", b.pos);
         // Two blocks are too high to jump on.
@@ -261,8 +304,20 @@ mod tests {
     fn jumps_onto_one_block_step() {
         let step = |x: i32, y: i32, _: i32| y < 1 || (x >= 5 && y < 2);
         let mut b = Body::new([0.5, 1.0, 0.5]);
-        run(&mut b, MoveInput { wish: [WALK_SPEED, 0.0], jump: true }, 1.5, 1.0 / 60.0, &step);
-        run(&mut b, MoveInput { wish: [WALK_SPEED, 0.0], jump: false }, 1.0, 1.0 / 60.0, &step);
+        run(
+            &mut b,
+            MoveInput { wish: [WALK_SPEED, 0.0], jump: true, ..Default::default() },
+            1.5,
+            1.0 / 60.0,
+            &step,
+        );
+        run(
+            &mut b,
+            MoveInput { wish: [WALK_SPEED, 0.0], jump: false, ..Default::default() },
+            1.0,
+            1.0 / 60.0,
+            &step,
+        );
         assert!(b.pos[0] > 5.0 && (b.pos[1] - 2.0).abs() < 2e-3, "{:?}", b.pos);
     }
 

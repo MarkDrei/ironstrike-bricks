@@ -15,12 +15,22 @@ pub enum Block {
     Slate,
     /// World floor, cannot be broken.
     Bedrock,
+    // Saves store the numbers: only append, never reorder.
+    Water,
+    DryGrass,
+    Wood,
+    Leaves,
+    Needles,
+    Cactus,
+    Sandstone,
+    Ice,
+    Ash,
 }
 
 impl Block {
     /// Whether the block fills its cell and hides the faces of its neighbours.
     pub fn is_solid(self) -> bool {
-        self != Block::Air
+        !matches!(self, Block::Air | Block::Water)
     }
 
     /// Base colour in sRGB, 0..=255.
@@ -36,6 +46,15 @@ impl Block {
             Block::Granite => [154, 108, 92],
             Block::Slate => [72, 74, 84],
             Block::Bedrock => [40, 40, 44],
+            Block::Water => [255, 255, 255],
+            Block::DryGrass => [172, 164, 84],
+            Block::Wood => [104, 76, 48],
+            Block::Leaves => [62, 124, 44],
+            Block::Needles => [38, 84, 58],
+            Block::Cactus => [72, 132, 66],
+            Block::Sandstone => [196, 170, 116],
+            Block::Ice => [160, 204, 236],
+            Block::Ash => [78, 72, 74],
         }
     }
 
@@ -52,16 +71,27 @@ impl Block {
             Block::Granite => "Granit",
             Block::Slate => "Schiefer",
             Block::Bedrock => "Grundgestein",
+            Block::Water => "Wasser",
+            Block::DryGrass => "Steppengras",
+            Block::Wood => "Holz",
+            Block::Leaves => "Laub",
+            Block::Needles => "Nadeln",
+            Block::Cactus => "Kaktus",
+            Block::Sandstone => "Sandstein",
+            Block::Ice => "Eis",
+            Block::Ash => "Asche",
         }
     }
 
     /// Seconds of holding to break it; `None` = unbreakable.
     pub fn break_seconds(self) -> Option<f32> {
         match self {
-            Block::Air | Block::Bedrock => None,
-            Block::Snow => Some(0.3),
-            Block::Dirt | Block::Sand => Some(0.5),
-            Block::Grass | Block::Gravel => Some(0.6),
+            Block::Air | Block::Bedrock | Block::Water => None,
+            Block::Snow | Block::Leaves | Block::Needles => Some(0.3),
+            Block::Dirt | Block::Sand | Block::Ash | Block::Cactus => Some(0.5),
+            Block::Grass | Block::DryGrass | Block::Gravel => Some(0.6),
+            Block::Wood | Block::Ice => Some(1.0),
+            Block::Sandstone => Some(1.2),
             Block::Stone => Some(1.5),
             Block::Granite => Some(1.8),
             Block::Slate => Some(2.2),
@@ -85,6 +115,7 @@ mod tests {
     #[test]
     fn air_is_not_solid() {
         assert!(!Block::Air.is_solid());
+        assert!(!Block::Water.is_solid());
         assert!(Block::Stone.is_solid());
     }
 

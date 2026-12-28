@@ -16,4 +16,4 @@ fi
 nice cargo build -q -p bricks_game --target $wasm
 nice wasm-bindgen --target web --no-typescript --out-dir target/web target/$wasm/debug/bricks_game.wasm
 cp web/index.html target/web/
-[ "${1:-}" = build ] || nice node scripts/capture.cjs e2e target/web target/e2e.png
+[ "${1:-}" = build ] || nice node scripts/capture.cjs e2e target/web

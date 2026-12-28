@@ -2,15 +2,14 @@
 
 use bevy::light::NotShadowCaster;
 use bevy::prelude::*;
-use bricks_world::Generator;
+use bricks_world::Block;
 use bricks_world::noise::value2;
 
-use crate::config::Settings;
 use crate::gfx::Graphics;
 use crate::player::MainCamera;
 use crate::sky::{DayTime, sun_direction};
 use crate::testhook::SimClock;
-use crate::world::world_center;
+use crate::world::{Blocks, Start};
 
 /// Fire spots relative to the start point, in blocks (x, z).
 const SPOTS: [(i32, i32); 3] = [(-5, -6), (3, -9), (-2, -15)];
@@ -39,12 +38,13 @@ impl Plugin for FirePlugin {
 
 fn spawn(
     mut commands: Commands,
-    settings: Res<Settings>,
+    blocks: Res<Blocks>,
+    start: Res<Start>,
     mut meshes: ResMut<Assets<Mesh>>,
     mut materials: ResMut<Assets<StandardMaterial>>,
 ) {
-    let generator = Generator::new(settings.seed);
-    let c = world_center();
+    let generator = &blocks.0.generator;
+    let c = start.0;
     let log = meshes.add(Cuboid::new(1.0, 0.16, 0.16));
     let wood = materials.add(Color::srgb(0.25, 0.15, 0.08));
     let flame = meshes.add(Cuboid::from_length(0.22));
@@ -57,6 +57,9 @@ fn spawn(
     for (i, (dx, dz)) in SPOTS.into_iter().enumerate() {
         let (x, z) = (c.x as i32 + dx, c.z as i32 + dz);
         let y = generator.height(x, z) + 1;
+        if y < 0 || generator.block(x, y, z) != Block::Air {
+            continue; // in the river or in a tree
+        }
         let seed = i as u64 * 17;
         commands
             .spawn((Transform::from_xyz(x as f32 + 0.5, y as f32, z as f32 + 0.5), Visibility::default()))

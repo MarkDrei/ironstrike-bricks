@@ -9,11 +9,12 @@ pub mod generate;
 pub mod mesh;
 pub mod noise;
 pub mod physics;
+pub mod river;
 pub mod store;
 
 pub use block::Block;
 pub use chunk::{CHUNK_SIZE, Chunk, ChunkPos};
-pub use generate::Generator;
-pub use mesh::{MeshData, mesh_chunk};
+pub use generate::{Biome, Generator};
+pub use mesh::{ChunkMesh, MeshData, mesh_chunk};
 pub use physics::{Body, MoveInput};
 pub use store::World;

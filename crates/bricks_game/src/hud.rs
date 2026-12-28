@@ -7,7 +7,7 @@ use crate::config::Settings;
 use crate::player::{Mode, Player};
 use crate::sky::DayTime;
 use crate::touch::TouchState;
-use crate::world::WorldProgress;
+use crate::world::{Blocks, WorldProgress};
 
 #[derive(Component)]
 struct HudText;
@@ -46,6 +46,7 @@ fn update(
     player: Res<Player>,
     touch: Res<TouchState>,
     day: Res<DayTime>,
+    blocks: Res<Blocks>,
     time: Res<Time<Real>>,
     mut text: Single<&mut Text, With<HudText>>,
 ) {
@@ -59,21 +60,26 @@ fn update(
             .map_or("FPS –".into(), |f| format!("FPS {f:.0}"))
     };
     let load = match progress.load_seconds {
-        Some(s) if !settings.test => format!("Welt {} Chunks, {s:.1} s", progress.total),
-        Some(_) => format!("Welt {} Chunks", progress.total),
-        None => format!("Lade {}/{}", progress.done, progress.total),
+        Some(s) if !settings.test => format!("geladen in {s:.1} s"),
+        Some(_) => "geladen".into(),
+        None => format!("lade {}/{}", progress.done, progress.total),
     };
     let (h, m) = (day.hours as u32, (day.hours.fract() * 60.0) as u32);
     let mut line = format!("{fps} | {h:02}:{m:02} Uhr | {load} | Seed {}", settings.seed);
     if !settings.orbit_view {
         let [x, y, z] = player.body.pos;
-        let mode = if player.mode == Mode::Walk { "Laufen" } else { "Fliegen" };
-        line += &format!("\n{mode} | X {x:.0} Y {y:.1} Z {z:.0}");
+        let biome = blocks.0.generator.column(x.floor() as i32, z.floor() as i32).biome.name();
+        let mode = match player.mode {
+            Mode::Fly => "Fliegen",
+            Mode::Walk if player.swimming => "Schwimmen",
+            Mode::Walk => "Laufen",
+        };
+        line += &format!("\n{biome} | {mode} | X {x:.0} Y {y:.1} Z {z:.0}");
         // Key help for the first half minute on PCs.
         if !touch.seen && !settings.test && time.elapsed_secs() < 30.0 {
             line += "\nKlick: Maus fangen, Esc: loslassen | WASD | Leertaste: Springen/Hoch | F: Fliegen \
-                     | Shift: Runter | Strg: schnell\
-                     \nLinke Maustaste halten: Block abbauen | Rechtsklick: Block setzen | 1-8 oder Mausrad: Blocktyp\
+                     | Shift: Runter/Tauchen | Strg: schnell\
+                     \nLinke Maustaste halten: Block abbauen | Rechtsklick: Block setzen | 1-9 oder Mausrad: Blocktyp\
                      \nG: Grafik | T halten: Zeit vorspulen";
         }
     }

@@ -95,8 +95,8 @@ pub fn read_touches(
         if hits.at(p).is_some() {
             continue;
         }
-        // The down button is hidden while walking and must not swallow touches then.
-        let usable = |b: Button| b != Button::Down || player.mode == Mode::Fly;
+        // The down button is hidden on land and must not swallow touches then.
+        let usable = |b: Button| b != Button::Down || player.can_sink();
         if let Some(&(b, ..)) = l.buttons.iter().find(|(b, c, r)| usable(*b) && p.distance(*c) <= *r * 1.15) {
             state.buttons.insert(t.id(), b);
             if b == Button::Fly {
@@ -213,8 +213,8 @@ fn draw_overlay(
     for (b, mut node, mut v, mut bg) in &mut buttons {
         let Some(&(_, c, r)) = l.buttons.iter().find(|(x, ..)| x == b) else { continue };
         place(&mut node, c, r);
-        // The down button only matters while flying.
-        let active = *b != Button::Down || player.mode == Mode::Fly;
+        // The down button only matters while flying or swimming.
+        let active = *b != Button::Down || player.can_sink();
         *v = if show && active { Visibility::Inherited } else { Visibility::Hidden };
         let pressed = state.buttons.values().any(|x| x == b);
         bg.0 = Color::srgba(1.0, 1.0, 1.0, if pressed { 0.45 } else { 0.25 });

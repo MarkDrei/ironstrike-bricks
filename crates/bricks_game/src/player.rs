@@ -4,14 +4,14 @@
 use bevy::input::mouse::AccumulatedMouseMotion;
 use bevy::prelude::*;
 use bevy::window::{CursorGrabMode, CursorOptions, PrimaryWindow};
-use bricks_world::physics::{EYE_HEIGHT, WALK_SPEED};
-use bricks_world::{Body, Generator, MoveInput};
+use bricks_world::physics::{EYE_HEIGHT, SWIM_FACTOR, WALK_SPEED};
+use bricks_world::{Body, MoveInput};
 
 use crate::config::Settings;
 use crate::testhook::SimClock;
 use crate::touch::TouchState;
 use crate::ui::{UiClick, ui_click};
-use crate::world::{Blocks, WorldProgress, world_center};
+use crate::world::{Blocks, Start};
 
 const FLY_SPEED: f32 = 12.0;
 const FAST_FACTOR: f32 = 3.0;
@@ -31,6 +31,14 @@ pub struct Player {
     pub yaw: f32,
     pub pitch: f32,
     pub mode: Mode,
+    pub swimming: bool,
+}
+
+impl Player {
+    /// Flying or swimming: the down button does something.
+    pub fn can_sink(&self) -> bool {
+        self.mode == Mode::Fly || self.swimming
+    }
 }
 
 /// Wishes of all input devices for this frame.
@@ -42,7 +50,7 @@ pub struct Controls {
     pub look: Vec2,
     /// Jump while walking, rise while flying.
     pub up: bool,
-    /// Sink while flying.
+    /// Sink while flying, dive while swimming.
     pub down: bool,
     pub fast: bool,
     pub toggle_fly: bool,
@@ -74,17 +82,16 @@ impl Plugin for PlayerPlugin {
     }
 }
 
-fn spawn_player(mut commands: Commands, settings: Res<Settings>) {
-    let c = world_center();
-    let (x, z) = (c.x.floor(), c.z.floor());
-    let ground = Generator::new(settings.seed).height(x as i32, z as i32) + 1;
-    let [cx, cy, cz, yaw, pitch] = settings.cam.unwrap_or([x + 0.5, ground as f32, z + 0.5, 0.6, -0.15]);
+fn spawn_player(mut commands: Commands, settings: Res<Settings>, start: Res<Start>) {
+    let s = start.0;
+    let [cx, cy, cz, yaw, pitch] = settings.cam.unwrap_or([s.x, s.y, s.z, 0.6, -0.15]);
     let fly = settings.start_flying || settings.cam.is_some();
     commands.insert_resource(Player {
         body: Body::new([cx, cy, cz]),
         yaw,
         pitch,
         mode: if fly { Mode::Fly } else { Mode::Walk },
+        swimming: false,
     });
 }
 
@@ -137,7 +144,6 @@ pub fn move_player(
     controls: Res<Controls>,
     clock: Res<SimClock>,
     blocks: Res<Blocks>,
-    progress: Res<WorldProgress>,
 ) {
     let p = &mut *player;
     p.yaw -= controls.look.x;
@@ -157,15 +163,20 @@ pub fn move_player(
     let dir = right * m.x + forward * m.y;
     match p.mode {
         Mode::Walk => {
-            // Wait for the ground to exist before gravity starts.
-            if !progress.ready() {
-                return;
-            }
-            let speed = WALK_SPEED * if controls.fast { SPRINT_FACTOR } else { 1.0 };
+            // Water at the hips: the feet may already stand on the bank.
+            let [x, y, z] = p.body.pos;
+            let depth = blocks.water_depth([x, y + 0.5, z]);
+            let water_depth = if depth > 0.0 { depth + 0.5 } else { 0.0 };
+            p.swimming = water_depth > 1.0;
+            let speed = WALK_SPEED
+                * if controls.fast { SPRINT_FACTOR } else { 1.0 }
+                * if p.swimming { SWIM_FACTOR } else { 1.0 };
             let wish = (dir * speed).to_array();
-            p.body.step(MoveInput { wish, jump: controls.up }, dt, &|x, y, z| blocks.solid(x, y, z));
+            let input = MoveInput { wish, jump: controls.up, water_depth, dive: controls.down };
+            p.body.step(input, dt, &|x, y, z| blocks.solid(x, y, z));
         }
         Mode::Fly => {
+            p.swimming = false;
             let speed = FLY_SPEED * if controls.fast { FAST_FACTOR } else { 1.0 };
             let vertical = controls.up as i32 as f32 - controls.down as i32 as f32;
             let v = Vec3::new(dir.x, vertical, dir.y) * speed * dt;

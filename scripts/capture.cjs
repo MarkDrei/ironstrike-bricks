@@ -1,10 +1,10 @@
 #!/usr/bin/env node
 // Screenshots and short videos of the web build on this VPS (headless Chromium, WebGPU via SwiftShader).
 //
-//   node scripts/capture.cjs shot  <webdir> <out.png>  [--seed N] [--at STEP] [--size 1280x720] [--query 'view=player&touch']
+//   node scripts/capture.cjs shot  <webdir> <out.jpg>  [--seed N] [--at STEP] [--size 1280x720] [--query 'view=player&touch']
 //   node scripts/capture.cjs video <webdir> <out.webm> [--seed N] [--frames 90] [--fps 30] [--size 854x480]
 //         --cuts 'query1;query2;...' splits the frames over several views, rendered in parallel
-//   node scripts/capture.cjs e2e   <webdir> <last.png>   plays the game with real input events, exits 1 on failure
+//   node scripts/capture.cjs e2e   <webdir>              plays the game with real input events, exits 1 on failure
 //
 // <webdir> holds the wasm-bindgen output plus index.html (e.g. from scripts/fetch-web.sh).
 // The game runs in test mode with manual stepping (?test&step=manual): time only advances when this
@@ -24,7 +24,7 @@ const FFMPEG = process.env.FFMPEG || `${HOME}/.cache/ms-playwright/ffmpeg-1013/f
 const LIBS = `${HOME}/.local/opt/chromium-libs/usr/lib/x86_64-linux-gnu`;
 
 const [mode, webdir, out, ...rest] = process.argv.slice(2);
-if (!['shot', 'video', 'e2e'].includes(mode) || !webdir || !out) {
+if (!['shot', 'video', 'e2e'].includes(mode) || !webdir || !(out || mode === 'e2e')) {
   console.error(fs.readFileSync(__filename, 'utf8').split('\n').slice(1, 8).join('\n'));
   process.exit(2);
 }
@@ -71,15 +71,10 @@ async function waitFor(page, what, test, timeoutMs = 240000) {
   }
 }
 
-// Set the step and wait until it was taken and the frame after it has run (the step's frame is presented).
-async function stepTo(page, step) {
-  await page.evaluate((n) => { window.__bricksStep = n; }, step);
-  await waitFor(page, `step ${step}`, (s) => s.step === step);
-  const s = await state(page);
-  await waitFor(page, `frames after step ${step}`, (x) => x.frame >= s.stepframe + 1);
-}
+// Middle of a river with seed 1234 (x, y, z); the same in all parallel worlds.
+const RIVER = '251,3,228';
 
-// Play-through with real browser input, in three independent parts that run side by side.
+// Play-through with real browser input, in independent parts that run side by side.
 // Every check throws on failure.
 const check = (ok, what, s) => {
   if (!ok) throw new Error(`FAILED: ${what} ${JSON.stringify(s)}`);
@@ -152,14 +147,14 @@ async function e2eBuild(page) {
     return run_(2);
   };
   let s = await run_(2);
-  check(s.gfx === '0000', 'starts with full graphics', s);
-  // Menu rows are 41 px apart around the middle of the window.
+  check(s.gfx === '20002', 'starts with the chosen graphics', s);
+  // Six menu rows, 41 px apart, around the middle of the window.
   await page.focus('#bricks');
   await page.keyboard.press('KeyG', { delay: 50 });
   await run_(2);
-  await tap(w / 2, h / 2);
-  s = await tap(w / 2, h / 2 - 82);
-  check(s.gfx === '1010' && s.placed === 0, 'graphics menu changes resolution and smoothing', s);
+  await tap(w / 2, h / 2 - 20);
+  s = await tap(w / 2, h / 2 + 20);
+  check(s.gfx === '20112' && s.placed === 0, 'graphics menu changes smoothing and glow', s);
   await page.keyboard.press('KeyG', { delay: 50 });
   await run_(2);
 
@@ -167,10 +162,39 @@ async function e2eBuild(page) {
   s = await run_(2);
   check(s.block === 2, 'key 3 selects the third block', s);
   // Slots are 5 % of the width plus 2 px wide; this is the sixth.
-  s = await tap(w / 2 + 1.5 * (w * 0.05 + 2), h - 6 - w * 0.025);
+  s = await tap(w / 2 + (w * 0.05 + 2), h - 6 - w * 0.025);
   check(s.block === 5 && s.placed === 0, 'tapping a slot selects it and builds nothing', s);
   s = await tap(w / 2, h * 0.8);
   check(s.placed === 1 && s.broken === 0, 'a tap on the ground places a block', s);
+}
+
+// Take one step per rendered frame and copy the canvas right after it (Playwright's screenshots
+// need several extra frames each). JPEG, because Playwright's ffmpeg only decodes MJPEG.
+const grab = (page, count) => page.evaluate((count) => new Promise((ok) => {
+  const canvas = document.getElementById('bricks');
+  const list = [];
+  const raf = window.requestAnimationFrame.bind(window);
+  window.requestAnimationFrame = (draw) => raf((t) => {
+    if (list.length === count) return;
+    const before = window.__bricksStep || 0;
+    window.__bricksStep = before + 1;
+    draw(t);
+    if (document.title.includes(` step=${before + 1} `)) list.push(canvas.toDataURL('image/jpeg', 0.92));
+    else window.__bricksStep = before; // no game frame in this callback
+    if (list.length === count) ok(list);
+  });
+}), count);
+
+async function e2eSwim(page) {
+  const run_ = (n) => run(page, n);
+  await page.focus('#bricks');
+  await page.keyboard.press('KeyF', { delay: 50 });
+  let s = await run_(45);
+  check(s.mode === 'Walk' && s.pos[1] > -1.9 && s.pos[1] < -0.9, `floats in the river (${s.pos[1]})`, s);
+  await page.keyboard.down('ShiftLeft');
+  s = await run_(20);
+  await page.keyboard.up('ShiftLeft');
+  check(s.pos[1] < -2.5, `dives (${s.pos[1]})`, s);
 }
 
 (async () => {
@@ -205,14 +229,26 @@ async function e2eBuild(page) {
     };
 
     if (mode === 'e2e') {
-      await Promise.all([e2eMove, e2eMine, e2eBuild].map(async (part) => {
-        const page = await open('view=player');
-        try { await part(page); } finally { await page.screenshot({ path: out.replace('.png', `-${part.name}.png`) }); }
-      }));
+      // Short view distance: these parts check numbers, not pictures.
+      const parts = [
+        [e2eBuild, 'view=player&gfx=20002'],
+        [e2eMove, 'view=player&gfx=22112'],
+        [e2eMine, 'view=player&gfx=22112'],
+        [e2eSwim, `view=player&gfx=22112&cam=${RIVER},0,0`],
+      ];
+      const worker = async () => {
+        while (parts.length) {
+          const [part, query] = parts.shift();
+          const page = await open(query);
+          await part(page);
+          await page.close();
+        }
+      };
+      await Promise.all([worker(), worker(), worker()]);
     } else if (mode === 'shot') {
       const page = await open(opt.query || '');
-      await stepTo(page, Number(opt.at || 1));
-      await page.screenshot({ path: out });
+      const images = await grab(page, Number(opt.at || 1));
+      fs.writeFileSync(out, Buffer.from(images.pop().split(',')[1], 'base64'));
     } else {
       // Views render side by side; the frames are encoded in order afterwards.
       const cuts = (opt.cuts || opt.query || '').split(';');
@@ -220,22 +256,7 @@ async function e2eBuild(page) {
       const frames = [];
       const render = async (n) => {
         const page = await open(cuts[n]);
-        // Take one step per rendered frame and copy the canvas right after it (screenshots would
-        // cost several extra frames each). JPEG, because Playwright's ffmpeg only decodes MJPEG.
-        frames[n] = await page.evaluate((count) => new Promise((ok) => {
-          const canvas = document.getElementById('bricks');
-          const list = [];
-          const raf = window.requestAnimationFrame.bind(window);
-          window.requestAnimationFrame = (draw) => raf((t) => {
-            if (list.length === count) return;
-            const before = window.__bricksStep || 0;
-            window.__bricksStep = before + 1;
-            draw(t);
-            if (document.title.includes(` step=${before + 1} `)) list.push(canvas.toDataURL('image/jpeg', 0.92));
-            else window.__bricksStep = before; // no game frame in this callback
-            if (list.length === count) ok(list);
-          });
-        }), perCut);
+        frames[n] = await grab(page, perCut);
         await page.close();
       };
       // Three pages at a time: more would not fit next to the other services on the VPS.

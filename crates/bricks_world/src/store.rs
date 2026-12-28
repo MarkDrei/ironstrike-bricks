@@ -1,20 +1,82 @@
-use std::collections::HashMap;
+use std::collections::{HashMap, VecDeque};
 
-use crate::{Block, CHUNK_SIZE, Chunk, ChunkPos};
+use crate::generate::{BEDROCK_Y, MAX_LAYER, MIN_LAYER};
+use crate::{Block, CHUNK_SIZE, Chunk, ChunkPos, Generator};
 
-/// All chunks that exist so far, addressable by world block coordinates.
-#[derive(Default)]
+/// Changed blocks of one chunk: local index (see [`Chunk`]) to block.
+pub type ChunkEdits = HashMap<u16, Block>;
+
+/// The loaded part of one parallel world plus every change the player made in it.
 pub struct World {
+    pub generator: Generator,
     chunks: HashMap<ChunkPos, Chunk>,
+    /// Loaded chunk columns with the layer of their lowest surface. Chunks that were left out are
+    /// rock below that layer and air above.
+    columns: HashMap<[i32; 2], i32>,
+    /// Kept when chunks are unloaded; this is what a save needs.
+    pub edits: HashMap<ChunkPos, ChunkEdits>,
 }
 
 impl World {
-    pub fn insert(&mut self, pos: ChunkPos, chunk: Chunk) {
+    pub fn new(generator: Generator) -> Self {
+        Self { generator, chunks: HashMap::new(), columns: HashMap::new(), edits: HashMap::new() }
+    }
+
+    pub fn is_loaded(&self, column: [i32; 2]) -> bool {
+        self.columns.contains_key(&column)
+    }
+
+    /// Build the chunks of a column that can show a surface, with the player's changes.
+    pub fn load(&mut self, [cx, cz]: [i32; 2]) {
+        let chunks = self.generator.surface_chunks(cx, cz);
+        self.columns.insert([cx, cz], chunks[0].0.y);
+        for (pos, chunk) in chunks {
+            self.insert(pos, chunk);
+        }
+        for y in MIN_LAYER..=MAX_LAYER {
+            let pos = ChunkPos::new(cx, y, cz);
+            if self.edits.contains_key(&pos) {
+                self.ensure(pos);
+            }
+        }
+    }
+
+    pub fn unload(&mut self, [cx, cz]: [i32; 2]) {
+        self.columns.remove(&[cx, cz]);
+        for y in MIN_LAYER..=MAX_LAYER {
+            self.chunks.remove(&ChunkPos::new(cx, y, cz));
+        }
+    }
+
+    pub fn loaded(&self) -> impl Iterator<Item = [i32; 2]> + '_ {
+        self.columns.keys().copied()
+    }
+
+    fn insert(&mut self, pos: ChunkPos, mut chunk: Chunk) {
+        for (&i, &b) in self.edits.get(&pos).into_iter().flatten() {
+            let [x, y, z] = Chunk::local(i as usize);
+            chunk.set(x, y, z, b);
+        }
         self.chunks.insert(pos, chunk);
+    }
+
+    /// Make sure a chunk of a loaded column exists (rock deep down is only built when needed).
+    pub fn ensure(&mut self, pos: ChunkPos) {
+        if (MIN_LAYER..=MAX_LAYER).contains(&pos.y)
+            && self.is_loaded([pos.x, pos.z])
+            && !self.chunks.contains_key(&pos)
+        {
+            self.insert(pos, self.generator.chunk(pos));
+        }
     }
 
     pub fn chunk(&self, pos: ChunkPos) -> Option<&Chunk> {
         self.chunks.get(&pos)
+    }
+
+    /// Existing chunks of a column, lowest first.
+    pub fn column_chunks(&self, [cx, cz]: [i32; 2]) -> impl Iterator<Item = ChunkPos> + '_ {
+        (MIN_LAYER..=MAX_LAYER).map(move |y| ChunkPos::new(cx, y, cz)).filter(|p| self.chunks.contains_key(p))
     }
 
     /// Chunk position and local coordinates of a world block position.
@@ -24,22 +86,81 @@ impl World {
         (pos, [x.rem_euclid(s) as usize, y.rem_euclid(s) as usize, z.rem_euclid(s) as usize])
     }
 
-    /// Change a block; returns false where no chunk is loaded.
+    /// Change a block; returns false outside the loaded columns or the world's height.
     pub fn set(&mut self, x: i32, y: i32, z: i32, block: Block) -> bool {
         let (pos, [lx, ly, lz]) = Self::split(x, y, z);
-        self.chunks.get_mut(&pos).map(|c| c.set(lx, ly, lz, block)).is_some()
+        self.ensure(pos);
+        let Some(chunk) = self.chunks.get_mut(&pos) else { return false };
+        chunk.set(lx, ly, lz, block);
+        self.edits.entry(pos).or_default().insert(Chunk::index(lx, ly, lz) as u16, block);
+        true
     }
 
-    /// Block at a world position; `None` where no chunk is loaded.
+    /// Take a block away. Below the water level, water next to it flows in and fills connected
+    /// hollows. Returns all changed cells.
+    pub fn dig(&mut self, [x, y, z]: [i32; 3]) -> Vec<[i32; 3]> {
+        /// Keeps a breach into a huge cave from stalling a frame.
+        const MAX_FLOOD: usize = 4096;
+        if !self.set(x, y, z, Block::Air) {
+            return Vec::new();
+        }
+        let mut changed = vec![[x, y, z]];
+        let is = |w: &Self, [x, y, z]: [i32; 3], b: Block| w.block(x, y, z) == Some(b);
+        let wet = y < 0
+            && [[1, 0, 0], [-1, 0, 0], [0, 1, 0], [0, 0, 1], [0, 0, -1]]
+                .iter()
+                .any(|d| is(self, [x + d[0], y + d[1], z + d[2]], Block::Water));
+        let mut open = VecDeque::from_iter(wet.then_some([x, y, z]));
+        while let Some([x, y, z]) = open.pop_front() {
+            if changed.len() > MAX_FLOOD {
+                break;
+            }
+            if !is(self, [x, y, z], Block::Air) || !self.set(x, y, z, Block::Water) {
+                continue;
+            }
+            changed.push([x, y, z]);
+            open.extend(
+                [[x + 1, y, z], [x - 1, y, z], [x, y - 1, z], [x, y, z + 1], [x, y, z - 1]]
+                    .into_iter()
+                    .filter(|&c| is(self, c, Block::Air)),
+            );
+        }
+        changed
+    }
+
+    /// Block at a world position; `None` outside the loaded columns. Below the world is bedrock.
     pub fn block(&self, x: i32, y: i32, z: i32) -> Option<Block> {
+        if y < BEDROCK_Y {
+            return Some(Block::Bedrock);
+        }
         let (pos, [lx, ly, lz]) = Self::split(x, y, z);
-        self.chunks.get(&pos).map(|c| c.get(lx, ly, lz))
+        match self.chunks.get(&pos) {
+            Some(c) => Some(c.get(lx, ly, lz)),
+            // Stone stands for whatever rock is there; digging next to it builds the real chunk.
+            None => {
+                let low = *self.columns.get(&[pos.x, pos.z])?;
+                Some(if pos.y < low { Block::Stone } else { Block::Air })
+            }
+        }
     }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn world_with(columns: &[[i32; 2]]) -> World {
+        let mut w = World::new(Generator::new(4, 0));
+        for &c in columns {
+            w.load(c);
+        }
+        w
+    }
+
+    /// A river column whose west neighbour is land: (x of the water, z).
+    fn shore_line(g: &Generator) -> [i32; 2] {
+        (0..2000).map(|x| [x, 5]).find(|&[x, z]| g.shore(x, z) < 0.0 && g.shore(x - 1, z) >= 0.0).unwrap()
+    }
 
     #[test]
     fn negative_coordinates_map_to_the_right_chunk() {
@@ -48,16 +169,42 @@ mod tests {
     }
 
     #[test]
-    fn lookup() {
-        let mut w = World::default();
-        let mut c = Chunk::default();
-        c.set(31, 0, 0, Block::Sand);
-        w.insert(ChunkPos::new(-1, 0, 0), c);
-        assert_eq!(w.block(-1, 0, 0), Some(Block::Sand));
-        assert_eq!(w.block(-2, 0, 0), Some(Block::Air));
-        assert_eq!(w.block(0, 0, 0), None);
-        assert!(w.set(-2, 0, 0, Block::Dirt));
-        assert_eq!(w.block(-2, 0, 0), Some(Block::Dirt));
-        assert!(!w.set(0, 0, 0, Block::Dirt));
+    fn lookup_and_heights() {
+        let mut w = world_with(&[[0, 0]]);
+        assert_eq!(w.block(40, 0, 0), None);
+        assert_eq!(w.block(3, -500, 3), Some(Block::Bedrock));
+        assert_eq!(w.block(3, 150, 3), Some(Block::Air));
+        assert!(w.block(3, -60, 3).unwrap().is_solid());
+        assert!(!w.set(40, 0, 0, Block::Dirt));
+        assert!(!w.set(3, 400, 3, Block::Dirt));
+        assert!(w.set(3, 150, 3, Block::Dirt));
+        assert_eq!(w.block(3, 150, 3), Some(Block::Dirt));
+        // The gap between the ground and that high block stays air.
+        assert_eq!(w.block(3, 126, 3), Some(Block::Air));
+    }
+
+    #[test]
+    fn edits_survive_unloading() {
+        let mut w = world_with(&[[2, -1]]);
+        assert!(w.set(70, -50, -9, Block::Snow));
+        w.unload([2, -1]);
+        assert_eq!(w.block(70, -50, -9), None);
+        w.load([2, -1]);
+        assert_eq!(w.block(70, -50, -9), Some(Block::Snow));
+    }
+
+    #[test]
+    fn water_flows_into_holes_next_to_it() {
+        let g = Generator::new(4, 0);
+        let [x, z] = shore_line(&g);
+        let near: Vec<_> = (-1..=1).map(|d| [x.div_euclid(32) + d, 0]).collect();
+        let mut w = world_with(&near);
+        assert_eq!(w.block(x, -1, z), Some(Block::Water));
+        // A dry pit two blocks inland stays dry until the wall to the river goes.
+        assert_eq!(w.dig([x - 2, -1, z]).len(), 1);
+        assert_eq!(w.block(x - 2, -1, z), Some(Block::Air));
+        assert_eq!(w.dig([x - 1, -1, z]).len(), 3);
+        assert_eq!(w.block(x - 1, -1, z), Some(Block::Water));
+        assert_eq!(w.block(x - 2, -1, z), Some(Block::Water));
     }
 }

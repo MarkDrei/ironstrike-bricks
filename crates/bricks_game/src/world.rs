@@ -1,66 +1,71 @@
-//! Builds the block world chunk by chunk, spread over frames (wasm has a single thread).
+//! Keeps the block world around the player built: loads, meshes and drops chunk columns, spread over
+//! frames (wasm has a single thread).
 
-use std::collections::{HashMap, HashSet, VecDeque};
+use std::collections::{HashMap, HashSet};
 use std::time::Duration;
 
 use bevy::asset::RenderAssetUsages;
+use bevy::light::NotShadowCaster;
 use bevy::mesh::{Indices, PrimitiveTopology};
 use bevy::platform::time::Instant;
 use bevy::prelude::*;
-use bricks_world::{CHUNK_SIZE, ChunkPos, Generator, MeshData, World, mesh_chunk};
+use bricks_world::{Block, CHUNK_SIZE, ChunkPos, Generator, MeshData, World, mesh_chunk};
 
 use crate::config::Settings;
+use crate::gfx::Graphics;
+use crate::player::Player;
 
-/// World size for this stage: WORLD_CHUNKS × WORLD_CHUNKS columns, WORLD_LAYERS chunks high.
-pub const WORLD_CHUNKS: i32 = 6;
-pub const WORLD_LAYERS: i32 = 4;
-/// Time spent on generation per frame before handing back to rendering.
+/// Time spent on building per frame before handing back to rendering.
 const FRAME_BUDGET: Duration = Duration::from_millis(8);
 
-/// Centre of the generated area in world units.
-pub fn world_center() -> Vec3 {
-    let half = (WORLD_CHUNKS * CHUNK_SIZE as i32) as f32 / 2.0;
-    Vec3::new(half, 60.0, half)
-}
-
-/// Block data of all built chunks.
-#[derive(Resource, Default)]
+/// Block data of all loaded chunks.
+#[derive(Resource)]
 pub struct Blocks(pub World);
 
 impl Blocks {
-    /// Whether a block cell stops the player. Below the world and outside its square area count as
-    /// solid (invisible walls), above the built chunks as air.
+    /// Whether a block cell stops the player. Columns not loaded yet are invisible walls.
     pub fn solid(&self, x: i32, y: i32, z: i32) -> bool {
-        let size = WORLD_CHUNKS * CHUNK_SIZE as i32;
-        if y < 0 || x < 0 || z < 0 || x >= size || z >= size {
-            return true;
-        }
-        self.0.block(x, y, z).is_some_and(|b| b.is_solid())
+        self.0.block(x, y, z).is_none_or(|b| b.is_solid())
+    }
+
+    /// Metres of water above a point, 0 when it is dry. The surface is always at y = 0.
+    pub fn water_depth(&self, p: [f32; 3]) -> f32 {
+        let [x, y, z] = p.map(|v| v.floor() as i32);
+        if self.0.block(x, y, z) == Some(Block::Water) { -p[1] } else { 0.0 }
     }
 }
 
+/// Feet position where the game starts.
+#[derive(Resource, Clone, Copy)]
+pub struct Start(pub Vec3);
+
+/// Progress of the columns in view.
 #[derive(Resource, Default, Debug)]
 pub struct WorldProgress {
     pub done: usize,
     pub total: usize,
-    /// Seconds from start until the world was complete.
+    /// Seconds from start until everything in view was built for the first time.
     pub load_seconds: Option<f32>,
 }
 
 impl WorldProgress {
     pub fn ready(&self) -> bool {
-        self.total > 0 && self.done == self.total
+        self.load_seconds.is_some()
     }
 }
 
 #[derive(Resource)]
 pub struct Terrain {
-    pub generator: Generator,
-    pending: VecDeque<ChunkPos>,
+    /// Columns to build, as offsets from the player's column, nearest first.
+    order: Vec<[i32; 2]>,
+    radius: i32,
+    centre: [i32; 2],
+    meshed: HashSet<[i32; 2]>,
     /// Chunks whose blocks changed and need a new mesh.
     dirty: HashSet<ChunkPos>,
-    entities: HashMap<ChunkPos, Entity>,
-    material: Handle<StandardMaterial>,
+    /// Ground and water mesh of each chunk.
+    entities: HashMap<ChunkPos, [Option<Entity>; 2]>,
+    materials: [Handle<StandardMaterial>; 2],
 }
 
 impl Terrain {
@@ -76,44 +81,41 @@ pub struct WorldPlugin;
 
 impl Plugin for WorldPlugin {
     fn build(&self, app: &mut App) {
+        let generator = Generator::new(app.world().resource::<Settings>().seed, 0);
+        let [x, z] = generator.start();
+        let y = generator.height(x, z) + 1;
         app.init_resource::<WorldProgress>()
-            .init_resource::<Blocks>()
+            .insert_resource(Blocks(World::new(generator)))
+            .insert_resource(Start(Vec3::new(x as f32 + 0.5, y as f32, z as f32 + 0.5)))
             .add_systems(Startup, setup)
             .add_systems(Update, build_chunks);
     }
 }
 
-fn setup(
-    mut commands: Commands,
-    settings: Res<Settings>,
-    mut materials: ResMut<Assets<StandardMaterial>>,
-    mut progress: ResMut<WorldProgress>,
-) {
-    // Nearest chunks to the centre first, so the middle appears first.
-    let mut pending: Vec<ChunkPos> = (0..WORLD_LAYERS)
-        .flat_map(|y| {
-            (0..WORLD_CHUNKS).flat_map(move |z| (0..WORLD_CHUNKS).map(move |x| ChunkPos::new(x, y, z)))
-        })
-        .collect();
-    let mid = (WORLD_CHUNKS - 1) as f32 / 2.0;
-    pending.sort_by(|a, b| {
-        let d = |p: &ChunkPos| (p.x as f32 - mid).powi(2) + (p.z as f32 - mid).powi(2) + p.y as f32 * 0.1;
-        d(a).total_cmp(&d(b)).then(a.cmp(b))
-    });
-    progress.total = pending.len();
-
-    let material = materials.add(StandardMaterial {
+fn setup(mut commands: Commands, mut materials: ResMut<Assets<StandardMaterial>>) {
+    let ground = StandardMaterial {
         base_color: Color::WHITE,
         perceptual_roughness: 1.0,
         reflectance: 0.1,
         ..default()
-    });
+    };
+    let water = StandardMaterial {
+        base_color: Color::srgba(0.04, 0.3, 0.46, 0.84),
+        perceptual_roughness: 0.12,
+        reflectance: 0.6,
+        alpha_mode: AlphaMode::Blend,
+        // Also visible from below.
+        cull_mode: None,
+        ..default()
+    };
     commands.insert_resource(Terrain {
-        generator: Generator::new(settings.seed),
-        pending: pending.into(),
+        order: Vec::new(),
+        radius: 0,
+        centre: [i32::MAX; 2],
+        meshed: HashSet::new(),
         dirty: HashSet::new(),
         entities: HashMap::new(),
-        material,
+        materials: [ground, water].map(|m| materials.add(m)),
     });
 }
 
@@ -124,26 +126,75 @@ fn build_chunks(
     mut progress: ResMut<WorldProgress>,
     mut blocks: ResMut<Blocks>,
     settings: Res<Settings>,
+    gfx: Res<Graphics>,
+    player: Res<Player>,
+    start: Res<Start>,
     time: Res<Time<Real>>,
+    mut next: Local<usize>,
 ) {
     let terrain = &mut *terrain;
-    let start = Instant::now();
-    // Test mode builds a fixed number per frame so loading looks the same on every run.
-    let max_per_frame = if settings.test { 24 } else { usize::MAX };
-    let mut built = 0;
-    while built < max_per_frame && (settings.test || start.elapsed() < FRAME_BUDGET) {
-        let Some(pos) = terrain.pending.pop_front() else { break };
-        blocks.0.insert(pos, terrain.generator.chunk(pos));
-        remesh(pos, &blocks.0, terrain, &mut commands, &mut meshes);
-        progress.done += 1;
-        built += 1;
+    let world = &mut blocks.0;
+    let begin = Instant::now();
+
+    let focus = if settings.orbit_view { start.0.to_array() } else { player.body.pos };
+    let centre = [focus[0], focus[2]].map(|v| (v / CHUNK_SIZE as f32).floor() as i32);
+    let radius = gfx.view_chunks();
+    if centre != terrain.centre || radius != terrain.radius {
+        (terrain.centre, terrain.radius) = (centre, radius);
+        *next = 0;
+        terrain.order = (-radius..=radius).flat_map(|z| (-radius..=radius).map(move |x| [x, z])).collect();
+        let d = |[x, z]: &[i32; 2]| x * x + z * z;
+        terrain.order.retain(|o| d(o) <= radius * radius);
+        terrain.order.sort_by_key(|o| (d(o), *o));
+        progress.total = terrain.order.len();
+        // Drop what is well out of view (the margin avoids rebuilding when walking back and forth).
+        let far: Vec<_> = world
+            .loaded()
+            .filter(|c| (c[0] - centre[0]).abs().max((c[1] - centre[1]).abs()) > radius + 2)
+            .collect();
+        for c in far {
+            for pos in world.column_chunks(c).collect::<Vec<_>>() {
+                for e in terrain.entities.remove(&pos).into_iter().flatten().flatten() {
+                    commands.entity(e).despawn();
+                }
+            }
+            terrain.meshed.remove(&c);
+            world.unload(c);
+        }
     }
+
     for pos in std::mem::take(&mut terrain.dirty) {
-        remesh(pos, &blocks.0, terrain, &mut commands, &mut meshes);
+        world.ensure(pos);
+        remesh(pos, world, terrain, &mut commands, &mut meshes);
     }
-    if progress.ready() && progress.load_seconds.is_none() {
+
+    // Test mode does a fixed amount per frame so loading looks the same on every run.
+    let mut units = if settings.test { 60 } else { usize::MAX };
+    while units > 0 && *next < terrain.order.len() && (settings.test || begin.elapsed() < FRAME_BUDGET) {
+        let [dx, dz] = terrain.order[*next];
+        let c = [centre[0] + dx, centre[1] + dz];
+        if terrain.meshed.contains(&c) {
+            *next += 1;
+            continue;
+        }
+        units -= 1;
+        // A mesh needs the blocks of all neighbours; load one missing column per unit.
+        let missing =
+            (-1..=1).flat_map(|z| (-1..=1).map(move |x| [c[0] + x, c[1] + z])).find(|n| !world.is_loaded(*n));
+        if let Some(n) = missing {
+            world.load(n);
+            continue;
+        }
+        for pos in world.column_chunks(c).collect::<Vec<_>>() {
+            remesh(pos, world, terrain, &mut commands, &mut meshes);
+        }
+        terrain.meshed.insert(c);
+        *next += 1;
+    }
+    progress.done = *next;
+    if progress.done == progress.total && progress.load_seconds.is_none() {
         progress.load_seconds = Some(time.elapsed_secs());
-        info!("world ready: {} chunks in {:.2}s", progress.total, time.elapsed_secs());
+        info!("world ready: {} columns in {:.2}s", progress.total, time.elapsed_secs());
     }
 }
 
@@ -156,32 +207,30 @@ fn remesh(
 ) {
     let Some(chunk) = world.chunk(pos) else { return };
     let [ox, oy, oz] = pos.origin();
-    let generator = terrain.generator;
-    // Neighbouring chunks not built yet are still exactly what the generator says.
-    let outside = |x: i32, y: i32, z: i32| {
-        let (x, y, z) = (ox + x, oy + y, oz + z);
-        world.block(x, y, z).unwrap_or_else(|| generator.block(x, y, z))
-    };
-    let data = mesh_chunk(chunk, outside);
-    let old = terrain.entities.remove(&pos);
-    if data.is_empty() {
-        if let Some(e) = old {
-            commands.entity(e).despawn();
+    let data = mesh_chunk(chunk, |x, y, z| world.block(ox + x, oy + y, oz + z).unwrap_or(Block::Stone));
+    let slots = terrain.entities.entry(pos).or_default();
+    for (i, data) in [data.solid, data.water].into_iter().enumerate() {
+        if data.is_empty() {
+            if let Some(e) = slots[i].take() {
+                commands.entity(e).despawn();
+            }
+            continue;
         }
-        return;
+        let mesh = Mesh3d(meshes.add(to_mesh(data)));
+        if let Some(e) = slots[i] {
+            commands.entity(e).insert(mesh);
+            continue;
+        }
+        let mut e = commands.spawn((
+            mesh,
+            MeshMaterial3d(terrain.materials[i].clone()),
+            Transform::from_xyz(ox as f32, oy as f32, oz as f32),
+        ));
+        if i == 1 {
+            e.insert(NotShadowCaster);
+        }
+        slots[i] = Some(e.id());
     }
-    let mesh = Mesh3d(meshes.add(to_mesh(data)));
-    let e = match old {
-        Some(e) => commands.entity(e).insert(mesh).id(),
-        None => commands
-            .spawn((
-                mesh,
-                MeshMaterial3d(terrain.material.clone()),
-                Transform::from_xyz(ox as f32, oy as f32, oz as f32),
-            ))
-            .id(),
-    };
-    terrain.entities.insert(pos, e);
 }
 
 fn to_mesh(data: MeshData) -> Mesh {

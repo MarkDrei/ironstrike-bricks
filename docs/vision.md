@@ -36,9 +36,11 @@ noch nicht entschieden.
 - [M] Wasser gibt es vor allem als Flüsse. Sie fließen immer nach Süden, sind netzartig verteilt, verzweigen
   sich und kommen wieder zusammen. Jede Richtung kommt vor, außer direkt Ost-West.
 - [M] Alle Flüsse liegen auf Höhe null.
-- [M] Das Land zwischen den Flüssen (Karree) hat eine Mindest- und eine Höchstgröße. Ein Karree kann auch ganz
+- [M] Das Land zwischen den Flüssen (Karree) hat eine Mindest- und eine Höchstgröße, im Mittel
+  etwa das Fünffache der ersten Testwelt (rund 1 km). Ein Karree kann auch ganz
   mit Wasser gefüllt sein, dann in allen Welten.
 - [M] Reisen zu Wasser ist besonders attraktiv. Schiffe bauen ist ein zentrales Element, auch für Fracht.
+- [M] Schiffe sind feste Typen, nicht frei aus Blöcken gebaut.
 - [V] Umsetzung: verzerrtes Rautengitter, dessen Kanten nach Südwesten, Süden und Südosten laufen. Aus dem Seed
   an jeder Stelle einzeln berechenbar, also auch für eine endlose Welt.
 - [V] Strömung: nach Süden geht es leicht, nach Norden braucht es Ruder, Segel oder später einen Antrieb.
@@ -52,13 +54,12 @@ noch nicht entschieden.
   lockern das mit der Zeit.
 - [V] Nur natürliches Wasser zählt, eigene Kanäle nicht. Steht drüben etwas im Fluss (Brücke, Schiff), ist der
   Wechsel an dieser Stelle gesperrt.
-- [V] Die Welten sind durchnummeriert, je weiter weg, desto extremer das Klima.
+- [M] In der Heimatwelt sind die Biome mild. Je weiter eine Welt weg ist, desto extremer, und neue Biome
+  kommen hinzu.
 
 ## Offene Fragen
 1. Was macht man in den ersten 30 Minuten?
-2. Liegen die Biome nebeneinander in einer Welt, in verschiedenen Welten oder beides?
-3. Wie viele Welten: wenige von Hand geprägte oder beliebig viele erzeugte?
-4. Schiffe: aus Blöcken frei gebaut oder feste Bautypen mit Ausbaustufen?
+2. Wie viele Welten: wenige von Hand geprägte oder beliebig viele erzeugte?
 
 ## Folgen für die Technik
 - Flüsse hängen nur vom Seed ab, das Land von Seed und Weltnummer.
@@ -72,10 +73,10 @@ noch nicht entschieden.
 | Abbauen und Bauen | vorhanden, Vorrat unbegrenzt | Inventar, Holz, Glas, Türen, Formen |
 | Licht | Tag/Nacht, Feuer als Deko | Lichtquellen zum Setzen |
 | Speichern | nur entworfen | nötig, bevor Fortschritt Sinn hat |
-| Biome | nur Oberflächen (Gras, Sand, Schnee) | eigene Regionen, Pflanzen, Grenzen |
+| Biome | Steppe, Wald, Berge, Schneeland, Sandmeer; in fernen Welten Eisfeld und Aschenland | Inhalt, Hürden |
 | Bewohner | nichts | Raumerkennung, Figuren, Wünsche |
-| Welt | 192 × 192 m, fest | endlos |
-| Wasser und Flüsse | nichts | Flussnetz, Wasser darstellen, Schwimmen |
+| Welt | endlos | |
+| Wasser und Flüsse | Flussnetz, Seen, Schwimmen | Strömung |
 | Schiffe | nichts | Bauen, Fahren, Fracht |
 | Parallele Welten | nichts | Weltnummer im Generator, Wechsel, Mitnahme-Regeln |
 | Druck durch Klima | nichts | Temperatur, Ausrüstung |

@@ -41,9 +41,14 @@ impl Default for Chunk {
 
 impl Chunk {
     #[inline]
-    fn index(x: usize, y: usize, z: usize) -> usize {
+    pub fn index(x: usize, y: usize, z: usize) -> usize {
         debug_assert!(x < CHUNK_SIZE && y < CHUNK_SIZE && z < CHUNK_SIZE);
         (y * CHUNK_SIZE + z) * CHUNK_SIZE + x
+    }
+
+    /// Local coordinates of an index, the reverse of [`Chunk::index`].
+    pub fn local(i: usize) -> [usize; 3] {
+        [i % CHUNK_SIZE, i / (CHUNK_SIZE * CHUNK_SIZE), i / CHUNK_SIZE % CHUNK_SIZE]
     }
 
     #[inline]
@@ -99,6 +104,7 @@ mod tests {
 
     #[test]
     fn origin() {
+        assert_eq!(Chunk::local(Chunk::index(3, 7, 30)), [3, 7, 30]);
         assert_eq!(ChunkPos::new(1, -1, 2).origin(), [32, -32, 64]);
     }
 }

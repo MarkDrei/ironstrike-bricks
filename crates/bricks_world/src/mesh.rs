@@ -1,4 +1,5 @@
-//! Turns a chunk into one triangle mesh: only faces next to air, with per-vertex ambient occlusion.
+//! Turns a chunk into triangle meshes: only faces next to air or water, with per-vertex ambient
+//! occlusion. Water is a mesh of its own because it is transparent.
 
 use crate::{Block, CHUNK_SIZE, Chunk};
 
@@ -22,6 +23,16 @@ impl MeshData {
         self.indices.len() / 6
     }
 }
+
+#[derive(Clone, Debug, Default)]
+pub struct ChunkMesh {
+    pub solid: MeshData,
+    /// Where water meets air.
+    pub water: MeshData,
+}
+
+/// The water surface lies this far below the top of its block.
+const WATER_DROP: f32 = 0.12;
 
 /// Face directions: (normal, u axis, v axis) with u × v = normal.
 const FACES: [([i32; 3], [i32; 3], [i32; 3]); 6] = [
@@ -48,30 +59,39 @@ fn scale(a: [i32; 3], k: i32) -> [i32; 3] {
 
 /// Mesh one chunk. `outside` answers for local coordinates outside 0..CHUNK_SIZE (the
 /// neighbouring chunks), so faces on chunk borders are culled correctly.
-pub fn mesh_chunk(chunk: &Chunk, outside: impl Fn(i32, i32, i32) -> Block) -> MeshData {
+pub fn mesh_chunk(chunk: &Chunk, outside: impl Fn(i32, i32, i32) -> Block) -> ChunkMesh {
     let s = CHUNK_SIZE as i32;
-    let solid = |p: [i32; 3]| -> bool {
-        let [x, y, z] = p;
+    let at = |[x, y, z]: [i32; 3]| -> Block {
         if (0..s).contains(&x) && (0..s).contains(&y) && (0..s).contains(&z) {
-            chunk.get(x as usize, y as usize, z as usize).is_solid()
+            chunk.get(x as usize, y as usize, z as usize)
         } else {
-            outside(x, y, z).is_solid()
+            outside(x, y, z)
         }
     };
+    let solid = |p: [i32; 3]| at(p).is_solid();
 
-    let mut m = MeshData::default();
+    let mut mesh = ChunkMesh::default();
+    if chunk.is_empty() {
+        return mesh;
+    }
+    // Equal unshaded faces in a row become one long quad. Per face direction and x: the last such
+    // quad as (cell after its end, block, first vertex). Rows run along x, for x faces along z.
+    let mut rows = [[([0; 3], Block::Air, 0usize); CHUNK_SIZE]; 6];
     for y in 0..s {
         for z in 0..s {
             for x in 0..s {
                 let block = chunk.get(x as usize, y as usize, z as usize);
-                if !block.is_solid() {
+                if block == Block::Air {
                     continue;
                 }
+                let water = block == Block::Water;
+                let m = if water { &mut mesh.water } else { &mut mesh.solid };
                 let p = [x, y, z];
                 let base = block.linear();
-                for &(n, u, v) in &FACES {
+                for (f, &(n, u, v)) in FACES.iter().enumerate() {
                     let front = add(p, n);
-                    if solid(front) {
+                    let next = at(front);
+                    if next.is_solid() || water && next == Block::Water {
                         continue;
                     }
                     let first = m.positions.len() as u32;
@@ -87,9 +107,31 @@ pub fn mesh_chunk(chunk: &Chunk, outside: impl Fn(i32, i32, i32) -> Block) -> Me
                         let c = solid(add(add(front, du), dv));
                         ao[i] = if s1 && s2 { 0 } else { 3 - (s1 as usize + s2 as usize + c as usize) };
                         let l = AO_LIGHT[ao[i]];
-                        m.positions.push(corner.map(|c| c as f32));
+                        let mut corner = corner.map(|c| c as f32);
+                        if water && corner[1] > y as f32 {
+                            corner[1] -= WATER_DROP;
+                        }
+                        m.positions.push(corner);
                         m.normals.push(n.map(|c| c as f32));
                         m.colors.push([base[0] * l, base[1] * l, base[2] * l, 1.0]);
+                    }
+                    if ao == [3; 4] {
+                        let along = if n[0] == 0 { [1, 0, 0] } else { [0, 0, 1] };
+                        let row = &mut rows[f][if n[0] == 0 { 0 } else { x as usize }];
+                        if row.0 == p && row.1 == block {
+                            let axis = if n[0] == 0 { 0 } else { 2 };
+                            for corner in &mut m.positions[row.2..row.2 + 4] {
+                                if corner[axis] == p[axis] as f32 {
+                                    corner[axis] += 1.0;
+                                }
+                            }
+                            m.positions.truncate(first as usize);
+                            m.normals.truncate(first as usize);
+                            m.colors.truncate(first as usize);
+                            row.0 = add(p, along);
+                            continue;
+                        }
+                        *row = (add(p, along), block, first as usize);
                     }
                     // Split the quad along the brighter diagonal so AO interpolates evenly.
                     if ao[0] + ao[2] >= ao[1] + ao[3] {
@@ -101,7 +143,7 @@ pub fn mesh_chunk(chunk: &Chunk, outside: impl Fn(i32, i32, i32) -> Block) -> Me
             }
         }
     }
-    m
+    mesh
 }
 
 #[cfg(test)]
@@ -110,6 +152,12 @@ mod tests {
 
     fn air(_: i32, _: i32, _: i32) -> Block {
         Block::Air
+    }
+
+    /// Total area in block faces, however the faces are merged.
+    fn area(m: &MeshData) -> f32 {
+        let quads = m.positions.chunks(4);
+        quads.map(|q| cross(sub(q[1], q[0]), sub(q[3], q[0])).iter().map(|v| v.abs()).sum::<f32>()).sum()
     }
 
     fn cross(a: [f32; 3], b: [f32; 3]) -> [f32; 3] {
@@ -124,7 +172,7 @@ mod tests {
     fn single_block_has_six_faces() {
         let mut c = Chunk::default();
         c.set(4, 4, 4, Block::Stone);
-        let m = mesh_chunk(&c, air);
+        let m = mesh_chunk(&c, air).solid;
         assert_eq!(m.face_count(), 6);
         assert_eq!(m.positions.len(), 24);
         assert_eq!(m.indices.len(), 36);
@@ -140,7 +188,7 @@ mod tests {
     fn triangles_face_outwards() {
         let mut c = Chunk::default();
         c.set(1, 1, 1, Block::Dirt);
-        let m = mesh_chunk(&c, air);
+        let m = mesh_chunk(&c, air).solid;
         for tri in m.indices.chunks(3) {
             let [a, b, cc] = [0, 1, 2].map(|i| m.positions[tri[i] as usize]);
             let n = cross(sub(b, a), sub(cc, a));
@@ -155,8 +203,10 @@ mod tests {
         let mut c = Chunk::default();
         c.set(2, 2, 2, Block::Stone);
         c.set(3, 2, 2, Block::Stone);
-        let m = mesh_chunk(&c, air);
-        assert_eq!(m.face_count(), 10);
+        let m = mesh_chunk(&c, air).solid;
+        assert_eq!(area(&m), 10.0);
+        // The four long sides are one quad each.
+        assert_eq!(m.face_count(), 6);
 
         // A block on the floor gets darker bottom corners on its side faces.
         let mut c = Chunk::default();
@@ -166,17 +216,31 @@ mod tests {
             }
         }
         c.set(2, 1, 2, Block::Stone);
-        let m = mesh_chunk(&c, air);
+        let m = mesh_chunk(&c, air).solid;
         let full = Block::Stone.linear()[0];
         assert!(m.colors.iter().any(|col| col[0] < full));
+    }
+
+    #[test]
+    fn water_is_separate_and_shows_only_its_surface() {
+        let mut c = Chunk::default();
+        for y in 0..3 {
+            c.set(4, y, 4, Block::Water);
+        }
+        c.set(5, 0, 4, Block::Stone);
+        let m = mesh_chunk(&c, |_, y, _| if y < 0 { Block::Sand } else { Block::Air });
+        // Three blocks high, open on four sides except for the stone, plus the top.
+        assert_eq!(m.water.face_count(), 3 * 4 - 1 + 1);
+        // The stone is visible through the water; its bottom touches sand.
+        assert_eq!(m.solid.face_count(), 5);
     }
 
     #[test]
     fn border_uses_outside_lookup() {
         let mut c = Chunk::default();
         c.set(0, 0, 0, Block::Stone);
-        let open = mesh_chunk(&c, air);
-        let closed = mesh_chunk(&c, |_, _, _| Block::Stone);
+        let open = mesh_chunk(&c, air).solid;
+        let closed = mesh_chunk(&c, |_, _, _| Block::Stone).solid;
         assert_eq!(open.face_count(), 6);
         // Only the three faces towards the chunk interior stay.
         assert_eq!(closed.face_count(), 3);
@@ -192,7 +256,8 @@ mod tests {
                 }
             }
         }
-        let m = mesh_chunk(&c, air);
-        assert_eq!(m.face_count(), 6 * CHUNK_SIZE * CHUNK_SIZE);
+        let m = mesh_chunk(&c, air).solid;
+        assert_eq!(area(&m), (6 * CHUNK_SIZE * CHUNK_SIZE) as f32);
+        assert_eq!(m.face_count(), 6 * CHUNK_SIZE);
     }
 }

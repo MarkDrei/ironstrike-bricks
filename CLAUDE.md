@@ -44,17 +44,26 @@ features and keep its status table current; brainstorm open points with the user
   steps become jumpable later. Physics lives in `bricks_world::physics` with tests.
 - Walk mode (collision, gravity) and fly mode (free, no collision), switchable.
 - PC: WASD, mouse look (click captures the mouse), Space jump/up, Shift down, Ctrl fast, F fly.
-- Building (`hotbar.rs`, `mining.rs`): 8 block types, unlimited supply; PC right click, 1-8 or wheel;
+- Swimming: floats by itself, Shift / Down dives, jump against a bank climbs out.
+- Building (`hotbar.rs`, `mining.rs`): 9 block types, unlimited supply; PC right click, 1-9 or wheel;
   phone short tap (< 0.25 s, still), tap a slot. Never inside the player's own body.
 - Phone: landscape, overlay controller: floating stick left, drag right half to look, buttons
   right (jump/up, down, fly toggle). Fullscreen button locks landscape where supported.
 
 ## Blocks, world data, saving
-- World 6×6×4 chunks (128 m deep): bedrock at y = 0, slate below ~y 24, stone with granite and
-  gravel pockets, 3–5 dirt, grass/sand/snow on top. Mining: aim (PC crosshair / touch hold still),
-  reach 5 m, break time per block type (`Block::break_seconds`), bedrock unbreakable.
-- RAM: 1 byte per block; chunks of one block type are `Chunk::Uniform` (1 byte instead of 32 KiB).
-  Measured: 57 of 144 chunks, all air; rock chunks hold pockets, so they stay dense (87 × 32 KiB = 2.7 MB).
+- Endless world, water surface at y = 0 everywhere. y from -64 (bedrock) to 159 (build limit), slate below
+  ~-36, stone with granite and gravel pockets, 3-5 soil. Mining: aim (PC crosshair / touch hold still),
+  reach 5 m, break time per block type (`Block::break_seconds`), bedrock unbreakable. Block numbers are
+  saved: only append to the enum.
+- `river.rs`: river net from the seed alone (same in all parallel worlds): jittered diamond lattice, land
+  ~960 m across (user: about 5x the first world), some cells are lakes. `generate.rs`: land from seed + world
+  number; world 0 is home, higher numbers hotter, lower colder; Ice and Ash only appear in far worlds.
+  `cargo run --release -p bricks_world --example map -- 1234 0 8 > map.ppm` draws a map.
+- `store.rs`: only chunks that can show a surface are built; rock below is built when dug next to
+  (`World::ensure`). `World::dig` lets water flow into holes below y = 0. `World.edits` holds all changes.
+- `world.rs`: columns load around the player (8 ms per frame), dropped 2 chunks beyond the view distance.
+- RAM: 1 byte per block; chunks of one block type are `Chunk::Uniform`. View 8 chunks: ~400 chunks, ~13 MB.
+- Mesher joins equal unshaded faces into rows (about a quarter fewer quads).
 - Saving (not built yet): the terrain is deterministic from the seed, so a save is the seed plus the
   changed blocks only: per chunk a list of (local index u16, block u8) = 3 bytes per edit, compressed.
   Upgrade to 4-bit palettes per chunk only if RAM becomes a problem in the endless world.
@@ -66,16 +75,17 @@ features and keep its status table current; brainstorm open points with the user
   shadow-casting point lights. Fires are decoration entities, not blocks (yet).
 
 ## Graphics options
-- `gfx.rs`, menu button or G: resolution, shadows, anti-aliasing, bloom. Level 0 of every row is the
+- `gfx.rs`, menu button or G: resolution, shadows, anti-aliasing, bloom, view distance. Level 0 of every row is the
   best, the default, and never reduced for weak devices (user decision 2026-12-28). Test mode ignores the
-  saved choice, so screenshots and videos always show full graphics; `gfx=2211` overrides, `menu` opens it.
+  saved choice, so screenshots and videos always show full graphics; `gfx=22112` overrides, `menu` opens it.
 - Pixel 7 at full graphics near the fires: ~15 FPS (user, 2026-12-28).
 - Bevy's built-in font has no umlauts: avoid them in game text, or add a font.
 - The choice is kept in localStorage (web) or `grafik.txt` next to the exe (Windows).
 
 ## Testability
 - Test mode: `?test&seed=N&step=manual` (web) or `--test --seed N` (native); `view=player`, `fly`,
-  `touch` (show overlay), `cam=x,y,z,yaw,pitch`, `time=HH`, `lapse=N` for other test images.
+  `touch` (show overlay), `cam=x,y,z,yaw,pitch`, `time=HH`, `lapse=N` for other test images
+  (`view=player` is needed with `cam`, otherwise the camera orbits the start).
 - `capture.cjs video --cuts 'q1;q2'` renders several views side by side (240 frames at 640x360: ~4 min).
   Never run more than three game pages at once: they take all cores of the shared VPS. Fixed seed, camera path
   driven by a simulated clock with fixed steps; HUD hides the FPS number. The page title reports

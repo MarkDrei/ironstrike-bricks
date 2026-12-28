@@ -1,89 +1,304 @@
-use crate::noise::{fbm2, hash2, value2, value3};
+//! Terrain: rivers (same in all parallel worlds), land shape and biomes (different per world).
+//! Deterministic for a seed and world number. The water surface is the plane y = 0.
+
+use crate::noise::{fbm2, hash2, hash64, value2, value3};
+use crate::river::Rivers;
 use crate::{Block, CHUNK_SIZE, Chunk, ChunkPos};
 
-/// Height-map terrain generator. Deterministic for a given seed.
+/// Chunk layers that exist: y from -64 (bedrock) to 159 (build limit).
+pub const MIN_LAYER: i32 = -2;
+pub const MAX_LAYER: i32 = 4;
+pub const BEDROCK_Y: i32 = MIN_LAYER * CHUNK_SIZE as i32;
+/// Highest natural ground.
+pub const MAX_HEIGHT: i32 = 110;
+/// Around this height stone turns into slate.
+const SLATE_LEVEL: i32 = -36;
+/// Trees reach at most this far sideways and upwards from their foot.
+const TREE_RADIUS: i32 = 2;
+const TREE_HEIGHT: i32 = 11;
+/// One possible tree per cell of this size.
+const TREE_CELL: i32 = 6;
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum Biome {
+    River,
+    Steppe,
+    Forest,
+    Mountains,
+    Snow,
+    Desert,
+    /// Only in far, cold worlds.
+    Ice,
+    /// Only in far, hot worlds.
+    Ash,
+}
+
+impl Biome {
+    pub fn name(self) -> &'static str {
+        match self {
+            Biome::River => "Fluss",
+            Biome::Steppe => "Steppe",
+            Biome::Forest => "Wald",
+            Biome::Mountains => "Berge",
+            Biome::Snow => "Schneeland",
+            Biome::Desert => "Sandmeer",
+            Biome::Ice => "Eisfeld",
+            Biome::Ash => "Aschenland",
+        }
+    }
+}
+
+#[derive(Clone, Copy, Debug)]
+pub struct Column {
+    /// Topmost ground block (river bed under water).
+    pub height: i32,
+    pub biome: Biome,
+    /// Metres to the shore, negative in water.
+    pub shore: f32,
+}
+
 #[derive(Clone, Copy, Debug)]
 pub struct Generator {
     pub seed: u64,
+    /// Number of the parallel world: 0 is home, positive worlds are hotter, negative ones colder.
+    pub world: i32,
+    /// Seed of everything on land.
+    land: u64,
+    rivers: Rivers,
 }
 
-/// Terrain heights stay within this band (world y in blocks). y = 0 is bedrock.
-pub const MIN_HEIGHT: i32 = 40;
-pub const MAX_HEIGHT: i32 = 120;
-const SAND_LEVEL: i32 = 56;
-const SNOW_LEVEL: i32 = 84;
-/// Below about this height stone turns into slate.
-const SLATE_LEVEL: i32 = 24;
+#[derive(Clone, Copy)]
+enum TreeKind {
+    Oak,
+    Spruce,
+    Cactus,
+}
+
+#[derive(Clone, Copy)]
+struct Tree {
+    /// Lowest trunk block.
+    foot: [i32; 3],
+    trunk: i32,
+    kind: TreeKind,
+}
+
+impl Tree {
+    fn block(&self, x: i32, y: i32, z: i32) -> Option<Block> {
+        let (dx, dz) = ((x - self.foot[0]).abs(), (z - self.foot[2]).abs());
+        let up = y - self.foot[1];
+        if up < 0 || dx > TREE_RADIUS || dz > TREE_RADIUS {
+            return None;
+        }
+        if dx + dz == 0 && up < self.trunk {
+            return Some(if matches!(self.kind, TreeKind::Cactus) { Block::Cactus } else { Block::Wood });
+        }
+        // Layers counted down from the tip.
+        let down = self.trunk + 1 - up;
+        match self.kind {
+            TreeKind::Oak => {
+                let reach = match down {
+                    0 => 1,
+                    1 => 2,
+                    2 | 3 => 3,
+                    _ => return None,
+                };
+                (dx + dz <= reach).then_some(Block::Leaves)
+            }
+            TreeKind::Spruce => {
+                if down < 0 || up < 2 {
+                    return None;
+                }
+                // Tapering tiers: every second layer is wider.
+                let reach = if down == 0 { 0 } else { ((down + 1) / 3).min(2) + down % 2 };
+                (dx + dz <= reach).then_some(Block::Needles)
+            }
+            TreeKind::Cactus => None,
+        }
+    }
+}
+
+fn smoothstep(a: f32, b: f32, x: f32) -> f32 {
+    let t = ((x - a) / (b - a)).clamp(0.0, 1.0);
+    t * t * (3.0 - 2.0 * t)
+}
 
 impl Generator {
-    pub fn new(seed: u64) -> Self {
-        Self { seed }
+    pub fn new(seed: u64, world: i32) -> Self {
+        let land = hash64(seed ^ hash64(world as u32 as u64));
+        Self { seed, world, land, rivers: Rivers::new(seed) }
     }
 
-    /// Surface height at a world column: the topmost solid block has this y.
-    pub fn height(&self, x: i32, z: i32) -> i32 {
+    /// Metres to the nearest shore, negative in natural water. Equal in all worlds.
+    pub fn shore(&self, x: i32, z: i32) -> f32 {
+        self.rivers.shore(x, z)
+    }
+
+    pub fn column(&self, x: i32, z: i32) -> Column {
         let (fx, fz) = (x as f32, z as f32);
-        // Broad hills plus a mountain mask that sharpens some regions.
-        let hills = fbm2(self.seed, fx / 48.0, fz / 48.0, 4);
-        let mask = fbm2(self.seed ^ 0xA5A5, fx / 160.0, fz / 160.0, 2);
-        let mountains = (mask - 0.45).max(0.0) * 2.2;
-        let h = 50.0 + hills * 18.0 + mountains * mountains * 70.0 * hills;
-        (h as i32).clamp(MIN_HEIGHT, MAX_HEIGHT)
+        let shore = self.shore(x, z);
+        if shore < 0.0 {
+            let depth = 1.0 + 6.0 * smoothstep(0.0, 9.0, -shore) + 8.0 * smoothstep(20.0, 80.0, -shore);
+            return Column { height: -1 - depth as i32, biome: Biome::River, shore };
+        }
+        // Climate fields, spread to use most of 0..1; worlds further away get more extreme.
+        let field = |salt: u64, size: f32| {
+            let v = fbm2(self.land ^ salt, fx / size, fz / size, 2);
+            ((v - 0.5) * 1.9 + 0.5).clamp(0.0, 1.0)
+        };
+        let temperature =
+            field(0x7E39, 900.0) + self.world as f32 * 0.22 + (hash2(self.land ^ 9, x, z) - 0.5) * 0.02;
+        let humidity = field(0x4183, 700.0);
+        let relief = field(0xA5A5, 600.0);
+
+        let hills = fbm2(self.land, fx / 56.0, fz / 56.0, 4);
+        let peak = ((relief - 0.6) * 2.5).max(0.0);
+        let dunes = smoothstep(0.66, 0.8, temperature) * 7.0 * value2(self.land ^ 0xD0, fx / 22.0, fz / 45.0);
+        let h = (hills * 20.0 + dunes) * smoothstep(-4.0, 70.0, shore)
+            + peak * peak * 130.0 * (0.25 + hills) * smoothstep(10.0, 160.0, shore);
+        let height = (h as i32 - 1).clamp(-1, MAX_HEIGHT);
+
+        // The feet of mountains belong to the biome around them.
+        let biome = if peak > 0.15 && height > 24 {
+            Biome::Mountains
+        } else if temperature < -0.1 {
+            Biome::Ice
+        } else if temperature < 0.28 {
+            Biome::Snow
+        } else if temperature > 1.1 {
+            Biome::Ash
+        } else if temperature > 0.72 {
+            Biome::Desert
+        } else if humidity > 0.5 {
+            Biome::Forest
+        } else {
+            Biome::Steppe
+        };
+        Column { height, biome, shore }
     }
 
-    fn block_at(&self, x: i32, y: i32, z: i32, surface: i32) -> Block {
-        if y > surface {
-            return Block::Air;
+    /// Topmost ground block at a world column.
+    pub fn height(&self, x: i32, z: i32) -> i32 {
+        self.column(x, z).height
+    }
+
+    /// Surface block and the soil below it.
+    fn surface(&self, x: i32, z: i32, c: &Column) -> (Block, Block) {
+        let ragged = c.height + (hash2(self.land ^ 0x3A, x, z) * 5.0) as i32;
+        let (top, soil) = match c.biome {
+            Biome::River if value2(self.seed ^ 0xBED, x as f32 / 9.0, z as f32 / 9.0) > 0.6 => {
+                (Block::Gravel, Block::Gravel)
+            }
+            Biome::River => (Block::Sand, Block::Sand),
+            Biome::Steppe => (Block::DryGrass, Block::Dirt),
+            Biome::Forest => (Block::Grass, Block::Dirt),
+            Biome::Mountains if ragged > 58 => (Block::Snow, Block::Stone),
+            Biome::Mountains if ragged > 34 => (Block::Stone, Block::Stone),
+            Biome::Mountains => (Block::Grass, Block::Dirt),
+            Biome::Snow => (Block::Snow, Block::Dirt),
+            Biome::Desert => (Block::Sand, Block::Sandstone),
+            Biome::Ice => (Block::Ice, Block::Ice),
+            Biome::Ash => (Block::Ash, Block::Slate),
+        };
+        if c.shore < 5.0 && matches!(top, Block::Grass | Block::DryGrass) {
+            return (Block::Sand, Block::Sand);
         }
-        if y <= 0 {
+        (top, soil)
+    }
+
+    /// Ground, water or air, without trees.
+    fn ground(&self, x: i32, y: i32, z: i32, c: &Column) -> Block {
+        if y > c.height {
+            return if y < 0 && c.biome == Biome::River { Block::Water } else { Block::Air };
+        }
+        if y <= BEDROCK_Y {
             return Block::Bedrock;
         }
-        let sandy = surface <= SAND_LEVEL;
-        if y == surface {
-            return if sandy {
-                Block::Sand
-            } else if surface >= SNOW_LEVEL {
-                Block::Snow
-            } else {
-                Block::Grass
-            };
-        }
-        // 3 to 5 blocks of dirt (or sand) under the surface.
-        let soil = 3 + (hash2(self.seed ^ 0x5011, x, z) * 3.0) as i32;
-        if y > surface - soil {
-            return if sandy { Block::Sand } else { Block::Dirt };
+        // 3 to 5 blocks of soil under the surface.
+        let depth = c.height - y;
+        if depth < 5 {
+            let (top, soil) = self.surface(x, z, c);
+            if depth == 0 {
+                return top;
+            }
+            if depth < 3 + (hash2(self.land ^ 0x5011, x, z) * 3.0) as i32 {
+                return soil;
+            }
         }
         let (fx, fy, fz) = (x as f32, y as f32, z as f32);
-        if value3(self.seed ^ 0x6A4E, fx / 7.0, fy / 5.0, fz / 7.0) > 0.8 {
+        if value3(self.land ^ 0x6A4E, fx / 7.0, fy / 5.0, fz / 7.0) > 0.8 {
             return Block::Gravel;
         }
-        let slate_level = SLATE_LEVEL + (value2(self.seed ^ 0x51A7, fx / 20.0, fz / 20.0) * 8.0) as i32 - 4;
-        if y < slate_level {
+        if y < SLATE_LEVEL + (value2(self.land ^ 0x51A7, fx / 20.0, fz / 20.0) * 8.0) as i32 {
             return Block::Slate;
         }
-        if value3(self.seed ^ 0x6247, fx / 9.0, fy / 6.0, fz / 9.0) > 0.78 {
+        if value3(self.land ^ 0x6247, fx / 9.0, fy / 6.0, fz / 9.0) > 0.78 {
             return Block::Granite;
         }
         Block::Stone
     }
 
-    /// Fill one chunk.
-    pub fn chunk(&self, pos: ChunkPos) -> Chunk {
-        let mut chunk = Chunk::default();
-        let [ox, oy, oz] = pos.origin();
-        if oy > MAX_HEIGHT {
-            return chunk;
+    /// Trees that may reach into the columns x0..=x1, z0..=z1, always in the same order.
+    fn trees(&self, [x0, x1]: [i32; 2], [z0, z1]: [i32; 2]) -> Vec<Tree> {
+        let cells = |a: i32, b: i32| {
+            (a - TREE_RADIUS).div_euclid(TREE_CELL)..=(b + TREE_RADIUS).div_euclid(TREE_CELL)
+        };
+        let mut found = Vec::new();
+        for cz in cells(z0, z1) {
+            for cx in cells(x0, x1) {
+                let r = |salt: u64| hash2(self.land ^ salt, cx, cz);
+                // Cheap test first: no biome has more trees than this.
+                let chance = r(0x71);
+                if chance > 0.7 {
+                    continue;
+                }
+                let x = cx * TREE_CELL + (r(0x72) * TREE_CELL as f32) as i32;
+                let z = cz * TREE_CELL + (r(0x73) * TREE_CELL as f32) as i32;
+                let c = self.column(x, z);
+                let (density, kind, trunk) = match c.biome {
+                    Biome::Forest => (0.7, if r(0x74) < 0.8 { TreeKind::Oak } else { TreeKind::Spruce }, 4.0),
+                    Biome::Steppe => (0.03, TreeKind::Oak, 3.0),
+                    Biome::Mountains if c.height < 34 => (0.25, TreeKind::Spruce, 5.0),
+                    Biome::Snow => (0.2, TreeKind::Spruce, 5.0),
+                    Biome::Desert => (0.06, TreeKind::Cactus, 2.0),
+                    _ => continue,
+                };
+                if chance < density && c.shore > 6.0 {
+                    let trunk = trunk as i32 + (r(0x75) * 4.0) as i32;
+                    found.push(Tree { foot: [x, c.height + 1, z], trunk, kind });
+                }
+            }
         }
+        found
+    }
+
+    fn fill(&self, pos: ChunkPos, column: impl Fn(usize, usize) -> Column, trees: &[Tree]) -> Chunk {
+        let mut chunk = Chunk::default();
+        let s = CHUNK_SIZE as i32;
+        let [ox, oy, oz] = pos.origin();
         for lz in 0..CHUNK_SIZE {
             for lx in 0..CHUNK_SIZE {
-                let (x, z) = (ox + lx as i32, oz + lz as i32);
-                let surface = self.height(x, z);
+                let c = column(lx, lz);
                 for ly in 0..CHUNK_SIZE {
                     let y = oy + ly as i32;
-                    if y > surface {
+                    if y > c.height && y >= 0 {
                         break;
                     }
-                    chunk.set(lx, ly, lz, self.block_at(x, y, z, surface));
+                    chunk.set(lx, ly, lz, self.ground(ox + lx as i32, y, oz + lz as i32, &c));
+                }
+            }
+        }
+        for t in trees {
+            let [fx, fy, fz] = t.foot;
+            for y in fy.max(oy)..(fy + TREE_HEIGHT + 1).min(oy + s) {
+                for z in (fz - TREE_RADIUS).max(oz)..(fz + TREE_RADIUS + 1).min(oz + s) {
+                    for x in (fx - TREE_RADIUS).max(ox)..(fx + TREE_RADIUS + 1).min(ox + s) {
+                        let [lx, ly, lz] = [x - ox, y - oy, z - oz].map(|v| v as usize);
+                        if chunk.get(lx, ly, lz) == Block::Air
+                            && let Some(b) = t.block(x, y, z)
+                        {
+                            chunk.set(lx, ly, lz, b);
+                        }
+                    }
                 }
             }
         }
@@ -91,72 +306,165 @@ impl Generator {
         chunk
     }
 
-    /// Block at any world position, without building a chunk. Used for chunk borders.
+    /// The chunks of one chunk column that can show a surface, lowest first. Everything below
+    /// them is solid rock and everything above is air, so those chunks need not exist.
+    pub fn surface_chunks(&self, cx: i32, cz: i32) -> Vec<(ChunkPos, Chunk)> {
+        let s = CHUNK_SIZE as i32;
+        let (ox, oz) = (cx * s, cz * s);
+        // One more column on every side: a lower neighbour exposes this column's flank.
+        let wide = CHUNK_SIZE + 2;
+        let columns: Vec<Column> = (0..wide * wide)
+            .map(|i| self.column(ox + (i % wide) as i32 - 1, oz + (i / wide) as i32 - 1))
+            .collect();
+        let trees = self.trees([ox, ox + s - 1], [oz, oz + s - 1]);
+        let low = columns.iter().map(|c| c.height).min().unwrap_or(0);
+        let ground = columns.iter().map(|c| c.height).max().unwrap_or(0).max(-1);
+        let high = trees.iter().map(|t| t.foot[1] + t.trunk + 1).fold(ground, i32::max);
+        (low.div_euclid(s)..=high.div_euclid(s))
+            .map(|y| {
+                let pos = ChunkPos::new(cx, y, cz);
+                (pos, self.fill(pos, |x, z| columns[(z + 1) * wide + x + 1], &trees))
+            })
+            .collect()
+    }
+
+    /// Any single chunk.
+    pub fn chunk(&self, pos: ChunkPos) -> Chunk {
+        let s = CHUNK_SIZE as i32;
+        let [ox, _, oz] = pos.origin();
+        let trees = self.trees([ox, ox + s - 1], [oz, oz + s - 1]);
+        self.fill(pos, |x, z| self.column(ox + x as i32, oz + z as i32), &trees)
+    }
+
+    /// Block at any world position, without building a chunk.
     pub fn block(&self, x: i32, y: i32, z: i32) -> Block {
-        self.block_at(x, y, z, self.height(x, z))
+        match self.ground(x, y, z, &self.column(x, z)) {
+            Block::Air => {
+                self.trees([x, x], [z, z]).iter().find_map(|t| t.block(x, y, z)).unwrap_or_default()
+            }
+            b => b,
+        }
+    }
+
+    /// A friendly place to start: gentle land close to a river, near the origin.
+    pub fn start(&self) -> [i32; 2] {
+        (0..200i32)
+            .flat_map(|r| (-r..=r).flat_map(move |a| [[a, -r], [a, r], [-r, a], [r, a]]))
+            .map(|p| p.map(|v| v * 12))
+            .find(|&[x, z]| {
+                (12.0..22.0).contains(&self.shore(x, z))
+                    && matches!(self.column(x, z).biome, Biome::Steppe | Biome::Forest)
+                    && self.block(x, self.height(x, z) + 1, z) == Block::Air
+            })
+            .unwrap_or_default()
     }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::collections::HashSet;
+
+    fn cells() -> impl Iterator<Item = [usize; 3]> {
+        (0..CHUNK_SIZE)
+            .flat_map(|y| (0..CHUNK_SIZE).flat_map(move |z| (0..CHUNK_SIZE).map(move |x| [x, y, z])))
+    }
 
     #[test]
-    fn same_seed_same_chunk() {
-        let g = Generator::new(99);
-        let a = g.chunk(ChunkPos::new(2, 0, -3));
-        let b = g.chunk(ChunkPos::new(2, 0, -3));
-        for y in 0..CHUNK_SIZE {
-            for z in 0..CHUNK_SIZE {
-                for x in 0..CHUNK_SIZE {
-                    assert_eq!(a.get(x, y, z), b.get(x, y, z));
+    fn chunks_match_block_lookup_including_trees() {
+        let g = Generator::new(5, 0);
+        let mut seen = HashSet::new();
+        for (cx, cz) in [(0, 0), (-9, 4), (13, -7)] {
+            for (pos, c) in g.surface_chunks(cx, cz) {
+                let [ox, oy, oz] = pos.origin();
+                let again = g.chunk(pos);
+                for [x, y, z] in cells() {
+                    assert_eq!(c.get(x, y, z), again.get(x, y, z));
+                    if (x + z * 3) % 7 == 0 {
+                        assert_eq!(c.get(x, y, z), g.block(ox + x as i32, oy + y as i32, oz + z as i32));
+                    }
+                    seen.insert(c.get(x, y, z));
                 }
             }
+        }
+        assert!(
+            seen.contains(&Block::Wood) || seen.contains(&Block::Cactus),
+            "no tree in the sample: {seen:?}"
+        );
+    }
+
+    #[test]
+    fn beyond_the_surface_chunks_is_only_rock_and_air() {
+        let g = Generator::new(8, 0);
+        for (cx, cz) in [(3, 3), (-20, 11)] {
+            let chunks = g.surface_chunks(cx, cz);
+            let (low, high) = (chunks[0].0.y, chunks[chunks.len() - 1].0.y);
+            let above = g.chunk(ChunkPos::new(cx, high + 1, cz));
+            let below = g.chunk(ChunkPos::new(cx, low - 1, cz));
+            assert!(above.is_empty());
+            assert!(cells().all(|[x, y, z]| below.get(x, y, z).is_solid()));
         }
     }
 
     #[test]
-    fn chunk_matches_block_lookup() {
-        let g = Generator::new(5);
-        let pos = ChunkPos::new(-1, 0, 1);
-        let c = g.chunk(pos);
-        let [ox, oy, oz] = pos.origin();
-        for y in 0..CHUNK_SIZE {
-            for z in (0..CHUNK_SIZE).step_by(3) {
-                for x in (0..CHUNK_SIZE).step_by(5) {
-                    let w = g.block(ox + x as i32, oy + y as i32, oz + z as i32);
-                    assert_eq!(c.get(x, y, z), w);
+    fn water_is_the_same_in_every_world_and_at_height_zero() {
+        let (a, b) = (Generator::new(4, 0), Generator::new(4, 3));
+        let (mut water, mut land_differs) = (0, false);
+        for i in 0..160 {
+            for k in 0..160 {
+                let (x, z) = (i * 11 - 700, k * 11 - 500);
+                let (ca, cb) = (a.column(x, z), b.column(x, z));
+                assert_eq!(ca.biome == Biome::River, cb.biome == Biome::River);
+                if ca.biome == Biome::River {
+                    water += 1;
+                    assert_eq!(ca.height, cb.height);
+                    assert_eq!(a.block(x, -1, z), Block::Water);
+                    assert_eq!(a.block(x, 0, z), Block::Air);
+                } else {
+                    assert!((-1..=MAX_HEIGHT).contains(&ca.height));
+                    land_differs |= ca.height != cb.height;
                 }
             }
         }
+        assert!(water > 100 && land_differs);
     }
 
     #[test]
-    fn heights_in_band_and_bottom_is_solid() {
-        let g = Generator::new(1);
-        for i in -200..200 {
-            let h = g.height(i * 7, i * -3);
-            assert!((MIN_HEIGHT..=MAX_HEIGHT).contains(&h));
+    fn home_has_five_biomes_and_far_worlds_add_new_ones() {
+        let biomes = |world: i32| -> HashSet<Biome> {
+            let g = Generator::new(1234, world);
+            (0..10_000).map(|i| g.column((i % 100) * 120, (i / 100) * 120).biome).collect()
+        };
+        let home = biomes(0);
+        for b in [Biome::Steppe, Biome::Forest, Biome::Mountains, Biome::Snow, Biome::Desert] {
+            assert!(home.contains(&b), "{b:?} missing at home");
         }
-        assert_eq!(g.block(5, 0, 5), Block::Bedrock);
-        assert!(g.chunk(ChunkPos::new(0, 4, 0)).is_empty());
+        assert!(!home.contains(&Biome::Ice) && !home.contains(&Biome::Ash));
+        assert!(biomes(-3).contains(&Biome::Ice));
+        assert!(biomes(3).contains(&Biome::Ash));
     }
 
     #[test]
     fn layers_from_top_to_bottom() {
-        let g = Generator::new(1);
-        let mut seen = std::collections::HashSet::new();
+        let g = Generator::new(1, 0);
+        let mut seen = HashSet::new();
         for x in 0..64 {
-            let h = g.height(x, 7);
-            let top = g.block(x, h, 7);
-            assert!(matches!(top, Block::Grass | Block::Sand | Block::Snow));
-            assert!(matches!(g.block(x, h - 1, 7), Block::Dirt | Block::Sand));
-            for y in 0..h {
+            for y in BEDROCK_Y..=g.height(x, 7) {
                 seen.insert(g.block(x, y, 7));
             }
+            assert_eq!(g.block(x, BEDROCK_Y, 7), Block::Bedrock);
         }
-        for b in [Block::Stone, Block::Slate, Block::Granite, Block::Gravel, Block::Bedrock] {
+        for b in [Block::Stone, Block::Slate, Block::Granite, Block::Gravel] {
             assert!(seen.contains(&b), "{b:?} never generated");
+        }
+    }
+
+    #[test]
+    fn start_is_dry_land_near_water() {
+        for seed in 0..5 {
+            let g = Generator::new(seed, 0);
+            let [x, z] = g.start();
+            assert!((12.0..22.0).contains(&g.shore(x, z)), "seed {seed}");
         }
     }
 }

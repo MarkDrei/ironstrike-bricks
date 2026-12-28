@@ -4,13 +4,15 @@
 use std::f32::consts::TAU;
 
 use bevy::light::{CascadeShadowConfigBuilder, NotShadowCaster};
-use bevy::pbr::DistanceFog;
+use bevy::pbr::{DistanceFog, FogFalloff};
 use bevy::prelude::*;
+use bricks_world::CHUNK_SIZE;
 
 use crate::config::Settings;
 use crate::gfx::Graphics;
 use crate::player::MainCamera;
 use crate::testhook::SimClock;
+use crate::world::Blocks;
 
 /// Real seconds for one full day.
 pub const DAY_SECONDS: f32 = 600.0;
@@ -53,9 +55,9 @@ fn spawn(
     commands.spawn((
         DirectionalLight::default(),
         CascadeShadowConfigBuilder {
-            num_cascades: 3,
+            num_cascades: 4,
             first_cascade_far_bound: 16.0,
-            maximum_distance: 120.0,
+            maximum_distance: 240.0,
             ..default()
         }
         .build(),
@@ -127,6 +129,7 @@ fn update(
     keys: Res<ButtonInput<KeyCode>>,
     settings: Res<Settings>,
     gfx: Res<Graphics>,
+    blocks: Res<Blocks>,
     mut day: ResMut<DayTime>,
     mut meshes: ResMut<Assets<Mesh>>,
     mut ambient: ResMut<GlobalAmbientLight>,
@@ -174,7 +177,13 @@ fn update(
     }
     // Distant terrain fades into the sky behind it.
     let ahead = cam.forward().with_y(0.0).normalize_or_zero();
+    let view = (gfx.view_chunks() * CHUNK_SIZE as i32) as f32;
     fog.color = rgb(sky_color(ahead, sun));
+    fog.falloff = FogFalloff::Linear { start: view * 0.55, end: view * 0.95 };
+    if blocks.water_depth(cam.translation.to_array()) > 0.0 {
+        fog.color = rgb(Vec3::new(0.03, 0.16, 0.24) * (0.15 + 0.85 * daylight));
+        fog.falloff = FogFalloff::Linear { start: 0.0, end: 22.0 };
+    }
 
     ambient.brightness = 50.0 + 600.0 * daylight;
     ambient.color = rgb(Vec3::new(0.45, 0.55, 1.0)
