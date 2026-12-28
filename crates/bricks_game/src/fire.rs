@@ -6,12 +6,16 @@ use bricks_world::Generator;
 use bricks_world::noise::value2;
 
 use crate::config::Settings;
+use crate::player::MainCamera;
+use crate::sky::{DayTime, sun_direction};
 use crate::testhook::SimClock;
 use crate::world::world_center;
 
 /// Fire spots relative to the start point, in blocks (x, z).
 const SPOTS: [(i32, i32); 3] = [(-5, -6), (3, -9), (-2, -15)];
 const LUMENS: f32 = 400_000.0;
+/// Fires cast shadows only this close to the camera (six shadow renders per fire and frame).
+const SHADOW_DISTANCE: f32 = 40.0;
 
 #[derive(Component)]
 struct Flicker {
@@ -93,11 +97,16 @@ fn spawn(
 
 fn flicker(
     clock: Res<SimClock>,
-    mut lights: Query<(&Flicker, &mut PointLight, &mut Transform), Without<Flame>>,
+    day: Res<DayTime>,
+    camera: Single<&GlobalTransform, With<MainCamera>>,
+    mut lights: Query<(&Flicker, &mut PointLight, &mut Transform, &GlobalTransform), Without<Flame>>,
     mut flames: Query<(&Flame, &mut Transform), Without<Flicker>>,
 ) {
     let t = clock.seconds;
-    for (f, mut light, mut tf) in &mut lights {
+    // In full daylight a fire's shadows are invisible anyway.
+    let dim = sun_direction(day.hours).y < 0.35;
+    for (f, mut light, mut tf, at) in &mut lights {
+        light.shadow_maps_enabled = dim && at.translation().distance(camera.translation()) < SHADOW_DISTANCE;
         // Slow breathing plus fast crackle.
         let n = 0.6 * value2(f.seed, t * 5.0, 0.5) + 0.4 * value2(f.seed + 7, t * 17.0, 0.5);
         light.intensity = LUMENS * (0.55 + 0.7 * n);

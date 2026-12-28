@@ -63,7 +63,9 @@ block-building games, but our own). Web version plus a Windows download. Single 
 
 ## Testability
 - Test mode: `?test&seed=N&step=manual` (web) or `--test --seed N` (native); `view=player`, `fly`,
-  `touch` (show overlay) for other test images. Fixed seed, camera path
+  `touch` (show overlay), `cam=x,y,z,yaw,pitch`, `time=HH`, `lapse=N` for other test images.
+- `capture.cjs video --cuts 'q1;q2'` renders several views side by side (240 frames at 640x360: ~4 min).
+  Never run more than three game pages at once: they take all cores of the shared VPS. Fixed seed, camera path
   driven by a simulated clock with fixed steps; HUD hides the FPS number. The page title reports
   `bricks frame= step= stepframe= ready= chunks=`; `window.__bricksStep` advances manual steps.
 - `scripts/fetch-web.sh` downloads the latest web build from CI; `scripts/capture.cjs` makes

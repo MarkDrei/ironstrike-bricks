@@ -31,7 +31,7 @@ if (!['shot', 'video', 'e2e'].includes(mode) || !webdir || !out) {
 const opt = {};
 for (let i = 0; i < rest.length; i += 2) opt[rest[i].replace(/^--/, '')] = rest[i + 1];
 const seed = opt.seed || '1234';
-const [w, h] = (opt.size || ({ shot: '1280x720', video: '854x480', e2e: '640x360' }[mode])).split('x').map(Number);
+const [w, h] = (opt.size || ({ shot: '1280x720', video: '854x480', e2e: '320x180' }[mode])).split('x').map(Number);
 
 const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.wasm': 'application/wasm' };
 
@@ -84,7 +84,12 @@ const check = (ok, what, s) => {
   if (!ok) throw new Error(`FAILED: ${what} ${JSON.stringify(s)}`);
   console.log('ok:', what);
 };
-const run = async (page, n) => { await stepTo(page, (await state(page)).step + n); return state(page); };
+// Take n steps and return the state after the last one (no need to wait for its picture).
+const run = async (page, n) => {
+  const step = (await state(page)).step + n;
+  await page.evaluate((v) => { window.__bricksStep = v; }, step);
+  return waitFor(page, `step ${step}`, (s) => s.step === step);
+};
 
 async function e2eMove(page) {
   const run_ = (n) => run(page, n);
@@ -152,8 +157,10 @@ async function e2eMine(page) {
     const open = async (query) => {
       const page = await browser.newPage({ viewport: { width: w, height: h }, hasTouch: mode === 'e2e' });
       page.on('console', (m) => {
-        if (m.type() === 'error') errors++;
-        if (['error', 'warning'].includes(m.type())) console.log(`[${m.type()}]`, m.text());
+        // Bevy logs its errors as plain console lines that start with "%cERROR".
+        const error = m.type() === 'error' || m.text().startsWith('%cERROR');
+        if (error) errors++;
+        if (error || m.type() === 'warning') console.log(`[${m.type()}]`, m.text().slice(0, 500));
       });
       page.on('pageerror', (e) => {
         if (!e.message.includes('Using exceptions for control flow')) errors++;
@@ -181,14 +188,23 @@ async function e2eMine(page) {
       const frames = [];
       const render = async (n) => {
         const page = await open(cuts[n]);
-        const list = [];
-        for (let i = 1; i <= perCut; i++) {
-          await stepTo(page, i);
-          // Playwright's ffmpeg only decodes MJPEG, so frames go in as high-quality JPEG.
-          list.push(await page.screenshot({ type: 'jpeg', quality: 92 }));
-        }
+        // Take one step per rendered frame and copy the canvas right after it (screenshots would
+        // cost several extra frames each). JPEG, because Playwright's ffmpeg only decodes MJPEG.
+        frames[n] = await page.evaluate((count) => new Promise((ok) => {
+          const canvas = document.getElementById('bricks');
+          const list = [];
+          const raf = window.requestAnimationFrame.bind(window);
+          window.requestAnimationFrame = (draw) => raf((t) => {
+            if (list.length === count) return;
+            const before = window.__bricksStep || 0;
+            window.__bricksStep = before + 1;
+            draw(t);
+            if (document.title.includes(` step=${before + 1} `)) list.push(canvas.toDataURL('image/jpeg', 0.92));
+            else window.__bricksStep = before; // no game frame in this callback
+            if (list.length === count) ok(list);
+          });
+        }), perCut);
         await page.close();
-        frames[n] = list;
       };
       // Three pages at a time: more would not fit next to the other services on the VPS.
       let next = 0;
@@ -198,7 +214,7 @@ async function e2eMine(page) {
         '-c:v', 'mjpeg', '-i', 'pipe:0', '-c:v', 'libvpx-vp9', '-b:v', '2M', '-deadline', 'realtime', '-cpu-used', '8', out],
       { stdio: ['pipe', 'inherit', 'inherit'] });
       ff.stdin.on('error', () => {});
-      ff.stdin.end(Buffer.concat(frames.flat()));
+      ff.stdin.end(Buffer.concat(frames.flat().map((f) => Buffer.from(f.split(',')[1], 'base64'))));
       const code = await new Promise((ok) => ff.on('close', ok));
       if (code !== 0) throw new Error('ffmpeg exit ' + code);
     }
