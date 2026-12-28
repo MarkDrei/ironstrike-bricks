@@ -15,6 +15,7 @@ use crate::player::Mode;
 use crate::shapes::{self, Wood};
 use crate::sky::{DayTime, sun_direction};
 use crate::testhook::SimClock;
+use crate::voice::Voice;
 use crate::world::{Blocks, Travel};
 
 /// One tries to appear this often.
@@ -155,6 +156,7 @@ fn live(
     lights: Query<(&GlobalTransform, &InheritedVisibility), With<Flicker>>,
     mut condition: ResMut<Condition>,
     mut console: ResMut<Console>,
+    mut voice: ResMut<Voice>,
     mut travel: Travel,
 ) {
     if clock.dt <= 0.0 {
@@ -178,6 +180,7 @@ fn live(
         condition.eyelids = 1.0;
         travel.go_home();
         console.say("Du schreckst hoch. Es war nur ein boeser Traum ...".into());
+        voice.0 = Some("traum");
     }
 }
 

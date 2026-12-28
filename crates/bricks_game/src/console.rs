@@ -17,6 +17,7 @@ use crate::needs::Condition;
 use crate::shapes::Wood;
 use crate::sky::DayTime;
 use crate::ui::{Clickable, UiClick, capture, release};
+use crate::voice::Voice;
 use crate::world::Travel;
 
 /// Answers stay visible this long after the console closed.
@@ -186,7 +187,7 @@ fn run(
     mut travel: Travel,
     (fire, wood, beasts): (Res<FireParts>, Res<Wood>, Res<BeastParts>),
     mut bag: ResMut<Bag>,
-    mut condition: ResMut<Condition>,
+    (mut condition, mut voice): (ResMut<Condition>, ResMut<Voice>),
 ) {
     let (world, player) = (&travel.blocks.0, &*travel.player);
     let [x, _, z] = player.body.pos;
@@ -235,6 +236,10 @@ fn run(
         Ok(Command::Give(item, n)) => {
             let left = bag.items.add(item, n);
             (format!("{}x {} in der Tasche", n - left, item.name()), true)
+        }
+        Ok(Command::Voice(id)) => {
+            voice.0 = Some(id);
+            (format!("Stimme: {id}"), true)
         }
         Ok(Command::Mining(v)) => {
             mining.factor = v;

@@ -24,10 +24,27 @@ pub enum Command {
     Teleport(f32, Option<f32>, f32),
     /// Go to a parallel world, same place.
     World(i32),
+    /// Speak a text.
+    Voice(&'static str),
 }
 
 /// One word that can follow, with its explanation.
 pub type Choice = (&'static str, &'static str);
+
+/// Recordings in `assets/voice`, texts in `docs/story.md`.
+const VOICES: &[Choice] = &[
+    ("brief_1", "Werkbank"),
+    ("brief_2", "Beeren"),
+    ("brief_3", "Fackeln"),
+    ("brief_4", "Haus und Bett"),
+    ("brief_5", "Boot"),
+    ("brief_6", "andere Welten"),
+    ("faehrmann_1", "erste Begegnung"),
+    ("faehrmann_2", "der mit den Briefen"),
+    ("faehrmann_3", "Weltwechsel"),
+    ("faehrmann_4", "Warnung"),
+    ("traum", "nach dem Tod"),
+];
 
 /// What can follow these complete words. The text has no umlauts (game font).
 fn choices(words: &[&str]) -> Vec<Choice> {
@@ -41,6 +58,7 @@ fn choices(words: &[&str]) -> Vec<Choice> {
             ("respawn", "zum Startpunkt in der Heimat"),
             ("teleport", "zu einem Ort: X Z oder X Y Z"),
             ("world", "in eine andere Welt, 0 = Heimat"),
+            ("voice", "Sprachaufnahme abspielen"),
         ],
         ["spawn"] => &[
             ("boat", "Boot auf das Wasser vor dir"),
@@ -60,6 +78,7 @@ fn choices(words: &[&str]) -> Vec<Choice> {
         ["set", "food"] => &[("0", "hungrig"), ("50", ""), ("100", "satt")],
         ["teleport"] => &[("0 0", "Mitte der Welt"), ("1000 0", "nach Osten"), ("0 1000", "nach Sueden")],
         ["world"] => &[("0", "Heimat"), ("1", ""), ("2", ""), ("-1", ""), ("-2", "")],
+        ["voice"] => VOICES,
         ["set", "time"] => &[("6.5", "Morgen"), ("12", "Mittag"), ("18", "Abend"), ("22", "Nacht")],
         ["set", "timespeed"] => &[("0", "steht"), ("1", "normal"), ("20", ""), ("60", "")],
         ["give", _] => &[("1", ""), ("10", ""), ("99", "")],
@@ -144,6 +163,10 @@ pub fn parse(line: &str) -> Result<Command, String> {
             Ok(n) if (-1000..=1000).contains(&n) => Ok(Command::World(n)),
             _ => Err(format!("{n}: ganze Zahl erwartet, z. B. -1")),
         },
+        ["voice", id] => match VOICES.iter().find(|(v, _)| *v == id) {
+            Some(&(id, _)) => Ok(Command::Voice(id)),
+            None => Err(format!("{id}: keine Aufnahme")),
+        },
         ["set", "food", n] => number(n, 100.0).map(Command::Food),
         ["give", id, n] => {
             let item = Item::from_id(id).ok_or(format!("{id}: kein Gegenstand"))?;
@@ -195,7 +218,7 @@ mod tests {
 
     #[test]
     fn options_follow_the_typing() {
-        assert_eq!(words("/"), ["help", "spawn", "set", "give", "respawn", "teleport", "world"]);
+        assert_eq!(words("/"), ["help", "spawn", "set", "give", "respawn", "teleport", "world", "voice"]);
         assert_eq!(words("/s"), ["spawn", "set"]);
         assert_eq!(words("/spawn "), ["boat", "fire", "slime", "shade", "golem"]);
         assert_eq!(words("/spawn f"), ["fire"]);
@@ -227,6 +250,8 @@ mod tests {
         assert_eq!(parse("/set time 25"), Err("25: Zahl von 0 bis 24 erwartet".into()));
         assert!(parse("/set mining NaN").is_err());
         assert!(parse("/spawn").unwrap_err().contains("boat"));
+        assert_eq!(parse("/voice traum"), Ok(Command::Voice("traum")));
+        assert!(parse("/voice brief_9").is_err());
         assert!(parse("/fly").unwrap_err().contains("unbekannt"));
         assert!(parse("/").is_err());
     }
@@ -245,6 +270,14 @@ mod tests {
             }
         }
         assert!(help().is_ascii());
+    }
+
+    #[test]
+    fn every_voice_has_a_recording() {
+        let folder = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../assets/voice");
+        for (id, _) in VOICES {
+            assert!(folder.join(format!("{id}.ogg")).is_file(), "{id}");
+        }
     }
 
     #[test]

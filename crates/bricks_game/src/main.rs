@@ -24,6 +24,7 @@ mod surface;
 mod testhook;
 mod touch;
 mod ui;
+mod voice;
 mod world;
 
 use bevy::camera::Hdr;
@@ -73,6 +74,7 @@ fn main() {
         save::SavePlugin,
         console::ConsolePlugin,
         pause::PausePlugin,
+        voice::VoicePlugin,
     ))
     .add_systems(Startup, spawn_camera);
     app.run();

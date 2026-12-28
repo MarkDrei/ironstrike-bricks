@@ -114,6 +114,6 @@ noch nicht entschieden.
 | Schiffe | ein Ruderboot, an der Werkbank baubar, Strömung | weitere Typen, Fracht |
 | Parallele Welten | Wechsel im Boot, zum Testen sofort möglich, beliebig viele Welten | Freischalten, Mitnahme-Regeln |
 | Welten unten | Dämmerwald, Moor, drei Gegner, Schwerter, Leben, böser Traum | Zugang, Geschichte, mehr Gegner und Beute |
-| Geschichte | Entwurf der Briefe in `story.md` | Flaschenpost, Quests, Marker, Fährmann, Stimmen |
+| Geschichte | Entwurf der Briefe in `story.md`, erste Aufnahmen (nicht abgenommen): Traum nach dem Tod, der Rest über `/voice` | Flaschenpost, Quests, Marker, Fährmann |
 | Druck durch Klima | nichts | Temperatur, Ausrüstung |
 | Fliegen | immer möglich, zum Testen | Kreativmodus davon trennen |
