@@ -1,0 +1,168 @@
+//! First-person player: walking (with collision, gravity, jump) and flying (free, no collision).
+//! Input comes from [`Controls`], which keyboard/mouse and the touch overlay fill each frame.
+
+use bevy::input::mouse::AccumulatedMouseMotion;
+use bevy::prelude::*;
+use bevy::window::{CursorGrabMode, CursorOptions, PrimaryWindow};
+use bricks_world::physics::{EYE_HEIGHT, WALK_SPEED};
+use bricks_world::{Body, Generator, MoveInput};
+
+use crate::config::Settings;
+use crate::testhook::SimClock;
+use crate::touch::TouchState;
+use crate::world::{Blocks, WorldProgress, world_center};
+
+const FLY_SPEED: f32 = 12.0;
+const FAST_FACTOR: f32 = 3.0;
+const SPRINT_FACTOR: f32 = 1.6;
+const MOUSE_SENSITIVITY: f32 = 0.0025;
+const MAX_PITCH: f32 = 1.54;
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Mode {
+    Walk,
+    Fly,
+}
+
+#[derive(Resource, Debug)]
+pub struct Player {
+    pub body: Body,
+    pub yaw: f32,
+    pub pitch: f32,
+    pub mode: Mode,
+}
+
+/// Wishes of all input devices for this frame.
+#[derive(Resource, Default, Debug)]
+pub struct Controls {
+    /// x = right, y = forward, each -1..1.
+    pub movement: Vec2,
+    /// Radians to turn (x = yaw to the right, y = pitch down).
+    pub look: Vec2,
+    /// Jump while walking, rise while flying.
+    pub up: bool,
+    /// Sink while flying.
+    pub down: bool,
+    pub fast: bool,
+    pub toggle_fly: bool,
+}
+
+#[derive(Component)]
+pub struct MainCamera;
+
+pub struct PlayerPlugin;
+
+impl Plugin for PlayerPlugin {
+    fn build(&self, app: &mut App) {
+        app.init_resource::<Controls>()
+            .add_systems(Startup, spawn_player)
+            .add_systems(PreUpdate, (reset_controls, keyboard_mouse).chain().after(bevy::input::InputSystems))
+            .add_systems(Update, (move_player, place_camera).chain().after(crate::touch::read_touches));
+    }
+}
+
+fn spawn_player(mut commands: Commands, settings: Res<Settings>) {
+    let c = world_center();
+    let (x, z) = (c.x.floor(), c.z.floor());
+    let ground = Generator::new(settings.seed).height(x as i32, z as i32) + 1;
+    commands.insert_resource(Player {
+        body: Body::new([x + 0.5, ground as f32, z + 0.5]),
+        yaw: 0.6,
+        pitch: -0.15,
+        mode: if settings.start_flying { Mode::Fly } else { Mode::Walk },
+    });
+}
+
+fn reset_controls(mut controls: ResMut<Controls>) {
+    *controls = Controls::default();
+}
+
+fn keyboard_mouse(
+    keys: Res<ButtonInput<KeyCode>>,
+    buttons: Res<ButtonInput<MouseButton>>,
+    motion: Res<AccumulatedMouseMotion>,
+    touch: Res<TouchState>,
+    settings: Res<Settings>,
+    mut cursor: Single<&mut CursorOptions, With<PrimaryWindow>>,
+    mut controls: ResMut<Controls>,
+) {
+    let axis = |neg: KeyCode, pos: KeyCode| keys.pressed(pos) as i32 as f32 - keys.pressed(neg) as i32 as f32;
+    controls.movement.x += axis(KeyCode::KeyA, KeyCode::KeyD);
+    controls.movement.y += axis(KeyCode::KeyS, KeyCode::KeyW);
+    controls.up |= keys.pressed(KeyCode::Space);
+    controls.down |= keys.pressed(KeyCode::ShiftLeft) || keys.pressed(KeyCode::ShiftRight);
+    controls.fast |= keys.pressed(KeyCode::ControlLeft);
+    controls.toggle_fly |= keys.just_pressed(KeyCode::KeyF);
+
+    // Touch devices also send emulated mouse events: ignore the mouse there.
+    if touch.seen || settings.orbit_view {
+        return;
+    }
+    if buttons.just_pressed(MouseButton::Left) && cursor.grab_mode == CursorGrabMode::None {
+        cursor.grab_mode = CursorGrabMode::Locked;
+        cursor.visible = false;
+    }
+    if keys.just_pressed(KeyCode::Escape) {
+        cursor.grab_mode = CursorGrabMode::None;
+        cursor.visible = true;
+    }
+    if cursor.grab_mode != CursorGrabMode::None {
+        controls.look += motion.delta * MOUSE_SENSITIVITY;
+    }
+}
+
+fn move_player(
+    mut player: ResMut<Player>,
+    controls: Res<Controls>,
+    clock: Res<SimClock>,
+    blocks: Res<Blocks>,
+    progress: Res<WorldProgress>,
+) {
+    let p = &mut *player;
+    p.yaw -= controls.look.x;
+    p.pitch = (p.pitch - controls.look.y).clamp(-MAX_PITCH, MAX_PITCH);
+    if controls.toggle_fly {
+        p.mode = if p.mode == Mode::Walk { Mode::Fly } else { Mode::Walk };
+        p.body.vel = [0.0; 3];
+    }
+
+    let dt = clock.dt;
+    if dt <= 0.0 {
+        return;
+    }
+    let forward = Vec2::new(-p.yaw.sin(), -p.yaw.cos());
+    let right = Vec2::new(p.yaw.cos(), -p.yaw.sin());
+    let m = controls.movement.clamp_length_max(1.0);
+    let dir = right * m.x + forward * m.y;
+    match p.mode {
+        Mode::Walk => {
+            // Wait for the ground to exist before gravity starts.
+            if !progress.ready() {
+                return;
+            }
+            let speed = WALK_SPEED * if controls.fast { SPRINT_FACTOR } else { 1.0 };
+            let wish = (dir * speed).to_array();
+            p.body.step(MoveInput { wish, jump: controls.up }, dt, &|x, y, z| blocks.solid(x, y, z));
+        }
+        Mode::Fly => {
+            let speed = FLY_SPEED * if controls.fast { FAST_FACTOR } else { 1.0 };
+            let vertical = controls.up as i32 as f32 - controls.down as i32 as f32;
+            let v = Vec3::new(dir.x, vertical, dir.y) * speed * dt;
+            p.body.pos = (Vec3::from_array(p.body.pos) + v).to_array();
+            p.body.on_ground = false;
+        }
+    }
+}
+
+fn place_camera(
+    player: Res<Player>,
+    settings: Res<Settings>,
+    mut cam: Single<&mut Transform, With<MainCamera>>,
+) {
+    if settings.orbit_view {
+        return;
+    }
+    let [x, y, z] = player.body.pos;
+    cam.translation = Vec3::new(x, y + EYE_HEIGHT, z);
+    cam.rotation = Quat::from_euler(EulerRot::YXZ, player.yaw, player.pitch, 0.0);
+}

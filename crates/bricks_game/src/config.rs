@@ -1,5 +1,6 @@
-//! Start settings, from the URL query on the web (`?test&seed=7&step=manual`) or from
-//! command-line arguments natively (`--test --seed 7`).
+//! Start settings, from the URL query on the web (`?test&seed=7&step=manual&view=player&fly`) or
+//! from command-line arguments natively (`--test --seed 7 --view player --fly`).
+//! `test` must come before `view` (it resets the view to orbit).
 
 use bevy::prelude::*;
 
@@ -13,18 +14,38 @@ pub struct Settings {
     pub seed: u64,
     /// Test mode only: time advances only when the page asks for it (frame-by-frame videos).
     pub manual_step: bool,
+    /// Orbit: camera circles the world (default in test mode). Player: first-person control.
+    /// Set with `view=orbit|player`.
+    pub orbit_view: bool,
+    /// Start in fly mode (`fly`).
+    pub start_flying: bool,
+    /// Show the touch overlay from the start (`touch`), e.g. for screenshots.
+    pub touch_ui: bool,
 }
 
 impl Default for Settings {
     fn default() -> Self {
-        Self { test: false, seed: 1234, manual_step: false }
+        Self {
+            test: false,
+            seed: 1234,
+            manual_step: false,
+            orbit_view: false,
+            start_flying: false,
+            touch_ui: false,
+        }
     }
 }
 
 impl Settings {
     fn apply(&mut self, key: &str, value: Option<&str>) {
         match key {
-            "test" => self.test = value.is_none_or(|v| v != "0"),
+            "test" => {
+                self.test = value.is_none_or(|v| v != "0");
+                self.orbit_view = self.test;
+            }
+            "view" => self.orbit_view = value == Some("orbit"),
+            "fly" => self.start_flying = value.is_none_or(|v| v != "0"),
+            "touch" => self.touch_ui = value.is_none_or(|v| v != "0"),
             "seed" => {
                 if let Some(seed) = value.and_then(|v| v.parse().ok()) {
                     self.seed = seed;
@@ -40,7 +61,7 @@ impl Settings {
         let mut s = Self::default();
         let search = web_sys::window().and_then(|w| w.location().search().ok()).unwrap_or_default();
         if let Ok(params) = web_sys::UrlSearchParams::new_with_str(&search) {
-            for key in ["test", "seed", "step"] {
+            for key in ["test", "view", "fly", "touch", "seed", "step"] {
                 if params.has(key) {
                     let v = params.get(key);
                     let v = v.as_deref().filter(|v| !v.is_empty());

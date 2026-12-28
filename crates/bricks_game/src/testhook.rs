@@ -14,6 +14,8 @@ use crate::world::WorldProgress;
 pub struct SimClock {
     /// Seconds of simulated time.
     pub seconds: f32,
+    /// Simulated seconds that passed this frame (0 while a manual test step is pending).
+    pub dt: f32,
     /// Fixed steps taken (test mode).
     pub steps: u64,
     /// App frames so far.
@@ -33,14 +35,18 @@ impl Plugin for TestHookPlugin {
 fn advance_clock(mut clock: ResMut<SimClock>, settings: Res<Settings>, time: Res<Time>) {
     clock.frame += 1;
     if !settings.test {
-        clock.seconds += time.delta_secs();
+        // Clamp long hitches (tab switch, loading) so physics never takes a huge step.
+        clock.dt = time.delta_secs().min(0.05);
+        clock.seconds += clock.dt;
         return;
     }
+    clock.dt = 0.0;
     let want = if settings.manual_step { requested_step().unwrap_or(clock.steps) } else { clock.steps + 1 };
     if want > clock.steps {
         clock.steps += 1;
         clock.step_frame = clock.frame;
         clock.seconds = clock.steps as f32 * TEST_STEP_SECONDS;
+        clock.dt = TEST_STEP_SECONDS;
     }
 }
 

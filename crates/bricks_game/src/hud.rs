@@ -4,6 +4,8 @@ use bevy::diagnostic::{DiagnosticsStore, FrameTimeDiagnosticsPlugin};
 use bevy::prelude::*;
 
 use crate::config::Settings;
+use crate::player::{Mode, Player};
+use crate::touch::TouchState;
 use crate::world::WorldProgress;
 
 #[derive(Component)]
@@ -40,6 +42,8 @@ fn update(
     diagnostics: Res<DiagnosticsStore>,
     progress: Res<WorldProgress>,
     settings: Res<Settings>,
+    player: Res<Player>,
+    touch: Res<TouchState>,
     mut text: Single<&mut Text, With<HudText>>,
 ) {
     // In test mode the FPS number would make screenshots differ, so it is hidden.
@@ -56,7 +60,16 @@ fn update(
         Some(_) => format!("Welt {} Chunks", progress.total),
         None => format!("Lade {}/{}", progress.done, progress.total),
     };
-    let line = format!("{fps} | {load} | Seed {}", settings.seed);
+    let mut line = format!("{fps} | {load} | Seed {}", settings.seed);
+    if !settings.orbit_view {
+        let [x, y, z] = player.body.pos;
+        let mode = if player.mode == Mode::Walk { "Laufen" } else { "Fliegen" };
+        line += &format!("\n{mode} | X {x:.0} Y {y:.1} Z {z:.0}");
+        if !touch.seen {
+            line += "\nKlick: Maus fangen, Esc: loslassen | WASD | Leertaste: Springen/Hoch | F: Fliegen \
+                     | Shift: Runter | Strg: schnell";
+        }
+    }
     if text.0 != line {
         text.0 = line;
     }

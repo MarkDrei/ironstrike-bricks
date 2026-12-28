@@ -4,9 +4,12 @@
 mod config;
 mod hud;
 mod orbit;
+mod player;
 mod testhook;
+mod touch;
 mod world;
 
+use bevy::pbr::{DistanceFog, FogFalloff};
 use bevy::prelude::*;
 use bevy::window::PresentMode;
 
@@ -33,9 +36,30 @@ fn main() {
             ..default()
         }))
         .insert_resource(settings.clone())
-        .add_plugins((testhook::TestHookPlugin, world::WorldPlugin, orbit::OrbitCameraPlugin, hud::HudPlugin))
-        .add_systems(Startup, spawn_light);
+        .add_plugins((
+            testhook::TestHookPlugin,
+            world::WorldPlugin,
+            orbit::OrbitCameraPlugin,
+            player::PlayerPlugin,
+            touch::TouchPlugin,
+            hud::HudPlugin,
+        ))
+        .add_systems(Startup, (spawn_light, spawn_camera));
     app.run();
+}
+
+fn spawn_camera(mut commands: Commands) {
+    commands.spawn((
+        Camera3d::default(),
+        Projection::Perspective(PerspectiveProjection { fov: 70f32.to_radians(), ..default() }),
+        orbit::camera_transform(0.0),
+        DistanceFog {
+            color: Color::srgb(0.53, 0.72, 0.92),
+            falloff: FogFalloff::Linear { start: 120.0, end: 300.0 },
+            ..default()
+        },
+        player::MainCamera,
+    ));
 }
 
 fn spawn_light(mut commands: Commands) {

@@ -30,8 +30,17 @@ block-building games, but our own). Web version plus a Windows download. Single 
 - Performance target is the PC; the phone must be playable for testing (simple touch controls).
 - FPS counter always visible: real speed is only measurable on the user's devices.
 
+## Player and controls (user decisions 2026-12-28)
+- 1 block = 1 m. Jump apex exactly 1.5 m (v = √(2·g·h), gravity integrated exactly), so 1.5-block
+  steps become jumpable later. Physics lives in `bricks_world::physics` with tests.
+- Walk mode (collision, gravity) and fly mode (free, no collision), switchable.
+- PC: WASD, mouse look (click captures the mouse), Space jump/up, Shift down, Ctrl fast, F fly.
+- Phone: landscape, overlay controller: floating stick left, drag right half to look, buttons
+  right (jump/up, down, fly toggle). Fullscreen button locks landscape where supported.
+
 ## Testability
-- Test mode: `?test&seed=N&step=manual` (web) or `--test --seed N` (native). Fixed seed, camera path
+- Test mode: `?test&seed=N&step=manual` (web) or `--test --seed N` (native); `view=player`, `fly`,
+  `touch` (show overlay) for other test images. Fixed seed, camera path
   driven by a simulated clock with fixed steps; HUD hides the FPS number. The page title reports
   `bricks frame= step= stepframe= ready= chunks=`; `window.__bricksStep` advances manual steps.
 - `scripts/fetch-web.sh` downloads the latest web build from CI; `scripts/capture.cjs` makes

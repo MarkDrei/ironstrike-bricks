@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // Screenshots and short videos of the web build on this VPS (headless Chromium, WebGPU via SwiftShader).
 //
-//   node scripts/capture.cjs shot  <webdir> <out.png>  [--seed N] [--at STEP] [--size 1280x720]
+//   node scripts/capture.cjs shot  <webdir> <out.png>  [--seed N] [--at STEP] [--size 1280x720] [--query 'view=player&touch']
 //   node scripts/capture.cjs video <webdir> <out.webm> [--seed N] [--frames 90] [--fps 30] [--size 854x480]
 //
 // <webdir> holds the wasm-bindgen output plus index.html (e.g. from scripts/fetch-web.sh).
@@ -89,7 +89,8 @@ async function stepTo(page, step) {
     const page = await browser.newPage({ viewport: { width: w, height: h } });
     page.on('console', (m) => { if (['error', 'warning'].includes(m.type())) console.log(`[${m.type()}]`, m.text()); });
     page.on('pageerror', (e) => console.log('[pageerror]', e.message));
-    const url = `http://127.0.0.1:${server.address().port}/?test&step=manual&seed=${seed}`;
+    const extra = opt.query ? '&' + opt.query : '';
+    const url = `http://127.0.0.1:${server.address().port}/?test&step=manual&seed=${seed}${extra}`;
     await page.goto(url);
     const ready = await waitFor(page, 'world ready', (s) => s.ready);
     console.log(`ready after ${((Date.now() - started) / 1000).toFixed(1)} s (frame ${ready.frame}, chunks ${ready.chunks})`);

@@ -7,7 +7,7 @@ use bevy::asset::RenderAssetUsages;
 use bevy::mesh::{Indices, PrimitiveTopology};
 use bevy::platform::time::Instant;
 use bevy::prelude::*;
-use bricks_world::{CHUNK_SIZE, ChunkPos, Generator, MeshData, mesh_chunk};
+use bricks_world::{CHUNK_SIZE, ChunkPos, Generator, MeshData, World, mesh_chunk};
 
 use crate::config::Settings;
 
@@ -21,6 +21,22 @@ const FRAME_BUDGET: Duration = Duration::from_millis(8);
 pub fn world_center() -> Vec3 {
     let half = (WORLD_CHUNKS * CHUNK_SIZE as i32) as f32 / 2.0;
     Vec3::new(half, 20.0, half)
+}
+
+/// Block data of all built chunks (for collision now, editing later).
+#[derive(Resource, Default)]
+pub struct Blocks(pub World);
+
+impl Blocks {
+    /// Whether a block cell stops the player. Below the world and outside its square area count as
+    /// solid (invisible walls), above the built chunks as air.
+    pub fn solid(&self, x: i32, y: i32, z: i32) -> bool {
+        let size = WORLD_CHUNKS * CHUNK_SIZE as i32;
+        if y < 0 || x < 0 || z < 0 || x >= size || z >= size {
+            return true;
+        }
+        self.0.block(x, y, z).is_some_and(|b| b.is_solid())
+    }
 }
 
 #[derive(Resource, Default, Debug)]
@@ -48,7 +64,10 @@ pub struct WorldPlugin;
 
 impl Plugin for WorldPlugin {
     fn build(&self, app: &mut App) {
-        app.init_resource::<WorldProgress>().add_systems(Startup, setup).add_systems(Update, build_chunks);
+        app.init_resource::<WorldProgress>()
+            .init_resource::<Blocks>()
+            .add_systems(Startup, setup)
+            .add_systems(Update, build_chunks);
     }
 }
 
@@ -89,6 +108,7 @@ fn build_chunks(
     mut queue: ResMut<BuildQueue>,
     mut meshes: ResMut<Assets<Mesh>>,
     mut progress: ResMut<WorldProgress>,
+    mut blocks: ResMut<Blocks>,
     settings: Res<Settings>,
     time: Res<Time<Real>>,
 ) {
@@ -110,6 +130,7 @@ fn build_chunks(
                 Name::new(format!("chunk {} {} {}", pos.x, pos.y, pos.z)),
             ));
         }
+        blocks.0.insert(pos, chunk);
         progress.done += 1;
         built += 1;
     }

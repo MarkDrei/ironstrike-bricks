@@ -8,8 +8,12 @@ pub mod chunk;
 pub mod generate;
 pub mod mesh;
 pub mod noise;
+pub mod physics;
+pub mod store;
 
 pub use block::Block;
 pub use chunk::{CHUNK_SIZE, Chunk, ChunkPos};
 pub use generate::Generator;
 pub use mesh::{MeshData, mesh_chunk};
+pub use physics::{Body, MoveInput};
+pub use store::World;

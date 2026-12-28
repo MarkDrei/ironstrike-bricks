@@ -10,13 +10,29 @@
   #msg { position: fixed; inset: 0; display: flex; align-items: center; justify-content: center; flex-direction: column;
          color: #fff; text-shadow: 0 1px 3px #0008; font-size: 18px; text-align: center; padding: 1em; pointer-events: none; }
   #msg a { color: #fff; pointer-events: auto; }
+  /* Touch devices: fullscreen button and a hint to hold the phone sideways. */
+  #fs, #rotate { display: none; position: fixed; color: #fff; font-size: 14px; background: #0006; border: 0;
+                 border-radius: 6px; padding: 6px 10px; }
+  #fs { top: 6px; right: 6px; }
+  #rotate { bottom: 40%; left: 50%; transform: translateX(-50%); pointer-events: none; }
+  @media (pointer: coarse) { #fs { display: block; } }
+  @media (pointer: coarse) and (orientation: portrait) { #rotate { display: block; } }
+  :fullscreen #fs { display: none; }
 </style>
 </head>
 <body>
 <canvas id="bricks"></canvas>
 <div id="msg">Lade Ironstrike Bricks …</div>
+<button id="fs">Vollbild</button>
+<div id="rotate">Bitte quer halten</div>
 <script type="module">
   const msg = document.getElementById('msg');
+  document.getElementById('fs').addEventListener('click', async () => {
+    try {
+      await document.documentElement.requestFullscreen();
+      await screen.orientation?.lock?.('landscape');
+    } catch (e) { console.warn('fullscreen/orientation:', e); }
+  });
   const fail = (text) => { msg.innerHTML = text; window.__bricksError = text; };
   if (!navigator.gpu) {
     fail('Dieser Browser unterstützt kein WebGPU.<br>Bitte aktuelles Chrome, Edge oder Safari verwenden ' +
