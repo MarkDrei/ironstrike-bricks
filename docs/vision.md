@@ -9,6 +9,10 @@ noch nicht entschieden.
 - [M] Trotzdem gibt es Fortschritt, der über Craften hinausgeht.
 - [M] Schönes Licht ist ein Kernmerkmal. Die höchste Grafikstufe wird nie für schwache Geräte verschlechtert.
 
+- [M] Es gibt sanften Druck durch die Umgebung. Er kann hart werden und Biome ohne passende Ausrüstung fast
+  unbewohnbar machen (zu kalt, zu heiß, ...).
+- [M] Fliegen gibt es im eigentlichen Spiel nicht, nur zum Testen oder in einem Kreativmodus.
+
 ## Bewohner (Vorbild Terraria)
 - [M] Wer passenden Wohnraum baut, bekommt neue Bewohner. Sie tauchen von selbst auf.
 - [M] Sie tragen mehr bei als Händler.
@@ -16,6 +20,7 @@ noch nicht entschieden.
   Gärtnerin (Pflanzen wachsen, Setzlinge), Laternenmacher (neue Lichtquellen), Kartograf (zeigt Orte).
 - [V] Wohnraum-Regel: geschlossener Raum, Tür, Licht, Mindestgröße. Dazu je Bewohner ein Wunsch
   (Material, Aussicht, Höhe, Nähe zu Wasser).
+- [M] Eine einzige Siedlung oder mehrere Heimaten: beides geht. Wer mehrere hat, muss gegebenenfalls reisen.
 - [V] Zufriedene Bewohner bauen selbst sichtbar am Ort weiter oder helfen beim Abbau.
 
 ## Biome (Vorbild Valheim)
@@ -27,12 +32,39 @@ noch nicht entschieden.
   und Material des vorigen Bioms (Wärmelampe, Laterne, Brücke).
 - [V] A und B ergänzen sich: B bringt einen hinein, A ist das Ziel dort.
 
+## Wasser und Flüsse
+- [M] Wasser gibt es vor allem als Flüsse. Sie fließen immer nach Süden, sind netzartig verteilt, verzweigen
+  sich und kommen wieder zusammen. Jede Richtung kommt vor, außer direkt Ost-West.
+- [M] Alle Flüsse liegen auf Höhe null.
+- [M] Das Land zwischen den Flüssen (Karree) hat eine Mindest- und eine Höchstgröße. Ein Karree kann auch ganz
+  mit Wasser gefüllt sein, dann in allen Welten.
+- [M] Reisen zu Wasser ist besonders attraktiv. Schiffe bauen ist ein zentrales Element, auch für Fracht.
+- [V] Umsetzung: verzerrtes Rautengitter, dessen Kanten nach Südwesten, Süden und Südosten laufen. Aus dem Seed
+  an jeder Stelle einzeln berechenbar, also auch für eine endlose Welt.
+- [V] Strömung: nach Süden geht es leicht, nach Norden braucht es Ruder, Segel oder später einen Antrieb.
+
+## Parallele Welten (Vorbild "The Long World")
+- [M] Es gibt parallele Welten. Beim Wechsel bleiben die XYZ-Koordinaten erhalten.
+- [M] Wechseln geht nur auf dem Wasser, damit niemand in einer Wand oder über einem Abgrund landet. Das Wasser
+  liegt in allen Welten eines Seeds an der gleichen Stelle.
+- [M] Der Wechsel muss erst freigeschaltet werden.
+- [M] Mitnehmen kann man nur bestimmtes Material (anfangs z. B. nur Holz). Bewohner, Gegenstände oder Ähnliches
+  lockern das mit der Zeit.
+- [V] Nur natürliches Wasser zählt, eigene Kanäle nicht. Steht drüben etwas im Fluss (Brücke, Schiff), ist der
+  Wechsel an dieser Stelle gesperrt.
+- [V] Die Welten sind durchnummeriert, je weiter weg, desto extremer das Klima.
+
 ## Offene Fragen
 1. Was macht man in den ersten 30 Minuten?
-2. Eine große zusammenhängende Welt oder getrennte Inseln/Regionen je Biom?
-3. Gibt es Druck (Hunger, Kälte, Nacht) oder gar keinen?
-4. Ein Heimatdorf oder in jedem Biom eine eigene Siedlung?
-5. Fliegen: von Anfang an, oder später freigeschaltet?
+2. Liegen die Biome nebeneinander in einer Welt, in verschiedenen Welten oder beides?
+3. Wie viele Welten: wenige von Hand geprägte oder beliebig viele erzeugte?
+4. Schiffe: aus Blöcken frei gebaut oder feste Bautypen mit Ausbaustufen?
+
+## Folgen für die Technik
+- Flüsse hängen nur vom Seed ab, das Land von Seed und Weltnummer.
+- Ein Spielstand merkt sich Änderungen je Welt und Chunk. Im RAM liegt nur die aktuelle Welt.
+- Ändert sich der Generator, passen alte Spielstände nicht mehr. Flüsse und Weltgröße kommen deshalb vor dem
+  Speichern.
 
 ## Stand gegen Vision (2026-12-28)
 | Baustein | Stand | Es fehlt |
@@ -42,4 +74,9 @@ noch nicht entschieden.
 | Speichern | nur entworfen | nötig, bevor Fortschritt Sinn hat |
 | Biome | nur Oberflächen (Gras, Sand, Schnee) | eigene Regionen, Pflanzen, Grenzen |
 | Bewohner | nichts | Raumerkennung, Figuren, Wünsche |
-| Welt | 192 × 192 m, fest | größer oder endlos |
+| Welt | 192 × 192 m, fest | endlos |
+| Wasser und Flüsse | nichts | Flussnetz, Wasser darstellen, Schwimmen |
+| Schiffe | nichts | Bauen, Fahren, Fracht |
+| Parallele Welten | nichts | Weltnummer im Generator, Wechsel, Mitnahme-Regeln |
+| Druck durch Klima | nichts | Temperatur, Ausrüstung |
+| Fliegen | immer möglich, zum Testen | Kreativmodus davon trennen |
