@@ -5,6 +5,7 @@ use bevy::prelude::*;
 
 use crate::config::Settings;
 use crate::player::{Mode, Player};
+use crate::save::SaveState;
 use crate::sky::DayTime;
 use crate::touch::TouchState;
 use crate::world::{Blocks, WorldProgress};
@@ -47,6 +48,7 @@ fn update(
     touch: Res<TouchState>,
     day: Res<DayTime>,
     blocks: Res<Blocks>,
+    save: Res<SaveState>,
     time: Res<Time<Real>>,
     mut text: Single<&mut Text, With<HudText>>,
 ) {
@@ -65,7 +67,10 @@ fn update(
         None => format!("lade {}/{}", progress.done, progress.total),
     };
     let (h, m) = (day.hours as u32, (day.hours.fract() * 60.0) as u32);
-    let mut line = format!("{fps} | {h:02}:{m:02} Uhr | {load} | Seed {}", settings.seed);
+    let mut line = format!("{fps} | {h:02}:{m:02} Uhr | {load} | Seed {}", blocks.0.generator.seed);
+    if save.failed {
+        line += " | Speichern geht nicht!";
+    }
     if !settings.orbit_view {
         let [x, y, z] = player.body.pos;
         let biome = blocks.0.generator.column(x.floor() as i32, z.floor() as i32).biome.name();

@@ -51,7 +51,7 @@ function parseTitle(t) {
   for (const part of t.split(' ').slice(1)) { const [k, v] = part.split('='); m[k] = v; }
   return { frame: +m.frame, step: +m.step, stepframe: +m.stepframe, ready: m.ready === '1', chunks: m.chunks,
     pos: (m.pos || '').split(',').map(Number), mode: m.mode, broken: +m.broken,
-    placed: +m.placed, block: +m.block, gfx: m.gfx };
+    placed: +m.placed, block: +m.block, gfx: m.gfx, saves: +m.saves };
 }
 
 async function state(page) {
@@ -185,6 +185,30 @@ const grab = (page, count) => page.evaluate((count) => new Promise((ok) => {
   });
 }), count);
 
+async function e2eSave(page, load) {
+  const run_ = (n) => run(page, n);
+  await page.focus('#bricks');
+  await page.keyboard.down('KeyW');
+  await run_(20);
+  await page.keyboard.up('KeyW');
+  const cdp = await page.context().newCDPSession(page);
+  await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: w / 2, y: h * 0.8 }] });
+  await run_(2);
+  await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+  const before = await run_(34);
+  check(before.placed === 1 && before.saves > 0, 'saves a second after building', before);
+  const text = () => page.evaluate(() => localStorage.getItem('welt-1234'));
+  const edits = (t) => t.split('\n').filter((l) => l.startsWith('edits')).join();
+  const saved = await text();
+  await load();
+  const after = await run(page, 1);
+  check(Math.hypot(after.pos[0] - before.pos[0], after.pos[2] - before.pos[2]) < 0.2, 'reload keeps the position', after);
+  await page.evaluate(() => localStorage.removeItem('welt-1234'));
+  const again = await run(page, 310);
+  check(again.saves > 0 && edits(saved).length > 10 && edits(await text()) === edits(saved),
+    'reload keeps the blocks', again);
+}
+
 async function e2eSwim(page) {
   const run_ = (n) => run(page, n);
   await page.focus('#bricks');
@@ -222,8 +246,11 @@ async function e2eSwim(page) {
         if (!e.message.includes('Using exceptions for control flow')) errors++;
         console.log('[pageerror]', e.message);
       });
-      await page.goto(`http://127.0.0.1:${server.address().port}/?test&step=manual&seed=${seed}&${query}`);
-      await waitFor(page, 'world ready', (s) => s.ready);
+      page.load = async () => {
+        await page.goto(`http://127.0.0.1:${server.address().port}/?test&step=manual&seed=${seed}&${query}`);
+        await waitFor(page, 'world ready', (s) => s.ready);
+      };
+      await page.load();
       console.log(`ready after ${((Date.now() - started) / 1000).toFixed(1)} s`);
       return page;
     };
@@ -234,13 +261,14 @@ async function e2eSwim(page) {
         [e2eBuild, 'view=player&gfx=20002'],
         [e2eMove, 'view=player&gfx=22112'],
         [e2eMine, 'view=player&gfx=22112'],
+        [e2eSave, 'view=player&gfx=22112&save'],
         [e2eSwim, `view=player&gfx=22112&cam=${RIVER},0,0`],
       ];
       const worker = async () => {
         while (parts.length) {
           const [part, query] = parts.shift();
           const page = await open(query);
-          await part(page);
+          await part(page, page.load);
           await page.close();
         }
       };

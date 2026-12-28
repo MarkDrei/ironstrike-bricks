@@ -64,15 +64,14 @@ noch nicht entschieden.
 ## Folgen für die Technik
 - Flüsse hängen nur vom Seed ab, das Land von Seed und Weltnummer.
 - Ein Spielstand merkt sich Änderungen je Welt und Chunk. Im RAM liegt nur die aktuelle Welt.
-- Ändert sich der Generator, passen alte Spielstände nicht mehr. Flüsse und Weltgröße kommen deshalb vor dem
-  Speichern.
+- [M] Alte Spielstände dürfen vorerst verloren gehen, der Generator darf sich also noch ändern.
 
 ## Stand gegen Vision (2026-12-28)
 | Baustein | Stand | Es fehlt |
 |---|---|---|
 | Abbauen und Bauen | vorhanden, Vorrat unbegrenzt | Inventar, Holz, Glas, Türen, Formen |
 | Licht | Tag/Nacht, Feuer als Deko | Lichtquellen zum Setzen |
-| Speichern | nur entworfen | nötig, bevor Fortschritt Sinn hat |
+| Speichern | automatisch, je Seed ein Spielstand | Neue Welt aus dem Spiel heraus starten |
 | Biome | Steppe, Wald, Berge, Schneeland, Sandmeer; in fernen Welten Eisfeld und Aschenland | Inhalt, Hürden |
 | Bewohner | nichts | Raumerkennung, Figuren, Wünsche |
 | Welt | endlos | |

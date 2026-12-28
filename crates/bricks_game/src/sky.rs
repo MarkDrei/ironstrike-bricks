@@ -11,6 +11,7 @@ use bricks_world::CHUNK_SIZE;
 use crate::config::Settings;
 use crate::gfx::Graphics;
 use crate::player::MainCamera;
+use crate::save::Loaded;
 use crate::testhook::SimClock;
 use crate::world::Blocks;
 
@@ -48,10 +49,11 @@ impl Plugin for SkyPlugin {
 fn spawn(
     mut commands: Commands,
     settings: Res<Settings>,
+    loaded: Res<Loaded>,
     mut meshes: ResMut<Assets<Mesh>>,
     mut materials: ResMut<Assets<StandardMaterial>>,
 ) {
-    commands.insert_resource(DayTime { hours: settings.start_hour });
+    commands.insert_resource(DayTime { hours: settings.start_hour.or(loaded.0.hours).unwrap_or(7.0) });
     commands.spawn((
         DirectionalLight::default(),
         CascadeShadowConfigBuilder {

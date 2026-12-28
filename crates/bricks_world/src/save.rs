@@ -1,0 +1,130 @@
+//! Save format: text lines "key values". Unknown keys are skipped and missing ones keep their
+//! default, so newer versions can add lines and still read old saves. The terrain is not saved, it
+//! follows from the seed; only changed blocks are, 4 characters each.
+
+use std::collections::{BTreeMap, HashMap};
+use std::fmt::Write;
+use std::str::FromStr;
+
+use crate::store::ChunkEdits;
+use crate::{Block, ChunkPos};
+
+/// Changes per parallel world and chunk.
+pub type Edits = BTreeMap<i32, HashMap<ChunkPos, ChunkEdits>>;
+
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Save {
+    pub seed: u64,
+    /// Parallel world the player is in.
+    pub world: i32,
+    /// Feet position, yaw, pitch.
+    pub player: Option<[f32; 5]>,
+    pub hours: Option<f32>,
+}
+
+const DIGITS: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+
+impl Save {
+    pub fn write(&self, edits: &Edits) -> String {
+        let mut out = format!("bricks 1\nseed {}\nworld {}\n", self.seed, self.world);
+        let mut floats = |key: &str, values: &[f32]| {
+            out += key;
+            for v in values {
+                let _ = write!(out, " {v}");
+            }
+            out.push('\n');
+        };
+        if let Some(p) = &self.player {
+            floats("player", p);
+        }
+        if let Some(h) = self.hours {
+            floats("hours", &[h]);
+        }
+        for (world, chunks) in edits {
+            for (p, blocks) in chunks {
+                let _ = write!(out, "edits {world} {} {} {} ", p.x, p.y, p.z);
+                for (&i, &b) in blocks {
+                    let v = (i as u32) << 8 | b as u32;
+                    out.extend([18, 12, 6, 0].map(|s| DIGITS[(v >> s) as usize & 63] as char));
+                }
+                out.push('\n');
+            }
+        }
+        out
+    }
+
+    /// `None` if this is not a save or a damaged one.
+    pub fn read(text: &str) -> Option<(Save, Edits)> {
+        let mut lines = text.lines();
+        if lines.next()? != "bricks 1" {
+            return None;
+        }
+        let (mut save, mut edits) = (Save::default(), Edits::new());
+        for line in lines {
+            let (key, rest) = line.split_once(' ')?;
+            match key {
+                "seed" => save.seed = rest.parse().ok()?,
+                "world" => save.world = rest.parse().ok()?,
+                "player" => save.player = Some(numbers(rest)?),
+                "hours" => save.hours = Some(rest.parse().ok()?),
+                "edits" => {
+                    let (place, blocks) = rest.rsplit_once(' ')?;
+                    let [world, x, y, z] = numbers(place)?;
+                    let chunk = edits.entry(world).or_default().entry(ChunkPos::new(x, y, z)).or_default();
+                    for four in blocks.as_bytes().chunks(4) {
+                        let v = four.iter().try_fold(0u32, |v, c| {
+                            Some(v << 6 | DIGITS.iter().position(|d| d == c)? as u32)
+                        })?;
+                        if four.len() < 4 || v >> 8 >= 1 << 15 {
+                            return None;
+                        }
+                        chunk.insert((v >> 8) as u16, Block::from_number(v as u8)?);
+                    }
+                }
+                _ => {}
+            }
+        }
+        Some((save, edits))
+    }
+}
+
+/// Exactly N numbers separated by spaces.
+fn numbers<T: FromStr, const N: usize>(text: &str) -> Option<[T; N]> {
+    let v: Option<Vec<T>> = text.split(' ').map(|n| n.parse().ok()).collect();
+    v?.try_into().ok()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn example() -> (Save, Edits) {
+        let save = Save {
+            seed: u64::MAX - 5,
+            world: -2,
+            player: Some([1.5, -0.25, 100_000.1, 0.6, -0.15]),
+            hours: Some(13.37),
+        };
+        let mut edits = Edits::new();
+        let blocks = ChunkEdits::from([(0, Block::Air), (32767, Block::Ash), (4242, Block::Wood)]);
+        edits.entry(-2).or_default().insert(ChunkPos::new(-7, -2, 9), blocks);
+        edits.entry(0).or_default().insert(ChunkPos::new(0, 4, 0), ChunkEdits::from([(77, Block::Water)]));
+        (save, edits)
+    }
+
+    #[test]
+    fn round_trip() {
+        let (save, edits) = example();
+        assert_eq!(Save::read(&save.write(&edits)), Some((save, edits)));
+    }
+
+    #[test]
+    fn unknown_lines_are_skipped_and_damage_is_noticed() {
+        let (save, edits) = example();
+        let text = save.write(&edits);
+        assert_eq!(Save::read(&(text.clone() + "airship 1 2 3\n")), Some((save, edits)));
+        assert_eq!(Save::read(""), None);
+        assert_eq!(Save::read("something else"), None);
+        assert_eq!(Save::read(&text[..text.len() - 2]), None);
+    }
+}

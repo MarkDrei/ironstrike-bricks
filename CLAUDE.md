@@ -64,9 +64,11 @@ features and keep its status table current; brainstorm open points with the user
 - `world.rs`: columns load around the player (8 ms per frame), dropped 2 chunks beyond the view distance.
 - RAM: 1 byte per block; chunks of one block type are `Chunk::Uniform`. View 8 chunks: ~400 chunks, ~13 MB.
 - Mesher joins equal unshaded faces into rows (about a quarter fewer quads).
-- Saving (not built yet): the terrain is deterministic from the seed, so a save is the seed plus the
-  changed blocks only: per chunk a list of (local index u16, block u8) = 3 bytes per edit, compressed.
-  Upgrade to 4-bit palettes per chunk only if RAM becomes a problem in the endless world.
+- Saving (`bricks_world::save` format, `save.rs` in the game): seed, world number, player, time and changed
+  blocks only (4 characters each), as text lines; new keys can be added freely. Saved 1 s after a block
+  change, otherwise every 10 s; localStorage key `welt` (or `welt-N` with `seed=N`), Windows: file next to the
+  exe. Test mode only saves with `save`. Old saves may be lost for now (user decision 2026-12-28), so the
+  generator can change freely.
 
 ## Lighting
 - Day/night (`sky.rs`, 10 min per day, T fast-forwards, `time=` sets the start hour): one
@@ -80,7 +82,7 @@ features and keep its status table current; brainstorm open points with the user
   saved choice, so screenshots and videos always show full graphics; `gfx=22112` overrides, `menu` opens it.
 - Pixel 7 at full graphics near the fires: ~15 FPS (user, 2026-12-28).
 - Bevy's built-in font has no umlauts: avoid them in game text, or add a font.
-- The choice is kept in localStorage (web) or `grafik.txt` next to the exe (Windows).
+- The choice is kept in localStorage (web) or `gfx.txt` next to the exe (Windows).
 
 ## Testability
 - Test mode: `?test&seed=N&step=manual` (web) or `--test --seed N` (native); `view=player`, `fly`,

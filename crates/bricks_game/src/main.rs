@@ -9,6 +9,7 @@ mod hud;
 mod mining;
 mod orbit;
 mod player;
+mod save;
 mod sky;
 mod testhook;
 mod touch;
@@ -49,6 +50,7 @@ fn main() {
         gfx::GraphicsPlugin,
         hotbar::HotbarPlugin,
         hud::HudPlugin,
+        save::SavePlugin,
     ))
     .add_systems(Startup, spawn_camera);
     app.run();

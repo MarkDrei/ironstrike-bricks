@@ -9,6 +9,7 @@ use bevy::window::{CursorGrabMode, CursorOptions, PrimaryWindow};
 
 use crate::config::Settings;
 use crate::player::MainCamera;
+use crate::save::{load, store};
 use crate::ui::{Clickable, UiClick};
 
 // The built-in font has no umlauts.
@@ -67,7 +68,7 @@ pub struct GraphicsPlugin;
 impl Plugin for GraphicsPlugin {
     fn build(&self, app: &mut App) {
         let settings = app.world().resource::<Settings>();
-        let saved = if settings.test { None } else { load() };
+        let saved = if settings.test { None } else { load("gfx") };
         let levels = parse(&settings.gfx.clone().or(saved).unwrap_or_default());
         let open = settings.menu;
         app.insert_resource(Graphics { levels, open })
@@ -159,7 +160,7 @@ fn menu(
         if click.0 == Some(e) {
             gfx.levels[i] = (gfx.levels[i] + 1) % options.len();
             if !settings.test {
-                save(&gfx.levels.map(|l| l.to_string()).concat());
+                store("gfx", &gfx.levels.map(|l| l.to_string()).concat());
             }
         }
         text.set_if_neq(Text::new(format!("{name}: {}", options[gfx.levels[i]])));
@@ -211,39 +212,5 @@ fn apply(
     }
     for old in &upscalers {
         commands.entity(old).despawn();
-    }
-}
-
-#[cfg(target_arch = "wasm32")]
-fn storage() -> Option<web_sys::Storage> {
-    web_sys::window()?.local_storage().ok()?
-}
-
-#[cfg(target_arch = "wasm32")]
-fn load() -> Option<String> {
-    storage()?.get_item("gfx").ok()?
-}
-
-#[cfg(target_arch = "wasm32")]
-fn save(levels: &str) {
-    // Private browsing may refuse storage; the choice then lasts until the page closes.
-    let _ = storage().map(|s| s.set_item("gfx", levels));
-}
-
-/// Next to the program, so the unzipped game stays self-contained.
-#[cfg(not(target_arch = "wasm32"))]
-fn file() -> Option<std::path::PathBuf> {
-    Some(std::env::current_exe().ok()?.with_file_name("grafik.txt"))
-}
-
-#[cfg(not(target_arch = "wasm32"))]
-fn load() -> Option<String> {
-    std::fs::read_to_string(file()?).ok()
-}
-
-#[cfg(not(target_arch = "wasm32"))]
-fn save(levels: &str) {
-    if let Some(Err(e)) = file().map(|f| std::fs::write(f, levels)) {
-        warn!("could not save graphics options: {e}");
     }
 }

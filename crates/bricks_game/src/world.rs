@@ -14,6 +14,7 @@ use bricks_world::{Block, CHUNK_SIZE, ChunkPos, Generator, MeshData, World, mesh
 use crate::config::Settings;
 use crate::gfx::Graphics;
 use crate::player::Player;
+use crate::save::{Loaded, load_game};
 
 /// Time spent on building per frame before handing back to rendering.
 const FRAME_BUDGET: Duration = Duration::from_millis(8);
@@ -81,11 +82,15 @@ pub struct WorldPlugin;
 
 impl Plugin for WorldPlugin {
     fn build(&self, app: &mut App) {
-        let generator = Generator::new(app.world().resource::<Settings>().seed, 0);
-        let [x, z] = generator.start();
-        let y = generator.height(x, z) + 1;
+        let (save, edits) = load_game(app.world().resource::<Settings>());
+        let home = Generator::new(save.seed, 0);
+        let [x, z] = home.start();
+        let y = home.height(x, z) + 1;
+        let mut world = World::new(Generator::new(save.seed, save.world));
+        world.edits = edits;
         app.init_resource::<WorldProgress>()
-            .insert_resource(Blocks(World::new(generator)))
+            .insert_resource(Blocks(world))
+            .insert_resource(Loaded(save))
             .insert_resource(Start(Vec3::new(x as f32 + 0.5, y as f32, z as f32 + 0.5)))
             .add_systems(Startup, setup)
             .add_systems(Update, build_chunks);

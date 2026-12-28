@@ -1,6 +1,7 @@
 use std::collections::{HashMap, VecDeque};
 
 use crate::generate::{BEDROCK_Y, MAX_LAYER, MIN_LAYER};
+use crate::save::Edits;
 use crate::{Block, CHUNK_SIZE, Chunk, ChunkPos, Generator};
 
 /// Changed blocks of one chunk: local index (see [`Chunk`]) to block.
@@ -13,13 +14,19 @@ pub struct World {
     /// Loaded chunk columns with the layer of their lowest surface. Chunks that were left out are
     /// rock below that layer and air above.
     columns: HashMap<[i32; 2], i32>,
-    /// Kept when chunks are unloaded; this is what a save needs.
-    pub edits: HashMap<ChunkPos, ChunkEdits>,
+    /// Of all parallel worlds. Kept when chunks are unloaded; this is what a save needs.
+    pub edits: Edits,
+    /// Counts block changes, to notice when to save.
+    pub changes: u64,
 }
 
 impl World {
     pub fn new(generator: Generator) -> Self {
-        Self { generator, chunks: HashMap::new(), columns: HashMap::new(), edits: HashMap::new() }
+        Self { generator, chunks: HashMap::new(), columns: HashMap::new(), edits: Edits::new(), changes: 0 }
+    }
+
+    fn chunk_edits(&self, pos: ChunkPos) -> Option<&ChunkEdits> {
+        self.edits.get(&self.generator.world)?.get(&pos)
     }
 
     pub fn is_loaded(&self, column: [i32; 2]) -> bool {
@@ -35,7 +42,7 @@ impl World {
         }
         for y in MIN_LAYER..=MAX_LAYER {
             let pos = ChunkPos::new(cx, y, cz);
-            if self.edits.contains_key(&pos) {
+            if self.chunk_edits(pos).is_some() {
                 self.ensure(pos);
             }
         }
@@ -53,7 +60,7 @@ impl World {
     }
 
     fn insert(&mut self, pos: ChunkPos, mut chunk: Chunk) {
-        for (&i, &b) in self.edits.get(&pos).into_iter().flatten() {
+        for (&i, &b) in self.chunk_edits(pos).into_iter().flatten() {
             let [x, y, z] = Chunk::local(i as usize);
             chunk.set(x, y, z, b);
         }
@@ -92,7 +99,9 @@ impl World {
         self.ensure(pos);
         let Some(chunk) = self.chunks.get_mut(&pos) else { return false };
         chunk.set(lx, ly, lz, block);
-        self.edits.entry(pos).or_default().insert(Chunk::index(lx, ly, lz) as u16, block);
+        self.changes += 1;
+        let edits = self.edits.entry(self.generator.world).or_default();
+        edits.entry(pos).or_default().insert(Chunk::index(lx, ly, lz) as u16, block);
         true
     }
 

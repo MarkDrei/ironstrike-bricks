@@ -8,6 +8,7 @@ use bricks_world::physics::{EYE_HEIGHT, SWIM_FACTOR, WALK_SPEED};
 use bricks_world::{Body, MoveInput};
 
 use crate::config::Settings;
+use crate::save::Loaded;
 use crate::testhook::SimClock;
 use crate::touch::TouchState;
 use crate::ui::{UiClick, ui_click};
@@ -82,9 +83,9 @@ impl Plugin for PlayerPlugin {
     }
 }
 
-fn spawn_player(mut commands: Commands, settings: Res<Settings>, start: Res<Start>) {
+fn spawn_player(mut commands: Commands, settings: Res<Settings>, start: Res<Start>, loaded: Res<Loaded>) {
     let s = start.0;
-    let [cx, cy, cz, yaw, pitch] = settings.cam.unwrap_or([s.x, s.y, s.z, 0.6, -0.15]);
+    let [cx, cy, cz, yaw, pitch] = settings.cam.or(loaded.0.player).unwrap_or([s.x, s.y, s.z, 0.6, -0.15]);
     let fly = settings.start_flying || settings.cam.is_some();
     commands.insert_resource(Player {
         body: Body::new([cx, cy, cz]),

@@ -10,6 +10,7 @@ pub mod mesh;
 pub mod noise;
 pub mod physics;
 pub mod river;
+pub mod save;
 pub mod store;
 
 pub use block::Block;

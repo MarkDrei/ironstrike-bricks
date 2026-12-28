@@ -28,6 +28,32 @@ pub enum Block {
 }
 
 impl Block {
+    /// The block with this number, the reverse of `block as u8`.
+    pub fn from_number(n: u8) -> Option<Block> {
+        const ALL: [Block; 19] = [
+            Block::Air,
+            Block::Grass,
+            Block::Dirt,
+            Block::Stone,
+            Block::Sand,
+            Block::Snow,
+            Block::Gravel,
+            Block::Granite,
+            Block::Slate,
+            Block::Bedrock,
+            Block::Water,
+            Block::DryGrass,
+            Block::Wood,
+            Block::Leaves,
+            Block::Needles,
+            Block::Cactus,
+            Block::Sandstone,
+            Block::Ice,
+            Block::Ash,
+        ];
+        ALL.get(n as usize).copied()
+    }
+
     /// Whether the block fills its cell and hides the faces of its neighbours.
     pub fn is_solid(self) -> bool {
         !matches!(self, Block::Air | Block::Water)
@@ -111,6 +137,13 @@ fn srgb_to_linear(c: f32) -> f32 {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn numbers_round_trip() {
+        let all: Vec<Block> = (0..=255).map_while(Block::from_number).collect();
+        assert_eq!(all.last(), Some(&Block::Ash), "add new blocks to from_number");
+        assert!(all.iter().enumerate().all(|(i, &b)| b as usize == i));
+    }
 
     #[test]
     fn air_is_not_solid() {
