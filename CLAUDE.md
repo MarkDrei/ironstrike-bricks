@@ -1,6 +1,6 @@
-# Ironstrike Bricks – project notes
+# Ironstrike Bricks
 
-Lasting decisions and working rules (from the project brief, 2026-12-28).
+Lasting decisions and working rules for this repo (project brief of 2026-12-28, plus later user decisions).
 
 ## Goal
 A block-world game in Rust: a very large, procedurally generated world of blocks (in the spirit of
@@ -16,8 +16,9 @@ block-building games, but our own). Web version plus a Windows download. Single 
 - Full Bevy builds (web, Windows) run in GitHub Actions, not here. Locally only: `cargo test -p bricks_world`
   and at most `cargo check -j2 --target wasm32-unknown-unknown` for the game. Rust is in `~/.cargo` (rustup).
   Clean `target/` when it grows; close browsers and servers after each test.
-- The repo is private: Actions minutes are limited. Use caching, avoid needless runs (docs/scripts
-  changes do not trigger CI). Windows is cross-compiled on Linux (x86_64-pc-windows-gnu).
+- The repo is public (user decision 2026-12-28), so standard Actions runners are free. Still use caching
+  and avoid needless runs (docs/scripts changes do not trigger CI). Windows is cross-compiled on Linux
+  (x86_64-pc-windows-gnu). Nothing secret belongs in the repo.
 
 ## Architecture
 - `crates/bricks_world`: blocks, chunks, generation, meshing. **No Bevy dependency** – testable alone,
@@ -44,7 +45,8 @@ block-building games, but our own). Web version plus a Windows download. Single 
 - `.github/workflows/ci.yml` on main: test → web + Windows builds → publish to `deploy`
   (`permissions: contents: write`). Files must stay < 100 MB.
 - Windows download: `site/download/ironstrike-bricks-windows.zip`.
-- Force-pushing `deploy` (one fresh commit per publish) needs the user's approval. Never force-push main.
+- Each publish replaces `deploy` with one fresh orphan commit (force-push, approved by the user
+  2026-12-28) so binaries do not pile up. Never force-push main.
 - Platform (`~/clones/config`) belongs to the Orchestrator session; message it for changes there.
   Deploy logs: `~/clones/config/logs/`.
 

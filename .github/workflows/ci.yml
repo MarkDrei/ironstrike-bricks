@@ -5,7 +5,7 @@ name: CI
 on:
   push:
     branches: [main]
-    paths-ignore: ["**.md", "doc/**", "scripts/**"]
+    paths-ignore: ["**.md", "scripts/**"]
   workflow_dispatch:
 
 concurrency:
@@ -112,11 +112,13 @@ jobs:
           echo "${GITHUB_SHA}" > deploy/site/version.txt
           find deploy/site -type f -size +95M -print -exec false {} + || { echo "file too large for GitHub"; exit 1; }
           du -ah deploy/site
-      - name: Commit and push
+      # One fresh commit without history replaces the branch, so binaries do not pile up.
+      - name: Commit and force-push
         working-directory: deploy
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git checkout -q --orphan publish
           git add -A
           git commit -q -m "Publish ${GITHUB_SHA::7}" -m "From ${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID}"
-          git push origin HEAD:deploy
+          git push --force origin HEAD:deploy

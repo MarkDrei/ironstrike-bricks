@@ -6,4 +6,4 @@ Block-world game in Rust (Bevy shell, engine-free world crate). Web (WebGPU) and
 - `crates/bricks_game` – Bevy app
 - `web/` – page for the wasm build
 - `scripts/` – screenshots/videos on the VPS
-- `doc/PROJECT.md` – goals, rules, roadmap
+- `CLAUDE.md` – goals, rules, roadmap
