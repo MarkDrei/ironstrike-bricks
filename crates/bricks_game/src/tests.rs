@@ -652,7 +652,7 @@ fn talk(g: &mut Game) -> String {
 
 #[test]
 fn marla_moves_in_wishes_and_trades() {
-    let query = "save&seed=4713";
+    let query = "save&seed=4714";
     let mut g = building_site(query);
     let [x, y, z] = furnished(&mut g, &[]);
     assert!(g.get::<Residents>().0.is_empty(), "it is dark");
@@ -695,7 +695,7 @@ fn marla_moves_in_wishes_and_trades() {
     let world = g.app.world_mut();
     assert_eq!(world.query::<&Neighbour>().iter(world).count(), 0);
     assert!(g.get::<Residents>().0[0].away);
-    std::fs::remove_file(std::env::current_exe().unwrap().with_file_name("welt-4713.txt")).unwrap();
+    std::fs::remove_file(std::env::current_exe().unwrap().with_file_name("welt-4714.txt")).unwrap();
 }
 
 #[test]

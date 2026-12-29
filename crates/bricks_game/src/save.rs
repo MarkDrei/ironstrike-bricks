@@ -259,7 +259,10 @@ fn names() -> Vec<String> {
 /// Folders with saves: where new ones go, then next to the program, where older versions put them.
 #[cfg(not(target_arch = "wasm32"))]
 fn folders() -> Vec<std::path::PathBuf> {
-    let own = std::env::var_os("APPDATA").map(|d| std::path::Path::new(&d).join("Ironstrike Bricks"));
+    // Tests stay away from real saves.
+    let own = std::env::var_os("APPDATA")
+        .filter(|_| !cfg!(test))
+        .map(|d| std::path::Path::new(&d).join("Ironstrike Bricks"));
     let program = std::env::current_exe().ok().and_then(|p| Some(p.parent()?.to_owned()));
     own.into_iter().chain(program).collect()
 }
