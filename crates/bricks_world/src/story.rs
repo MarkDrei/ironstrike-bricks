@@ -263,7 +263,6 @@ pub fn house(generator: &Generator) -> Vec<([i32; 3], Block)> {
     let inside = [
         ([5, 1, 1], Block::BedHead),
         ([5, 1, 2], Block::BedFoot),
-        ([1, 1, 1], Block::Workbench),
         ([6, 3, 3], Block::Torch),
         ([2, 1, 4], Block::Planks),
     ];
@@ -343,6 +342,8 @@ mod tests {
             assert!((x - sx as f32).hypot(z - sz as f32) < 190.0, "seed {seed} ferryman: {x} {z}");
             let house = house(&g);
             assert!(house.iter().all(|([_, y, _], _)| *y >= 0), "seed {seed}: {:?}", house_place(&g));
+            // Building the first one is a task.
+            assert!(house.iter().all(|(_, b)| *b != Block::Workbench));
             assert!(house.len() < 1200, "seed {seed}: {} blocks", house.len());
         }
     }
