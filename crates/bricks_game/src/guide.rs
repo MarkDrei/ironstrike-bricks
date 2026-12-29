@@ -7,6 +7,7 @@ use bevy::asset::RenderAssetUsages;
 use bevy::light::NotShadowCaster;
 use bevy::mesh::{Indices, PrimitiveTopology};
 use bevy::prelude::*;
+use bricks_world::story::Goal;
 
 use crate::config::Settings;
 use crate::gfx::Graphics;
@@ -27,6 +28,8 @@ const EVERY: f32 = 8.0;
 const AHEAD: f32 = 15.0;
 /// The pillar disappears this close to the place.
 const NEAR: f32 = 5.0;
+/// The ferryman is seen from further away, and the light would go right through him.
+const NEAR_FERRYMAN: f32 = 14.0;
 
 #[derive(Component)]
 struct Compass;
@@ -221,7 +224,9 @@ fn pillar(
     let eye = camera.translation();
     let place = goal(&tale, &blocks).filter(|_| gfx.guide() == 0 && !settings.orbit_view);
     let far = place.map_or(0.0, |p| p.distance(eye.xz()));
-    let now = if far > NEAR { Visibility::Inherited } else { Visibility::Hidden };
+    let ferryman = tale.quest().is_some_and(|q| q.goal == Goal::Ferryman);
+    let near = if ferryman { NEAR_FERRYMAN } else { NEAR };
+    let now = if far > near { Visibility::Inherited } else { Visibility::Hidden };
     visible.set_if_neq(now);
     ring_visible.set_if_neq(now);
     let Some(p) = place else { return };
@@ -229,7 +234,7 @@ fn pillar(
     let foot = Vec3::new(p.x, ground.max(0) as f32 + 0.08, p.y);
     let to = eye - foot;
     // Slim nearby, never thinner than a few pixels far away.
-    let grow = ((far - NEAR) / 8.0).clamp(0.0, 1.0);
+    let grow = ((far - near) / 8.0).clamp(0.0, 1.0);
     let width = (0.9 + 0.012 * far) * grow * (1.0 + 0.08 * (clock.seconds * 1.7).sin());
     *tf = Transform::from_translation(foot)
         .with_rotation(Quat::from_rotation_y(to.x.atan2(to.z)))

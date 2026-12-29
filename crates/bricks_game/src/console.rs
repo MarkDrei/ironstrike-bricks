@@ -222,7 +222,7 @@ fn run(
             (format!("Satt: {v}"), true)
         }
         Ok(Command::Story(n)) => {
-            tale.story = Story { found: n, done: (1 << n) - 1, visited: false };
+            tale.story = Story { found: n, done: (1 << n) - 1, ..default() };
             (format!("{n} Briefe gefunden"), true)
         }
         Ok(Command::SpawnCreature(kind)) => {

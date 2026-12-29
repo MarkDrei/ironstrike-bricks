@@ -7,7 +7,7 @@
 //! pos=<x>,<y>,<z> mode=<Walk|Fly|Boat> world=<n> broken=<n> placed=<n> block=<slot> gfx=<levels> saves=<n> boat=<0|1>
 //! bag=<slot:item:count>,... open=<0|1>
 //! food=<0-100> unease=<0-100> hours=<0-24> life=<0-100> beasts=<n> letters=<found>
-//! reading=<0|1> place=<x>,<z of the current task>`. In test mode `window.__bricksUi` is a JSON text with the
+//! talks=<times the ferryman spoke> reading=<0|1> place=<x>,<z of the current task>`. In test mode `window.__bricksUi` is a JSON text with the
 //! position of every visible named button.
 
 use bevy::prelude::*;
@@ -108,7 +108,7 @@ fn report(
     #[cfg(target_arch = "wasm32")]
     if let Some(doc) = web_sys::window().and_then(|w| w.document()) {
         doc.set_title(&format!(
-            "bricks frame={} step={} stepframe={} ready={} chunks={}/{} pos={:.3},{:.3},{:.3} mode={:?} world={} broken={} placed={} block={} gfx={} saves={} boat={} bag={} open={} food={:.1} unease={:.1} hours={:.2} life={:.1} beasts={} letters={} reading={} place={:.1},{:.1}",
+            "bricks frame={} step={} stepframe={} ready={} chunks={}/{} pos={:.3},{:.3},{:.3} mode={:?} world={} broken={} placed={} block={} gfx={} saves={} boat={} bag={} open={} food={:.1} unease={:.1} hours={:.2} life={:.1} beasts={} letters={} talks={} reading={} place={:.1},{:.1}",
             clock.frame,
             clock.steps,
             clock.step_frame,
@@ -134,6 +134,7 @@ fn report(
             condition.needs.life,
             beasts.iter().len(),
             tale.story.found,
+            tale.story.talks,
             tale.open() as u8,
             place[0],
             place[1]

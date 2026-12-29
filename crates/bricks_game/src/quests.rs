@@ -6,7 +6,7 @@ use bevy::text::FontWeight;
 use bevy::window::{CursorOptions, PrimaryWindow};
 use bricks_world::Story;
 use bricks_world::sound::Sound;
-use bricks_world::story::{Deed, LETTERS, Quest, bottle_place, text};
+use bricks_world::story::{Deed, Goal, LETTERS, Quest, bottle_place, text};
 
 use crate::boat::Ship;
 use crate::config::Settings;
@@ -143,21 +143,22 @@ fn tell(
         let near = |[px, pz]: [f32; 2]| (px - x).hypot(pz - z) < REACH;
         // The places are known from the last frame.
         if *known == Some(tale.story) {
-            let bottle = tale.story.bottle();
-            for (i, quest) in tale.quests.iter().enumerate().filter(|(_, q)| q.place.is_some_and(near)) {
-                match bottle {
-                    Some(n) if i == 0 => {
+            for quest in tale.quests.iter().filter(|q| q.place.is_some_and(near)) {
+                match quest.goal {
+                    Goal::Bottle => {
+                        let n = tale.story.found;
                         tale.story.found += 1;
                         sounds.play(Sound::Pick);
                         // Reading stops the mouse from turning the view.
                         tale.recapture |= tale.page.is_none() && release(&mut cursor);
                         tale.page = Some(Page::Letter(n));
                     }
-                    _ => {
-                        debug!("visited: {}", quest.title);
+                    Goal::House => {
                         tale.story.visited = true;
                         console.say("Hier hat jemand gewohnt. Das Bett ist noch gemacht.".into());
                     }
+                    // He speaks for himself.
+                    Goal::Ferryman | Goal::Task => {}
                 }
             }
         }

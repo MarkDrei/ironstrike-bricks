@@ -5,6 +5,7 @@ mod beasts;
 mod boat;
 mod config;
 mod console;
+mod ferryman;
 mod fire;
 mod gfx;
 mod guide;
@@ -65,6 +66,7 @@ fn main() {
         mining::MiningPlugin,
         sky::SkyPlugin,
         fire::FirePlugin,
+        ferryman::FerrymanPlugin,
         surface::SurfacePlugin,
     ))
     .add_plugins((

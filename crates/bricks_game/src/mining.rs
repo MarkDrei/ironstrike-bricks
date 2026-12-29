@@ -16,6 +16,7 @@ use crate::beasts::{Beast, Fading};
 use crate::boat::Ship;
 use crate::config::Settings;
 use crate::console::Console;
+use crate::ferryman::Ferryman;
 use crate::hotbar::Hotbar;
 use crate::inventory::Bag;
 use crate::needs::Condition;
@@ -60,6 +61,7 @@ struct Hands<'w, 's> {
     sounds: ResMut<'w, Sounds>,
     tale: ResMut<'w, Tale>,
     condition: ResMut<'w, Condition>,
+    ferryman: ResMut<'w, Ferryman>,
     day: ResMut<'w, DayTime>,
     beasts: Query<'w, 's, (Entity, &'static mut Beast)>,
     cursor: Single<'w, 's, &'static mut CursorOptions, With<PrimaryWindow>>,
@@ -161,6 +163,11 @@ fn mine(
         None if pc => Some((cam_tf.translation(), *cam_tf.forward())),
         None => None,
     };
+    let used = hands.controls.place || hands.controls.tap_at.is_some();
+    if used && ray.is_some_and(|(o, d)| hands.ferryman.is_aimed(o, d)) {
+        hands.ferryman.asked = true;
+        return;
+    }
     // A creature in reach comes before the blocks behind it.
     state.rest = (state.rest - clock.dt).max(0.0);
     let foe = ray.and_then(|(o, d)| {
@@ -190,7 +197,7 @@ fn mine(
     let mining = hands.controls.mine || hands.controls.hold_at.is_some();
     state.working = mining && target.is_some();
 
-    if hands.controls.place || hands.controls.tap_at.is_some() {
+    if used {
         use_item(&mut hands, hit, &mut blocks.0, &mut terrain, &mut state);
     }
 

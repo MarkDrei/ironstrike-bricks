@@ -85,6 +85,9 @@ pub const LETTERS: [Letter; 6] = [
     },
 ];
 
+/// What the ferryman says, one after the other.
+pub const TALKS: [&str; 4] = ["faehrmann_1", "faehrmann_2", "faehrmann_3", "faehrmann_4"];
+
 /// The words of a section of `docs/story.md`.
 pub fn text(id: &str) -> String {
     let section = TEXTS.split("\n### ").find(|s| s.lines().next() == Some(id)).unwrap_or_default();
@@ -101,11 +104,23 @@ pub struct Story {
     pub done: u32,
     /// The writer's house was visited.
     pub visited: bool,
+    /// How often the ferryman spoke.
+    pub talks: u32,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Goal {
+    Bottle,
+    Ferryman,
+    House,
+    /// The task of a letter.
+    Task,
 }
 
 /// Something to do, with the place where it is, if there is one.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Quest {
+    pub goal: Goal,
     pub title: String,
     /// x and z in the home world.
     pub place: Option<[f32; 2]>,
@@ -131,6 +146,11 @@ impl Story {
         self.found > 0 && self.done & 1 << (self.found - 1) == 0
     }
 
+    /// He comes to those who have rowed a boat after the letter about it.
+    pub fn ferryman(&self) -> bool {
+        self.found >= 5 && self.done & 1 << 4 != 0
+    }
+
     /// Recipes are learnt from letters; those in no letter are known from the start.
     pub fn knows(&self, recipe: &Recipe) -> bool {
         LETTERS.iter().position(|l| l.teaches.contains(&recipe.result)).is_none_or(|i| i < self.found)
@@ -142,13 +162,25 @@ impl Story {
         if let Some(n) = self.bottle() {
             let title =
                 if n == 0 { "Sieh nach, was da am Ufer glitzert" } else { "Finde die nächste Flaschenpost" };
-            all.push(Quest { title: title.into(), place: Some(bottle_place(generator, n)) });
-        } else if self.task_open() {
-            all.push(Quest { title: LETTERS[self.found - 1].task.into(), place: None });
+            let place = Some(bottle_place(generator, n));
+            all.push(Quest { goal: Goal::Bottle, title: title.into(), place });
+        }
+        if self.ferryman() && (self.talks as usize) < TALKS.len() {
+            let title = if self.talks == 0 {
+                "Triff in der Dämmerung den Fährmann"
+            } else {
+                "Hör dem Fährmann weiter zu"
+            };
+            let place = Some(ferryman_place(generator));
+            all.push(Quest { goal: Goal::Ferryman, title: title.into(), place });
+        }
+        if self.task_open() {
+            all.push(Quest { goal: Goal::Task, title: LETTERS[self.found - 1].task.into(), place: None });
         }
         if self.found >= 4 && !self.visited {
             let [x, _, z] = house_place(generator);
             all.push(Quest {
+                goal: Goal::House,
                 title: "Besuche das Haus flussabwärts".into(),
                 place: Some([x as f32 + 3.5, z as f32 + 3.0]),
             });
@@ -162,6 +194,12 @@ pub fn bottle_place(generator: &Generator, n: usize) -> [f32; 2] {
     let [x, z] = generator.start();
     let place = nearest([x, z + 8 + 22 * n as i32], |x, z| (-2.5..-0.8).contains(&generator.shore(x, z)));
     place.map(|v| v as f32 + 0.5)
+}
+
+/// Where the ferryman waits: near the house, on deep water but within earshot of the bank.
+pub fn ferryman_place(generator: &Generator) -> [f32; 2] {
+    let [x, z] = generator.start();
+    nearest([x, z + 105], |x, z| (-6.0..-4.0).contains(&generator.shore(x, z))).map(|v| v as f32 + 0.5)
 }
 
 /// Closest place to a point that fits.
@@ -245,6 +283,7 @@ mod tests {
             let t = text(l.id);
             assert!(t.len() > 150 && !t.contains("Regie") && !t.contains('>'), "{}: {t}", l.id);
         }
+        assert!(TALKS.iter().all(|id| text(id).len() > 40));
         assert!(text("traum").starts_with("Ganz ruhig"));
         assert_eq!(text("nichts"), "");
     }
@@ -266,6 +305,12 @@ mod tests {
             Deed::Entered(1),
         ];
         for (i, deed) in deeds.into_iter().enumerate() {
+            // The ferryman comes after rowing, next to the last bottle.
+            assert_eq!(s.ferryman(), i == 5);
+            assert_eq!(s.quests(&g).iter().any(|q| q.goal == Goal::Ferryman), i == 5);
+            if i == 5 {
+                s.talks = 4;
+            }
             assert_eq!(s.bottle(), Some(i));
             assert!(s.quests(&g)[0].place.is_some());
             s.found += 1;
@@ -293,6 +338,9 @@ mod tests {
                     "seed {seed} bottle {n}: {x} {z} from {sx} {sz}"
                 );
             }
+            let [x, z] = ferryman_place(&g);
+            assert_eq!(g.block(x as i32, -2, z as i32), Block::Water, "seed {seed} ferryman");
+            assert!((x - sx as f32).hypot(z - sz as f32) < 190.0, "seed {seed} ferryman: {x} {z}");
             let house = house(&g);
             assert!(house.iter().all(|([_, y, _], _)| *y >= 0), "seed {seed}: {:?}", house_place(&g));
             assert!(house.len() < 1200, "seed {seed}: {} blocks", house.len());

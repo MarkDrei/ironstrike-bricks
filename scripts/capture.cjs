@@ -57,7 +57,7 @@ function parseTitle(t) {
     bag: m.bag || '', open: m.open === '1',
     food: +m.food, unease: +m.unease, hours: +m.hours,
     life: +m.life, beasts: +m.beasts,
-    letters: +m.letters, reading: m.reading === '1', place: (m.place || '').split(',').map(Number) };
+    letters: +m.letters, talks: +m.talks, reading: m.reading === '1', place: (m.place || '').split(',').map(Number) };
 }
 
 async function state(page) {
@@ -418,6 +418,22 @@ async function e2eStory(page) {
   await tap(...(await ui()).letter0);
   s = await run(page, 1);
   check(s.reading && s.letters === 1, 'old letters can be read again', s);
+  await tap(...(await ui()).close);
+  // The ferryman: not there by day, comes up at dusk, greets, and says more after a tap.
+  await command(page, 'set story 6');
+  s = await run(page, 1);
+  // In front of the player, who still looks in the direction of the start.
+  await command(page, `teleport ${s.place[0] + 2.8} ${s.place[1] + 4.1}`);
+  s = await run(page, 5);
+  check(s.talks === 0, 'nobody waits by day', s);
+  await command(page, 'set time 20');
+  for (let i = 0; i < 6 && !s.talks; i++) s = await run(page, 30);
+  check(s.talks === 1, 'the ferryman comes at dusk and greets', s);
+  await heard(page, 'faehrmann_1');
+  s = await tap(size.width / 2, size.height * 0.3);
+  s = await run(page, 1);
+  check(s.talks === 2, 'and says more after a tap', s);
+  await heard(page, 'faehrmann_2');
 }
 
 async function e2eSwim(page) {

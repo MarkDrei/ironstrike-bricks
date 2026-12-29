@@ -100,6 +100,8 @@ features and keep its status table current; brainstorm open points with the user
   Fiete Kiesel (user decision).
 - `guide.rs` shows the way without disturbing (user wish): compass, pillar of light at the place, a swarm of lights that
   flies ahead every 8 s, but not while the player already walks there. Option "Wegweiser" turns it down.
+- Ferryman (`ferryman.rs`, `story::TALKS`): from dusk to dawn, near the house in the home world, once the player has
+  rowed after letter 5. Rises from the water, greets within 9 m, each tap / right click gives the next line (panel + voice).
 - `/set story 6` gives all recipes for testing. Voices: `voice.rs`, `Voice::say(<id>)` plays `assets/voice/<id>.ogg`
   (made by the TextToSpeech session; loudness follows "Klang"); letters are read aloud while open, `/voice <id>` for all.
 
