@@ -92,6 +92,10 @@ impl Block {
         matches!(self, Block::Air | Block::Water)
     }
 
+    pub fn is_leaves(self) -> bool {
+        matches!(self, Block::Leaves | Block::Needles | Block::GloomLeaves)
+    }
+
     /// Shown as a 3D model.
     pub fn is_model(self) -> bool {
         !self.is_free() && !self.is_cube()

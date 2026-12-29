@@ -22,6 +22,7 @@ use crate::console::Console;
 use crate::ferryman::Ferryman;
 use crate::hotbar::Hotbar;
 use crate::inventory::Bag;
+use crate::leaves::Loose;
 use crate::needs::Condition;
 use crate::player::{Controls, MainCamera, Player};
 use crate::quests::Tale;
@@ -85,6 +86,7 @@ struct Hands<'w, 's> {
     neighbours: Query<'w, 's, (&'static Neighbour, &'static Transform), Without<Highlight>>,
     chat: ResMut<'w, Chat>,
     cursor: Single<'w, 's, &'static mut CursorOptions, With<PrimaryWindow>>,
+    loose: ResMut<'w, Loose>,
 }
 
 impl Default for Mining {
@@ -366,6 +368,9 @@ fn mine(
             for cell in blocks.0.dig(part) {
                 terrain.changed(cell);
             }
+        }
+        if block == Block::Wood {
+            hands.loose.check(&blocks.0, [t[0], t[2]], clock.seconds);
         }
         state.seconds = 0.0;
         state.broken += 1;

@@ -337,7 +337,7 @@ impl<'a> Plan<'a> {
     fn is_wild(&mut self, start: Cell) -> bool {
         let leaves = |[x, y, z]: Cell| {
             let above = (y + 1..SKY).filter_map(|y| self.world.block(x, y, z)).find(|b| b.is_cube());
-            above.is_none_or(|b| matches!(b, Block::Leaves | Block::Needles | Block::GloomLeaves))
+            above.is_none_or(|b| b.is_leaves())
         };
         self.side(self.ground(start), 1, -1).is_none() && leaves(start)
     }

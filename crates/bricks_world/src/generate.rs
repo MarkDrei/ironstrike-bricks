@@ -15,7 +15,7 @@ pub const MAX_HEIGHT: i32 = 110;
 /// Around this height stone turns into slate.
 const SLATE_LEVEL: i32 = -36;
 /// Trees reach at most this far sideways and upwards from their foot.
-const TREE_RADIUS: i32 = 2;
+pub(crate) const TREE_RADIUS: i32 = 2;
 const TREE_HEIGHT: i32 = 11;
 /// Nothing grows on mountains above.
 const TREE_LINE: i32 = 34;
@@ -126,15 +126,27 @@ enum TreeKind {
 }
 
 #[derive(Clone, Copy)]
-struct Tree {
+pub(crate) struct Tree {
     /// Lowest trunk block.
-    foot: [i32; 3],
-    trunk: i32,
+    pub foot: [i32; 3],
+    pub trunk: i32,
     kind: TreeKind,
 }
 
 impl Tree {
-    fn block(&self, x: i32, y: i32, z: i32) -> Option<Block> {
+    /// All cells of leaves, as far as nothing else was there first.
+    pub fn leaves(&self) -> impl Iterator<Item = [i32; 3]> + '_ {
+        let [fx, fy, fz] = self.foot;
+        let across = -TREE_RADIUS..=TREE_RADIUS;
+        let cells = (0..=self.trunk + 1)
+            .flat_map(move |y| across.clone().map(move |z| [y, z]))
+            .flat_map(|[y, z]| (-TREE_RADIUS..=TREE_RADIUS).map(move |x| [x, y, z]));
+        cells
+            .map(move |[x, y, z]| [fx + x, fy + y, fz + z])
+            .filter(|&[x, y, z]| self.block(x, y, z).is_some_and(|b| b.is_leaves()))
+    }
+
+    pub fn block(&self, x: i32, y: i32, z: i32) -> Option<Block> {
         let (dx, dz) = ((x - self.foot[0]).abs(), (z - self.foot[2]).abs());
         let up = y - self.foot[1];
         if up < 0 || dx > TREE_RADIUS || dz > TREE_RADIUS {
@@ -315,7 +327,7 @@ impl Generator {
     }
 
     /// Trees that may reach into the columns x0..=x1, z0..=z1, always in the same order.
-    fn trees(&self, [x0, x1]: [i32; 2], [z0, z1]: [i32; 2]) -> Vec<Tree> {
+    pub(crate) fn trees(&self, [x0, x1]: [i32; 2], [z0, z1]: [i32; 2]) -> Vec<Tree> {
         let cells = |a: i32, b: i32| {
             (a - TREE_RADIUS).div_euclid(TREE_CELL)..=(b + TREE_RADIUS).div_euclid(TREE_CELL)
         };

@@ -936,3 +936,58 @@ fn menus_stop_the_game_and_close_with_a_tap_beside_them() {
         assert!(!open(&g) && hours(&g) > before, "{button}: goes on");
     }
 }
+
+#[test]
+fn leaves_come_down_after_the_trunk_is_gone() {
+    let mut g = Game::new("save&seed=4717");
+    // A tree with room to stand in front of it, and its trunk from below.
+    let (x, y, z, trunk) = {
+        let world = &g.get::<Blocks>().0;
+        let is = |x, y, z, b| world.block(x, y, z) == Some(b);
+        let spots = (-60..60).flat_map(|z| (-60..60).map(move |x| [x, z]));
+        let [hx, _, hz] = g.feet().to_array().map(|v| v as i32);
+        let found = spots.map(|[x, z]| (hx + x, world.generator.height(hx + x, hz + z) + 1, hz + z));
+        let mut found = found.filter(|&(x, y, z)| {
+            is(x, y, z, Block::Wood)
+                && (1..3).all(|d| {
+                    world.generator.height(x, z + d) + 1 == y
+                        && (0..2).all(|up| is(x, y + up, z + d, Block::Air))
+                })
+        });
+        let (x, y, z) = found.next().expect("a tree");
+        (x, y, z, (y..).take_while(|&y| is(x, y, z, Block::Wood)).count() as i32)
+    };
+    for up in 1..trunk {
+        g.app.world_mut().resource_mut::<Blocks>().0.dig([x, y + up, z]);
+    }
+    g.command("set mining 50");
+    g.command(&format!("teleport {} {}", x, z + 2));
+    let mut player = g.app.world_mut().resource_mut::<Player>();
+    (player.yaw, player.pitch) = (0.0, -0.6);
+    let left = |g: &Game| {
+        let world = &g.get::<Blocks>().0;
+        world.loose_leaves([x, z]).len()
+    };
+    assert_eq!(left(&g), 0, "one block holds the crown");
+    g.touch(TouchPhase::Started, 0.5, 0.5);
+    g.steps(12);
+    g.touch(TouchPhase::Ended, 0.5, 0.5);
+    let all = left(&g);
+    assert!(all > 10, "{all} leaves, {:?}", g.get::<Blocks>().0.block(x, y, z));
+    g.steps(12 * 30);
+    let half = left(&g);
+    assert!(half > all / 3 && half < all * 4 / 5, "{half} of {all} after 12 s");
+    let world = g.app.world_mut();
+    assert!(world.query::<&crate::leaves::Leaf>().iter(world).count() > 5, "sail through the air");
+
+    // The rest falls after a break.
+    let mut g = Game::new("save&seed=4717");
+    assert!(left(&g) > 0);
+    g.steps(31 * 30);
+    assert_eq!(left(&g), 0);
+    g.steps(12 * 30);
+    let world = g.app.world_mut();
+    assert_eq!(world.query::<&crate::leaves::Leaf>().iter(world).count(), 0);
+    let file = std::env::current_exe().unwrap().with_file_name("welt-4717.txt");
+    std::fs::remove_file(file).unwrap();
+}

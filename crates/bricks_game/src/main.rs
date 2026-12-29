@@ -17,6 +17,7 @@ mod hotbar;
 mod hud;
 mod icons;
 mod inventory;
+mod leaves;
 mod mining;
 mod needs;
 mod orbit;
@@ -98,7 +99,7 @@ fn game(settings: Settings, engine: impl PluginGroup) -> App {
             hud::HudPlugin,
             save::SavePlugin,
             console::ConsolePlugin,
-            (pause::PausePlugin, worlds::WorldsPlugin),
+            (pause::PausePlugin, worlds::WorldsPlugin, leaves::LeavesPlugin),
         ))
         .add_systems(Startup, spawn_camera);
     app

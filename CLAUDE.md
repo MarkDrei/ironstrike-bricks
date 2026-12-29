@@ -112,6 +112,9 @@ features and keep its status table current; brainstorm open points with the user
   `cargo run --release -p bricks_world --example map -- 1234 0 8 > map.ppm` draws a map.
 - `store.rs`: only chunks that can show a surface are built; rock below is built when dug next to
   (`World::ensure`). `World::dig` lets water flow into holes below y = 0. `World.edits` holds all changes.
+- Felled trees (user wish 2026-12-29): once the last block of a trunk is gone, the crown comes down over 30 s (`World::loose_leaves`,
+  `leaves.rs`). Known from the generator, nothing extra is saved: after loading or a change of worlds the rest goes on falling.
+  Leaves that a neighbour tree holds or the player placed stay.
 - `world.rs`: columns load around the player (8 ms per frame), dropped 2 chunks beyond the view distance.
 - RAM: 1 byte per block; chunks of one block type are `Chunk::Uniform`. View 8 chunks: ~400 chunks, ~13 MB.
 - `mesh.rs` merges equal neighbouring faces into rectangles (38 % fewer). They reach 1 mm over their edges, or bright

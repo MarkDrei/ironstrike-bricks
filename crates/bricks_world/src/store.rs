@@ -1,6 +1,6 @@
-use std::collections::{BTreeMap, HashMap, VecDeque};
+use std::collections::{BTreeMap, HashMap, HashSet, VecDeque};
 
-use crate::generate::{BEDROCK_Y, MAX_LAYER, MIN_LAYER};
+use crate::generate::{BEDROCK_Y, MAX_LAYER, MIN_LAYER, TREE_RADIUS, Tree};
 use crate::parts::{NOTHING, Parts};
 use crate::save::Edits;
 use crate::showcase::SHOWCASE;
@@ -288,6 +288,51 @@ impl World {
         changed
     }
 
+    /// What the player made of this cell.
+    fn edit(&self, [x, y, z]: [i32; 3]) -> Option<Block> {
+        let (pos, [lx, ly, lz]) = Self::split(x, y, z);
+        self.chunk_edits(pos)?.get(&(Chunk::index(lx, ly, lz) as u16)).copied()
+    }
+
+    pub fn is_changed(&self, cell: [i32; 3]) -> bool {
+        self.edit(cell).is_some()
+    }
+
+    /// Columns of blocks that were changed above the water, where trees may have been.
+    pub fn changed_columns(&self) -> HashSet<[i32; 2]> {
+        let chunks = self.edits.get(&self.generator.world).into_iter().flatten();
+        let cells = chunks.filter(|(pos, _)| pos.y >= 0).flat_map(|(pos, edits)| {
+            let [ox, _, oz] = pos.origin();
+            edits.keys().map(move |&i| {
+                let [x, _, z] = Chunk::local(i as usize);
+                [ox + x as i32, oz + z as i32]
+            })
+        });
+        cells.collect()
+    }
+
+    /// The leaves left of the tree in this column if nothing of its trunk remains. Those that other
+    /// trees hold too stay, and so do leaves that somebody placed. Needs no loaded chunks.
+    pub fn loose_leaves(&self, [x, z]: [i32; 2]) -> Vec<[i32; 3]> {
+        const R: i32 = 2 * TREE_RADIUS;
+        let grown = |[x, y, z]: [i32; 3]| self.generator.block(x, y, z);
+        let stands = |t: &Tree| {
+            let [x, y, z] = t.foot;
+            let mut trunk = (y..y + t.trunk).map(|y| [x, y, z]);
+            trunk.any(|c| self.edit(c).unwrap_or_else(|| grown(c)) == Block::Wood)
+        };
+        let trees = self.generator.trees([x, x], [z, z]);
+        let here = |t: &&Tree| [t.foot[0], t.foot[2]] == [x, z] && t.leaves().next().is_some();
+        let Some(tree) = trees.iter().find(here).filter(|t| !stands(t)) else { return Vec::new() };
+        let mut others = self.generator.trees([x - R, x + R], [z - R, z + R]);
+        others.retain(|t| stands(t));
+        tree.leaves()
+            .filter(|&c| self.edit(c).is_none())
+            .filter(|&[x, y, z]| !others.iter().any(|t| t.block(x, y, z).is_some()))
+            .filter(|&c| grown(c).is_leaves())
+            .collect()
+    }
+
     /// Block at a world position; `None` outside the loaded columns. Below the world is bedrock.
     pub fn block(&self, x: i32, y: i32, z: i32) -> Option<Block> {
         if y < BEDROCK_Y {
@@ -412,6 +457,34 @@ mod tests {
         let [lx, ly, lz] = w.landing([x as f32 + 1.0, z as f32], 5.0).unwrap();
         let below = w.block(lx.floor() as i32, ly as i32 - 1, lz.floor() as i32).unwrap();
         assert!(below.is_solid() && lx < x as f32 + 1.0);
+    }
+
+    #[test]
+    fn a_crown_is_loose_when_the_whole_trunk_is_gone() {
+        let mut w = world_with(&[]);
+        // In a forest, where crowns touch.
+        let trees = w.generator.trees([0, 200], [0, 200]);
+        let mut shared = 0;
+        for tree in trees.iter().filter(|t| t.leaves().next().is_some()).take(60) {
+            let [x, y, z] = tree.foot;
+            assert!(w.loose_leaves([x, z]).is_empty(), "stands");
+            let all: Vec<_> = tree.leaves().collect();
+            w.furnish(0, [(all[0], Block::Leaves)]);
+            for up in 0..tree.trunk {
+                // The crown of a neighbour may have taken the place of the upper trunk.
+                let wood = (up..tree.trunk).any(|up| w.generator.block(x, y + up, z) == Block::Wood);
+                assert!(!wood || w.loose_leaves([x, z]).is_empty(), "{up} of {} blocks gone", tree.trunk);
+                w.furnish(0, [([x, y + up, z], Block::Air)]);
+            }
+            let loose = w.loose_leaves([x, z]);
+            assert!(!loose.contains(&all[0]), "placed by the player");
+            assert!(loose.iter().all(|&[x, y, z]| w.generator.block(x, y, z).is_leaves()));
+            shared += (loose.len() + 1 < all.len()) as u32;
+            assert!(w.changed_columns().contains(&[x, z]));
+            w.furnish(0, loose.into_iter().map(|c| (c, Block::Air)));
+            assert!(w.loose_leaves([x, z]).is_empty(), "all down");
+        }
+        assert!(shared > 3, "neighbours hold some: {shared}");
     }
 
     #[test]
