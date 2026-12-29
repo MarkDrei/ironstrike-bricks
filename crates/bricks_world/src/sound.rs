@@ -43,6 +43,15 @@ pub enum Sound {
     BirdC,
     Owl,
     Croak,
+    // Voices of the animals.
+    Bell,
+    Bleat,
+    Squeak,
+    Yap,
+    Snuffle,
+    Chatter,
+    Quack,
+    Honk,
     /// A soft plucked note and a long, slow one, both an A (220 Hz).
     Pluck,
     Pad,
@@ -57,7 +66,7 @@ pub enum Sound {
 use Sound::*;
 
 impl Sound {
-    pub const ALL: [Sound; 38] = [
+    pub const ALL: [Sound; 46] = [
         Step(Stuff::Grass),
         Step(Stuff::Sand),
         Step(Stuff::Snow),
@@ -96,6 +105,14 @@ impl Sound {
         Fire,
         Gloom,
         Swish,
+        Bell,
+        Bleat,
+        Squeak,
+        Yap,
+        Snuffle,
+        Chatter,
+        Quack,
+        Honk,
     ];
     pub const LOOPS: [Sound; 5] = [River, Wind, Crickets, Fire, Gloom];
 
@@ -201,6 +218,20 @@ fn whistles(seconds: f32, calls: &[(f32, f32, f32, f32)], tremble: f32) -> Vec<f
         phase += hz / RATE as f32;
         let shape = (u * PI).sin();
         ((phase * TAU).sin() + 0.15 * (phase * 2.0 * TAU).sin()) * shape * shape
+    })
+}
+
+/// Calls of a throat, each (start, length, from Hz, to Hz): a buzz that two hollows (Hz) colour.
+fn throat(seconds: f32, calls: &[(f32, f32, f32, f32)], hollows: [f32; 2], breath: f32) -> Vec<f32> {
+    let (mut n, mut a, mut b, mut phase) = (Noise(77), Band::default(), Band::default(), 0.0f32);
+    samples(seconds, |t| {
+        let call = calls.iter().find(|c| t >= c.0 && t < c.0 + c.1);
+        let (buzz, loud) = call.map_or((0.0, 0.0), |&(at, length, from, to)| {
+            let u = (t - at) / length;
+            phase = (phase + (from + (to - from) * u + 0.03 * from * sine(t, 11.0)) / RATE as f32).fract();
+            (phase * 2.0 - 1.0 + breath * n.next(), (u * PI).sin().powf(0.7))
+        });
+        (a.pass(buzz * loud, hollows[0], 0.35) + 0.6 * b.pass(buzz * loud, hollows[1], 0.3)) * 0.5
     })
 }
 
@@ -373,6 +404,23 @@ pub fn render(sound: Sound) -> Vec<f32> {
                 (sine(t, 240.0) + 0.6 * sine(t, 520.0)) * pulse * (t / 0.5 * PI).sin()
             }),
         ),
+        Bell => (0.4, throat(1.1, &[(0.0, 1.0, 105.0, 78.0)], [420.0, 900.0], 0.5)),
+        Bleat => (0.3, throat(0.5, &[(0.0, 0.45, 520.0, 400.0)], [1000.0, 2300.0], 0.15)),
+        Squeak => (0.2, whistles(0.4, &[(0.0, 0.12, 1500.0, 2100.0), (0.2, 0.15, 1700.0, 1300.0)], 40.0)),
+        Yap => {
+            (0.35, throat(0.7, &[(0.0, 0.13, 420.0, 640.0), (0.3, 0.2, 480.0, 380.0)], [950.0, 1900.0], 0.3))
+        }
+        Snuffle => (0.3, grains(0.8, 9, 1500.0, 0.6, 0.03, 31)),
+        Chatter => {
+            let calls: Vec<_> = (0..6).map(|i| (i as f32 * 0.085, 0.045, 900.0, 650.0)).collect();
+            (0.25, throat(0.6, &calls, [1900.0, 3300.0], 0.5))
+        }
+        Quack => {
+            (0.35, throat(0.8, &[(0.0, 0.2, 250.0, 190.0), (0.3, 0.2, 240.0, 180.0)], [1100.0, 2000.0], 0.2))
+        }
+        Honk => {
+            (0.35, throat(1.0, &[(0.0, 0.3, 230.0, 300.0), (0.4, 0.5, 300.0, 210.0)], [700.0, 1500.0], 0.35))
+        }
         Pluck => (
             0.5,
             samples(3.0, |t| {

@@ -5,6 +5,7 @@ use crate::noise::hash2;
 use crate::parts::Aabb;
 use crate::physics::{Body, MoveInput, WALK_SPEED};
 use crate::showcase::SHOWCASE;
+use crate::sound::Sound;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum Species {
@@ -58,6 +59,34 @@ impl Species {
         }
     }
 
+    /// Half width and height for being pointed at.
+    pub fn size(self) -> [f32; 2] {
+        match self {
+            Stag | Doe | Reindeer => [0.55, 1.6],
+            Fawn | Fox => [0.4, 0.9],
+            Penguin => [0.3, 0.65],
+            _ => [0.3, 0.5],
+        }
+    }
+
+    /// Its voice, how high and how loud.
+    pub fn voice(self) -> (Sound, f32, f32) {
+        match self {
+            Stag => (Sound::Bell, 1.0, 0.8),
+            Reindeer => (Sound::Bell, 1.35, 0.6),
+            Doe => (Sound::Bleat, 0.85, 0.7),
+            Fawn => (Sound::Bleat, 1.3, 0.6),
+            Hare => (Sound::Squeak, 1.0, 0.5),
+            SnowHare => (Sound::Squeak, 1.1, 0.5),
+            Fox => (Sound::Yap, 1.0, 0.7),
+            Fennec => (Sound::Yap, 1.5, 0.6),
+            Hedgehog => (Sound::Snuffle, 1.0, 0.6),
+            Squirrel => (Sound::Chatter, 1.0, 0.6),
+            Duck => (Sound::Quack, 1.0, 0.7),
+            Penguin => (Sound::Honk, 1.0, 0.7),
+        }
+    }
+
     pub fn swims(self) -> bool {
         self == Duck
     }
@@ -103,6 +132,8 @@ pub enum Doing {
     /// Head down to the ground.
     Graze,
     Stroll,
+    /// To the player, for berries or as a friend.
+    Come,
     Flee,
 }
 
@@ -112,8 +143,23 @@ const PART_SECONDS: f32 = 3.5;
 const FLEE_SECONDS: f32 = 3.0;
 /// Looks at the player from this close.
 const WATCH: f32 = 7.0;
+/// Berries in the hand are noticed from here.
+const LURE: f32 = 10.0;
+/// A fed animal comes along for this long.
+const FOLLOW_SECONDS: f32 = 120.0;
+const CHEW_SECONDS: f32 = 2.5;
 /// Never goes where it is further down than this.
 const DROP: i32 = 3;
+
+/// The player, as an animal sees them.
+#[derive(Clone, Copy)]
+pub struct Someone {
+    pub pos: [f32; 3],
+    /// In m/s.
+    pub speed: f32,
+    /// Holds berries in the hand.
+    pub berries: bool,
+}
 
 #[derive(Clone, Debug)]
 pub struct Animal {
@@ -125,6 +171,17 @@ pub struct Animal {
     pub afloat: bool,
     /// Where the player is, when it looks there (direction like `yaw`).
     pub watch: Option<f32>,
+    /// Makes its voice heard in this step.
+    pub calls: bool,
+    /// Was fed: never runs from the player again.
+    pub tame: bool,
+    /// Comes along with the player for this long.
+    follow: f32,
+    /// Away from others that stand too close, in m/s.
+    pub shove: [f32; 2],
+    chew: f32,
+    /// Seconds until the next call.
+    silent: f32,
     /// Its place; a new one after running away.
     home: [f32; 2],
     fear: f32,
@@ -142,6 +199,12 @@ impl Animal {
             doing: Doing::Rest,
             afloat: false,
             watch: None,
+            calls: false,
+            tame: false,
+            follow: 0.0,
+            shove: [0.0; 2],
+            chew: 0.0,
+            silent: 3.0 + start(3) * 25.0,
             home: [pos[0], pos[2]],
             fear: 0.0,
             age: start(2) * 100.0,
@@ -151,18 +214,35 @@ impl Animal {
 
     /// Runs away for a while. True if it was calm before.
     pub fn scare(&mut self) -> bool {
+        let shy = self.species.traits().shy > 0.0 && !self.tame;
         let calm = self.fear == 0.0;
-        if self.species.traits().shy > 0.0 {
+        if shy {
             self.fear = FLEE_SECONDS;
         }
-        calm
+        shy && calm
     }
 
-    /// Move for `dt` seconds. `player` is where the player is and how fast. Returns true when it takes fright.
+    /// Gets a berry: trusts the player from now on and comes along for a while.
+    pub fn feed(&mut self) {
+        self.tame = true;
+        self.fear = 0.0;
+        self.follow = FOLLOW_SECONDS;
+        self.chew = CHEW_SECONDS;
+    }
+
+    /// Distance at which a ray (normalised direction) meets this animal.
+    pub fn hit_by(&self, origin: [f32; 3], dir: [f32; 3]) -> Option<f32> {
+        let ([x, y, z], [half, height]) = (self.body.pos, self.species.size());
+        Aabb::new([x - half, y - 0.1, z - half], [x + half, y + height, z + half])
+            .hit(origin, dir)
+            .map(|h| h.0)
+    }
+
+    /// Move for `dt` seconds. Returns true when it takes fright.
     pub fn step(
         &mut self,
         dt: f32,
-        player: Option<([f32; 3], f32)>,
+        player: Option<Someone>,
         water: &impl Fn(i32, i32, i32) -> bool,
         solid: &impl Fn(i32, i32, i32) -> bool,
         boxes: &[Aabb],
@@ -171,14 +251,27 @@ impl Animal {
         let [x, y, z] = self.body.pos;
         self.age += dt;
         self.fear = (self.fear - dt).max(0.0);
-        let to = player.map(|([px, py, pz], v)| ([px - x, pz - z], (py - y).abs(), v));
+        self.follow = (self.follow - dt).max(0.0);
+        self.chew = (self.chew - dt).max(0.0);
+        let to = player.map(|p| ([p.pos[0] - x, p.pos[2] - z], (p.pos[1] - y).abs(), p));
         let near = |reach: f32| to.filter(|&([dx, dz], up, _)| dx.hypot(dz) < reach && up < 8.0);
         let mut frightened = false;
-        if let Some((.., v)) = to
-            && near(t.shy * (v / WALK_SPEED).min(1.8)).is_some()
+        if let Some((.., p)) = to
+            && near(t.shy * (p.speed / WALK_SPEED).min(1.8)).is_some()
+            // Someone with berries may walk, but not run.
+            && !(p.berries && p.speed < WALK_SPEED * 1.25)
         {
             frightened = self.scare();
         }
+        self.silent -= dt;
+        self.calls = self.silent <= 0.0 || frightened;
+        if self.calls {
+            self.silent = 12.0 + 30.0 * hash2(self.seed, (self.age * 10.0) as i32, 3);
+        }
+        // Berries draw everyone, a friend comes along from everywhere.
+        let wanted = near(LURE).filter(|(.., p)| p.berries).or(to.filter(|_| self.follow > 0.0));
+        let close = if self.doing == Doing::Come { 1.7 } else { 2.6 };
+        let wanted = wanted.map(|(to, ..)| (to, to[0].hypot(to[1]))).filter(|w| w.1 > close);
 
         let part = (self.age / PART_SECONDS) as i32;
         let r = |salt| hash2(self.seed, part, salt);
@@ -187,6 +280,19 @@ impl Animal {
             self.home = [x, z];
             self.doing = Doing::Flee;
             (to.map_or([1.0, 0.0], |([dx, dz], ..)| [-dx, -dz]), t.run)
+        } else if self.chew > 0.0 {
+            self.doing = Doing::Graze;
+            ([0.0; 2], 0.0)
+        } else if let Some((to, far)) = wanted {
+            self.home = [x, z];
+            self.doing = Doing::Come;
+            // Slow ones hurry a little; nobody unfed dares to run.
+            let most = if self.tame { t.run.max(1.5) } else { t.pace * 1.3 };
+            (to, ((far - 1.0) * 1.5).clamp(t.pace, most.max(t.pace)))
+        } else if self.doing == Doing::Come || near(LURE).is_some_and(|(.., p)| p.berries) {
+            // Waits for the berry, or for the friend to walk on.
+            self.doing = Doing::Rest;
+            ([0.0; 2], 0.0)
         } else if r(1) < 0.4 {
             self.doing = Doing::Stroll;
             let turn = r(2) * std::f32::consts::TAU;
@@ -195,7 +301,9 @@ impl Animal {
             self.doing = if r(1) < 0.75 { Doing::Graze } else { Doing::Rest };
             ([0.0; 2], 0.0)
         };
-        self.watch = near(WATCH).filter(|_| self.fear == 0.0).map(|([dx, dz], ..)| (-dx).atan2(-dz));
+        self.watch = near(WATCH)
+            .filter(|_| self.fear == 0.0 && self.chew == 0.0)
+            .map(|([dx, dz], ..)| (-dx).atan2(-dz));
 
         // Water carries those that swim; the others never go there.
         let ground = |x: i32, y: i32, z: i32| solid(x, y, z) || water(x, y, z);
@@ -228,10 +336,16 @@ impl Animal {
                 self.doing = Doing::Rest;
             }
         }
+        let [dx, dz] = self.shove;
+        let push = dx.hypot(dz);
+        if push > 0.05 && fits([dx / push, dz / push]) {
+            wish = [wish[0] + dx, wish[1] + dz];
+        }
         let jump = self.body.blocked && wish != [0.0; 2];
         if jump && self.fear == 0.0 {
             // A fence or another thing that is no block: something else next.
-            let [cx, cy, cz] = ahead([wish[0] / speed, wish[1] / speed], 0.7);
+            let v = wish[0].hypot(wish[1]);
+            let [cx, cy, cz] = ahead([wish[0] / v, wish[1] / v], 0.7);
             if !solid(cx, cy, cz) && self.body.on_ground {
                 self.age += PART_SECONDS;
             }
@@ -241,6 +355,18 @@ impl Animal {
         self.afloat = water(x, y - 1, z);
         frightened
     }
+}
+
+/// How the first is pushed away from the second, both given by place and half width.
+pub fn apart((a, ra): ([f32; 3], f32), (b, rb): ([f32; 3], f32)) -> [f32; 2] {
+    let [dx, dz] = [a[0] - b[0], a[2] - b[2]];
+    let (far, room) = (dx.hypot(dz), (ra + rb) * 1.2);
+    if far >= room || (a[1] - b[1]).abs() > 1.5 {
+        return [0.0; 2];
+    }
+    // Exactly in the same place: any direction, but another one for the other.
+    let [ux, uz] = if far > 0.01 { [dx / far, dz / far] } else { [1.0, 0.0] };
+    [ux, uz].map(|u| u * 1.5 * (1.0 - far / room))
 }
 
 #[cfg(test)]
@@ -256,7 +382,11 @@ mod tests {
         y < if x >= 10 { -1 } else { 0 }
     }
 
-    fn live(a: &mut Animal, player: Option<([f32; 3], f32)>, seconds: f32) {
+    fn someone(pos: [f32; 3], speed: f32) -> Option<Someone> {
+        Some(Someone { pos, speed, berries: false })
+    }
+
+    fn live(a: &mut Animal, player: Option<Someone>, seconds: f32) {
         for _ in 0..(seconds * 30.0) as usize {
             a.step(1.0 / 30.0, player, &river, &land, &[]);
         }
@@ -314,30 +444,88 @@ mod tests {
     fn shy_ones_run_from_someone_fast_but_not_from_someone_still() {
         let mut hare = Animal::new(Species::Hare, [0.0; 3], 1);
         let near = [3.0, 0.0, 0.0];
-        live(&mut hare, Some((near, 0.0)), 5.0);
+        live(&mut hare, someone(near, 0.0), 5.0);
         assert!(hare.doing != Doing::Flee && hare.watch.is_some());
         hare = Animal::new(Species::Hare, [0.0; 3], 1);
-        assert!(hare.step(0.03, Some((near, WALK_SPEED)), &river, &land, &[]), "takes fright");
-        live(&mut hare, Some((near, WALK_SPEED)), 2.0);
+        assert!(hare.step(0.03, someone(near, WALK_SPEED), &river, &land, &[]), "takes fright");
+        live(&mut hare, someone(near, WALK_SPEED), 2.0);
         assert!(hare.body.pos[0] < -4.0, "{:?}", hare.body.pos);
         // Afterwards it stays where it got to.
         live(&mut hare, None, 20.0);
         assert!(hare.doing != Doing::Flee && hare.body.pos[0] < -3.0);
         let mut hedgehog = Animal::new(Species::Hedgehog, [0.0; 3], 1);
-        live(&mut hedgehog, Some(([0.5, 0.0, 0.0], 9.0)), 3.0);
+        live(&mut hedgehog, someone([0.5, 0.0, 0.0], 9.0), 3.0);
         assert!(hedgehog.doing != Doing::Flee);
     }
 
     #[test]
     fn fleeing_ones_turn_at_the_water_and_jump_up_steps() {
         let mut doe = Animal::new(Species::Doe, [8.0, 0.0, 0.0], 1);
-        live(&mut doe, Some(([5.0, 0.0, 0.0], WALK_SPEED)), 2.0);
+        live(&mut doe, someone([5.0, 0.0, 0.0], WALK_SPEED), 2.0);
         assert!(!doe.afloat && doe.body.pos[2].abs() > 4.0, "{:?}", doe.body.pos);
         let step = |x: i32, y: i32, _: i32| y < (x <= -3) as i32;
         let mut doe = Animal::new(Species::Doe, [0.0; 3], 1);
         for _ in 0..60 {
-            doe.step(1.0 / 30.0, Some(([3.0, 0.0, 0.0], WALK_SPEED)), &|_, _, _| false, &step, &[]);
+            doe.step(1.0 / 30.0, someone([3.0, 0.0, 0.0], WALK_SPEED), &|_, _, _| false, &step, &[]);
         }
         assert!(doe.body.pos[0] < -4.0 && doe.body.pos[1] >= 1.0, "{:?}", doe.body.pos);
+    }
+
+    #[test]
+    fn berries_make_friends() {
+        let mut doe = Animal::new(Species::Doe, [0.0; 3], 1);
+        let with = |pos, speed, berries| Some(Someone { pos, speed, berries });
+        live(&mut doe, with([-7.0, 0.0, 0.0], 0.0, true), 8.0);
+        let far = doe.body.pos[0] + 7.0;
+        assert!((1.0..3.0).contains(&far) && !doe.tame, "comes for berries: {far} m");
+        let at = [doe.body.pos[0] - far, 1.6, doe.body.pos[2]];
+        assert!(doe.hit_by(at, [1.0, 0.0, 0.0]).is_some() && doe.hit_by(at, [0.0, 1.0, 0.0]).is_none());
+        doe.feed();
+        // Without berries, and faster than a wild one bears.
+        for i in 0..300 {
+            let x = -7.0 - i as f32 / 30.0 * WALK_SPEED;
+            assert!(!doe.step(1.0 / 30.0, with([x, 0.0, 0.0], WALK_SPEED, false), &river, &land, &[]));
+        }
+        let far = doe.body.pos[0] + 7.0 + 10.0 * WALK_SPEED;
+        assert!(far < 8.0, "comes along: {far} m behind");
+        // Later it stays, but keeps its trust.
+        live(&mut doe, None, FOLLOW_SECONDS);
+        let x = doe.body.pos[0];
+        live(&mut doe, with([x - 25.0, 0.0, 0.0], 0.0, false), 10.0);
+        assert!((doe.body.pos[0] - x).abs() < 13.0);
+        assert!(!doe.scare());
+        // Runners frighten the others in spite of the berries.
+        let mut hare = Animal::new(Species::Hare, [0.0; 3], 1);
+        assert!(hare.step(0.03, with([4.0, 0.0, 0.0], WALK_SPEED * 1.6, true), &river, &land, &[]));
+        assert!(hare.calls);
+    }
+
+    #[test]
+    fn they_call_now_and_then() {
+        for species in Species::ALL {
+            let mut a = Animal::new(species, [0.0; 3], 9);
+            let calls = (0..3600).filter(|_| {
+                a.step(1.0 / 30.0, None, &river, &land, &[]);
+                a.calls
+            });
+            assert!((2..12).contains(&calls.count()), "{species:?}");
+        }
+    }
+
+    #[test]
+    fn they_keep_apart() {
+        let mut all = [Species::Fox, Species::Fawn].map(|s| Animal::new(s, [0.0; 3], 1));
+        all[1].body.pos[0] = 0.02;
+        let berries = Some(Someone { pos: [-5.0, 0.0, 0.0], speed: 0.0, berries: true });
+        for _ in 0..240 {
+            let at = all.each_ref().map(|a| (a.body.pos, a.species.size()[0]));
+            all[0].shove = apart(at[0], at[1]);
+            all[1].shove = apart(at[1], at[0]);
+            all.iter_mut().for_each(|a| {
+                a.step(1.0 / 30.0, berries, &river, &land, &[]);
+            });
+        }
+        let [a, b] = all.map(|a| a.body.pos);
+        assert!((a[0] - b[0]).hypot(a[2] - b[2]) > 0.6, "{a:?} {b:?}");
     }
 }
