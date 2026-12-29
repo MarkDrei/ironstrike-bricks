@@ -23,6 +23,7 @@ mod passes;
 mod pause;
 mod player;
 mod quests;
+mod residents;
 mod save;
 mod shadows;
 mod shapes;
@@ -77,7 +78,7 @@ fn game(settings: Settings, engine: impl PluginGroup) -> App {
             mining::MiningPlugin,
             sky::SkyPlugin,
             (passes::PassesPlugin, shadows::ShadowsPlugin, fire::FirePlugin),
-            ferryman::FerrymanPlugin,
+            (ferryman::FerrymanPlugin, residents::ResidentsPlugin),
             surface::SurfacePlugin,
         ))
         .add_plugins((

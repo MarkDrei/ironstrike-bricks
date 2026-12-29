@@ -15,6 +15,7 @@ use bevy::winit::{WinitPlugin, WinitSettings};
 
 use bricks_world::Block;
 use bricks_world::parts::Kind;
+use bricks_world::residents::Who;
 
 use crate::beasts::Beast;
 use crate::boat::Ship;
@@ -25,6 +26,7 @@ use crate::mining::Mining;
 use crate::needs::Condition;
 use crate::player::{Mode, Player};
 use crate::quests::Tale;
+use crate::residents::{Chat, Neighbour, Residents};
 use crate::save::SaveState;
 use crate::sky::DayTime;
 use crate::ui::Clickable;
@@ -541,6 +543,137 @@ fn a_house_becomes_a_home() {
     g.press("bar0");
     g.steps(2);
     assert!(home(&g).ends_with("1 Bett, 1 Licht, bewohnbar"), "{}", home(&g));
+}
+
+/// A small house of boards with these things in it (x and height from its corner, along the back
+/// wall), and where that corner is.
+fn furnished(g: &mut Game, things: &[(i32, i32, Block)]) -> [i32; 3] {
+    g.press("part8");
+    g.tap(0.5, 0.6);
+    g.steps(2);
+    let mut blocks = g.app.world_mut().resource_mut::<Blocks>();
+    let (door, _) = blocks.0.parts().0.iter().find(|(_, p)| p.kind == Kind::Door).unwrap();
+    let [x, y, z] = [door.at[0] - 2, door.at[1], door.at[2] - 4];
+    blocks.0.set(x, y, z, Block::BedHead);
+    blocks.0.set(x, y, z + 1, Block::BedFoot);
+    for &(dx, up, block) in things {
+        assert!(blocks.0.set(x + dx, y + up, z, block));
+    }
+    g.steps(40);
+    [x, y, z]
+}
+
+/// Goes to the only resident here and taps; returns the answer.
+fn talk(g: &mut Game) -> String {
+    if g.get::<Chat>().with.is_some() {
+        g.press("bye");
+        g.steps(2);
+    }
+    let world = g.app.world_mut();
+    let at = world.query_filtered::<&Transform, With<Neighbour>>().single(world).unwrap().translation;
+    let parts = &world.resource::<Blocks>().0.parts().0;
+    let door = parts.iter().find(|(_, p)| p.kind == Kind::Door).unwrap().0.at[2] as f32;
+    // From inside the house: the wall must not be between.
+    let side = if at.z > door - 2.0 { -1.0 } else { 1.0 };
+    let mut player = world.resource_mut::<Player>();
+    player.body.pos = [at.x, at.y, at.z + 1.2 * side];
+    (player.yaw, player.pitch) = (if side > 0.0 { 0.0 } else { std::f32::consts::PI }, -0.4);
+    g.steps(2);
+    g.tap(0.5, 0.5);
+    g.steps(2);
+    assert!(g.get::<Chat>().with.is_some(), "nobody answers");
+    g.get::<Chat>().line.clone()
+}
+
+#[test]
+fn marla_moves_in_wishes_and_trades() {
+    let query = "save&seed=4713";
+    let mut g = building_site(query);
+    let [x, y, z] = furnished(&mut g, &[]);
+    assert!(g.get::<Residents>().0.is_empty(), "it is dark");
+    let set = |g: &mut Game, [x, y, z]: [i32; 3], block| {
+        g.app.world_mut().resource_mut::<Blocks>().0.set(x, y, z, block);
+        g.steps(40);
+    };
+    set(&mut g, [x + 3, y + 1, z], Block::Torch);
+    assert_eq!(g.get::<Residents>().0.iter().map(|r| r.who).collect::<Vec<_>>(), [Who::Marla]);
+    let (broken, placed) = (g.get::<Mining>().broken, g.get::<Mining>().placed);
+    g.press("bar4");
+    assert_eq!(talk(&mut g), Who::Marla.person().asks);
+    assert!(!g.buttons().iter().any(|(n, _)| n == "trade0"), "no trade before");
+    g.press("more");
+    g.steps(1);
+    assert_ne!(g.get::<Chat>().line, Who::Marla.person().asks);
+    g.press("bye");
+    g.steps(2);
+    assert!(g.get::<Chat>().with.is_none());
+    set(&mut g, [x + 1, y + 1, z + 4], Block::Torch);
+    assert_eq!(talk(&mut g), Who::Marla.person().thanks);
+    assert_eq!(g.count("boat"), 1);
+    let planks = g.count("planks");
+    g.press("trade0");
+    g.steps(1);
+    assert_eq!((g.count("planks"), g.get::<Chat>().line.as_str()), (planks, "Dafür brauche ich 6x Beeren."));
+    g.command("give berries 6");
+    g.press("trade0");
+    g.steps(1);
+    assert_eq!((g.count("planks"), g.count("berries")), (planks + 8, 0));
+    assert_eq!((g.get::<Mining>().broken, g.get::<Mining>().placed), (broken, placed), "taps only talk");
+    // She is still there tomorrow, until her bed is gone.
+    g.steps(330);
+    let mut g = Game::new(query);
+    g.steps(60);
+    assert!(g.get::<Residents>().0[0].happy);
+    let world = g.app.world_mut();
+    assert_eq!(world.query::<&Neighbour>().iter(world).count(), 1);
+    set(&mut g, [x, y, z], Block::Air);
+    let world = g.app.world_mut();
+    assert_eq!(world.query::<&Neighbour>().iter(world).count(), 0);
+    assert!(g.get::<Residents>().0[0].away);
+    std::fs::remove_file(std::env::current_exe().unwrap().with_file_name("welt-4713.txt")).unwrap();
+}
+
+#[test]
+fn bolko_makes_tools_of_granite() {
+    let mut g = building_site("");
+    furnished(&mut g, &[(2, 0, Block::Workbench), (3, 1, Block::Torch)]);
+    g.press("bar4");
+    assert_eq!(talk(&mut g), Who::Bolko.person().asks);
+    g.command("give granite 10");
+    g.command("give stick 4");
+    assert_eq!(talk(&mut g), Who::Bolko.person().thanks);
+    assert_eq!((g.count("granite_pickaxe"), g.count("granite"), g.count("stick")), (1, 4, 0));
+    g.press("trade2");
+    g.steps(1);
+    assert_eq!((g.count("granite_shovel"), g.count("granite")), (1, 0));
+}
+
+#[test]
+fn nimm_likes_light_and_brings_presents() {
+    let mut g = building_site("");
+    let torches = [1, 2, 3].map(|x| (x, 1, Block::Torch));
+    let [x, y, z] = furnished(&mut g, &torches);
+    // Three lights are enough for Marla, she has to leave again.
+    assert_eq!(g.get::<Residents>().0[0].who, Who::Marla);
+    let mut blocks = g.app.world_mut().resource_mut::<Blocks>();
+    blocks.0.set(x, y, z, Block::Air);
+    g.steps(40);
+    let mut blocks = g.app.world_mut().resource_mut::<Blocks>();
+    blocks.0.set(x + 3, y + 2, z, Block::Torch);
+    blocks.0.set(x, y, z, Block::BedHead);
+    g.steps(40);
+    g.press("bar4");
+    // The house has a window from the start.
+    assert_eq!(talk(&mut g), Who::Nimm.person().thanks);
+    assert_eq!(g.count("glowcap"), 4);
+    assert_eq!(talk(&mut g), "Das ist für dich.");
+    assert_ne!(talk(&mut g), "Das ist für dich.");
+    assert_eq!(g.count("glowcap"), 5);
+    g.command("set time 23");
+    g.steps(3);
+    g.command("set time 7");
+    g.steps(3);
+    assert_eq!(talk(&mut g), "Das ist für dich.");
 }
 
 #[test]

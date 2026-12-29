@@ -6,6 +6,7 @@ use std::collections::{BTreeMap, HashMap};
 use std::fmt::Write;
 use std::str::FromStr;
 
+use crate::residents::{PEOPLE, Resident};
 use crate::showcase::SHOWCASE;
 use crate::skills::SKILLS;
 use crate::store::ChunkEdits;
@@ -33,6 +34,7 @@ pub struct Save {
     pub story: Option<Story>,
     /// Board parts per parallel world.
     pub buildings: BTreeMap<i32, Parts>,
+    pub residents: Vec<Resident>,
 }
 
 const DIGITS: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
@@ -74,6 +76,11 @@ impl Save {
             let _ = writeln!(out, "skill {id} {practice}");
         }
         // The showcase is built again on every visit.
+        for r in &self.residents {
+            let ([x, y, z], id) = (r.bed, r.who.person().id);
+            let [happy, gift, away] = [r.happy, r.gift, r.away].map(i32::from);
+            let _ = writeln!(out, "resident {id} {} {x} {y} {z} {happy} {gift} {away}", r.world);
+        }
         for (world, parts) in self.buildings.iter().filter(|(w, _)| **w != SHOWCASE) {
             parts.write(*world, &mut out);
         }
@@ -123,6 +130,15 @@ impl Save {
                     let (id, practice) = rest.split_once(' ')?;
                     if let Some(i) = SKILLS.iter().position(|s| s.1 == id) {
                         save.skills.0[i] = practice.parse().ok()?;
+                    }
+                }
+                "resident" => {
+                    let (id, rest) = rest.split_once(' ')?;
+                    let [world, x, y, z, happy, gift, away] = numbers::<i32, 7>(rest)?;
+                    let [happy, gift, away] = [happy, gift, away].map(|v| v != 0);
+                    if let Some(p) = PEOPLE.iter().find(|p| p.id == id) {
+                        let bed = [x, y, z];
+                        save.residents.push(Resident { who: p.who, world, bed, happy, gift, away });
                     }
                 }
                 "part" => {
@@ -178,6 +194,11 @@ mod tests {
             hours: Some(13.37),
             boat: Some([3.0, -4.5, 0.1]),
             aboard: true,
+            residents: vec![Resident {
+                happy: true,
+                away: true,
+                ..Resident::new(PEOPLE[1].who, -2, [-7, 3, 90])
+            }],
             buildings: BTreeMap::from([(-1, Parts(BTreeMap::from([(slot, part)])))]),
         };
         let mut edits = Edits::new();

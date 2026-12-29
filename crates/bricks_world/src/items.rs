@@ -14,6 +14,8 @@ pub enum Tool {
 pub enum Material {
     Wood,
     Stone,
+    /// Only from Bolko.
+    Granite,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
@@ -34,7 +36,7 @@ use Material as M;
 use Tool as T;
 
 /// Every item with the word used in saves and the console, and its display name.
-pub const ITEMS: [(Item, &str, &str); 38] = [
+pub const ITEMS: [(Item, &str, &str); 42] = [
     (Item::Block(Block::Wood), "wood", "Holz"),
     (Item::Block(Block::Planks), "planks", "Bretter"),
     (Stick, "stick", "Stock"),
@@ -47,6 +49,10 @@ pub const ITEMS: [(Item, &str, &str); 38] = [
     (Item::Tool(T::Axe, M::Stone), "stone_axe", "Steinaxt"),
     (Item::Tool(T::Sword, M::Wood), "wood_sword", "Holzschwert"),
     (Item::Tool(T::Sword, M::Stone), "stone_sword", "Steinschwert"),
+    (Item::Tool(T::Pickaxe, M::Granite), "granite_pickaxe", "Granitspitzhacke"),
+    (Item::Tool(T::Shovel, M::Granite), "granite_shovel", "Granitschaufel"),
+    (Item::Tool(T::Axe, M::Granite), "granite_axe", "Granitaxt"),
+    (Item::Tool(T::Sword, M::Granite), "granite_sword", "Granitschwert"),
     (Boat, "boat", "Ruderboot"),
     (Hammer, "hammer", "Bauhammer"),
     (Tallow, "tallow", "Talgklumpen"),
@@ -93,6 +99,7 @@ impl Item {
         match item {
             Some(Item::Tool(T::Sword, M::Wood)) => 16.0,
             Some(Item::Tool(T::Sword, M::Stone)) => 24.0,
+            Some(Item::Tool(T::Sword, M::Granite)) => 34.0,
             Some(Item::Tool(T::Axe, _)) => 12.0,
             Some(Item::Tool(..)) => 9.0,
             _ => 6.0,
@@ -120,6 +127,7 @@ impl Material {
         match self {
             Material::Wood => 2.5,
             Material::Stone => 4.5,
+            Material::Granite => 7.0,
         }
     }
 }

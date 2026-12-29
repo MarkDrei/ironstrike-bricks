@@ -15,6 +15,7 @@ pub const LIGHT_WOOD: Color = Color::srgb(0.78, 0.58, 0.37);
 pub const WOOD: Color = Color::srgb(0.6, 0.41, 0.25);
 pub const DARK_WOOD: Color = Color::srgb(0.38, 0.25, 0.15);
 const STONE: Color = Color::srgb(0.55, 0.56, 0.58);
+const GRANITE: Color = Color::srgb(0.62, 0.42, 0.36);
 const IRON: Color = Color::srgb(0.3, 0.31, 0.34);
 
 /// Material of all models: wood grain that is tinted by the vertex colours.
@@ -620,6 +621,7 @@ pub fn tool(tool: Tool, stuff: Stuff) -> Mesh {
     (s.color, s.grain) = match stuff {
         Stuff::Wood => (LIGHT_WOOD, true),
         Stuff::Stone => (STONE, false),
+        Stuff::Granite => (GRANITE, false),
     };
     match tool {
         Tool::Sword => {

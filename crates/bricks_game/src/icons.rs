@@ -423,6 +423,7 @@ fn tool_at(tool: Tool, stuff: Stuff, p: Vec2) -> Option<Vec3> {
     let metal = match stuff {
         Stuff::Wood => LIGHT,
         Stuff::Stone => Vec3::new(0.62, 0.64, 0.67),
+        Stuff::Granite => Vec3::new(0.68, 0.47, 0.4),
     };
     let head = match tool {
         Tool::Sword => {

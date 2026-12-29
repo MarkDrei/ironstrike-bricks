@@ -159,7 +159,7 @@ pub struct Aabb {
 }
 
 impl Aabb {
-    pub(crate) fn new(a: [f32; 3], b: [f32; 3]) -> Self {
+    pub fn new(a: [f32; 3], b: [f32; 3]) -> Self {
         Self { min: std::array::from_fn(|i| a[i].min(b[i])), max: std::array::from_fn(|i| a[i].max(b[i])) }
     }
 
@@ -168,7 +168,7 @@ impl Aabb {
     }
 
     /// Distance along a ray, and the axis of the side that it meets.
-    fn hit(&self, from: [f32; 3], dir: [f32; 3]) -> Option<(f32, usize)> {
+    pub fn hit(&self, from: [f32; 3], dir: [f32; 3]) -> Option<(f32, usize)> {
         let (mut near, mut far, mut side) = (0.0f32, f32::MAX, 3);
         for a in 0..3 {
             if dir[a].abs() < 1e-6 {

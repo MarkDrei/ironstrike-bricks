@@ -1,0 +1,463 @@
+//! Residents: people who move in by themselves where the player builds a home (`rooms.rs`). Who wants
+//! to live where, what they wish for and what they offer.
+
+use std::collections::{BTreeMap, VecDeque};
+
+use crate::items::{Material as M, Tool as T};
+use crate::parts::{Aabb, Kind, boxes};
+use crate::rooms::Home;
+use crate::{Block, Inventory, Item, World};
+
+/// Residents stay this close to their bed.
+const ROAM: i32 = 8;
+const SIDES: [[i32; 2]; 4] = [[1, 0], [-1, 0], [0, 1], [0, -1]];
+
+type Cell = [i32; 3];
+
+/// A home as the one who sleeps in this bed sees it.
+#[derive(Clone, Debug, Default)]
+pub struct Place {
+    pub home: Home,
+    /// Where one can walk from the bed: height of the floor, and the cells beside it.
+    pub floor: BTreeMap<Cell, (f32, Vec<Cell>)>,
+    /// Where somebody comes in.
+    pub entry: Option<Cell>,
+    windows: bool,
+    workbench: bool,
+    /// A light outside, next to a door.
+    entrance_lit: bool,
+}
+
+/// The space that somebody takes who walks from one point to another.
+fn space(a: [f32; 3], b: [f32; 3]) -> ([f32; 3], [f32; 3]) {
+    let (low, high) = ([-0.28, 0.1, -0.28], [0.28, 1.75, 0.28]);
+    (std::array::from_fn(|i| a[i].min(b[i]) + low[i]), std::array::from_fn(|i| a[i].max(b[i]) + high[i]))
+}
+
+/// Middle of a cell, at this height.
+pub fn feet([x, _, z]: Cell, height: f32) -> [f32; 3] {
+    [x as f32 + 0.5, height, z as f32 + 0.5]
+}
+
+impl World {
+    /// Height of the floor where a person fits into a cell.
+    fn footing(&self, cell @ [x, y, z]: Cell, parts: &[Aabb]) -> Option<f32> {
+        if [y, y + 1].iter().any(|&y| self.block(x, y, z) != Some(Block::Air)) {
+            return None;
+        }
+        let at = feet(cell, y as f32);
+        let ([x0, _, z0], [x1, _, z1]) = space(at, at);
+        let under = parts.iter().filter(|b| b.overlaps([x0, at[1] - 0.05, z0], [x1, at[1] + 0.2, z1]));
+        let boards = under.map(|b| b.max[1]).filter(|top| *top < at[1] + 0.2).max_by(f32::total_cmp);
+        let ground = self.block(x, y - 1, z).is_some_and(|b| b.is_cube() && b.is_solid());
+        let height = boards.or(ground.then_some(at[1]))?;
+        self.is_way(cell, height, cell, height, parts).then_some(height)
+    }
+
+    fn is_way(&self, a: Cell, ha: f32, b: Cell, hb: f32, parts: &[Aabb]) -> bool {
+        let (min, max) = space(feet(a, ha), feet(b, hb));
+        !parts.iter().any(|b| b.overlaps(min, max))
+    }
+
+    /// The home around a bed.
+    pub fn place(&self, bed @ [x, y, z]: Cell) -> Option<Place> {
+        let middle = feet(bed, y as f32);
+        let home = self.home(middle, &[])?;
+        let near = self.parts().boxes_near([middle[0], middle[1] + 1.0, middle[2]], ROAM as f32 + 1.0);
+        let mut floor = BTreeMap::new();
+        // From beside the bed as far as the feet carry.
+        let beside = (-2..=2).flat_map(|dx| (-2..=2).map(move |dz| [x + dx, y, z + dz]));
+        let mut start: Vec<Cell> = beside.filter(|c| home.cells.contains(c)).collect();
+        start.sort_by_key(|c| (c[0] - x).abs() + (c[2] - z).abs());
+        let start = start.into_iter().find_map(|c| Some((c, self.footing(c, &near)?)));
+        let mut todo = VecDeque::from_iter(start);
+        while let Some((c, height)) = todo.pop_front() {
+            if floor.contains_key(&c) {
+                continue;
+            }
+            let mut ways = Vec::new();
+            for [dx, dz] in SIDES {
+                let next = [c[0] + dx, y, c[2] + dz];
+                let far = (next[0] - x).abs().max((next[2] - z).abs()) > ROAM;
+                if !far
+                    && home.cells.contains(&next)
+                    && let Some(there) = self.footing(next, &near)
+                    && self.is_way(c, height, next, there, &near)
+                {
+                    ways.push(next);
+                    todo.push_back((next, there));
+                }
+            }
+            floor.insert(c, (height, ways));
+        }
+
+        let is = |[x, y, z]: Cell, block| self.block(x, y, z) == Some(block);
+        let mut place = Place {
+            workbench: home.cells.iter().any(|&c| is(c, Block::Workbench)),
+            floor,
+            ..Default::default()
+        };
+        for (slot, part) in self.parts().beside(middle, 48.0) {
+            let window = matches!(part.kind, Kind::Window | Kind::RoundWindow);
+            if !window && !part.kind.is_door() {
+                continue;
+            }
+            // The middle of the part, one metre above its floor.
+            let all = boxes(slot, part);
+            let mean = |a: usize| {
+                all.iter().map(|b| (b.min[a] + b.max[a]) / 2.0).sum::<f32>() / all.len().max(1) as f32
+            };
+            let [px, py, pz] = [mean(0).floor() as i32, slot.at[1] + 1, mean(2).floor() as i32];
+            let around = |r: i32| (-r..=r).flat_map(move |dx| (-r..=r).map(move |dz| [px + dx, py, pz + dz]));
+            if !around(1).any(|c| home.cells.contains(&c)) {
+                continue;
+            }
+            place.windows |= window;
+            if part.kind.is_door() {
+                place.entrance_lit |= around(3)
+                    .flat_map(|[x, y, z]| (-1..=2).map(move |up| [x, y + up, z]))
+                    .any(|c| (is(c, Block::Torch) || is(c, Block::Glowcap)) && !home.cells.contains(&c));
+                let far = |c: &Cell| (c[0] - px).pow(2) + (c[2] - pz).pow(2);
+                let closest = place.floor.keys().copied().chain(place.entry).min_by_key(far);
+                place.entry = closest;
+            }
+        }
+        place.home = home;
+        Some(place)
+    }
+
+    /// Heads of all beds in this world whose surroundings are loaded.
+    pub fn beds(&self) -> Vec<Cell> {
+        let here = self.edits.get(&self.generator.world).into_iter().flatten();
+        let around = |[x, z]: [i32; 2]| (-1..=1).all(|a| (-1..=1).all(|b| self.is_loaded([x + a, z + b])));
+        let mut beds: Vec<Cell> = here
+            .filter(|(pos, _)| around([pos.x, pos.z]))
+            .flat_map(|(pos, edits)| {
+                let [ox, oy, oz] = pos.origin();
+                edits.iter().filter(|(_, b)| **b == Block::BedHead).map(move |(&i, _)| {
+                    let [x, y, z] = crate::Chunk::local(i as usize);
+                    [ox + x as i32, oy + y as i32, oz + z as i32]
+                })
+            })
+            .collect();
+        beds.sort();
+        beds
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum Who {
+    Marla,
+    Bolko,
+    Nimm,
+}
+
+/// What a resident asks for once living there.
+#[derive(Debug, PartialEq)]
+pub enum Wish {
+    EntranceTorch,
+    Window,
+    Bring(&'static [(Item, u32)]),
+}
+
+/// Give the first, get the second.
+pub type Trade = ((Item, u32), (Item, u32));
+
+pub struct Person {
+    pub who: Who,
+    pub id: &'static str,
+    pub name: &'static str,
+    /// Said when moving in.
+    pub hello: &'static str,
+    pub wish: Wish,
+    /// How the wish is told, and the words when it is fulfilled.
+    pub asks: &'static str,
+    pub thanks: &'static str,
+    pub reward: (Item, u32),
+    /// Small talk before and after the wish is fulfilled.
+    pub talk: [&'static [&'static str]; 2],
+    /// Offered after the wish is fulfilled.
+    pub trades: &'static [Trade],
+    /// A present every morning, after the wish.
+    pub gift: Option<(Item, u32)>,
+}
+
+const PLANKS: Item = Item::Block(Block::Planks);
+const GRANITE: Item = Item::Block(Block::Granite);
+
+/// The most demanding first: who moves in depends on what is in the house.
+pub const PEOPLE: [Person; 3] = [
+    Person {
+        who: Who::Nimm,
+        id: "nimm",
+        name: "Nimm",
+        hello: "... hell. Hier ist es hell. Darf Nimm bleiben?",
+        wish: Wish::Window,
+        asks: "Nimm hat den Himmel noch nie gesehen. Ein Fenster wäre schön. Ein kleines. Zum Schauen.",
+        thanks: "Oh. Er hört ja gar nicht auf. ... Danke. Nimm erzählt dir jetzt, was unten ist.",
+        reward: (Item::Block(Block::Glowcap), 4),
+        talk: [
+            &[
+                "... psst. Die Fackel spricht. Sie sagt immer das Gleiche.",
+                "Unten ist Licht etwas, das andere haben.",
+                "Nimm zählt die Fackeln. Dann noch einmal. Es sind noch alle da.",
+            ],
+            &[
+                "Die Schatten unten fürchten Feuer. Bleib bei der Fackel, dann bleiben sie weg.",
+                "Der Fluss ist in allen Welten derselbe. Nur auf ihm kommst du hinüber.",
+                "Je tiefer die Welt, desto schwerer die Schritte. Die aus Stein kommen erst ganz unten.",
+                "Heute war der Himmel rosa. Niemand hat etwas gesagt. Macht er das öfter?",
+            ],
+        ],
+        trades: &[],
+        gift: Some((Item::Block(Block::Glowcap), 1)),
+    },
+    Person {
+        who: Who::Bolko,
+        id: "bolko",
+        name: "Bolko",
+        hello: "Eine Werkbank! Und ein Bett daneben! Ich nehme es. Wo war ich? Egal, ich fange neu an.",
+        wish: Wish::Bring(&[(GRANITE, 6), (Item::Stick, 4)]),
+        asks: "Ich baue etwas Großes. Was, sehe ich dann. Bring mir 6 Granit und 4 Stöcke, ja?",
+        thanks: "Gestern hielt ich das noch für unmöglich! Eine Spitzhacke aus Granit. Ich wollte einen Löffel.",
+        reward: (Item::Tool(T::Pickaxe, M::Granite), 1),
+        talk: [
+            &[
+                "Drei Projekte gleichzeitig ist die richtige Zahl. Bei vier verliert man den Überblick.",
+                "Nicht anfassen! Das ist fertig. Fast. Das ist der Anfang.",
+                "Hast du meinen Hammer gesehen? Er war eben noch in meiner anderen Hand.",
+            ],
+            &[
+                "Granit hält länger als meine Geduld. Bring mir welchen, dann baue ich dir etwas.",
+                "Der Apparat läuft! Also, er ist weggelaufen. Er kommt bestimmt wieder.",
+                "Ich erfinde gerade etwas gegen Vergesslichkeit. Glaube ich.",
+            ],
+        ],
+        trades: &[
+            ((GRANITE, 6), (Item::Tool(T::Pickaxe, M::Granite), 1)),
+            ((GRANITE, 5), (Item::Tool(T::Axe, M::Granite), 1)),
+            ((GRANITE, 4), (Item::Tool(T::Shovel, M::Granite), 1)),
+            ((GRANITE, 5), (Item::Tool(T::Sword, M::Granite), 1)),
+        ],
+        gift: None,
+    },
+    Person {
+        who: Who::Marla,
+        id: "marla",
+        name: "Marla",
+        hello: "Dach, Bett, Licht. Drei mehr als auf meinem letzten Schiff. Ich bleibe.",
+        wish: Wish::EntranceTorch,
+        asks: "Häng mir eine Fackel draußen neben den Eingang. Ich bin nachts schon gegen genug Türen gelaufen.",
+        thanks: "Na also. Jetzt finde ich heim. Hier, das Boot kam heute an Land. Fast ohne Löcher.",
+        reward: (Item::Boat, 1),
+        talk: [
+            &[
+                "Das Meer schuldet mir noch einen Schuh. Seit elf Jahren.",
+                "Ich sammle, was angespült wird. Mich zum Beispiel.",
+                "Schiffbruch ist halb so schlimm. Die andere Hälfte ist nass.",
+            ],
+            &[
+                "Heute kam ein Schuh an Land. Links. Mir fehlt der rechte. Das Meer macht das mit Absicht.",
+                "Flaschenpost ist auch nur Müll mit Gefühl. Ich hebe jede auf.",
+                "Beeren gegen Bretter? Das Holz ist gut abgelagert. Unter Wasser, aber abgelagert.",
+            ],
+        ],
+        trades: &[
+            ((Item::Berries, 6), (PLANKS, 8)),
+            ((Item::Block(Block::Sand), 12), (Item::Tallow, 2)),
+            ((PLANKS, 20), (GRANITE, 6)),
+        ],
+        gift: None,
+    },
+];
+
+impl Who {
+    pub fn person(self) -> &'static Person {
+        PEOPLE.iter().find(|p| p.who == self).unwrap_or(&PEOPLE[0])
+    }
+
+    /// Whether this one would move in there.
+    pub fn likes(self, place: &Place) -> bool {
+        match self {
+            Who::Marla => true,
+            Who::Bolko => place.workbench,
+            Who::Nimm => place.home.lights >= 4,
+        }
+    }
+}
+
+/// One who has moved in.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Resident {
+    pub who: Who,
+    /// Parallel world and head of the own bed.
+    pub world: i32,
+    pub bed: Cell,
+    /// The wish is fulfilled.
+    pub happy: bool,
+    /// Has a present for the player.
+    pub gift: bool,
+    /// Lost the bed and waits for a new home.
+    pub away: bool,
+}
+
+/// Who moves in at this bed now.
+pub fn newcomer(world: i32, bed: Cell, place: &Place, residents: &[Resident]) -> Option<Who> {
+    let taken = residents.iter().any(|r| !r.away && (r.world, r.bed) == (world, bed));
+    let free = |w: Who| residents.iter().all(|r| r.who != w || r.away);
+    let fits = !taken && place.home.is_livable();
+    PEOPLE.iter().map(|p| p.who).find(|&w| fits && free(w) && w.likes(place))
+}
+
+impl Resident {
+    pub fn new(who: Who, world: i32, bed: Cell) -> Self {
+        Self { who, world, bed, happy: false, gift: false, away: false }
+    }
+
+    /// Fulfil the wish if possible: takes what was asked for and gives the reward.
+    pub fn fulfil(&mut self, place: Option<&Place>, bag: &mut Inventory) -> bool {
+        let person = self.who.person();
+        let mut after = bag.clone();
+        let done = match person.wish {
+            Wish::EntranceTorch => place.is_some_and(|p| p.entrance_lit),
+            Wish::Window => place.is_some_and(|p| p.windows),
+            Wish::Bring(things) => things.iter().all(|&(item, n)| {
+                let enough = after.count(item) >= n;
+                after.remove(item, n);
+                enough
+            }),
+        };
+        if self.happy || !done || after.add(person.reward.0, person.reward.1) > 0 {
+            return false;
+        }
+        *bag = after;
+        self.happy = true;
+        self.gift = person.gift.is_some();
+        true
+    }
+}
+
+/// Swap things; false if something is missing or does not fit.
+pub fn trade(bag: &mut Inventory, &((give, n), (get, m)): &Trade) -> bool {
+    let mut after = bag.clone();
+    after.remove(give, n);
+    let done = bag.count(give) >= n && after.add(get, m) == 0;
+    if done {
+        *bag = after;
+    }
+    done
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::Generator;
+    use crate::parts::house;
+    use crate::showcase::{GROUND as G, SHOWCASE};
+
+    const BED: Cell = [0, G, 0];
+
+    /// 4 x 4 m around the origin with its door to +z, on the lawn of the showcase.
+    fn hut() -> World {
+        let mut w = World::new(Generator::new(1, SHOWCASE));
+        for x in -2..3 {
+            (-2..3).for_each(|z| w.load([x, z]));
+        }
+        w.parts_mut().build(&house([0, G, 0], [2, 2], [1.0, 5.0, 50.0]));
+        // A bush grows there.
+        w.set(1, G, 0, Block::Air);
+        for (c, b) in [(BED, Block::BedHead), ([0, G, 1], Block::BedFoot), ([3, G + 1, 0], Block::Torch)] {
+            assert!(w.set(c[0], c[1], c[2], b));
+        }
+        w
+    }
+
+    fn comes(w: &World, residents: &[Resident]) -> Option<Who> {
+        newcomer(SHOWCASE, BED, &w.place(BED).unwrap(), residents)
+    }
+
+    fn living(who: Who, bed: Cell) -> Resident {
+        Resident::new(who, SHOWCASE, bed)
+    }
+
+    #[test]
+    fn a_hut_is_a_place_to_walk_in() {
+        let w = hut();
+        assert_eq!(w.beds(), [BED]);
+        let place = w.place(BED).unwrap();
+        // Sixteen cells without bed and torch; the feet stand on the boards.
+        assert_eq!(place.floor.len(), 13, "{:?}", place.floor);
+        assert!(
+            place.floor.values().all(|(h, ways)| *h > G as f32 && *h < G as f32 + 0.2 && !ways.is_empty())
+        );
+        assert_eq!(place.entry.unwrap()[2], 3, "beside the door");
+        assert_eq!(comes(&w, &[]), Some(Who::Marla));
+    }
+
+    #[test]
+    fn everyone_stays_in_the_own_room() {
+        let mut w = hut();
+        let first = w.parts().clone();
+        w.parts_mut().build(&house([0, G, 4], [2, 6], [1.0, 5.0, 50.0]));
+        // The wall between them is the one with the door.
+        w.parts_mut().0.extend(first.0);
+        w.parts_mut().0.values_mut().filter(|p| p.kind.is_door()).for_each(|p| p.open = true);
+        let place = w.place(BED).unwrap();
+        assert!(place.home.area > 30.0 && place.floor.keys().all(|c| c[2] < 4), "{:?}", place.floor);
+    }
+
+    #[test]
+    fn furniture_decides_who_comes_and_everyone_comes_once() {
+        let mut w = hut();
+        w.set(3, G, 2, Block::Workbench);
+        assert_eq!(comes(&w, &[]), Some(Who::Bolko));
+        assert_eq!(comes(&w, &[living(Who::Bolko, [90, G, 90])]), Some(Who::Marla));
+        for z in 1..4 {
+            w.set(3, G + 1, z, Block::Torch);
+        }
+        assert_eq!(comes(&w, &[]), Some(Who::Nimm));
+        assert_eq!(comes(&w, &[living(Who::Nimm, BED)]), None, "the bed is taken");
+        let homeless = Resident { away: true, ..living(Who::Nimm, BED) };
+        assert_eq!(comes(&w, &[homeless]), Some(Who::Nimm));
+        // Without a roof nobody comes.
+        w.parts_mut().0.retain(|_, p| p.kind != Kind::Roof);
+        assert_eq!(comes(&w, &[]), None);
+    }
+
+    #[test]
+    fn wishes_come_true() {
+        let mut w = hut();
+        let mut bag = Inventory::default();
+        let mut marla = living(Who::Marla, BED);
+        assert!(!marla.fulfil(w.place(BED).as_ref(), &mut bag), "the light inside does not count");
+        w.set(1, G + 1, 4, Block::Torch);
+        assert!(marla.fulfil(w.place(BED).as_ref(), &mut bag) && marla.happy);
+        assert_eq!(bag.count(Item::Boat), 1);
+        assert!(!marla.fulfil(w.place(BED).as_ref(), &mut bag), "only once");
+
+        let mut nimm = living(Who::Nimm, BED);
+        let glass = |k| matches!(k, Kind::Window | Kind::RoundWindow);
+        let with_windows = w.parts().clone();
+        w.parts_mut().0.values_mut().filter(|p| glass(p.kind)).for_each(|p| p.kind = Kind::Wall);
+        assert!(!nimm.fulfil(w.place(BED).as_ref(), &mut bag));
+        *w.parts_mut() = with_windows;
+        assert!(nimm.fulfil(w.place(BED).as_ref(), &mut bag) && nimm.gift);
+
+        let mut bolko = living(Who::Bolko, BED);
+        bag.add(GRANITE, 7);
+        assert!(!bolko.fulfil(None, &mut bag) && bag.count(GRANITE) == 7, "sticks are missing");
+        bag.add(Item::Stick, 4);
+        assert!(bolko.fulfil(None, &mut bag) && bag.count(GRANITE) == 1);
+    }
+
+    #[test]
+    fn trades_take_and_give() {
+        let mut bag = Inventory::default();
+        let deal = &Who::Marla.person().trades[0];
+        bag.add(Item::Berries, 5);
+        assert!(!trade(&mut bag, deal) && bag.count(Item::Berries) == 5);
+        bag.add(Item::Berries, 1);
+        assert!(trade(&mut bag, deal));
+        assert_eq!((bag.count(Item::Berries), bag.count(PLANKS)), (0, 8));
+    }
+}

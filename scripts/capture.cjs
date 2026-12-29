@@ -17,11 +17,13 @@ const fs = require('fs');
 const path = require('path');
 const { spawn } = require('child_process');
 
-const HOME = process.env.HOME;
-const PW = process.env.PLAYWRIGHT_MODULE || `${HOME}/clones/Spacewars3/node_modules/playwright`;
-const CHROME = process.env.CHROME ||
+const WINDOWS = process.platform === 'win32';
+const HOME = process.env.HOME || require('os').homedir();
+const PW = process.env.PLAYWRIGHT_MODULE ||
+  `${WINDOWS ? 'C:/MDD/Clones' : `${HOME}/clones`}/Spacewars3/node_modules/playwright`;
+const CHROME = process.env.CHROME || WINDOWS && 'C:/Program Files/Google/Chrome/Application/chrome.exe' ||
   `${HOME}/.cache/ms-playwright/chromium_headless_shell-1243/chrome-headless-shell-linux64/chrome-headless-shell`;
-const FFMPEG = process.env.FFMPEG || `${HOME}/.cache/ms-playwright/ffmpeg-1013/ffmpeg-linux`;
+const FFMPEG = process.env.FFMPEG || WINDOWS && 'ffmpeg' || `${HOME}/.cache/ms-playwright/ffmpeg-1013/ffmpeg-linux`;
 const LIBS = `${HOME}/.local/opt/chromium-libs/usr/lib/x86_64-linux-gnu`;
 
 const args = process.argv.slice(2);

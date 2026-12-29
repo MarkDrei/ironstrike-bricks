@@ -11,6 +11,7 @@ use crate::needs::Condition;
 use crate::pause::Pause;
 use crate::player::{Mode, Player};
 use crate::quests::Tale;
+use crate::residents::Residents;
 use crate::sky::DayTime;
 use crate::testhook::SimClock;
 use crate::world::Blocks;
@@ -83,7 +84,7 @@ fn autosave(
     pause: Res<Pause>,
     bag: Res<Bag>,
     condition: Res<Condition>,
-    tale: Res<Tale>,
+    (tale, residents): (Res<Tale>, Res<Residents>),
     mut state: ResMut<SaveState>,
 ) {
     if let Some(seed) = state.restart {
@@ -117,6 +118,7 @@ fn autosave(
         needs: condition.needs,
         story: Some(tale.story),
         buildings: blocks.0.buildings.clone(),
+        residents: residents.0.clone(),
     };
     state.failed = !store(&slot(&settings), &save.write(&blocks.0.edits));
     state.count += 1;

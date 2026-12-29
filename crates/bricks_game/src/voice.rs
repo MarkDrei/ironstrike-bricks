@@ -30,7 +30,8 @@ pub struct VoicePlugin;
 impl Plugin for VoicePlugin {
     fn build(&self, app: &mut App) {
         app.init_resource::<Voice>();
-        #[cfg(any(target_arch = "wasm32", windows))]
+        // The tests look at what is to be said.
+        #[cfg(all(any(target_arch = "wasm32", windows), not(test)))]
         app.add_systems(PostUpdate, speak);
     }
 }
@@ -70,6 +71,7 @@ fn speak(mut voice: ResMut<Voice>, pause: Res<Pause>, gfx: Res<Graphics>) {
 struct Speaking;
 
 #[cfg(windows)]
+#[cfg_attr(test, allow(dead_code))]
 fn speak(
     mut commands: Commands,
     mut voice: ResMut<Voice>,

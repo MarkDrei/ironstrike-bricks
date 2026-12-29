@@ -82,6 +82,32 @@ Knüpft an „Er hat noch nicht bezahlt“ an. Texte zuerst dem Nutzer zeigen, d
 - **Dunkle Seite:** In den Welten unten ist derselbe Fährmann ein anderer. Er redet, als hätte *der Spieler* noch
   nicht bezahlt.
 
+## Bewohner
+Richtung vom Nutzer am 2026-12-29 im Gespräch angenommen; Namen und Texte sind Entwürfe von Claude. Jeder Bewohner hat
+einen Zweck: Geschichte, Handel oder beides. Die Texte im Spiel stehen in `crates/bricks_world/src/residents.rs`.
+Die meisten Hauptkapitel findet man als vollständige Flaschenpost; Bruchstücke sammeln muss man dafür nicht.
+
+### Marla, Strandgutsammlerin
+- Mitte vierzig, wettergegerbt, witzig: trocken-sarkastisch, macht dem Meer persönlich Vorwürfe.
+  "Das Meer schuldet mir noch einen Schuh. Seit elf Jahren."
+- Zieht ein bei Dach, Bett und Licht. Wunsch: eine Fackel draußen am Eingang. Später: ein Tisch zum Sortieren.
+- Gibt: Tausch von Strandgut, Nebenquests.
+- Hauptgeschichte: genau **ein** Kapitel hängt an ihr, eine Flaschenpost, so zerfleddert, dass nur sie sie lesen kann.
+- Geheimnis: Eine der Flaschenposten stammt von jemandem, den sie kannte. Das erfährt man erst, wenn ihr Tisch steht.
+
+### Bolko, Tüftler
+- Vergesslicher, begeisterter Erfinder; fängt drei Projekte an und beendet keins.
+- Zieht ein, wenn zusätzlich eine Werkbank im Raum steht. Später: ein Tisch mit Licht darüber.
+- Gibt: bessere Werkzeuge gegen Material. Geht etwas schief, wird eine Nebenquest daraus (entlaufener Apparat).
+- Hauptgeschichte: klein; er könnte ein Fernrohr oder einen Kompass bauen.
+
+### Nimm, aus den Welten unten
+- Klein, leise, vorsichtig und seltsam poetisch. Kurze Sätze. Handelt nicht.
+- Zieht nur in ein helles Haus (vier Fackeln) und wird mutiger, je heller es ist. Wunsch: ein Fenster, weil sie den
+  Himmel noch nie gesehen hat.
+- Gibt: kleine Geschenke von unten, Wissen über Parallelwelten und Gegner.
+- Bogen: flüstert am Anfang, spricht am Ende frei. Das Unbehagen könnte das widerspiegeln.
+
 ## Nach dem Tod
 
 ### traum
