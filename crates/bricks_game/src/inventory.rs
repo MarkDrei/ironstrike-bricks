@@ -6,7 +6,7 @@ use bevy::window::{CursorOptions, PrimaryWindow};
 use bricks_world::items::{BAR, RECIPES, Recipe, SLOTS, Slot};
 use bricks_world::skills::SKILLS;
 use bricks_world::sound::Sound;
-use bricks_world::story::{Deed, LETTERS};
+use bricks_world::story::Deed;
 use bricks_world::{Block, Inventory, Skill, Skills, Story};
 
 use crate::config::Settings;
@@ -307,7 +307,7 @@ fn draw_crafting(c: &mut ChildSpawnerCommands, view: &View, icons: &Icons) {
                     });
             }
         });
-    if view.story.found < LETTERS.len() {
+    if view.story.more_recipes() {
         c.spawn(label("Mehr Rezepte: Flaschenpost", 13.0, GOLD));
     }
     draw_recipe(c, view, &RECIPES[view.recipe], icons);

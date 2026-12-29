@@ -15,9 +15,10 @@ use bevy::winit::{WinitPlugin, WinitSettings};
 
 use bricks_world::Block;
 use bricks_world::animals::{Doing, Species};
+use bricks_world::camp::camp_place;
 use bricks_world::parts::Kind;
 use bricks_world::residents::Who;
-use bricks_world::story::Goal;
+use bricks_world::story::{Goal, ferryman_place};
 
 use crate::beasts::Beast;
 use crate::boat::Ship;
@@ -210,6 +211,42 @@ fn the_ferryman_comes_at_dusk_and_talks() {
     g.tap(0.5, 0.5);
     g.steps(1);
     assert_eq!((g.world(), g.get::<Tale>().story.talks), (-1, 3));
+}
+
+#[test]
+fn three_flowers_pay_the_ferryman_and_lead_to_the_camp() {
+    let mut g = Game::new("time=20");
+    g.command("set story 6");
+    g.app.world_mut().resource_mut::<Tale>().story.talks = 5;
+    let [x, z] = ferryman_place(&g.get::<Blocks>().0.generator);
+    let there = format!("teleport {} {}", x + 2.8, z + 4.1);
+    let ask = |g: &mut Game| {
+        g.command(&there);
+        g.tap(0.5, 0.5);
+        g.steps(1);
+        g.get::<Voice>().0
+    };
+    g.command(&there);
+    g.steps(130);
+    assert_eq!(ask(&mut g), Some(Some("faehrmann_6")), "his price");
+    g.command("give emberflower 2");
+    assert_eq!(ask(&mut g), Some(Some("faehrmann_6")), "not enough");
+    g.command("give emberflower 2");
+    assert_eq!((ask(&mut g), g.count("emberflower")), (Some(Some("faehrmann_7")), 1));
+    assert!(!g.get::<Tale>().open(), "he may finish speaking");
+    g.steps(1200);
+    assert!(g.get::<Tale>().open() && g.get::<Voice>().0 == Some(Some("brief_7")));
+    g.press("close");
+    // The place is known, but only in its own world.
+    let [x, _, z] = camp_place(1234);
+    g.command(&format!("teleport {x} {z}"));
+    g.steps(5);
+    assert!(!g.get::<Tale>().open());
+    g.command("world 4");
+    g.command(&format!("teleport {x} {z}"));
+    g.steps(5);
+    assert!(g.get::<Tale>().open() && g.get::<Voice>().0 == Some(Some("brief_8")));
+    assert_eq!(g.get::<Tale>().story.found, 255);
 }
 
 /// Hundreds of round bushes with all their corners would be half of everything that is drawn.
@@ -529,7 +566,7 @@ fn letters_are_found_read_and_teach() {
     g.press("follow");
     g.steps(2);
     assert_eq!(g.get::<Tale>().story.active, None);
-    g.press("quest:task0");
+    g.press("quest:brief_1");
     g.steps(2);
     g.press("letter");
     g.steps(2);

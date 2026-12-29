@@ -101,7 +101,7 @@ fn choices(words: &[&str]) -> Vec<Choice> {
         // Examples; any number works.
         ["set", "mining"] => &[("1", "normal"), ("3", ""), ("10", ""), ("1000", "sofort")],
         ["set", "food"] => &[("0", "hungrig"), ("50", ""), ("100", "satt")],
-        ["set", "story"] => &[("0", "von vorn"), ("6", "alle Rezepte")],
+        ["set", "story"] => &[("0", "von vorn"), ("6", "alle Rezepte"), ("7", "bezahlt")],
         ["teleport"] => &[("0 0", "Mitte der Welt"), ("1000 0", "nach Osten"), ("0 1000", "nach Süden")],
         ["world"] => &[("0", "Heimat"), ("1", ""), ("2", ""), ("-1", ""), ("-2", "")],
         ["voice"] => VOICES,
@@ -205,7 +205,7 @@ pub fn parse(line: &str) -> Result<Command, String> {
             None => Err(format!("{id}: keine Aufnahme")),
         },
         ["set", "food", n] => number(n, 100.0).map(Command::Food),
-        ["set", "story", n] => number(n, 6.0).map(|n| Command::Story(n as usize)),
+        ["set", "story", n] => number(n, 8.0).map(|n| Command::Story(n as usize)),
         ["give", id, n] => {
             let item = Item::from_id(id).ok_or(format!("{id}: kein Gegenstand"))?;
             number(n, 999.0).map(|n| Command::Give(item, n as u32))

@@ -84,8 +84,9 @@ fn speak(
         for (old, _) in &now {
             commands.entity(old).despawn();
         }
-        if let Some(id) = id {
-            let source = sources.add(AudioSource { bytes: recording(id).into() });
+        // New texts may still be without one.
+        if let Some(bytes) = id.and_then(recording) {
+            let source = sources.add(AudioSource { bytes: bytes.into() });
             let settings = PlaybackSettings::DESPAWN.with_volume(Volume::Linear(gfx.effects()));
             commands.spawn((AudioPlayer(source), settings, Speaking));
         }
@@ -100,10 +101,10 @@ fn speak(
 #[cfg(all(windows, not(test)))]
 macro_rules! recordings {
     ($($id:literal)*) => {
-        fn recording(id: &str) -> &'static [u8] {
+        fn recording(id: &str) -> Option<&'static [u8]> {
             match id {
-                $($id => include_bytes!(concat!("../../../assets/voice/", $id, ".ogg")),)*
-                _ => unreachable!("no recording {id}"),
+                $($id => Some(include_bytes!(concat!("../../../assets/voice/", $id, ".ogg"))),)*
+                _ => None,
             }
         }
     };

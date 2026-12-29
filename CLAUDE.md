@@ -200,7 +200,13 @@ features and keep its status table current; brainstorm open points with the user
   showcase, once the player has rowed after letter 5; the quest leads to him at home. Friendly and colourful with warm
   light in worlds >= 0, gloomy with glowing eyes and cold light below (user decision 2026-12-29); his words are the same
   everywhere so far. Rises from the water, greets within 9 m, each tap / right click gives the next line (panel + voice).
-- `/set story 6` gives all recipes for testing. Voices: `voice.rs`, `Voice::say(<id>)` plays `assets/voice/<id>.ogg`
+- Progress is saved by the names of letters and talks (`Save`, lines `letters`, `done`, `heard`), so new chapters can be
+  inserted in `LETTERS` / `TALKS` before existing ones, which the user plans (2026-12-29); in memory they are bits and numbers.
+  Letters come from a `Source`: bottle, ferryman (when paid) or camp. A `Quest` has the number of the world its place is in.
+- Debt: after his six talks the ferryman wants three emberflowers (`Story::listen`, `DEBT`; they grow from world 3 on), then hands
+  over letter 7. It leads to Fiete's camp in world 4 (`camp.rs` in both crates, model `shapes::camp`), where letter 8 lies.
+  The finale is decided, see `docs/story.md`. Shown texts are approved by the user first.
+- `/set story 6` gives all recipes for testing, 7 the way to the camp. Voices: `voice.rs`, `Voice::say(<id>)` plays `assets/voice/<id>.ogg`
   (made by the TextToSpeech session; loudness follows "Klang"); letters are read aloud while open, `/voice <id>` for all.
 
 ## Lighting

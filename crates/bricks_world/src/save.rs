@@ -10,7 +10,7 @@ use crate::residents::{PEOPLE, Resident};
 use crate::showcase::SHOWCASE;
 use crate::skills::SKILLS;
 use crate::store::ChunkEdits;
-use crate::story::Goal;
+use crate::story::{Goal, LETTERS, TALKS, letter_bits};
 use crate::{Block, ChunkPos, Inventory, Item, Needs, Parts, Skills, Story};
 
 /// Changes per parallel world and chunk.
@@ -70,8 +70,18 @@ impl Save {
             out += "aboard yes\n";
         }
         if let Some(s) = &self.story {
-            let _ = writeln!(out, "story {} {} {}", s.found, s.done, s.visited as u32);
-            let _ = writeln!(out, "talks {}", s.talks);
+            // By name, so that new chapters can come in between.
+            for (key, bits) in [("letters", s.found), ("done", s.done)] {
+                let names = LETTERS.iter().enumerate().filter(|(i, _)| bits & 1 << i != 0);
+                let names: Vec<_> = names.map(|(_, l)| l.id).collect();
+                let _ = writeln!(out, "{key} {}", names.join(" "));
+            }
+            if s.visited {
+                out += "visited yes\n";
+            }
+            if s.talks > 0 {
+                let _ = writeln!(out, "heard {}", TALKS[s.talks - 1]);
+            }
             let _ = writeln!(out, "sides {}", s.sides);
             let _ = writeln!(out, "active {}", s.active.map_or("-".into(), |g| g.id()));
         }
@@ -125,13 +135,28 @@ impl Save {
                 "aboard" => save.aboard = true,
                 "life" => save.needs.life = rest.parse().ok()?,
                 "needs" => [save.needs.food, save.needs.unease] = numbers(rest)?,
+                "letters" => save.story.get_or_insert_default().found = letter_bits(rest.split(' ')),
+                "done" => save.story.get_or_insert_default().done = letter_bits(rest.split(' ')),
+                "visited" => save.story.get_or_insert_default().visited = true,
+                "heard" => {
+                    let last = TALKS.iter().position(|id| *id == rest);
+                    save.story.get_or_insert_default().talks = last.map_or(0, |i| i + 1);
+                }
+                // Until 2026-12-29: numbers of the first six letters and four talks.
                 "story" => {
                     let [found, done, visited] = numbers::<u32, 3>(rest)?;
-                    let found = (found as usize).min(crate::story::LETTERS.len());
-                    save.story =
-                        Some(Story { found, done, visited: visited != 0, active: None, ..Story::default() });
+                    let found = (1 << found.min(6)) - 1;
+                    save.story = Some(Story {
+                        found,
+                        done: done & 63,
+                        visited: visited != 0,
+                        active: None,
+                        ..Story::default()
+                    });
                 }
-                "talks" => save.story.get_or_insert_default().talks = rest.parse().ok()?,
+                "talks" => {
+                    save.story.get_or_insert_default().talks = rest.parse::<usize>().ok()?.min(4);
+                }
                 "sides" => save.story.get_or_insert_default().sides = rest.parse().ok()?,
                 "active" => save.story.get_or_insert_default().active = Goal::from_id(rest),
                 "item" => {
@@ -232,7 +257,7 @@ mod tests {
             skills: Skills([1.5, 0.0, 77.25, 1e4, 0.0, 3.0, 0.5]),
             seed: u64::MAX - 5,
             story: Some(Story {
-                found: 3,
+                found: 0b1000011,
                 done: 5,
                 visited: true,
                 talks: 2,
@@ -305,5 +330,12 @@ mod tests {
         assert_eq!(sides(&[(slot, door)], None), 0, "a new game");
         assert_eq!(sides(&[(slot, door)], Some(Item::Hammer)), 1);
         assert_eq!(sides(&[], None), 1, "no door to begin with");
+    }
+
+    #[test]
+    fn older_progress_in_the_story_is_kept() {
+        let (save, _) = Save::read("bricks 1\nseed 1\nstory 6 63 1\ntalks 9\n").expect("a save");
+        let story = save.story.expect("a story");
+        assert_eq!((story.found, story.done, story.visited, story.talks), (63, 63, true, 4));
     }
 }

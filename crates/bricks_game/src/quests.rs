@@ -45,6 +45,8 @@ pub struct Tale {
     from_book: bool,
     /// Something in the log book was not seen yet.
     fresh: bool,
+    /// The ferryman's words are on the screen.
+    pub speaking: bool,
     recapture: bool,
 }
 
@@ -161,8 +163,8 @@ fn tell(
     }
     let mut news = Vec::new();
     for deed in std::mem::take(&mut tale.deeds) {
-        if tale.story.deed(deed) {
-            news.push(format!("Geschafft: {}.", LETTERS[tale.story.found - 1].name()));
+        if let Some(n) = tale.story.deed(deed) {
+            news.push(format!("Geschafft: {}.", LETTERS[n].name()));
         }
         for side in tale.story.side_deed(deed) {
             news.push(format!("Geschafft: {}.", side.title));
@@ -176,30 +178,36 @@ fn tell(
     if !news.is_empty() {
         sounds.play(Sound::LevelUp);
     }
-    if clock.dt > 0.0 && world == 0 && player.mode != Mode::Fly && !settings.orbit_view {
+    // What the ferryman hands over is read when he has finished speaking.
+    let mut letter = tale.story.handed().filter(|_| !tale.speaking && !tale.open());
+    if clock.dt > 0.0 && player.mode != Mode::Fly && !settings.orbit_view {
         let [x, _, z] = player.body.pos;
         let near = |[px, pz]: [f32; 2]| (px - x).hypot(pz - z) < REACH;
         // The places are known from the last frame.
         if *known == Some(tale.story) {
-            for quest in tale.quests.iter().filter(|q| !q.done && q.place.is_some_and(near)) {
+            for quest in
+                tale.quests.iter().filter(|q| !q.done && q.world == world && q.place.is_some_and(near))
+            {
                 match quest.goal {
-                    Goal::Bottle => {
-                        let n = tale.story.found;
-                        tale.story.found += 1;
-                        sounds.play(Sound::Pick);
-                        // Reading stops the mouse from turning the view.
-                        tale.recapture |= tale.page.is_none() && release(&mut cursor);
-                        tale.page = Some(Page::Letter(n));
-                    }
+                    Goal::Bottle => letter = tale.story.bottle(),
                     Goal::House => {
                         tale.story.visited = true;
                         news.push("Hier hat jemand gewohnt. Das Bett ist noch gemacht.".into());
                     }
+                    // The only task with a place.
+                    Goal::Task(_) => tale.deeds.push(Deed::Camped),
                     // He speaks for himself.
-                    Goal::Ferryman | Goal::Task(_) | Goal::Side(_) => {}
+                    Goal::Ferryman | Goal::Debt | Goal::Side(_) => {}
                 }
             }
         }
+    }
+    if let Some(n) = letter {
+        tale.story.find(n);
+        sounds.play(Sound::Pick);
+        // Reading stops the mouse from turning the view.
+        tale.recapture |= tale.page.is_none() && release(&mut cursor);
+        tale.page = Some(Page::Letter(n));
     }
     if *known != Some(tale.story) {
         // The places are the same in all worlds, but the ground is that of home.
@@ -361,7 +369,9 @@ fn draw_letter(root: &mut ChildSpawnerCommands, n: usize, style: &Style, test: b
             ..default()
         })
         .with_children(|line| {
-            line.spawn(written(style, format!("Aufgabe: {}", letter.task), 22.0, RUST));
+            let task =
+                if letter.task.is_empty() { String::new() } else { format!("Aufgabe: {}", letter.task) };
+            line.spawn(written(style, task, 22.0, RUST));
             let size = Val::Px(54.0);
             line.spawn((
                 Node { width: size, height: size, flex_shrink: 0.0, ..default() },

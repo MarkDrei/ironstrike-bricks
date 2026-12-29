@@ -163,7 +163,7 @@ fn report(
             day.hours,
             condition.needs.life,
             beasts.iter().len(),
-            tale.story.found,
+            tale.story.found.count_ones(),
             tale.story.talks,
             tale.open() as u8,
             place[0],

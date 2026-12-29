@@ -7,10 +7,11 @@ use bevy::prelude::*;
 use bricks_world::Generator;
 use bricks_world::showcase::SHOWCASE;
 use bricks_world::sound::Sound;
-use bricks_world::story::{TALKS, ferryman_place, text};
+use bricks_world::story::{DEBT, ferryman_place, text};
 
 use crate::beasts::{Rig, SkinMaterial};
 use crate::config::Settings;
+use crate::inventory::Bag;
 use crate::player::{Mode, Player};
 use crate::quests::Tale;
 use crate::shapes::{self, Wood};
@@ -205,6 +206,7 @@ fn talk(
     player: Res<Player>,
     mut ferryman: ResMut<Ferryman>,
     mut tale: ResMut<Tale>,
+    mut bag: ResMut<Bag>,
     mut voice: ResMut<Voice>,
     speech: Single<(Entity, &mut Visibility), With<Speech>>,
     mut until: Local<f32>,
@@ -215,8 +217,10 @@ fn talk(
         && !settings.orbit_view;
     let asked = std::mem::take(&mut ferryman.asked);
     if near && !tale.open() && (asked || tale.story.talks == 0) {
-        let id = TALKS[tale.story.talks as usize % TALKS.len()];
-        tale.story.talks += 1;
+        let (id, takes) = tale.story.listen(bag.items.count(DEBT.0));
+        if takes > 0 {
+            bag.items.remove(DEBT.0, takes);
+        }
         voice.say(id);
         let words = text(id);
         // The recordings take 5 to 7 seconds, readers may need longer.
@@ -239,5 +243,6 @@ fn talk(
         });
     }
     let show = clock.seconds < *until && !tale.open();
+    tale.speaking = clock.seconds < *until;
     visible.set_if_neq(if show { Visibility::Inherited } else { Visibility::Hidden });
 }

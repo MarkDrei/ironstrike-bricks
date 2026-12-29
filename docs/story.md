@@ -54,6 +54,20 @@ Regie: zum ersten Mal ernst, staunend, fast geflüstert; der letzte Satz wieder 
 > Ich glaube, es gibt nicht nur eine Welt an diesem Wasser. Ich glaube, es gibt viele.
 > Ich suche hier jemanden, weißt du. Und jetzt muss ich wohl überall suchen. Trude sagt, wir schaffen das.
 
+### brief_7
+Regie: gut gelaunt, erleichtert; „Trude wird rot“ verschmitzt, der letzte Satz trocken.
+> Wenn du das liest, hat jemand meine Rechnung bezahlt. Danke! Trude wird rot, und das will bei einem Boot was
+> heißen.
+> Die Spur ist gut: Oben am Ufer hat jemand Apfelkuchen gebacken. Mit zu viel Zimt. So backt nur ein Mensch auf
+> allen Welten.
+> Mein Lager steht vier Welten weiter oben, gleich am Wasser. Der Kessel ist noch da. Bitte nicht am Griff anfassen.
+
+### brief_8
+Regie: beginnt ertappt, wird dann weich; der letzte Absatz ruhig und voller Hoffnung.
+> Zwei Becher, ja. Man muss ja vorbereitet sein. Einen für mich, einen für sie.
+> Und falls sie vor mir hier ist: Das mit dem Bootsnamen erkläre ich selbst. Bitte nichts verraten.
+> Ich fahre weiter, bis der Fluss zu Ende ist. Da wollte sie immer hin.
+
 ## Fährmann (Sprecher: faehrmann)
 
 ### faehrmann_1
@@ -73,14 +87,27 @@ Regie: Warnung vor den Welten unten, ohne Drohung.
 > Flussauf und flussab kannst du fahren, wie du willst. Aber es gibt auch ein Darunter. Dort schreibt niemand
 > lustige Briefe.
 
-## Idee für die Fortsetzung (Richtung vom Nutzer am 2026-12-29 gutgeheißen, noch nicht gebaut)
-Knüpft an „Er hat noch nicht bezahlt“ an. Texte zuerst dem Nutzer zeigen, dann aufnehmen lassen.
-- **Bezahlen:** Der Fährmann bittet den Spieler, Fietes Schulden zu begleichen, mit etwas, das es nur in einer
-  anderen Welt gibt. So bekommt das Reisen einen Zweck.
-- **Belohnung:** Er gibt Fietes siebten Brief heraus, den er als Pfand behalten hat. Der Brief führt zu Fietes Lager in
-  einer anderen Welt.
+### faehrmann_5
+Regie: trocken, ohne Vorwurf; vor dem letzten Satz eine Pause.
+> Du fragst immer noch nach ihm. ... Er schuldet mir drei Fahrten. „Ich zahle auf dem Rückweg“, hat er gesagt. Es
+> gab keinen Rückweg.
+
+### faehrmann_6
+Regie: ruhig; der letzte Satz leise, fast verlegen.
+> Geld nützt mir nichts. Bring mir drei Glutblumen. Sie wachsen weiter oben, wo der Sommer nicht aufhört. ... Ich habe
+> seit sehr langer Zeit kalte Hände.
+
+### faehrmann_7
+Regie: „Warm.“ wie ein Aufatmen, danach fast heiter; „Zweimal nicht.“ mit einem kleinen Lächeln.
+> Warm. ... Dann sind wir quitt, er und ich. Das hier hat er als Pfand dagelassen. Ich habe es nicht gelesen. ...
+> Zweimal nicht.
+
+## Ideen, noch nicht gebaut
 - **Dunkle Seite:** In den Welten unten ist derselbe Fährmann ein anderer. Er redet, als hätte *der Spieler* noch
   nicht bezahlt.
+- **Finale (vom Nutzer am 2026-12-29 gewählt):** Fiete sucht die echte Trude. Nach ihr hat er sein Boot benannt, weil
+  er sie vermisst hat. Am Ende des Flusses sitzen beide vor dem Haus, und sie schimpft: „Ein *Boot*? Du hast ein *Boot*
+  nach mir benannt?“ Vor den Kapiteln mit Schuld und Lager sollen später noch neue Kapitel eingefügt werden.
 
 ## Bewohner
 Richtung vom Nutzer am 2026-12-29 im Gespräch angenommen; Namen und Texte sind Entwürfe von Claude. Jeder Bewohner hat
