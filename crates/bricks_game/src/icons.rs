@@ -12,7 +12,7 @@ use bricks_world::{Block, Item};
 const SIZE: u32 = 64;
 
 #[derive(Resource)]
-pub struct Icons(HashMap<Item, Handle<Image>>, Vec<Handle<Image>>);
+pub struct Icons(HashMap<Item, Handle<Image>>, [[Vec<Handle<Image>>; CHOICES.len()]; 2]);
 
 impl Icons {
     pub fn get(&self, item: Item) -> Handle<Image> {
@@ -20,8 +20,8 @@ impl Icons {
     }
 
     /// Entry of the building row.
-    pub fn choice(&self, round: bool, paint: u8, i: usize) -> Handle<Image> {
-        self.1[(paint as usize * 2 + round as usize) * (CHOICES[0].len() + 2) + i].clone()
+    pub fn choice(&self, set: usize, paint: u8, i: usize) -> Handle<Image> {
+        self.1[paint as usize][set][i].clone()
     }
 }
 
@@ -32,14 +32,10 @@ impl Plugin for IconsPlugin {
         app.add_systems(PreStartup, |mut commands: Commands, mut images: ResMut<Assets<Image>>| {
             let all =
                 ITEMS.iter().map(|&(item, ..)| (item, images.add(paint(|p| color_at(item, p))))).collect();
-            let mut parts = Vec::new();
-            for white in [false, true] {
-                for (round, set) in CHOICES.iter().enumerate() {
-                    parts.extend(set.iter().map(|&c| images.add(paint(|p| choice_at(c, white, p)))));
-                    parts.push(images.add(paint(|p| form_at(round == 1, p))));
-                    parts.push(images.add(paint(|p| colors_at(white, p))));
-                }
-            }
+            let mut set = |set: &[Choice], white: bool| {
+                set.iter().map(|&c| images.add(paint(|p| choice_at(c, white, p)))).collect::<Vec<_>>()
+            };
+            let parts = [false, true].map(|white| CHOICES.map(|choices| set(choices, white)));
             commands.insert_resource(Icons(all, parts));
         });
     }
@@ -178,6 +174,62 @@ fn choice_at(choice: Choice, white: bool, p: Vec2) -> Option<Vec3> {
             }
             if inside(0.18, 0.82, 0.48, 0.9) { rows(light, p.y) } else { None }
         }
+        Choice::Porch => {
+            // The house further back, a railing in front of it.
+            let q = Vec2::new(p.x, p.y + 0.06);
+            if [0.1, 0.36, 0.64, 0.9].iter().any(|x| (p.x - x).abs() < 0.03 && inside(0.0, 1.0, 0.64, 0.9))
+                || inside(0.07, 0.39, 0.64, 0.7)
+                || inside(0.61, 0.93, 0.64, 0.7)
+                || inside(0.04, 0.96, 0.88, 0.94)
+            {
+                return Some(dark);
+            }
+            choice_at(Choice::House, white, q)
+        }
+        Choice::Terrace | Choice::Storeys => {
+            let two = choice == Choice::Storeys;
+            let (top, body) = if two { (0.04, 0.3) } else { (0.3, 0.46) };
+            if two && inside(0.0, 1.0, top, body) && (p.x - 0.5).abs() < (p.y - top) * 1.6 {
+                return rows(tiles, p.y);
+            }
+            // Of the terrace, or of the balcony.
+            let (y, x0, x1) = if two { (0.5, 0.06, 0.94) } else { (top, 0.1, 0.9) };
+            let posts = inside(x0, x1, y, y + 0.14) && ((p.x - x0) / (x1 - x0) * 8.0).fract() < 0.22;
+            if inside(x0, x1, y, y + 0.04) || inside(x0, x1, y + 0.13, y + 0.17) || posts {
+                return Some(dark);
+            }
+            if inside(0.42, 0.58, 0.7, 0.93) {
+                return Some(accent);
+            }
+            if two && [0.3, 0.62].iter().any(|x| inside(*x, x + 0.1, 0.36, 0.47)) {
+                return Some(Vec3::new(0.7, 0.87, 0.95));
+            }
+            if inside(0.16, 0.84, body, 0.93) { rows(light, p.y) } else { None }
+        }
+        Choice::Lookout => {
+            let teeth = inside(0.24, 0.76, 0.12, 0.26) && ((p.x - 0.24) / 0.52 * 5.0) as i32 % 2 == 0;
+            if teeth || inside(0.24, 0.76, 0.24, 0.42) {
+                return Some(light * (1.05 - (p.x - 0.5).abs()));
+            }
+            tower_at(SCHEMES[white as usize], p).filter(|_| p.y > 0.42)
+        }
+        Choice::Castle => {
+            for x in [0.16, 0.84] {
+                let half = (p.x - x).abs();
+                if (0.06..0.34).contains(&p.y) && half < (p.y - 0.06) * 0.5 {
+                    return Some(tiles);
+                }
+                if half < 0.11 && inside(0.0, 1.0, 0.34, 0.92) {
+                    let slit = half < 0.025 && inside(0.0, 1.0, 0.46, 0.56);
+                    return Some(if slit { dark * 0.6 } else { light * (1.0 - half * 2.0) });
+                }
+            }
+            if inside(0.4, 0.6, 0.66, 0.92) {
+                return Some(accent);
+            }
+            let teeth = inside(0.27, 0.73, 0.4, 0.5) && ((p.x - 0.27) / 0.46 * 5.0) as i32 % 2 == 0;
+            if teeth || inside(0.27, 0.73, 0.49, 0.92) { rows(light * 0.92, p.y) } else { None }
+        }
         Choice::Part(kind) => round_at(kind, SCHEMES[white as usize], p),
         Choice::Tower => tower_at(SCHEMES[white as usize], p),
         Choice::Remove => [(0.22, 0.78), (0.78, 0.22)].into_iter().find_map(|(a, b)| {
@@ -266,20 +318,6 @@ fn tower_at([light, dark, accent, tiles]: Scheme, p: Vec2) -> Option<Vec3> {
         _ if x < 0.05 && (0.5..0.62).contains(&p.y) => Some(dark),
         _ => (x < 0.2 && (0.42..0.95).contains(&p.y)).then_some(light * (1.05 - x)),
     }
-}
-
-/// Switch between straight and round parts: a square or a circle.
-fn form_at(round: bool, p: Vec2) -> Option<Vec3> {
-    let q = (p - 0.5).abs();
-    let d = if round { q.length() } else { q.max_element() };
-    (0.24..0.33).contains(&d).then_some(Vec3::new(0.92, 0.94, 0.96))
-}
-
-/// Switch of the colours: wall and roof of the present ones.
-fn colors_at(white: bool, p: Vec2) -> Option<Vec3> {
-    let [light, _, _, tiles] = SCHEMES[white as usize];
-    let q = p - 0.5;
-    (q.length() < 0.34).then_some(if q.x + q.y < 0.0 { light } else { tiles })
 }
 
 /// Distance to a line piece, and the signed distance to its line (for shading).

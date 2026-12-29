@@ -87,7 +87,7 @@ fn update(
             line += "\nKlick: Maus fangen | P / Esc: Pause | WASD | Leertaste: Springen/Hoch | F: Fliegen \
                      | Shift: Runter/Tauchen | Strg: schnell\
                      \nLinke Maustaste halten: Block abbauen | Rechtsklick: setzen / benutzen | E: Tasche | 1-9 oder Mausrad: Hand\n\
-                     Bauhammer in der Hand: Mausrad wählt das Teil, ziehen baut mehrere, R: eckig / rund, C: Farben\
+                     Bauhammer in der Hand: Mausrad wählt das Teil, ziehen baut mehrere, R: Eckig / Rund / Fertige Gebäude, C: Farben, 1-9: etwas anderes\
                      \nB: Boot | / Befehle | Y / X im Boot: Welt wechseln | J: Aufgaben | G: Optionen | T halten: Zeit vorspulen";
         }
     }

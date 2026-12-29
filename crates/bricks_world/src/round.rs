@@ -334,22 +334,9 @@ impl Parts {
 
     /// What is built by pulling from a round part: the whole circle, or a tower as high as the
     /// player looks up.
-    pub(crate) fn round_plan(&self, tower_wanted: bool, from: &Spot, look: &Look) -> Vec<(Slot, Part)> {
+    pub(crate) fn round_plan(&self, from: &Spot, look: &Look) -> Vec<(Slot, Part)> {
         let (slot, model) = (from.slot, from.part);
-        let c @ [x, y, z] = centre(slot.at, model.turn);
-        let away = (from.point[0] - look.eye[0]).hypot(from.point[2] - look.eye[2]);
-        if tower_wanted {
-            // Not the height that is really looked at: close by the screen would be too small for that.
-            let before = (from.point[1] - look.eye[1]).atan2(away);
-            let up = (look.dir[1].atan2(look.dir[0].hypot(look.dir[2])) - before).to_degrees();
-            let storeys = 2 + (up / DEGREES).round().clamp(0.0, 6.0) as i32;
-            let near = |t: &u8| {
-                let [qx, _, qz] = quarter(c, *t).map(|v| v as f32 + 1.0);
-                (qx - look.eye[0]).hypot(qz - look.eye[2])
-            };
-            let front = (0..4u8).min_by(|a, b| near(a).total_cmp(&near(b))).unwrap_or(0);
-            return tower([x, y, z], storeys, front);
-        }
+        let c = centre(slot.at, model.turn);
         let to = look.crossing(from.point[1]).map_or(from.point, |t| look.point(t));
         let pulled = (to[0] - from.point[0]).hypot(to[2] - from.point[2]) > 1.2;
         match model.kind {
@@ -363,6 +350,26 @@ impl Parts {
             _ => vec![(slot, model)],
         }
     }
+}
+
+/// A tower at a spot: the higher the player looks while pulling, the higher it gets.
+pub(crate) fn tower_plan(
+    tower: fn([i32; 3], i32, u8) -> Vec<(Slot, Part)>,
+    from: &Spot,
+    look: &Look,
+) -> Vec<(Slot, Part)> {
+    let c = centre(from.slot.at, from.part.turn);
+    let away = (from.point[0] - look.eye[0]).hypot(from.point[2] - look.eye[2]);
+    // Not the height that is really looked at: close by the screen would be too small for that.
+    let before = (from.point[1] - look.eye[1]).atan2(away);
+    let up = (look.dir[1].atan2(look.dir[0].hypot(look.dir[2])) - before).to_degrees();
+    let storeys = 2 + (up / DEGREES).round().clamp(0.0, 6.0) as i32;
+    let near = |t: &u8| {
+        let [qx, _, qz] = quarter(c, *t).map(|v| v as f32 + 1.0);
+        (qx - look.eye[0]).hypot(qz - look.eye[2])
+    };
+    let front = (0..4u8).min_by(|a, b| near(a).total_cmp(&near(b))).unwrap_or(0);
+    tower(c, storeys, front)
 }
 
 #[cfg(test)]

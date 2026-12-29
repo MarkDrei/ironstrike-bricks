@@ -4,7 +4,6 @@ use bevy::input::mouse::AccumulatedMouseScroll;
 use bevy::prelude::*;
 use bricks_world::Item;
 use bricks_world::items::{BAR, Slot as Stack};
-use bricks_world::parts::CHOICES;
 
 use crate::building::{Building, spawn_palette};
 use crate::config::Settings;
@@ -123,8 +122,8 @@ fn select(
     if scroll.delta.y != 0.0 {
         // With the hammer it chooses the part to build.
         let hammer = bar.held(&bag) == Some(Item::Hammer);
-        let (at, n) =
-            if hammer { (&mut building.chosen, CHOICES[0].len()) } else { (&mut bar.selected, BAR) };
+        let entries = building.entries();
+        let (at, n) = if hammer { (&mut building.chosen, entries) } else { (&mut bar.selected, BAR) };
         *at = (*at + if scroll.delta.y < 0.0 { 1 } else { n - 1 }) % n;
     }
     let now: [Stack; BAR] = std::array::from_fn(|i| bag.items.slots[i]);

@@ -5,6 +5,8 @@
 
 use std::collections::BTreeMap;
 
+use crate::round::tower_plan;
+
 pub const CELL: i32 = 2;
 pub const STOREY: i32 = 3;
 /// A roof part rises as much as it is deep.
@@ -122,7 +124,7 @@ pub enum Layer {
 }
 
 impl Layer {
-    fn is_edge(self) -> bool {
+    pub(crate) fn is_edge(self) -> bool {
         matches!(self, Layer::EdgeX | Layer::EdgeZ)
     }
 }
@@ -243,12 +245,18 @@ pub enum Choice {
     House,
     /// The same for a round tower.
     Tower,
+    /// More finished buildings, see `plans`.
+    Porch,
+    Storeys,
+    Terrace,
+    Lookout,
+    Castle,
     Remove,
 }
 
-/// The straight and the round set.
-pub const CHOICES: [[Choice; 10]; 2] = [
-    [
+/// Straight parts, round parts and finished buildings.
+pub const CHOICES: [&[Choice]; 3] = [
+    &[
         Choice::Part(Kind::Floor),
         Choice::Part(Kind::Wall),
         Choice::Part(Kind::Window),
@@ -260,7 +268,7 @@ pub const CHOICES: [[Choice; 10]; 2] = [
         Choice::House,
         Choice::Remove,
     ],
-    [
+    &[
         Choice::Part(Kind::RoundFloor),
         Choice::Part(Kind::RoundWall),
         Choice::Part(Kind::RoundWindow),
@@ -272,15 +280,31 @@ pub const CHOICES: [[Choice; 10]; 2] = [
         Choice::Tower,
         Choice::Remove,
     ],
+    &[
+        Choice::House,
+        Choice::Porch,
+        Choice::Terrace,
+        Choice::Storeys,
+        Choice::Tower,
+        Choice::Lookout,
+        Choice::Castle,
+        Choice::Remove,
+    ],
 ];
+pub const SETS: [&str; 3] = ["Eckige Teile", "Runde Teile", "Fertige Gebäude"];
 
 impl Choice {
     pub fn name(self) -> &'static str {
         match self {
             Choice::Part(kind) => kind.name(),
             Choice::WholeRoof => "Ganzes Dach",
-            Choice::House => "Haus aufziehen",
-            Choice::Tower => "Turm aufziehen",
+            Choice::House => "Haus",
+            Choice::Porch => "Haus mit Veranda",
+            Choice::Terrace => "Haus mit Dachterrasse",
+            Choice::Storeys => "Haus mit zwei Stockwerken und Balkon",
+            Choice::Tower => "Turm",
+            Choice::Lookout => "Aussichtsturm",
+            Choice::Castle => "Kleine Burg",
             Choice::Remove => "Abreißen",
         }
     }
@@ -617,8 +641,10 @@ impl Parts {
             Choice::Remove => return hit,
             Choice::Part(kind) => self.spot(kind, look),
             Choice::WholeRoof => hit.filter(|h| h.part.kind.is_wall()),
-            Choice::House => on(Kind::Floor),
-            Choice::Tower => on(Kind::RoundFloor),
+            Choice::House | Choice::Porch | Choice::Terrace | Choice::Storeys | Choice::Castle => {
+                on(Kind::Floor)
+            }
+            Choice::Tower | Choice::Lookout => on(Kind::RoundFloor),
         }?;
         spot.part.paint = look.paint;
         Some(spot)
@@ -739,12 +765,16 @@ impl Parts {
                 cells.into_iter().map(|at| (Slot { at, layer: Layer::Top }, from.part)).collect()
             }
             Choice::Part(kind) if matches!(kind, Kind::Cone | Kind::Crenel) || kind.is_round() => {
-                self.round_plan(false, from, look)
+                self.round_plan(from, look)
             }
             Choice::Part(_) => vec![(from.slot, from.part)],
             Choice::WholeRoof => self.roof_over(from.slot),
             Choice::House => house([x0, y, z0], [x1, z1], look.eye),
-            Choice::Tower => self.round_plan(true, from, look),
+            Choice::Porch | Choice::Terrace | Choice::Storeys | Choice::Castle => {
+                crate::plans::ready(choice, [x0, y, z0], [x1, z1], look.eye)
+            }
+            Choice::Tower => tower_plan(crate::round::tower, from, look),
+            Choice::Lookout => tower_plan(crate::plans::lookout, from, look),
             Choice::Remove => Vec::new(),
         };
         list.iter_mut().for_each(|(_, p)| p.paint = from.part.paint);
@@ -854,7 +884,7 @@ impl Parts {
 }
 
 /// The turn closest to a direction.
-fn toward([x, _, z]: [f32; 3]) -> u8 {
+pub(crate) fn toward([x, _, z]: [f32; 3]) -> u8 {
     if z.abs() >= x.abs() {
         if z < 0.0 { 0 } else { 2 }
     } else if x < 0.0 {

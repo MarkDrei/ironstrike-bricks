@@ -204,6 +204,13 @@ impl<'a> Plan<'a> {
         self.side(cell, axis, by).is_some() || self.is_full(to(cell, axis, by))
     }
 
+    /// A hole of one block with a frame all around, seen along an axis: air comes in, nobody else.
+    fn is_window(&self, cell @ [x, y, z]: Cell, axis: usize) -> bool {
+        axis != 1
+            && self.world.block(x, y, z) == Some(Block::Air)
+            && [1, 2 - axis].into_iter().all(|a| self.is_shut(cell, a, 1) && self.is_shut(cell, a, -1))
+    }
+
     /// Anything above, however high the room is.
     fn is_covered(&mut self, cell: Cell) -> bool {
         if let Some(&known) = self.covered.get(&cell) {
@@ -224,9 +231,11 @@ impl<'a> Plan<'a> {
     /// Walls on all four sides, higher than one block.
     fn is_walled(&self, ground: Cell) -> bool {
         let eye = to(ground, 1, 1);
-        [(0, 1), (0, -1), (2, 1), (2, -1)]
-            .into_iter()
-            .all(|(axis, by)| (0..YARD).any(|k| self.is_shut(to(eye, axis, k * by), axis, by)))
+        [(0, 1), (0, -1), (2, 1), (2, -1)].into_iter().all(|(axis, by)| {
+            (0..YARD)
+                .map(|k| to(eye, axis, k * by))
+                .any(|cell| self.is_shut(cell, axis, by) || self.is_window(to(cell, axis, by), axis))
+        })
     }
 
     /// Everything that can be reached from a cell without passing doors and stairs.
@@ -262,6 +271,7 @@ impl<'a> Plan<'a> {
                 }
                 match self.side(cell, axis, by) {
                     Some(Side::Shut) => {}
+                    None if self.is_window(next, axis) => {}
                     Some(Side::Door(slot)) => _ = room.doors.entry(slot).or_default().insert(next),
                     Some(Side::Stairs) => _ = room.stairs.insert(next),
                     None => {
@@ -397,6 +407,7 @@ mod tests {
     use super::*;
     use crate::Generator;
     use crate::parts::{Part, house, part};
+    use crate::residents::{Who, newcomer};
     use crate::round::tower;
     use crate::showcase::{GROUND, SHOWCASE};
 
@@ -523,10 +534,13 @@ mod tests {
         let wall = w.behind([2.5, GROUND as f32 + 1.6, -4.0], [0.0, 0.0, 1.0]);
         assert_eq!(w.home(outside, &[]), None);
         assert!(w.home(outside, &wall).unwrap().is_livable());
-        // A window without anything in it is a hole.
+        // One free block is a window (user wish), two are a hole.
         w.set(-1, GROUND + 1, 2, Block::Air);
+        assert_eq!(lacks(&w), []);
+        w.set(-1, GROUND + 2, 2, Block::Air);
         assert_eq!(lacks(&w), [Lack::Wall]);
         w.set(-1, GROUND + 1, 2, Block::Planks);
+        w.set(-1, GROUND + 2, 2, Block::Planks);
         w.set(2, GROUND + 3, 2, Block::Air);
         assert_eq!(lacks(&w), [Lack::Roof]);
         // Boards close the hole as well.
@@ -571,6 +585,38 @@ mod tests {
         w.set(1, g, 0, Block::Glowcap);
         let home = w.home(FEET, &[]).unwrap();
         assert_eq!(home.text(), "Zuhause: 24 m², 1 Bett, 1 Licht, bewohnbar");
+    }
+
+    /// The house that is found at the start, as soon as somebody has closed its roof.
+    #[test]
+    fn the_house_of_the_writer_can_be_repaired() {
+        for seed in [731, 1234, 5] {
+            let g = Generator::new(seed, 0);
+            let mut w = World::new(g);
+            w.furnish(0, crate::story::house(&g));
+            w.parts_mut().build(&[crate::story::house_door(&g)]);
+            let [x, y, z] = crate::story::house_place(&g);
+            for (cx, cz) in (-1..2).flat_map(|a| (-1..2).map(move |b| (a, b))) {
+                w.load([x.div_euclid(32) + cx, z.div_euclid(32) + cz]);
+            }
+            let feet = [x as f32 + 3.5, y as f32 + 1.1, z as f32 + 3.5];
+            // The gable below the roof is gone too.
+            let lacks: Vec<_> = w.home(feet, &[]).unwrap().lacks.into_iter().collect();
+            assert_eq!(lacks, [Lack::Wall, Lack::Roof]);
+            // The missing rows of the roof, and the gable below them.
+            for dz in 0..=6 {
+                let ridge = y + 5 + i32::min(dz, 6 - dz);
+                (0..3).for_each(|dx| _ = w.set(x + dx, ridge, z + dz, Block::Planks));
+                (y + 5..ridge).for_each(|y| _ = w.set(x, y, z + dz, Block::Planks));
+            }
+            let home = w.home(feet, &[]).unwrap();
+            // With a workbench the one who gives the first hammer moves in: no part had to be built.
+            let bed = [x + 5, y + 1, z + 1];
+            _ = w.set(x + 1, y + 1, z + 1, Block::Workbench);
+            let place = w.place(bed).expect("a way to the bed");
+            assert_eq!(newcomer(0, bed, &place, &[]), Some(Who::Bolko), "seed {seed}");
+            assert_eq!(home.text(), "Zuhause: 32 m², 1 Bett, 1 Licht, bewohnbar", "seed {seed}");
+        }
     }
 
     #[test]

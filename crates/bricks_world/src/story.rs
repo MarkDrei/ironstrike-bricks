@@ -2,6 +2,7 @@
 //! `docs/story.md`, which is also the script for the recorded voices.
 
 use crate::items::{Material, Recipe, Tool};
+use crate::parts::{Kind, Layer, Part, Slot, part};
 use crate::{Block, Generator, Item};
 
 const TEXTS: &str = include_str!("../../../docs/story.md");
@@ -323,6 +324,12 @@ pub fn house_place(generator: &Generator) -> [i32; 3] {
     [x, y.max(0), z]
 }
 
+/// The door of the house. It closes a room, so the house is a home again once the roof is repaired.
+pub fn house_door(generator: &Generator) -> (Slot, Part) {
+    let [x, y, z] = house_place(generator);
+    (Slot { at: [x + 3, y + 1, z + HOUSE[2] + 1], layer: Layer::EdgeX }, part(Kind::Door))
+}
+
 /// Blocks of the house: the roof held only on one half, everything else still stands.
 pub fn house(generator: &Generator) -> Vec<([i32; 3], Block)> {
     let [x0, y0, z0] = house_place(generator);
@@ -337,8 +344,10 @@ pub fn house(generator: &Generator) -> Vec<([i32; 3], Block)> {
             blocks.push(([x0 + x, y0, z0 + z], Block::Planks));
             let (edge_x, edge_z) = (x == 0 || x == w, z == 0 || z == d);
             for y in 1..=h + 4 {
-                let window = y == 2 && (edge_x && (z == 2 || z == 4) || edge_z && x == 5);
-                let door = z == d && x == 3 && y <= 2;
+                let window = y == 2
+                    && (edge_x && (z == 2 || z == 4) || z == 0 && x == 5 || z == d && (x == 1 || x == 6));
+                // As large as a door of boards.
+                let door = z == d && (3..5).contains(&x) && y <= 3;
                 // A gable roof along x; its western part has fallen in.
                 let ridge = h + 1 + z.min(d - z);
                 let wall = y <= h && (edge_x || edge_z) && !window && !door;
