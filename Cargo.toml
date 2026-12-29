@@ -12,10 +12,10 @@ publish = false
 lto = "thin"
 strip = true
 
-# Web build: smaller wasm (download size on phones), whole-program optimisation.
+# Web build: whole-program optimisation, for speed.
 [profile.wasm-release]
 inherits = "release"
-opt-level = "s"
+opt-level = 3
 lto = "fat"
 codegen-units = 1
 

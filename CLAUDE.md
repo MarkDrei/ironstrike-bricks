@@ -113,7 +113,8 @@ features and keep its status table current; brainstorm open points with the user
   (`World::ensure`). `World::dig` lets water flow into holes below y = 0. `World.edits` holds all changes.
 - `world.rs`: columns load around the player (8 ms per frame), dropped 2 chunks beyond the view distance.
 - RAM: 1 byte per block; chunks of one block type are `Chunk::Uniform`. View 8 chunks: ~400 chunks, ~13 MB.
-- One quad per block face. Merging faces into rows saved a quarter but left bright pixel cracks (T-junctions).
+- `mesh.rs` merges equal neighbouring faces into rectangles (38 % fewer). They reach 1 mm over their edges, or bright
+  pixel cracks appear where they meet smaller ones.
 - Saving (`bricks_world::save` format, `save.rs` in the game): seed, world number, player, time and changed
   blocks only (4 characters each), as text lines; new keys can be added freely. Saved 1 s after a block
   change, otherwise every 10 s; localStorage key `welt` (or `welt-N` with `seed=N`), Windows: file next to the
@@ -173,6 +174,21 @@ features and keep its status table current; brainstorm open points with the user
   touch buttons. Alpha blends in linear space: light fields need tiny alphas. Fonts in `crates/bricks_game/fonts` (OFL):
   Chakra Petch replaces Bevy's default (umlauts work), Caveat for letters.
 - The choice is kept in localStorage (web) or `gfx.txt` next to the exe (Windows).
+
+## Performance (user wish 2026-12-29: much weaker devices, without giving up any quality)
+- `capture.cjs bench <web> --query ...` counts draws and corners per render pass and the processor time per frame. The
+  counts are exact; the software renderer's time only shows the direction. Compare old and new pictures after every change.
+- Before / after (seed 731, start, day): 9.96 -> 1.39 million corners, 882 -> 320 draws; at night by the fires 11.3 -> 1.64.
+  Real speed is only known from the user's devices.
+- `shadows.rs`: shadow maps stay valid for some frames and are drawn in turns; maps of the sun surround the camera, so
+  turning the head costs nothing. A light that casts shadows may only move when `Turns::is_due`. The ground casts its shadow with a
+  merged mesh on a layer of its own (`ONLY_SHADOW`), so lights with shadows need `casts_all()`.
+- `passes.rs`: solid and transparent things in one render pass, samples are discarded (memory traffic on phones), near
+  things first. It replaces two systems of the engine and panics at the start if a new Bevy version renames them.
+- `surface.wesl` has its own light loop: shadow maps are only read where light arrives.
+- Never touch a material or mesh asset every frame: the engine prepares everything that uses it again. Shaders take the
+  time from `globals.time` (in test mode the simulated time).
+- Round models need a simpler form for the distance (`shapes::bush`, `BUSH_DISTANCES`): bushes were half of all corners.
 
 ## Look and pause
 - `surface.wesl` (material `surface.rs`) computes all block textures from the world position: 16x16 texels per

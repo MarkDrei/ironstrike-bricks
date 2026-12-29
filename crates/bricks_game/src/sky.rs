@@ -12,6 +12,7 @@ use crate::config::Settings;
 use crate::gfx::Graphics;
 use crate::player::MainCamera;
 use crate::save::Loaded;
+use crate::shadows::{CASCADES, casts_all};
 use crate::testhook::SimClock;
 use crate::world::{Blocks, WorldProgress};
 
@@ -62,12 +63,13 @@ fn spawn(
     commands.spawn((
         DirectionalLight::default(),
         CascadeShadowConfigBuilder {
-            num_cascades: 4,
-            first_cascade_far_bound: 7.0,
+            num_cascades: CASCADES,
+            first_cascade_far_bound: 6.2,
             maximum_distance: 240.0,
             ..default()
         }
         .build(),
+        casts_all(),
         SkyLight,
     ));
     let mut dome = Sphere::new(1.0).mesh().uv(48, 32);
@@ -139,6 +141,7 @@ fn update(
     blocks: Res<Blocks>,
     progress: Res<WorldProgress>,
     mut sight: Local<(i32, f32)>,
+    mut painted: Local<Option<[f32; 4]>>,
     mut day: ResMut<DayTime>,
     mut meshes: ResMut<Assets<Mesh>>,
     mut ambient: ResMut<GlobalAmbientLight>,
@@ -193,13 +196,24 @@ fn update(
     let mist = sky(ahead);
     let (dome_mesh, mut dome_tf) = dome.into_inner();
     dome_tf.translation = cam.translation;
-    if let Some(mut mesh) = meshes.get_mut(&dome_mesh.0) {
+    // Painted again only when the colours have changed enough to be seen (a few times per second).
+    let open = (clear * 1.6).min(1.0);
+    let look = [
+        (day.hours * 100.0).floor(),
+        number as f32,
+        open,
+        if open < 1.0 { ahead.x + 2.0 * ahead.z } else { 0.0 },
+    ];
+    if *painted != Some(look)
+        && let Some(mut mesh) = meshes.get_mut(&dome_mesh.0)
+    {
+        *painted = Some(look);
         let colors: Vec<[f32; 4]> = mesh
             .attribute(Mesh::ATTRIBUTE_POSITION)
             .and_then(|a| a.as_float3())
             .into_iter()
             .flatten()
-            .map(|&p| rgb(mist.lerp(sky(p.into()), (clear * 1.6).min(1.0))).to_linear().to_f32_array())
+            .map(|&p| rgb(mist.lerp(sky(p.into()), open)).to_linear().to_f32_array())
             .collect();
         mesh.insert_attribute(Mesh::ATTRIBUTE_COLOR, colors);
     }

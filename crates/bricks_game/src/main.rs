@@ -19,10 +19,12 @@ mod inventory;
 mod mining;
 mod needs;
 mod orbit;
+mod passes;
 mod pause;
 mod player;
 mod quests;
 mod save;
+mod shadows;
 mod shapes;
 mod sky;
 mod sound;
@@ -74,7 +76,7 @@ fn game(settings: Settings, engine: impl PluginGroup) -> App {
             boat::BoatPlugin,
             mining::MiningPlugin,
             sky::SkyPlugin,
-            fire::FirePlugin,
+            (passes::PassesPlugin, shadows::ShadowsPlugin, fire::FirePlugin),
             ferryman::FerrymanPlugin,
             surface::SurfacePlugin,
         ))

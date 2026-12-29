@@ -7,6 +7,7 @@ use bricks_world::{Block, Generator};
 
 use crate::gfx::Graphics;
 use crate::player::MainCamera;
+use crate::shadows::{Turns, casts_all};
 use crate::shapes::{self, Wood};
 use crate::sky::{DayTime, sun_direction};
 use crate::testhook::SimClock;
@@ -71,6 +72,7 @@ impl FireParts {
         let base = tip + Vec3::Y * 0.12;
         chunk.spawn((
             PointLight { color: Color::srgb(1.0, 0.62, 0.28), range: 18.0, radius: 0.05, ..default() },
+            casts_all(),
             Transform::from_translation(base),
             Flicker { seed, lumens: TORCH_LUMENS, base },
         ));
@@ -110,6 +112,7 @@ impl FireParts {
                         shadow_maps_enabled: true,
                         ..default()
                     },
+                    casts_all(),
                     Transform::from_translation(base),
                     Flicker { seed, lumens: LUMENS, base },
                 ));
@@ -156,19 +159,23 @@ fn flicker(
     clock: Res<SimClock>,
     day: Res<DayTime>,
     gfx: Res<Graphics>,
+    turns: Res<Turns>,
     camera: Single<&GlobalTransform, With<MainCamera>>,
-    mut lights: Query<(&Flicker, &mut PointLight, &mut Transform, &GlobalTransform), Without<Flame>>,
+    mut lights: Query<(Entity, &Flicker, &mut PointLight, &mut Transform, &GlobalTransform), Without<Flame>>,
     mut flames: Query<(&Flame, &mut Transform), Without<Flicker>>,
 ) {
     let t = clock.seconds;
     // In full daylight a fire's shadows are invisible anyway.
     let dim = gfx.fire_shadows() && sun_direction(day.hours).y < 0.35;
-    for (f, mut light, mut tf, at) in &mut lights {
+    for (e, f, mut light, mut tf, at) in &mut lights {
         let reach = if f.lumens < LUMENS { TORCH_SHADOW_DISTANCE } else { SHADOW_DISTANCE };
         light.shadow_maps_enabled = dim && at.translation().distance(camera.translation()) < reach;
         // Slow breathing plus fast crackle.
         let n = 0.6 * value2(f.seed, t * 5.0, 0.5) + 0.4 * value2(f.seed + 7, t * 17.0, 0.5);
         light.intensity = f.lumens * (0.55 + 0.7 * n);
+        if !turns.is_due(e) {
+            continue;
+        }
         let jitter =
             Vec3::new(value2(f.seed + 3, t * 6.0, 0.0) - 0.5, 0.0, value2(f.seed + 5, t * 6.0, 0.0) - 0.5);
         tf.translation = f.base + jitter * 0.12;

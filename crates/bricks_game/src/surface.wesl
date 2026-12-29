@@ -3,18 +3,24 @@
 
 import bevy_pbr::render::{
     pbr_fragment::pbr_input_from_standard_material,
-    pbr_functions::{alpha_discard, apply_pbr_lighting, main_pass_post_lighting_processing},
+    pbr_types::PbrInput,
+    pbr_functions::main_pass_post_lighting_processing,
+    pbr_lighting as lighting,
+    pbr_lighting::LAYER_BASE,
+    pbr_ambient::ambient_light,
+    clustered_forward as clustering,
+    shadows::{fetch_directional_shadow, fetch_point_shadow},
     forward_io::{VertexOutput, FragmentOutput},
-    mesh_view_bindings::fog,
+    mesh_view_bindings::{clustered_lights, fog, globals, lights, view},
+    mesh_view_types::{DIRECTIONAL_LIGHT_FLAGS_SHADOWS_ENABLED_BIT, POINT_LIGHT_FLAGS_SHADOWS_ENABLED_BIT},
 };
 
 struct Surface {
-    // Simulated seconds, for waves and embers.
-    time: f32,
     // 1 = draw patterns, 0 = plain colours.
     detail: f32,
     unused_a: f32,
     unused_b: f32,
+    unused_c: f32,
 }
 
 @group(constants::MATERIAL_BIND_GROUP) @binding(100) var<uniform> surface: Surface;
@@ -78,7 +84,13 @@ struct Look {
 // up: height in the block 0..1, base: plain block colour.
 fn pattern(block: u32, t: vec2<f32>, layer: f32, top: bool, up: f32, base: vec3<f32>) -> Look {
     let fine = hash(vec3(t, layer));
-    let soft = blotch(t, layer, vec2(5.0, 5.0));
+    var soft = 0.0;
+    switch block {
+        case GRASS, DRY_GRASS, GLOOM_GRASS, DIRT, SAND, SNOW, GRANITE, MUD, ASH: {
+            soft = blotch(t, layer, vec2(5.0, 5.0));
+        }
+        default: {}
+    }
     var look = Look(vec3(0.9 + 0.2 * fine), 1.0, 0.12, vec3(0.0));
     switch block {
         case GRASS, DRY_GRASS, GLOOM_GRASS: {
@@ -183,7 +195,7 @@ fn pattern(block: u32, t: vec2<f32>, layer: f32, top: bool, up: f32, base: vec3<
             // Embers that breathe slowly.
             let spot = hash(vec3(t, layer + 9.0));
             if spot > 0.9965 {
-                look.glow = vec3(3.2, 0.7, 0.08) * (0.55 + 0.45 * sin(surface.time * 1.3 + fine * 40.0));
+                look.glow = vec3(3.2, 0.7, 0.08) * (0.55 + 0.45 * sin(globals.time * 1.3 + fine * 40.0));
             }
             look.bump = 0.2;
         }
@@ -193,18 +205,72 @@ fn pattern(block: u32, t: vec2<f32>, layer: f32, top: bool, up: f32, base: vec3<
 }
 
 fn wave(p: vec2<f32>, dir: vec2<f32>, freq: f32, speed: f32) -> vec2<f32> {
-    return dir * cos(dot(p, dir) * freq + surface.time * speed);
+    return dir * cos(dot(p, dir) * freq + globals.time * speed);
 }
 
 // Slope of the water surface; the waves move south like the rivers.
 fn water_slope(p: vec2<f32>) -> vec2<f32> {
-    let q = p - vec2(0.0, surface.time * 0.7);
+    let q = p - vec2(0.0, globals.time * 0.7);
     let ripples = vec2(
         blotch(q * 3.0, 1.0, vec2(1.0, 1.0)) - 0.5,
         blotch(q * 3.0, 2.0, vec2(1.0, 1.0)) - 0.5,
     );
     return 0.035 * wave(p, vec2(0.28, 0.96), 1.1, -1.5) + 0.03 * wave(p, vec2(-0.6, 0.8), 1.9, -1.9)
         + 0.02 * wave(p, vec2(0.9, 0.44), 3.1, -2.6) + 0.1 * ripples;
+}
+
+// The same light as Bevy's `apply_pbr_lighting`, without what ground and water never use. Shadow maps, the
+// most expensive part, are only read where a light arrives at all: not on sides turned away or out of reach.
+fn light(pbr: PbrInput) -> vec4<f32> {
+    let color = pbr.material.base_color;
+    let rough = pbr.material.perceptual_roughness;
+    let f0 = 0.16 * pbr.material.reflectance * pbr.material.reflectance;
+    var in: lighting::LightingInput;
+    in.layers[LAYER_BASE].NdotV = max(dot(pbr.N, pbr.V), 0.0001);
+    in.layers[LAYER_BASE].N = pbr.N;
+    in.layers[LAYER_BASE].R = reflect(-pbr.V, pbr.N);
+    in.layers[LAYER_BASE].perceptual_roughness = rough;
+    in.layers[LAYER_BASE].roughness = lighting::perceptualRoughnessToRoughness(rough);
+    in.P = pbr.world_position.xyz;
+    in.V = pbr.V;
+    in.diffuse_color = color.rgb;
+    in.metallic = 0.0;
+    in.F0_dielectric = f0;
+    in.F0_metallic = color.rgb;
+    in.F_ab = lighting::F_AB(rough, in.layers[LAYER_BASE].NdotV);
+
+    let view_z = dot(vec4(view.view_from_world[0].z, view.view_from_world[1].z, view.view_from_world[2].z,
+        view.view_from_world[3].z), pbr.world_position);
+    var sum = ambient_light(pbr.world_position, pbr.N, pbr.V, in.layers[LAYER_BASE].NdotV, color.rgb, f0, rough,
+        pbr.diffuse_occlusion);
+
+    let cluster = clustering::view_fragment_cluster_index(pbr.frag_coord.xy, view_z, pbr.is_orthographic);
+    let near = clustering::unpack_clusterable_object_index_ranges(cluster);
+    for (var i = near.first_point_light_index_offset; i < near.first_spot_light_index_offset; i++) {
+        let id = clustering::get_clusterable_object_id(i);
+        let lamp = &clustered_lights.data[id];
+        let way = (*lamp).position_radius.xyz - in.P;
+        // Zero beyond the range of the light.
+        if dot(way, way) * (*lamp).color_inverse_square_range.w >= 1.0 { continue; }
+        var part = lighting::point_light(id, &in, true, true);
+        if any(part > vec3(0.0)) {
+            if ((*lamp).flags & POINT_LIGHT_FLAGS_SHADOWS_ENABLED_BIT) != 0u {
+                part *= fetch_point_shadow(id, pbr.world_position, pbr.world_normal, pbr.frag_coord.xy);
+            }
+            sum += part;
+        }
+    }
+    for (var i = 0u; i < lights.n_directional_lights; i++) {
+        var part = lighting::directional_light(i, &in, true);
+        if any(part > vec3(0.0)) {
+            if (lights.directional_lights[i].flags & DIRECTIONAL_LIGHT_FLAGS_SHADOWS_ENABLED_BIT) != 0u {
+                part *= fetch_directional_shadow(i, pbr.world_position, pbr.world_normal, view_z, pbr.frag_coord.xy);
+            }
+            sum += part;
+        }
+    }
+    let glow = pbr.material.emissive.rgb * color.a * mix(1.0, view.exposure, pbr.material.emissive.a);
+    return vec4(view.exposure * sum + glow, color.a);
 }
 
 @fragment
@@ -248,13 +314,13 @@ fn fragment(vertex: VertexOutput, @builtin(front_facing) is_front: bool) -> Frag
         pbr.material.base_color = vec4(color, 1.0);
         pbr.material.perceptual_roughness = mix(1.0, look.roughness, detail);
         pbr.material.emissive = vec4(look.glow * detail, pbr.material.emissive.a);
-        let tilt = vec3(hash(vec3(t, layer + 20.0)), hash(vec3(t, layer + 21.0)), hash(vec3(t, layer + 22.0))) - 0.5;
+        // Three numbers from one hash.
+        let tilt = fract(hash(vec3(t, layer + 20.0)) * vec3(1.0, 256.0, 65536.0)) - 0.5;
         pbr.N = normalize(n + tilt * 2.0 * look.bump * detail);
     }
 
-    pbr.material.base_color = alpha_discard(pbr.material.flags, pbr.material.alpha_cutoff, pbr.material.base_color);
     var out: FragmentOutput;
-    out.color = apply_pbr_lighting(pbr);
+    out.color = light(pbr);
     if is_water && is_front {
         // Flat views mirror the sky (its colour at the horizon) and hide the river bed.
         let facing = clamp(dot(pbr.N, pbr.V), 0.0, 1.0);

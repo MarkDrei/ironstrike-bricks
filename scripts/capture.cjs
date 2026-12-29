@@ -4,6 +4,7 @@
 //   node scripts/capture.cjs shot  <webdir> <out.jpg>  [--seed N] [--at STEP] [--size 1280x720] [--query 'view=player&touch']
 //   node scripts/capture.cjs video <webdir> <out.webm> [--seed N] [--frames 90] [--fps 30] [--size 854x480]
 //         --cuts 'query1;query2;...' splits the frames over several views, rendered in parallel
+//   node scripts/capture.cjs bench <webdir> [--query ...] [--frames 4]  cost of one frame: processor time and draw calls
 //   node scripts/capture.cjs e2e   <webdir>              plays the game with real input events, exits 1 on failure
 //
 // <webdir> holds the wasm-bindgen output plus index.html (e.g. from scripts/fetch-web.sh).
@@ -24,16 +25,16 @@ const FFMPEG = process.env.FFMPEG || `${HOME}/.cache/ms-playwright/ffmpeg-1013/f
 const LIBS = `${HOME}/.local/opt/chromium-libs/usr/lib/x86_64-linux-gnu`;
 
 const args = process.argv.slice(2);
-if (args[0] === 'e2e') args.splice(2, 0, ''); // writes no file
+if (['e2e', 'bench'].includes(args[0])) args.splice(2, 0, ''); // writes no file
 const [mode, webdir, out, ...rest] = args;
-if (!['shot', 'video', 'e2e'].includes(mode) || !webdir || !(out || mode === 'e2e')) {
-  console.error(fs.readFileSync(__filename, 'utf8').split('\n').slice(1, 8).join('\n'));
+if (!['shot', 'video', 'e2e', 'bench'].includes(mode) || !webdir || (!out && ['shot', 'video'].includes(mode))) {
+  console.error(fs.readFileSync(__filename, 'utf8').split('\n').slice(1, 9).join('\n'));
   process.exit(2);
 }
 const opt = {};
 for (let i = 0; i < rest.length; i += 2) opt[rest[i].replace(/^--/, '')] = rest[i + 1];
 const seed = opt.seed || '1234';
-const [w, h] = (opt.size || ({ shot: '1280x720', video: '854x480', e2e: '320x180' }[mode])).split('x').map(Number);
+const [w, h] = (opt.size || ({ shot: '1280x720', video: '854x480', e2e: '320x180', bench: '480x216' }[mode])).split('x').map(Number);
 
 const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.wasm': 'application/wasm', '.ogg': 'audio/ogg' };
 
@@ -205,6 +206,73 @@ async function act(page) {
   }
 }
 
+// Processor seconds used so far by our browser's processes of one type (independent of other load on the machine).
+// "gpu-process" is the software renderer: it stands for the graphics card of a weak device.
+const used = (type) => {
+  const all = {};
+  for (const pid of fs.readdirSync('/proc').filter((d) => /^\d+$/.test(d))) {
+    try {
+      const f = fs.readFileSync(`/proc/${pid}/stat`, 'utf8').split(') ').pop().split(' ');
+      all[pid] = { parent: f[1], ticks: Number(f[11]) + Number(f[12]), line: fs.readFileSync(`/proc/${pid}/cmdline`, 'utf8') };
+    } catch { /* the process has ended */ }
+  }
+  const ours = (pid) => pid === String(process.pid) || (all[pid] ? ours(all[pid].parent) : false);
+  return Object.keys(all).filter((pid) => all[pid].line.includes(`--type=${type}`) && ours(pid))
+    .reduce((sum, pid) => sum + all[pid].ticks, 0) / 100;
+};
+
+// Counts what the game asks of the graphics card.
+const countDraws = () => {
+  const n = window.__draws = { passes: {}, buffers: 0 };
+  const wrap = (proto, name, f) => { const old = proto[name]; proto[name] = function (...a) { f.call(this, ...a); return old.apply(this, a); }; };
+  const begin = GPUCommandEncoder.prototype.beginRenderPass;
+  GPUCommandEncoder.prototype.beginRenderPass = function (d) {
+    const pass = begin.call(this, d);
+    pass.__n = n.passes[d.label || '?'] ??= [0, 0, 0];
+    pass.__n[0]++;
+    return pass;
+  };
+  wrap(GPURenderPassEncoder.prototype, 'draw', function (v, i = 1) { this.__n[1]++; this.__n[2] += v * i; });
+  wrap(GPURenderPassEncoder.prototype, 'drawIndexed', function (v, i = 1) { this.__n[1]++; this.__n[2] += v * i; });
+  wrap(GPURenderPassEncoder.prototype, 'drawIndexedIndirect', function () { this.__n[1]++; });
+  wrap(GPUQueue.prototype, 'writeBuffer', (b, o, data, from, size) => { n.buffers += size ?? data.byteLength; });
+};
+
+async function bench(page) {
+  const measure = async (what, frames = Number(opt.frames || 4)) => {
+    await run(page, 1);
+    await page.evaluate(() => { window.__draws.passes = {}; window.__draws.buffers = 0; });
+    const [cpu, gpu, first] = [used('renderer'), used('gpu-process'), (await state(page)).frame];
+    await run(page, frames);
+    const n = (await state(page)).frame - first;
+    const ms = (now, before) => Math.round((now - before) * 1000 / n);
+    console.log(`${what}: page ${ms(used('renderer'), cpu)} ms, graphics ${ms(used('gpu-process'), gpu)} ms per frame (${n} frames)`);
+    return n;
+  };
+  await measure('without 3D', 20);
+  await show(page);
+  const cdp = await page.context().newCDPSession(page);
+  await cdp.send('Profiler.enable');
+  await cdp.send('Profiler.setSamplingInterval', { interval: 200 });
+  await cdp.send('Profiler.start');
+  const n = await measure('with 3D');
+  const { profile } = await cdp.send('Profiler.stop');
+  const { passes, buffers } = await page.evaluate(() => window.__draws);
+  console.log(`uploads ${Math.round(buffers / n / 1024)} KB per frame`);
+  for (const [label, [count, draws, vertices]] of Object.entries(passes)) {
+    console.log(`  ${label}: ${(count / n).toFixed(1)} passes, ${(draws / n).toFixed(0)} draws, ${Math.round(vertices / n)} vertices`);
+  }
+  // Where the page spends its time, by function.
+  const self = {};
+  const names = Object.fromEntries(profile.nodes.map((node) => [node.id, node.callFrame.functionName || '?']));
+  profile.samples.forEach((id, i) => { self[names[id]] = (self[names[id]] || 0) + profile.timeDeltas[i] / 1000 / n; });
+  const busy = Object.entries(self).filter(([name]) => !['(idle)', '(program)'].includes(name)).reduce((sum, [, ms]) => sum + ms, 0);
+  console.log(`page busy ${busy.toFixed(1)} ms per frame`);
+  for (const [name, ms] of Object.entries(self).sort((a, b) => b[1] - a[1]).slice(0, Number(opt.top || 12))) {
+    console.log(`  ${ms.toFixed(2)} ms ${name.slice(0, 150)}`);
+  }
+}
+
 // Letters and dreams are really spoken; ends in the gloomy world with a creature to draw.
 async function e2eVoice(page) {
   let s = await run(page, 2);
@@ -304,6 +372,7 @@ const heard = async (page, id) => {
         window.__bricksBlind = 1;
         window.Audio = class extends Audio { constructor(src) { super(src); window.__voice = this; } };
       });
+      if (mode === 'bench') await page.addInitScript(countDraws);
       if (opt.save) {
         const text = fs.readFileSync(opt.save, 'utf8');
         await page.addInitScript(([k, v]) => localStorage.setItem(k, v), [`welt-${seed}`, text]);
@@ -338,6 +407,10 @@ const heard = async (page, id) => {
         }
       };
       await Promise.all([worker(), worker(), worker()]);
+    } else if (mode === 'bench') {
+      const page = await open(opt.query || 'view=player');
+      await act(page);
+      await bench(page);
     } else if (mode === 'shot') {
       const page = await open(opt.query || '');
       await act(page);
@@ -374,7 +447,7 @@ const heard = async (page, id) => {
       if (code !== 0) throw new Error('ffmpeg exit ' + code);
     }
     if (errors) throw new Error(`FAILED: ${errors} error(s) in the browser console`);
-    console.log(mode === 'e2e' ? 'e2e passed' : `wrote ${out}`);
+    console.log(mode === 'e2e' ? 'e2e passed' : mode === 'bench' ? '' : `wrote ${out}`);
   } finally {
     await browser.close();
     server.close();

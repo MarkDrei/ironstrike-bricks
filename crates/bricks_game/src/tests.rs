@@ -29,7 +29,7 @@ use crate::save::SaveState;
 use crate::sky::DayTime;
 use crate::ui::Clickable;
 use crate::voice::Voice;
-use crate::world::{Blocks, WorldProgress};
+use crate::world::{Blocks, Terrain, WorldProgress, bush_level, distance};
 
 const SIZE: Vec2 = Vec2::new(800.0, 400.0);
 
@@ -199,6 +199,23 @@ fn the_ferryman_comes_at_dusk_and_talks() {
     g.tap(0.5, 0.5);
     g.steps(1);
     assert_eq!((g.world(), g.get::<Tale>().story.talks), (-1, 3));
+}
+
+/// Hundreds of round bushes with all their corners would be half of everything that is drawn.
+#[test]
+fn far_bushes_have_fewer_corners() {
+    let mut g = Game::new("gfx=221100");
+    for x in [0.0, 70.0] {
+        let [x, z] = [g.feet().x + x, g.feet().z];
+        g.command(&format!("teleport {x} {z}"));
+        g.steps(400);
+        let levels = &g.get::<Terrain>().levels;
+        for (&pos, &level) in levels {
+            let d = distance(pos, g.feet());
+            assert!(level >= bush_level(d - 4.0) && level <= bush_level(d), "{pos:?} {d} m: {level}");
+        }
+        assert!(levels.values().any(|&l| l == 0) && levels.values().any(|&l| l == 2), "{levels:?}");
+    }
 }
 
 #[test]

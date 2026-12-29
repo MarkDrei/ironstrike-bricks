@@ -2,7 +2,7 @@
 //!
 //! [`SimClock`] drives everything that moves. Normally it follows real time; in test mode it
 //! advances by a fixed step per frame, or (manual stepping) only when the page sets
-//! `window.__bricksStep` to a higher number. On the web the state is written to the page title
+//! `window.__bricksStep` to a higher number. In test mode the state is written to the page title
 //! as `bricks frame=<n> step=<n> stepframe=<n> ready=<0|1> chunks=<done>/<total>
 //! pos=<x>,<y>,<z> mode=<Walk|Fly|Boat> world=<n> broken=<n> placed=<n> block=<slot> gfx=<levels> saves=<n> boat=<0|1>
 //! bag=<slot:item:count>,... open=<0|1>
@@ -12,6 +12,7 @@
 //! software rendering takes most of the time of a test.
 
 use bevy::prelude::*;
+use bevy::time::TimeSystems;
 
 use crate::config::{Settings, TEST_STEP_SECONDS};
 use crate::player::MainCamera;
@@ -36,7 +37,7 @@ pub struct TestHookPlugin;
 impl Plugin for TestHookPlugin {
     fn build(&self, app: &mut App) {
         app.init_resource::<SimClock>()
-            .add_systems(First, (advance_clock, draw_or_not))
+            .add_systems(First, (advance_clock.after(TimeSystems), draw_or_not))
             .add_systems(Last, report);
     }
 }
@@ -45,7 +46,7 @@ fn advance_clock(
     mut clock: ResMut<SimClock>,
     settings: Res<Settings>,
     pause: Res<crate::pause::Pause>,
-    time: Res<Time>,
+    mut time: ResMut<Time>,
 ) {
     clock.frame += 1;
     if pause.0 {
@@ -66,6 +67,9 @@ fn advance_clock(
         clock.seconds = clock.steps as f32 * TEST_STEP_SECONDS;
         clock.dt = TEST_STEP_SECONDS;
     }
+    // The shaders take their time from here.
+    *time = Time::default();
+    time.advance_by(std::time::Duration::from_secs_f32(clock.seconds));
 }
 
 fn requested_step() -> Option<u64> {
@@ -110,13 +114,21 @@ fn report(
     settings: Res<Settings>,
     buttons: crate::ui::UiHits,
 ) {
+    if !settings.test {
+        // The page waits for this and then takes its message away.
+        #[cfg(target_arch = "wasm32")]
+        if clock.frame == 1
+            && let Some(doc) = web_sys::window().and_then(|w| w.document())
+        {
+            doc.set_title("bricks runs");
+        }
+        return;
+    }
     let things: Vec<String> = (bag.items.slots.iter().enumerate())
         .filter_map(|(i, s)| s.map(|(item, n)| format!("{i}:{}:{n}", item.id())))
         .collect();
     #[cfg(target_arch = "wasm32")]
-    if settings.test
-        && let Some(window) = web_sys::window()
-    {
+    if let Some(window) = web_sys::window() {
         let _ = js_sys::Reflect::set(&window, &"__bricksUi".into(), &buttons.positions().into());
     }
     let place = tale.quest().and_then(|q| q.place).unwrap_or_default();

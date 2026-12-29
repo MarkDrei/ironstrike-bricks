@@ -1,6 +1,5 @@
-//! Turns a chunk into triangle meshes, one quad per face (merged quads leave visible cracks where
-//! their edges meet smaller ones): only faces next to air or water, with per-vertex ambient
-//! occlusion. Water is a mesh of its own because it is transparent.
+//! Turns a chunk into triangle meshes: only faces next to air or water, with per-vertex ambient
+//! occlusion. Equal neighbouring faces become one rectangle. Water is a mesh of its own because it is transparent.
 
 use crate::{Block, CHUNK_SIZE, Chunk};
 
@@ -22,6 +21,58 @@ impl MeshData {
 
     pub fn face_count(&self) -> usize {
         self.indices.len() / 6
+    }
+
+    /// The same surface with as few quads as possible and without colours, for drawing shadows.
+    /// Merged quads reach a hair over their edges, so no light falls through where they meet.
+    pub fn merged(&self) -> (Vec<[f32; 3]>, Vec<u32>) {
+        const S: usize = CHUNK_SIZE;
+        const OVER: f32 = 0.002;
+        // One bit per face: direction, plane, v; the bit is u.
+        let mut rows = vec![0u32; FACES.len() * (S + 1) * S];
+        let axis = |a: [i32; 3]| a.iter().position(|&c| c != 0).unwrap();
+        for (quad, normal) in self.positions.as_chunks::<4>().0.iter().zip(self.normals.iter().step_by(4)) {
+            let direction = FACES.iter().position(|(n, ..)| n.map(|c| c as f32) == *normal).unwrap();
+            let (n, u, v) = FACES[direction];
+            let span = |a: [i32; 3]| {
+                let along = || quad.iter().map(|p| p[axis(a)].round() as usize);
+                (along().min().unwrap(), along().max().unwrap())
+            };
+            let ((n, _), (u0, u1), (v0, v1)) = (span(n), span(u), span(v));
+            let run = (u32::MAX >> (S - (u1 - u0))) << u0;
+            let plane = (direction * (S + 1) + n) * S;
+            rows[plane + v0..plane + v1].iter_mut().for_each(|row| *row |= run);
+        }
+        let (mut positions, mut indices) = (Vec::new(), Vec::new());
+        for (i, plane) in rows.as_chunks_mut::<S>().0.iter_mut().enumerate() {
+            let (n, u, v) = FACES[i / (S + 1)];
+            for v0 in 0..S {
+                while plane[v0] != 0 {
+                    let u0 = plane[v0].trailing_zeros();
+                    let width = (plane[v0] >> u0).trailing_ones();
+                    let run = (u32::MAX >> (32 - width)) << u0;
+                    let high = plane[v0..].iter().take_while(|&&row| row & run == run).count();
+                    plane[v0..v0 + high].iter_mut().for_each(|row| *row &= !run);
+                    let first = positions.len() as u32;
+                    let ([u0, v0], [u1, v1]) =
+                        ([u0 as f32, v0 as f32], [(u0 + width) as f32, (v0 + high) as f32]);
+                    for (cu, cv) in [
+                        (u0 - OVER, v0 - OVER),
+                        (u1 + OVER, v0 - OVER),
+                        (u1 + OVER, v1 + OVER),
+                        (u0 - OVER, v1 + OVER),
+                    ] {
+                        let mut p = [0.0; 3];
+                        p[axis(n)] = (i % (S + 1)) as f32;
+                        p[axis(u)] = cu;
+                        p[axis(v)] = cv;
+                        positions.push(p);
+                    }
+                    indices.extend([0, 1, 2, 0, 2, 3].map(|i| first + i));
+                }
+            }
+        }
+        (positions, indices)
     }
 }
 
@@ -61,69 +112,138 @@ fn scale(a: [i32; 3], k: i32) -> [i32; 3] {
 /// Mesh one chunk. `outside` answers for local coordinates outside 0..CHUNK_SIZE (the
 /// neighbouring chunks), so faces on chunk borders are culled correctly.
 pub fn mesh_chunk(chunk: &Chunk, outside: impl Fn(i32, i32, i32) -> Block) -> ChunkMesh {
-    let s = CHUNK_SIZE as i32;
-    let at = |[x, y, z]: [i32; 3]| -> Block {
-        if (0..s).contains(&x) && (0..s).contains(&y) && (0..s).contains(&z) {
-            chunk.get(x as usize, y as usize, z as usize)
-        } else {
-            outside(x, y, z)
-        }
-    };
-    let solid = |p: [i32; 3]| at(p).is_cube();
-
     let mut mesh = ChunkMesh::default();
     if chunk.is_empty() {
         return mesh;
     }
-    for y in 0..s {
-        for z in 0..s {
-            for x in 0..s {
-                let block = chunk.get(x as usize, y as usize, z as usize);
-                let water = block == Block::Water;
-                if !water && !block.is_cube() {
-                    continue;
+    // The chunk with one more layer around it, so every neighbour is a plain step in one list.
+    const WIDE: i32 = CHUNK_SIZE as i32 + 2;
+    let s = CHUNK_SIZE as i32;
+    let step = |[x, y, z]: [i32; 3]| ((y * WIDE + z) * WIDE + x) as isize;
+    let mut cells = Vec::with_capacity((WIDE * WIDE * WIDE) as usize);
+    for y in -1..=s {
+        for z in -1..=s {
+            let inside = (0..s).contains(&y) && (0..s).contains(&z);
+            cells.extend((-1..=s).map(|x| {
+                if inside && (0..s).contains(&x) {
+                    chunk.get(x as usize, y as usize, z as usize)
+                } else {
+                    outside(x, y, z)
                 }
-                let m = if water { &mut mesh.water } else { &mut mesh.solid };
-                let p = [x, y, z];
-                let base = block.linear();
-                for &(n, u, v) in &FACES {
-                    let front = add(p, n);
-                    let next = at(front);
-                    if next.is_cube() || water && next == Block::Water {
+            }));
+        }
+    }
+    let solid: Vec<bool> = cells.iter().map(|b| b.is_cube()).collect();
+
+    // Block and occlusion of the visible faces in one plane, by v and u.
+    let mut plane = [[None::<Face>; CHUNK_SIZE]; CHUNK_SIZE];
+    for &(n, u, v) in &FACES {
+        for depth in 0..s {
+            let mut any = false;
+            let start = step(add(scale(n.map(i32::abs), depth), [1; 3]));
+            for (j, row) in (0..).zip(&mut plane) {
+                for (i, face) in (0..).zip(row) {
+                    let here = start + step(u) * i + step(v) * j;
+                    let block = cells[here as usize];
+                    let water = block == Block::Water;
+                    if !water && !solid[here as usize] {
                         continue;
                     }
+                    let front = here + step(n);
+                    if solid[front as usize] || water && cells[front as usize] == Block::Water {
+                        continue;
+                    }
+                    let ao = CORNERS.map(|[cu, cv]| {
+                        let (du, dv) = (step(u) * (cu * 2 - 1) as isize, step(v) * (cv * 2 - 1) as isize);
+                        let [s1, s2, c] = [du, dv, du + dv].map(|d| solid[(front + d) as usize]);
+                        if s1 && s2 { 0 } else { 3 - (s1 as u8 + s2 as u8 + c as u8) }
+                    });
+                    *face = Some(Face { block, ao });
+                    any = true;
+                }
+            }
+            if any {
+                let far = (n.iter().sum::<i32>() > 0) as i32;
+                merge(&mut plane, |face, [i, j], [width, height]| {
+                    let water = face.block == Block::Water;
+                    let m = if water { &mut mesh.water } else { &mut mesh.solid };
+                    let base = face.block.linear();
                     let first = m.positions.len() as u32;
-                    // The face lies on the cell's far side for positive normals.
-                    let plane = if n.iter().sum::<i32>() > 0 { front } else { p };
-                    let mut ao = [0usize; 4];
-                    for (i, (cu, cv)) in [(0, 0), (1, 0), (1, 1), (0, 1)].into_iter().enumerate() {
-                        let corner = add(add(plane, scale(u, cu)), scale(v, cv));
-                        let du = scale(u, cu * 2 - 1);
-                        let dv = scale(v, cv * 2 - 1);
-                        let s1 = solid(add(front, du));
-                        let s2 = solid(add(front, dv));
-                        let c = solid(add(add(front, du), dv));
-                        ao[i] = if s1 && s2 { 0 } else { 3 - (s1 as usize + s2 as usize + c as usize) };
-                        let l = AO_LIGHT[ao[i]];
-                        let mut corner = corner.map(|c| c as f32);
-                        if water && corner[1] > y as f32 {
-                            corner[1] -= WATER_DROP;
+                    // Large faces reach a hair over their edges: they meet smaller ones there, and rounding
+                    // would leave bright cracks.
+                    let over = if width * height > 1 && !water { OVERLAP } else { 0.0 };
+                    let cell = add(add(scale(n.map(i32::abs), depth), scale(u, i)), scale(v, j));
+                    let corner = add(cell, scale(n, far));
+                    for ([cu, cv], ao) in CORNERS.into_iter().zip(face.ao) {
+                        let l = AO_LIGHT[ao as usize];
+                        let reach = |c: i32, size: i32| (c * size) as f32 + (c * 2 - 1) as f32 * over;
+                        let (cu, cv) = (reach(cu, width), reach(cv, height));
+                        let mut p: [f32; 3] =
+                            std::array::from_fn(|k| corner[k] as f32 + u[k] as f32 * cu + v[k] as f32 * cv);
+                        if water && p[1] > cell[1] as f32 {
+                            p[1] -= WATER_DROP;
                         }
-                        m.positions.push(corner);
+                        m.positions.push(p);
                         m.normals.push(n.map(|c| c as f32));
-                        m.colors.push([base[0] * l, base[1] * l, base[2] * l, block as u8 as f32 / 255.0]);
+                        m.colors.push([
+                            base[0] * l,
+                            base[1] * l,
+                            base[2] * l,
+                            face.block as u8 as f32 / 255.0,
+                        ]);
                     }
                     // Split the quad along the brighter diagonal so AO interpolates evenly.
-                    if ao[0] + ao[2] >= ao[1] + ao[3] {
+                    if face.ao[0] + face.ao[2] >= face.ao[1] + face.ao[3] {
                         m.indices.extend([0, 1, 2, 0, 2, 3].map(|i| first + i));
                     } else {
                         m.indices.extend([1, 2, 3, 1, 3, 0].map(|i| first + i));
                     }
-                }
+                });
             }
         }
     }
     mesh
+}
+
+/// Corners of a face in (u, v).
+const CORNERS: [[i32; 2]; 4] = [[0, 0], [1, 0], [1, 1], [0, 1]];
+/// How far merged faces reach over their edges, in metres.
+const OVERLAP: f32 = 0.001;
+
+#[derive(Clone, Copy, PartialEq)]
+struct Face {
+    block: Block,
+    /// Light of the corners, 0 (dark) to 3.
+    ao: [u8; 4],
+}
+
+/// Empties a plane of faces into rectangles of equal ones: calls `emit(face, [u, v], [width, height])`. The
+/// patterns of blocks come from their place in the world, so a rectangle looks the same as single faces.
+fn merge(
+    plane: &mut [[Option<Face>; CHUNK_SIZE]; CHUNK_SIZE],
+    mut emit: impl FnMut(Face, [i32; 2], [i32; 2]),
+) {
+    for j in 0..CHUNK_SIZE {
+        for i in 0..CHUNK_SIZE {
+            let Some(face) = plane[j][i] else { continue };
+            let [a, b, c, d] = face.ao;
+            let same = |f: &Option<Face>| *f == Some(face);
+            // Shade that changes in a direction must not be stretched. Every water cell keeps its own corners.
+            let solid = face.block != Block::Water;
+            let width = if solid && a == b && c == d {
+                plane[j][i..].iter().take_while(|f| same(f)).count()
+            } else {
+                1
+            };
+            let height = if solid && a == d && b == c {
+                plane[j..].iter().take_while(|row| row[i..i + width].iter().all(same)).count()
+            } else {
+                1
+            };
+            plane[j..j + height].iter_mut().for_each(|row| row[i..i + width].fill(None));
+            emit(face, [i as i32, j as i32], [width as i32, height as i32]);
+        }
+    }
 }
 
 #[cfg(test)]
@@ -159,6 +279,38 @@ mod tests {
     }
 
     #[test]
+    fn merged_faces_cover_the_same_surface() {
+        let mut c = Chunk::default();
+        // A floor of two kinds of block with a hole and a pillar.
+        for x in 0..32 {
+            for z in 0..32 {
+                c.set(x, 0, z, if x < 9 { Block::Stone } else { Block::Dirt });
+            }
+        }
+        c.set(20, 0, 7, Block::Air);
+        c.set(5, 1, 5, Block::Wood);
+        let full = mesh_chunk(&c, air).solid;
+        let (positions, indices) = full.merged();
+        // Area in each direction, triangle by triangle.
+        let area = |p: &[[f32; 3]], indices: &[u32]| {
+            let mut sum = [0.0f32; 6];
+            for t in indices.chunks(3) {
+                let [a, b, c] = [0, 1, 2].map(|i| p[t[i] as usize]);
+                for (i, n) in cross(sub(b, a), sub(c, a)).into_iter().enumerate() {
+                    sum[i * 2 + (n < 0.0) as usize] += n.abs() / 2.0;
+                }
+            }
+            sum
+        };
+        // Square metres: the floor less the hole; its edge, the inside of the hole and the pillar.
+        let want = [34.0, 34.0, 1023.0, 1023.0, 34.0, 34.0];
+        for got in [area(&full.positions, &full.indices), area(&positions, &indices)] {
+            assert!(want.iter().zip(got).all(|(a, b)| (a - b).abs() < 1.0), "{got:?}");
+        }
+        assert!(indices.len() < full.indices.len() && full.face_count() < 60, "{}", full.face_count());
+    }
+
+    #[test]
     fn triangles_face_outwards() {
         let mut c = Chunk::default();
         c.set(1, 1, 1, Block::Dirt);
@@ -178,7 +330,8 @@ mod tests {
         c.set(2, 2, 2, Block::Stone);
         c.set(3, 2, 2, Block::Stone);
         let m = mesh_chunk(&c, air).solid;
-        assert_eq!(m.face_count(), 10);
+        // The sides of both blocks are one rectangle each.
+        assert_eq!(m.face_count(), 6);
 
         // A block on the floor gets darker bottom corners on its side faces.
         let mut c = Chunk::default();
@@ -237,6 +390,6 @@ mod tests {
             }
         }
         let m = mesh_chunk(&c, air).solid;
-        assert_eq!(m.face_count(), 6 * CHUNK_SIZE * CHUNK_SIZE);
+        assert_eq!(m.face_count(), 6);
     }
 }

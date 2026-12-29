@@ -19,11 +19,25 @@ use crate::fire::FireParts;
 use crate::gfx::Graphics;
 use crate::player::{Mode, Player};
 use crate::save::{Loaded, load_game};
+use crate::shadows::ONLY_SHADOW;
 use crate::shapes::{self, Shape, Wood};
 use crate::surface::SurfaceMaterial;
 
 /// Time spent on building per frame before handing back to rendering.
 const FRAME_BUDGET: Duration = Duration::from_millis(8);
+
+/// Bushes are drawn with fewer corners from these distances on (metres to their chunk). There are hundreds.
+const BUSH_DISTANCES: [f32; 2] = [24.0, 64.0];
+
+pub fn bush_level(distance: f32) -> usize {
+    BUSH_DISTANCES.iter().filter(|&&d| distance > d).count()
+}
+
+/// Metres from a point to a chunk, 0 inside.
+pub fn distance(pos: ChunkPos, eye: Vec3) -> f32 {
+    let low = IVec3::from(pos.origin()).as_vec3();
+    eye.distance(eye.clamp(low, low + CHUNK_SIZE as f32))
+}
 
 /// Block data of all loaded chunks.
 #[derive(Resource)]
@@ -56,6 +70,7 @@ pub struct WorldProgress {
 }
 
 impl WorldProgress {
+    #[cfg(any(test, target_arch = "wasm32"))]
     pub fn ready(&self) -> bool {
         self.load_seconds.is_some()
     }
@@ -70,14 +85,20 @@ pub struct Terrain {
     meshed: HashSet<[i32; 2]>,
     /// Chunks whose blocks changed and need a new mesh.
     dirty: HashSet<ChunkPos>,
-    /// Ground mesh, water mesh and 3D models of each chunk.
-    entities: HashMap<ChunkPos, [Option<Entity>; 3]>,
+    /// Ground mesh, water mesh, 3D models and the shadow of the ground of each chunk.
+    entities: HashMap<ChunkPos, [Option<Entity>; 4]>,
     models: HashMap<Block, Shape>,
+    /// Bushes with and without berries for the distances of `BUSH_DISTANCES`.
+    bushes: [[Shape; 3]; 2],
+    /// How finely the bushes of a chunk are drawn, for chunks that have some.
+    pub levels: HashMap<ChunkPos, usize>,
     wood: Wood,
     /// The glowing part of mushrooms.
     caps: Shape,
     glow: Handle<StandardMaterial>,
     materials: [Handle<SurfaceMaterial>; 2],
+    /// Any opaque material: only depths are drawn with it.
+    shadow: Handle<StandardMaterial>,
 }
 
 impl Terrain {
@@ -87,6 +108,7 @@ impl Terrain {
             commands.entity(e).despawn();
         }
         self.meshed.clear();
+        self.levels.clear();
         self.dirty.clear();
         self.radius = 0;
     }
@@ -154,14 +176,15 @@ fn setup(
         entities: HashMap::new(),
         models: HashMap::from([
             (Block::Workbench, shapes::workbench()),
-            (Block::BerryBush, shapes::bush(true)),
-            (Block::PickedBush, shapes::bush(false)),
             (Block::Torch, shapes::torch()),
             (Block::BedHead, shapes::bed()),
             (Block::Glowcap, shapes::glowcap_stems()),
         ]),
+        bushes: [true, false].map(|berries| [0, 1, 2].map(|level| shapes::bush(berries, level))),
+        levels: HashMap::new(),
         wood: wood.clone(),
         caps: shapes::glowcap_caps(),
+        shadow: glow.add(StandardMaterial::default()),
         glow: glow.add(StandardMaterial {
             emissive: LinearRgba::rgb(0.25, 1.9, 1.7),
             cull_mode: None,
@@ -190,6 +213,7 @@ fn build_chunks(
     let begin = Instant::now();
 
     let focus = if settings.orbit_view { start.0.to_array() } else { player.body.pos };
+    let eye = Vec3::from(focus);
     let centre = [focus[0], focus[2]].map(|v| (v / CHUNK_SIZE as f32).floor() as i32);
     let radius = gfx.view_chunks();
     if centre != terrain.centre || radius != terrain.radius {
@@ -210,6 +234,7 @@ fn build_chunks(
                 for e in terrain.entities.remove(&pos).into_iter().flatten().flatten() {
                     commands.entity(e).despawn();
                 }
+                terrain.levels.remove(&pos);
             }
             terrain.meshed.remove(&c);
             world.unload(c);
@@ -218,7 +243,15 @@ fn build_chunks(
 
     for pos in std::mem::take(&mut terrain.dirty) {
         world.ensure(pos);
-        remesh(pos, world, terrain, &mut commands, &mut meshes, &fire);
+        remesh(pos, world, terrain, eye, &mut commands, &mut meshes, &fire);
+    }
+    // One chunk per frame gets finer or coarser bushes; the margin avoids switching back and forth.
+    let other = terrain.levels.iter().find(|&(&pos, &level)| {
+        let d = distance(pos, eye);
+        bush_level(d) < level || bush_level(d - 4.0) > level
+    });
+    if let Some((&pos, _)) = other {
+        set_models(pos, world, terrain, eye, &mut commands, &mut meshes, &fire);
     }
 
     // Test mode does a fixed amount per frame so loading looks the same on every run.
@@ -239,7 +272,7 @@ fn build_chunks(
             continue;
         }
         for pos in world.column_chunks(c).collect::<Vec<_>>() {
-            remesh(pos, world, terrain, &mut commands, &mut meshes, &fire);
+            remesh(pos, world, terrain, eye, &mut commands, &mut meshes, &fire);
         }
         terrain.meshed.insert(c);
         *next += 1;
@@ -341,17 +374,19 @@ impl Travel<'_, '_> {
     }
 }
 
-fn remesh(
+/// The 3D models in a chunk, as one mesh.
+fn set_models(
     pos: ChunkPos,
     world: &World,
     terrain: &mut Terrain,
+    eye: Vec3,
     commands: &mut Commands,
     meshes: &mut Assets<Mesh>,
     fire: &FireParts,
 ) {
-    let Some(chunk) = world.chunk(pos) else { return };
     let [ox, oy, oz] = pos.origin();
-    let data = mesh_chunk(chunk, |x, y, z| world.block(ox + x, oy + y, oz + z).unwrap_or(Block::Stone));
+    let level = bush_level(distance(pos, eye));
+    terrain.levels.remove(&pos);
     let slots = terrain.entities.entry(pos).or_default();
     if let Some(e) = slots[2].take() {
         commands.entity(e).despawn();
@@ -363,7 +398,14 @@ fn remesh(
         let cell = [ox + x as i32, oy + y as i32, oz + z as i32];
         let at = Transform::from_xyz(x as f32, y as f32, z as f32) * model_place(world, cell, block);
         // The foot of a bed is drawn with the head.
-        if let Some(model) = terrain.models.get(&block) {
+        let model = match block {
+            Block::BerryBush | Block::PickedBush => {
+                terrain.levels.insert(pos, level);
+                Some(&terrain.bushes[(block == Block::PickedBush) as usize][level])
+            }
+            _ => terrain.models.get(&block),
+        };
+        if let Some(model) = model {
             group.add(model, at);
         }
         if block == Block::Glowcap {
@@ -389,6 +431,41 @@ fn remesh(
         });
         slots[2] = Some(group.id());
     }
+}
+
+fn remesh(
+    pos: ChunkPos,
+    world: &World,
+    terrain: &mut Terrain,
+    eye: Vec3,
+    commands: &mut Commands,
+    meshes: &mut Assets<Mesh>,
+    fire: &FireParts,
+) {
+    let Some(chunk) = world.chunk(pos) else { return };
+    let [ox, oy, oz] = pos.origin();
+    let data = mesh_chunk(chunk, |x, y, z| world.block(ox + x, oy + y, oz + z).unwrap_or(Block::Stone));
+    set_models(pos, world, terrain, eye, commands, meshes, fire);
+    let slots = terrain.entities.entry(pos).or_default();
+    let shadow = (!data.solid.is_empty()).then(|| shadow_mesh(&data.solid));
+    match (shadow, slots[3]) {
+        (Some(mesh), Some(e)) => {
+            commands.entity(e).insert(Mesh3d(meshes.add(mesh)));
+        }
+        (Some(mesh), None) => {
+            let e = commands.spawn((
+                Mesh3d(meshes.add(mesh)),
+                MeshMaterial3d(terrain.shadow.clone()),
+                Transform::from_xyz(ox as f32, oy as f32, oz as f32),
+                ONLY_SHADOW,
+            ));
+            slots[3] = Some(e.id());
+        }
+        (None, old) => {
+            old.into_iter().for_each(|e| commands.entity(e).despawn());
+            slots[3] = None;
+        }
+    }
     for (i, data) in [data.solid, data.water].into_iter().enumerate() {
         if data.is_empty() {
             if let Some(e) = slots[i].take() {
@@ -401,16 +478,21 @@ fn remesh(
             commands.entity(e).insert(mesh);
             continue;
         }
-        let mut e = commands.spawn((
+        let e = commands.spawn((
             mesh,
             MeshMaterial3d(terrain.materials[i].clone()),
             Transform::from_xyz(ox as f32, oy as f32, oz as f32),
+            NotShadowCaster,
         ));
-        if i == 1 {
-            e.insert(NotShadowCaster);
-        }
         slots[i] = Some(e.id());
     }
+}
+
+fn shadow_mesh(ground: &MeshData) -> Mesh {
+    let (positions, indices) = ground.merged();
+    Mesh::new(PrimitiveTopology::TriangleList, RenderAssetUsages::RENDER_WORLD)
+        .with_inserted_attribute(Mesh::ATTRIBUTE_POSITION, positions)
+        .with_inserted_indices(Indices::U32(indices))
 }
 
 fn to_mesh(data: MeshData) -> Mesh {

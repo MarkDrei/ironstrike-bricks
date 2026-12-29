@@ -120,7 +120,13 @@ impl Shape {
         for i in 0..rows as u32 - 1 {
             for j in 0..c - 1 {
                 let a = first + i * c + j;
-                self.indices.extend([a, a + c, a + 1, a + 1, a + c, a + c + 1]);
+                for t in [[a, a + c, a + 1], [a + 1, a + c, a + c + 1]] {
+                    // At the poles of a ball and the ends of a bar triangles have no area.
+                    let [p, q, r] = t.map(|k| Vec3::from(self.positions[k as usize]));
+                    if (q - p).cross(r - p).length_squared() > 1e-14 {
+                        self.indices.extend(t);
+                    }
+                }
             }
         }
     }
@@ -374,7 +380,10 @@ pub fn log() -> Mesh {
 }
 
 /// Berry bush in the middle of the cell floor (origin), with or without berries.
-pub fn bush(berries: bool) -> Shape {
+/// Berry bush; `level` 0 is for looking at it closely, 1 and 2 are for a distance where corners and berries
+/// are only a few pixels large.
+pub fn bush(berries: bool, level: usize) -> Shape {
+    let (leaves, berry) = [([8, 12], [5, 7]), ([5, 8], [3, 5]), ([4, 6], [3, 4])][level];
     let mut s = Shape::new();
     s.grain = false;
     let blobs = [
@@ -387,7 +396,7 @@ pub fn bush(berries: bool) -> Shape {
     for (i, (centre, r)) in blobs.into_iter().enumerate() {
         let k = i as f32 * 0.035;
         s.color = Color::srgb(0.2 + k, 0.42 + k, 0.17);
-        s.blob(centre, r, [8, 12], 0.1);
+        s.blob(centre, r, leaves, 0.1);
     }
     if berries {
         s.color = Color::srgb(0.85, 0.07, 0.13);
@@ -397,7 +406,7 @@ pub fn bush(berries: bool) -> Shape {
             let yaw = i as f32 * 2.4;
             let n = Vec3::new(yaw.cos(), 0.25 + 0.12 * (i % 4) as f32, yaw.sin()).normalize();
             let away = if centre.x == 0.0 { n } else { (n + centre.with_y(0.0) * 3.0).normalize() };
-            s.blob(centre + away * r, 0.045, [5, 7], 0.0);
+            s.blob(centre + away * r, 0.045, berry, 0.0);
         }
     }
     s

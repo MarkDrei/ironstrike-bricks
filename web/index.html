@@ -86,7 +86,10 @@
     try {
       const { default: init } = await import('./bricks_game.js');
       // Hide the message once Bevy has rendered its first frames.
-      const hide = setInterval(() => { if (document.title.startsWith('bricks ')) { msg.remove(); clearInterval(hide); } }, 200);
+      const hide = setInterval(() => { if (document.title.startsWith('bricks ')) {
+        msg.remove(); clearInterval(hide);
+        if (document.title === 'bricks runs') document.title = 'Ironstrike Bricks';
+      } }, 200);
       await init();
     } catch (e) {
       // Bevy/winit uses an exception to leave the init call on the web; that one is harmless.
