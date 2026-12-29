@@ -191,6 +191,14 @@ fn the_ferryman_comes_at_dusk_and_talks() {
     g.steps(1);
     assert_eq!(g.get::<Tale>().story.talks, 2);
     assert!(g.get::<DayTime>().hours > 20.0);
+    // He is in the worlds below too, there with his other look.
+    g.command("world -1");
+    g.command(&there);
+    g.steps(130);
+    g.command(&there);
+    g.tap(0.5, 0.5);
+    g.steps(1);
+    assert_eq!((g.world(), g.get::<Tale>().story.talks), (-1, 3));
 }
 
 #[test]

@@ -189,14 +189,24 @@ pub struct S {
     pub rough: f32,
     pub bump: f32,
     pub alpha: f32,
+    /// Fine pattern in `beasts.wesl`: HIDE, SKIN, CLOTH, HAIR or WOOD.
+    pub kind: u8,
 }
+pub const HIDE: u8 = 0;
+pub const SKIN: u8 = 1;
+pub const CLOTH: u8 = 2;
+pub const HAIR: u8 = 3;
+pub const WOOD: u8 = 4;
 pub fn s(d: f32, c: V, rough: f32, bump: f32) -> S {
-    S { d, c, glow: v(0., 0., 0.), rough, bump, alpha: 1. }
+    S { d, c, glow: v(0., 0., 0.), rough, bump, alpha: 1., kind: HIDE }
 }
 pub fn lit(d: f32, c: V, g: V) -> S {
-    S { d, c, glow: g, rough: 0.3, bump: 0., alpha: 1. }
+    S { d, c, glow: g, rough: 0.3, bump: 0., alpha: 1., kind: HIDE }
 }
 impl S {
+    pub fn of(self, kind: u8) -> S {
+        S { kind, ..self }
+    }
     pub fn u(self, o: S, k: f32) -> S {
         let h = if k <= 0. {
             if self.d < o.d { 1. } else { 0. }
@@ -210,6 +220,7 @@ impl S {
             rough: mix(o.rough, self.rough, h),
             bump: mix(o.bump, self.bump, h),
             alpha: mix(o.alpha, self.alpha, h),
+            kind: if h > 0.5 { self.kind } else { o.kind },
         }
     }
 }

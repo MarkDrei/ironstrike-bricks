@@ -23,6 +23,9 @@ struct Skin {
     // Flash after a hit, how far it has dissolved.
     @location(6) state: vec2<f32>,
     @location(7) @interpolate(flat) instance: u32,
+    @location(8) facing: vec3<f32>,
+    // How much skin, cloth, hair and wood; the rest is hide, bark, shell or stone.
+    @location(9) kind: vec4<f32>,
 }
 
 @vertex
@@ -40,6 +43,8 @@ fn vertex(in: Vertex) -> Skin {
     out.body = v.position;
     out.state = vec2(f32(tag & 255u), f32((tag >> 8u) & 255u)) / 255.0;
     out.instance = in.instance_index;
+    out.facing = v.normal;
+    out.kind = vec4<f32>(vec4(1u, 2u, 3u, 4u) == vec4(v.joint_indices.z));
     return out;
 }
 
@@ -59,6 +64,82 @@ fn noise(p: vec3<f32>) -> f32 {
     let low = mix(mix(hash(i), hash(i + e.yxx), u.x), mix(hash(i + e.xyx), hash(i + e.yyx), u.x), u.y);
     let high = mix(mix(hash(i + e.xxy), hash(i + e.yxy), u.x), mix(hash(i + e.xyy), hash(i + e.yyy), u.x), u.y);
     return mix(low, high, u.z);
+}
+
+// Slope (xyz) and height (w, -0.5 to 0.5) of noise with waves of 1 / `scale` metres. Fades out before
+// the waves get smaller than a pixel, `pixel` metres wide.
+fn waves(p: vec3<f32>, scale: vec3<f32>, pixel: vec3<f32>) -> vec4<f32> {
+    let small = scale * pixel;
+    let clear = 1.0 - smoothstep(0.25, 0.8, max(small.x, max(small.y, small.z)));
+    if clear == 0.0 {
+        return vec4(0.0);
+    }
+    let q = p * scale;
+    let i = floor(q);
+    let f = q - i;
+    let u = f * f * f * (f * (f * 6.0 - 15.0) + 10.0);
+    let du = 30.0 * f * f * (f * (f - 2.0) + 1.0);
+    let e = vec2(0.0, 1.0);
+    let low = vec4(hash(i), hash(i + e.yxx), hash(i + e.xyx), hash(i + e.yyx));
+    let high = vec4(hash(i + e.xxy), hash(i + e.yxy), hash(i + e.xyy), hash(i + e.yyy));
+    let z = mix(low, high, u.z);
+    let y = mix(z.xy, z.zw, u.y);
+    let dz = high - low;
+    let slope = vec3(y.y - y.x, mix(z.z - z.x, z.w - z.y, u.x), mix(mix(dz.x, dz.y, u.x), mix(dz.z, dz.w, u.x), u.y));
+    return vec4(slope * du * scale, mix(y.x, y.y, u.x) - 0.5) * clear;
+}
+
+// Threads over and under each other, seen from the side the cloth faces.
+fn weave(p: vec3<f32>, facing: vec3<f32>, pixel: vec3<f32>) -> vec4<f32> {
+    let threads = 1400.0;
+    let clear = 1.0 - smoothstep(0.8, 2.2, threads * max(pixel.x, max(pixel.y, pixel.z)));
+    let side = pow(abs(facing), vec3(4.0));
+    let w = side / (side.x + side.y + side.z) * 0.5;
+    let s = sin(p * threads);
+    let c = cos(p * threads) * threads;
+    let slope = vec3(c.x * (w.z * s.y + w.y * s.z), c.y * (w.z * s.x + w.x * s.z), c.z * (w.x * s.y + w.y * s.x));
+    return vec4(slope, w.x * s.y * s.z + w.y * s.x * s.z + w.z * s.x * s.y) * clear;
+}
+
+// Slope and height in metres, and in `tint` how the colour changes.
+fn relief(in: Skin, pixel: vec3<f32>, tint: ptr<function, f32>) -> vec4<f32> {
+    let p = in.body;
+    var sum = vec4(0.0);
+    let hide = 1.0 - dot(in.kind, vec4(1.0));
+    if hide > 0.01 {
+        let a = waves(p, vec3(28.0), pixel);
+        let b = waves(p, vec3(61.0), pixel);
+        let c = waves(p, vec3(133.0), pixel);
+        let d = waves(p, vec3(310.0), pixel);
+        sum += hide * (0.012 * a + 0.005 * b + 0.002 * c + 0.0008 * d);
+        *tint += hide * (0.25 * a.w + 0.2 * b.w + 0.2 * c.w + 0.15 * d.w);
+    }
+    if in.kind.x > 0.01 {
+        let a = waves(p, vec3(45.0), pixel);
+        let b = waves(p, vec3(260.0), pixel);
+        let c = waves(p, vec3(640.0), pixel);
+        sum += in.kind.x * (0.004 * a + 0.0014 * b + 0.0006 * c);
+        *tint += in.kind.x * (0.15 * a.w + 0.15 * b.w + 0.1 * c.w);
+    }
+    if in.kind.y > 0.01 {
+        let a = waves(p, vec3(16.0, 7.0, 16.0), pixel);
+        let b = weave(p, in.facing, pixel);
+        sum += in.kind.y * (0.012 * a + 0.0007 * b);
+        *tint += in.kind.y * (0.2 * a.w + 0.35 * b.w);
+    }
+    if in.kind.z > 0.01 {
+        let a = waves(p, vec3(170.0, 9.0, 170.0), pixel);
+        let b = waves(p, vec3(430.0, 20.0, 430.0), pixel);
+        sum += in.kind.z * (0.005 * a + 0.002 * b);
+        *tint += in.kind.z * (0.5 * a.w + 0.4 * b.w);
+    }
+    if in.kind.w > 0.01 {
+        let a = waves(p, vec3(140.0, 5.0, 140.0), pixel);
+        let b = waves(p, vec3(420.0, 14.0, 420.0), pixel);
+        sum += in.kind.w * (0.0035 * a + 0.001 * b);
+        *tint += in.kind.w * (0.6 * a.w + 0.4 * b.w);
+    }
+    return sum;
 }
 
 @fragment
@@ -83,28 +164,29 @@ fn fragment(in: Skin, @builtin(front_facing) is_front: bool) -> FragmentOutput {
     mesh.instance_index = in.instance;
     var pbr = pbr_input_from_standard_material(mesh, is_front);
 
-    // Bumps in metres, fading before they get smaller than a pixel.
+    // The slope is exact on the body; differences of the height between pixels would come in blocks of 2x2.
     let dx = dpdx(in.world_position.xyz);
     let dy = dpdy(in.world_position.xyz);
-    let clear = 1.0 / (1.0 + 9000.0 * dot(dx, dx));
-    let grain = noise(in.body * 28.0) * 0.5 + noise(in.body * 61.0) * 0.3 + noise(in.body * 133.0) * 0.2;
-    let height = grain * in.uv_b.y * 0.03 * clear;
+    let body_x = dpdx(in.body);
+    let body_y = dpdy(in.body);
+    var tint = 1.0;
+    let bumps = relief(in, max(abs(body_x), abs(body_y)), &tint).xyz * in.uv_b.y;
     let across = cross(dy, pbr.N);
     let down = cross(pbr.N, dx);
     let det = dot(dx, across);
-    let slope = sign(det) * (dpdx(height) * across + dpdy(height) * down);
-    pbr.N = normalize(abs(det) * pbr.N - slope);
+    let slope = sign(det) * (dot(bumps, body_x) * across + dot(bumps, body_y) * down);
+    pbr.N = normalize(max(abs(det), 1e-12) * pbr.N - slope);
 
     let open = in.uv_b.x;
     // Weak light gets strong, strong light does not turn white.
     let light = 4.0 * in.uv.x / (1.0 + 0.4 * in.uv.x);
-    let skin = in.color.rgb * mix(1.0, 0.65 + 0.7 * grain, min(in.uv_b.y, 1.0)) * mix(0.7, 1.0, open);
+    let skin = in.color.rgb * mix(1.0, tint, min(in.uv_b.y * 2.0, 1.0)) * mix(0.7, 1.0, open);
     pbr.material.base_color = vec4(skin, 1.0);
     pbr.material.perceptual_roughness = clamp(in.uv.y, 0.06, 1.0);
     pbr.diffuse_occlusion = vec3(open);
     pbr.specular_occlusion = open;
     // A little light on the outline separates dark bodies from the night.
-    let rim = pow(1.0 - abs(dot(pbr.N, pbr.V)), 3.0) * open;
+    let rim = pow(saturate(1.0 - abs(dot(pbr.N, pbr.V))), 3.0) * open;
     let edge = smoothstep(gone * 1.05 + 0.1, gone * 1.05, burn) * step(0.001, gone);
     let glow = in.color.rgb * light * (1.0 + 5.0 * flash) + vec3(0.06, 0.06, 0.1) * rim + vec3(3.0, 1.5, 0.5) * edge;
     pbr.material.emissive = vec4(glow, pbr.material.emissive.a);

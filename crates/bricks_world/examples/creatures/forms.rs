@@ -13,7 +13,7 @@ pub fn all() -> Vec<Part> {
     }
     all
 }
-fn mx(p: V) -> V {
+pub fn mx(p: V) -> V {
     v(p.x.abs(), p.y, p.z)
 }
 fn skull(p: V) -> f32 {
@@ -277,7 +277,7 @@ fn claws(q: V, w: V, len: f32, thick: f32) -> f32 {
     )
 }
 /// Cloth around the body: rows are (height, half width, half depth, z offset), top first.
-fn robe(p: V, rows: &[[f32; 4]], folds: f32, amp: f32, hem: impl Fn(f32) -> f32, thick: f32) -> f32 {
+pub fn robe(p: V, rows: &[[f32; 4]], folds: f32, amp: f32, hem: impl Fn(f32) -> f32, thick: f32) -> f32 {
     let y = p.y.clamp(rows[rows.len() - 1][0], rows[0][0]);
     let i = rows.windows(2).position(|w| y >= w[1][0]).unwrap_or(rows.len() - 2);
     let (a, b) = (rows[i], rows[i + 1]);
@@ -297,7 +297,7 @@ fn robe(p: V, rows: &[[f32; 4]], folds: f32, amp: f32, hem: impl Fn(f32) -> f32,
     let cut = hem(ang) - p.y;
     smax(smax(shell, cut * 0.7, 0.01), p.y - rows[0][0], 0.03)
 }
-fn ragged(ang: f32, seed: f32, base: f32, deep: f32) -> f32 {
+pub fn ragged(ang: f32, seed: f32, base: f32, deep: f32) -> f32 {
     let c = v(ang.cos() * 3.2, seed, ang.sin() * 3.2);
     let a = noise(c).max(-0.3) + 0.3;
     let b = noise(c * 3.1);
@@ -306,7 +306,7 @@ fn ragged(ang: f32, seed: f32, base: f32, deep: f32) -> f32 {
 fn shade_a() -> Part {
     let f = |p: V| {
         let q = mx(p);
-        let cl = |d, c| s(d, c, 0.95, 0.3);
+        let cl = |d, c| s(d, c, 0.95, 0.7).of(CLOTH);
         let (c1, c2) = (rgb(0x332f42), rgb(0x474056));
         let rows = [
             [1.52, 0.10, 0.10, 0.02],

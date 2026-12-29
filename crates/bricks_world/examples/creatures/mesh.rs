@@ -25,8 +25,8 @@ pub struct Part {
     pub paint: Paint,
 }
 
-/// x y z, normal, r g b, glow, roughness, openness, alpha, bumps.
-const N: usize = 14;
+/// x y z, normal, r g b, glow, roughness, openness, alpha, bumps, kind.
+const N: usize = 15;
 type Point = [f32; N];
 
 /// Surface through the zero points of the grid (surface nets).
@@ -128,7 +128,7 @@ fn points(m: &Part, net: &[V]) -> Vec<Point> {
         let glow = q.glow.x.max(q.glow.y).max(q.glow.z);
         let hue = q.glow * (1.0 / glow.max(1e-6));
         let c = q.c.lerp(hue, ss(0.03, 0.35, glow));
-        [p.x, p.y, p.z, n.x, n.y, n.z, c.x, c.y, c.z, glow, q.rough, open, q.alpha, q.bump]
+        [p.x, p.y, p.z, n.x, n.y, n.z, c.x, c.y, c.z, glow, q.rough, open, q.alpha, q.bump, q.kind as f32]
     };
     let mut out = vec![[0.0; N]; net.len()];
     let step = net.len() / 5 + 1;
@@ -182,7 +182,7 @@ impl Quadric {
 /// Merges neighbouring points, cheapest first, until `target` triangles are left. Edges of colour
 /// and light cost extra, so they stay sharp.
 fn simplify(points: &mut Vec<Point>, tris: &mut Vec<u32>, target: usize) {
-    const COLOUR: f32 = 0.004;
+    const COLOUR: f32 = 0.08;
     let mut faces: Vec<[u32; 3]> = tris.chunks(3).map(|t| [t[0], t[1], t[2]]).collect();
     let mut of: Vec<Vec<u32>> = vec![vec![]; points.len()];
     let mut quadrics = vec![Quadric::default(); points.len()];
@@ -238,6 +238,7 @@ fn simplify(points: &mut Vec<Point>, tris: &mut Vec<u32>, target: usize) {
         let mut merged: Point = std::array::from_fn(|k| mix(points[ai][k], points[bi][k], t));
         let n = v(merged[3], merged[4], merged[5]).norm();
         merged[3..6].copy_from_slice(&[n.x, n.y, n.z]);
+        merged[14] = points[if t < 0.6 { ai } else { bi }][14];
         // No triangle may turn over.
         let turns = [ai, bi].iter().any(|&p| {
             of[p].iter().any(|&f| {
@@ -248,7 +249,7 @@ fn simplify(points: &mut Vec<Point>, tris: &mut Vec<u32>, target: usize) {
                 let [q, r, s] =
                     f.map(|i| if i == a || i == b { at(&merged) } else { at(&points[i as usize]) });
                 let (old, new) = (normal(points, f), cross(r - q, s - q));
-                old.dot(new) < 0.3 * old.len() * new.len()
+                old.dot(new) < 0.3 * old.len() * new.len() || new.dot(n) < 0.0
             })
         });
         if turns {
@@ -307,12 +308,19 @@ fn weights(bones: &[Bone], p: V) -> (u8, u8, f32) {
     (a.1, b.1, much)
 }
 
-/// Triangles before and after, and the file as `beasts.rs` reads it.
-pub fn file(m: &Part, target: usize) -> (usize, usize, Vec<u8>) {
-    let (surface, mut tris) = net(m);
-    let mut points = points(m, &surface);
-    let before = tris.len() / 3;
-    simplify(&mut points, &mut tris, target);
+/// Triangles before and after, and the file as `beasts.rs` reads it. All parts, each with its number of
+/// triangles, become one body with the bones of the first.
+pub fn file(parts: &[(Part, usize)]) -> (usize, usize, Vec<u8>) {
+    let m = &parts[0].0;
+    let (mut before, mut points, mut tris) = (0, vec![], vec![]);
+    for (part, target) in parts {
+        let (surface, mut faces) = net(part);
+        let mut skin = self::points(part, &surface);
+        before += faces.len() / 3;
+        simplify(&mut skin, &mut faces, *target);
+        tris.extend(faces.iter().map(|i| i + points.len() as u32));
+        points.extend(skin);
+    }
     assert!(points.len() < 65536);
     let mut out = vec![];
     for n in [points.len(), tris.len(), m.bones.len()] {
@@ -334,7 +342,8 @@ pub fn file(m: &Part, target: usize) -> (usize, usize, Vec<u8>) {
         out.push(byte((p[9] / 6.0).max(0.0).sqrt()));
         out.extend([p[10], p[11], p[12], p[13] / 3.0].map(byte));
         let (a, b, much) = weights(&m.bones, at(p));
-        out.extend([a, b, byte(much)]);
+        // Few bones: the upper three bits are free for the kind.
+        out.extend([a | (p[14] as u8) << 5, b, byte(much)]);
     }
     for i in &tris {
         out.extend((*i as u16).to_le_bytes());

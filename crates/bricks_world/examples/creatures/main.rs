@@ -2,6 +2,7 @@
 //!
 //!     cargo run --release -p bricks_world --example creatures [-- name]
 
+mod ferrymen;
 mod forms;
 mod mesh;
 mod sdf;
@@ -10,9 +11,11 @@ fn main() {
     let only = std::env::args().nth(1).unwrap_or_default();
     let dir = concat!(env!("CARGO_MANIFEST_DIR"), "/../bricks_game/creatures");
     std::fs::create_dir_all(dir).unwrap();
-    for part in forms::all().iter().filter(|p| p.name.starts_with(&only)) {
-        let (before, after, file) = mesh::file(part, 18_000);
-        println!("{}: {before} -> {after} triangles, {} kB", part.name, file.len() / 1000);
-        std::fs::write(format!("{dir}/{}.bin", part.name), file).unwrap();
+    let creatures = forms::all().into_iter().map(|p| vec![(p, 18_000)]);
+    for parts in creatures.chain(ferrymen::all()).filter(|p| p[0].0.name.starts_with(&only)) {
+        let name = parts[0].0.name;
+        let (before, after, file) = mesh::file(&parts);
+        println!("{}: {before} -> {after} triangles, {} kB", name, file.len() / 1000);
+        std::fs::write(format!("{dir}/{name}.bin"), file).unwrap();
     }
 }

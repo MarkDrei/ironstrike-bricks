@@ -72,7 +72,7 @@ struct Chip {
 
 /// Skin with the colours of the vertices (`beasts.wesl`).
 #[derive(Asset, AsBindGroup, TypePath, Clone, Default)]
-struct Skin {}
+pub struct Skin {}
 
 impl MaterialExtension for Skin {
     fn vertex_shader() -> ShaderRef {
@@ -84,13 +84,46 @@ impl MaterialExtension for Skin {
     }
 }
 
-type SkinMaterial = ExtendedMaterial<StandardMaterial, Skin>;
+pub type SkinMaterial = ExtendedMaterial<StandardMaterial, Skin>;
 
-struct Model {
+/// A body with joints, from a file made by `cargo run --release -p bricks_world --example creatures`.
+pub struct Rig {
     mesh: Handle<Mesh>,
     /// Parent and place of every joint.
     joints: Vec<(Option<usize>, Vec3)>,
     bindposes: Handle<SkinnedMeshInverseBindposes>,
+}
+
+impl Rig {
+    pub fn new(
+        file: &[u8],
+        meshes: &mut Assets<Mesh>,
+        bindposes: &mut Assets<SkinnedMeshInverseBindposes>,
+    ) -> Self {
+        let (mesh, joints) = read(file);
+        let inverse: Vec<Mat4> = joints.iter().map(|&(_, at)| Mat4::from_translation(-at)).collect();
+        Self { mesh: meshes.add(mesh), joints, bindposes: bindposes.add(inverse) }
+    }
+
+    /// Gives an entity this body and returns its joints.
+    pub fn dress(&self, commands: &mut Commands, root: Entity, skin: &Handle<SkinMaterial>) -> Vec<Entity> {
+        let mut joints: Vec<Entity> = vec![];
+        for &(parent, at) in &self.joints {
+            let (above, origin) = parent.map_or((root, Vec3::ZERO), |p| (joints[p], self.joints[p].1));
+            joints.push(commands.spawn((Transform::from_translation(at - origin), ChildOf(above))).id());
+        }
+        commands.entity(root).insert((
+            Mesh3d(self.mesh.clone()),
+            MeshMaterial3d(skin.clone()),
+            MeshTag::default(),
+            SkinnedMesh { inverse_bindposes: self.bindposes.clone(), joints: joints.clone() },
+        ));
+        joints
+    }
+}
+
+struct Model {
+    rig: Rig,
     chips: Handle<StandardMaterial>,
 }
 
@@ -107,9 +140,6 @@ impl BeastParts {
         let strong = creature.strong;
         let root = commands
             .spawn((
-                Mesh3d(model.mesh.clone()),
-                MeshMaterial3d(self.skin.clone()),
-                MeshTag::default(),
                 Transform::from_translation(creature.body.pos.into()),
                 Motion { yaw: creature.yaw, ..default() },
                 Beast(creature, home),
@@ -128,12 +158,7 @@ impl BeastParts {
                 ChildOf(root),
             ));
         }
-        let mut joints: Vec<Entity> = vec![];
-        for &(parent, at) in &model.joints {
-            let (above, origin) = parent.map_or((root, Vec3::ZERO), |p| (joints[p], model.joints[p].1));
-            joints.push(commands.spawn((Transform::from_translation(at - origin), ChildOf(above))).id());
-        }
-        commands.entity(root).insert(SkinnedMesh { inverse_bindposes: model.bindposes.clone(), joints });
+        model.rig.dress(commands, root, &self.skin);
     }
 
     /// Splinters fly away from a hit.
@@ -166,7 +191,6 @@ impl Plugin for BeastsPlugin {
     }
 }
 
-/// A file made by `cargo run --release -p bricks_world --example creatures`.
 fn read(file: &[u8]) -> (Mesh, Vec<(Option<usize>, Vec3)>) {
     let word = |i: usize| [file[i], file[i + 1], file[i + 2], file[i + 3]];
     let [points, corners, bones] = [0, 4, 8].map(|i| u32::from_le_bytes(word(i)) as usize);
@@ -190,7 +214,8 @@ fn read(file: &[u8]) -> (Mesh, Vec<(Option<usize>, Vec3)>) {
     mesh.insert_attribute(Mesh::ATTRIBUTE_UV_0, light);
     let open: Vec<_> = all().map(|v| [part(v[14]), part(v[16]) * 3.0]).collect();
     mesh.insert_attribute(Mesh::ATTRIBUTE_UV_1, open);
-    let moved: Vec<_> = all().map(|v| [v[17] as u16, v[18] as u16, 0, 0]).collect();
+    // The third one has no weight: it is the kind of surface for `beasts.wesl`.
+    let moved: Vec<_> = all().map(|v| [v[17] as u16 & 31, v[18] as u16, v[17] as u16 >> 5, 0]).collect();
     mesh.insert_attribute(Mesh::ATTRIBUTE_JOINT_INDEX, VertexAttributeValues::Uint16x4(moved));
     let weights: Vec<_> = all().map(|v| [part(v[19]), 1.0 - part(v[19]), 0.0, 0.0]).collect();
     mesh.insert_attribute(Mesh::ATTRIBUTE_JOINT_WEIGHT, weights);
@@ -226,10 +251,9 @@ fn setup(
         (Kind::Golem, true, file!("golem_c"), Color::BLACK, cyan),
     ];
     let models = files.into_iter().map(|(kind, strong, file, base_color, emissive)| {
-        let (mesh, joints) = read(file);
-        let inverse: Vec<Mat4> = joints.iter().map(|&(_, at)| Mat4::from_translation(-at)).collect();
+        let rig = Rig::new(file, &mut meshes, &mut bindposes);
         let chips = materials.add(StandardMaterial { base_color, emissive, ..default() });
-        ((kind, strong), Model { mesh: meshes.add(mesh), joints, bindposes: bindposes.add(inverse), chips })
+        ((kind, strong), Model { rig, chips })
     });
     commands.insert_resource(BeastParts {
         models: models.collect(),
