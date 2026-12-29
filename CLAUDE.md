@@ -97,7 +97,7 @@ features and keep its status table current; brainstorm open points with the user
 - Homes (`rooms.rs`, `World::home`): any closed room counts, of blocks, rock (caves), board parts or a mixture (user decision
   2026-12-29). The search fills cubic metres; blocks and parts stop it, doors and stairs connect rooms. Livable: way out
   through a door part (2 m wide free on both sides), 12 m², a bed per resident, a light. The hammer shows what is missing
-  (`Building::home`). NPCs are not built yet. Examples in the showcase: stone house, stones with boards above, cave.
+  (`Building::home`). Examples in the showcase: stone house, stones with boards above, cave.
 - `Body::step_among` collides with parts and walks up steps of 0.4 m; anything else that asks for "solid" sees blocks only.
 - Pictures: `capture.cjs shot --save <file>` starts from a saved game, `--do 'pull x y x y'` keeps the finger down.
 
@@ -128,6 +128,19 @@ features and keep its status table current; brainstorm open points with the user
   deleted in the game yet.
 - Default seed 731 (`save::HOME_SEED`): flat, green, wooded start (user wish), found with
   `cargo run --release -p bricks_world --example seeds -- 20000`. Tests keep seed 1234.
+
+## Residents
+- `bricks_world::residents` (who comes, wishes, trades, texts; tested there), game side `residents.rs`: Marla moves into any
+  livable home, Bolko needs a workbench in it, Nimm at least 4 lights. One resident per bed; without the bed they move out.
+  They stroll in their own room only. Tap / right click (not with the hammer) opens the talk: wish, then trade; Nimm brings
+  presents. Saved as `resident` lines. Every resident has a purpose: story, trade or both (user decision 2026-12-29).
+- Marla is funny; exactly one main chapter will depend on her (not built), the rest are side quests. Most main chapters are
+  found as complete messages, no collecting of fragments (user decision 2026-12-29). Drafts: `docs/story.md`.
+- Style of all figures (user decision 2026-12-29, chosen from four proposals): like an animated film, child-friendly, positive,
+  detailed: slender, big expressive head, bright clothes. Residents and ferryman are in `examples/creatures/people.rs`; build
+  new ones from its `head`, `eyes`, `coat`, `arm`, `boot`. Faces are drawn into the vertex colours, so the head is a part
+  with a finer grid; patterns finer than about 1 cm on the body smear. A little light of their own (`friendly`) keeps
+  them clear in torch light. New styles: show pictures first, then build.
 
 ## Worlds below home
 - Negative worlds: gloomy light (`sky.rs`), biomes Gloomwood and Mire, creatures (`bricks_world::creatures`, game side
