@@ -214,7 +214,8 @@ fn read(file: &[u8]) -> (Mesh, Vec<(Option<usize>, Vec3)>) {
     mesh.insert_attribute(Mesh::ATTRIBUTE_UV_0, light);
     let open: Vec<_> = all().map(|v| [part(v[14]), part(v[16]) * 3.0]).collect();
     mesh.insert_attribute(Mesh::ATTRIBUTE_UV_1, open);
-    let moved: Vec<_> = all().map(|v| [v[17] as u16, v[18] as u16, 0, 0]).collect();
+    // The third one has no weight: it is the kind of surface for `beasts.wesl`.
+    let moved: Vec<_> = all().map(|v| [v[17] as u16 & 31, v[18] as u16, v[17] as u16 >> 5, 0]).collect();
     mesh.insert_attribute(Mesh::ATTRIBUTE_JOINT_INDEX, VertexAttributeValues::Uint16x4(moved));
     let weights: Vec<_> = all().map(|v| [part(v[19]), 1.0 - part(v[19]), 0.0, 0.0]).collect();
     mesh.insert_attribute(Mesh::ATTRIBUTE_JOINT_WEIGHT, weights);

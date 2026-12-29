@@ -124,6 +124,8 @@ features and keep its status table current; brainstorm open points with the user
 - Models: distance functions in `crates/bricks_world/examples/creatures` (no slimes and nothing low-poly: user wish), made with
   `cargo run --release -p bricks_world --example creatures [-- name]` into `crates/bricks_game/creatures/*.bin`
   (18,000 triangles each, with bones; about 2 MB of the download together). Skin and hit flash: `beasts.wesl`.
+- Every surface has a kind (`.of(SKIN)`, CLOTH, HAIR, WOOD, else HIDE) with its own fine pattern in `beasts.wesl`. Bumps there need
+  exact slopes (`waves`), never `dpdx` of a computed height: that gives 2x2 pixel blocks. Faces need a part with a finer grid.
 - `hooded.bin` and `river_spirit.bin` are finished models for later enemies, liked by the user; not in the game yet
   (no kind, no spawning, not in the download). Their forms are in `examples/creatures/ferrymen.rs`.
 - Fighting is in `mining.rs` (`strike`): a creature in reach comes before blocks. Every swing is heard, also a miss, and lands

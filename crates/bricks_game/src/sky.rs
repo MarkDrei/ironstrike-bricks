@@ -63,7 +63,7 @@ fn spawn(
         DirectionalLight::default(),
         CascadeShadowConfigBuilder {
             num_cascades: 4,
-            first_cascade_far_bound: 16.0,
+            first_cascade_far_bound: 7.0,
             maximum_distance: 240.0,
             ..default()
         }

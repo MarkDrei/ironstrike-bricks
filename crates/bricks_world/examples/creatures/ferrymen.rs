@@ -2,6 +2,8 @@
 //! him: `hooded` and `river_spirit` are kept for later enemies and are not in the game yet (user decision).
 //! They stand on y = 0, look towards -z and hold a pole.
 
+use std::f32::consts::TAU;
+
 use crate::forms::{mx, ragged, robe};
 use crate::mesh::{Bone, Part};
 use crate::sdf::*;
@@ -11,8 +13,15 @@ const O: V = v(0.0, 0.0, 0.0);
 const POLE: V = v(0.3, 0.0, -0.38);
 const HANDS: [f32; 2] = [1.36, 1.04];
 
-pub fn all() -> Vec<Part> {
-    vec![ferryman(false), ferryman(true), hooded(), spirit()]
+/// Figures of one or more parts, each with its number of triangles: they are seen from close by, and
+/// only one at a time.
+pub fn all() -> Vec<Vec<(Part, usize)>> {
+    vec![
+        vec![(ferryman(false), 40_000), (friendly_face(), 9_000)],
+        vec![(ferryman(true), 40_000)],
+        vec![(hooded(), 40_000)],
+        vec![(spirit(), 40_000)],
+    ]
 }
 
 fn pole(p: V) -> S {
@@ -22,35 +31,41 @@ fn pole(p: V) -> S {
     // Wound with cord where he holds it.
     let cord = ss(0.05, 0.03, (p.y - 1.2).abs() - 0.02);
     d -= cord * (0.005 + 0.003 * (p.y * 420.).sin());
-    s(d, rgb(0x6b4d31).lerp(rgb(0x9c8a68), cord), 0.8, 0.8)
+    s(d, rgb(0x6b4d31).lerp(rgb(0x9c8a68), cord), 0.8, 0.8).of(WOOD)
 }
 
 /// A hand closed around the pole; `wrist` is where the arm ends.
 fn grip(p: V, wrist: V, y: f32, thick: f32) -> f32 {
     let at = POLE + v(0., y, 0.);
     let q = p - at;
-    let to = (wrist - at) * v(1., 0., 1.);
-    let to = to.norm();
-    let mut d = limb(p, wrist, at + to * 0.045, thick * 1.7, thick * 2.1);
-    for i in 0..4 {
-        let h = q.y - (i as f32 - 1.5) * thick * 2.05;
-        let ring = (v(q.x, 0., q.z).len() - 0.026 - thick * 0.7).hypot(h) - thick * (1. - 0.06 * i as f32);
-        d = smin(d, ring, 0.006);
-    }
+    let to = ((wrist - at) * v(1., 0., 1.)).norm();
     let side = v(-to.z, 0., to.x);
-    smin(
-        d,
-        path(
-            p,
-            &[
-                (at + to * 0.05 + v(0., thick * 2., 0.), thick * 1.1),
-                (at + side * 0.045 + v(0., thick * 4.6, 0.), thick),
-                (at + side * 0.03 - to * 0.03 + v(0., thick * 5.4, 0.), thick * 0.8),
-            ],
-            0.01,
-        ),
-        0.012,
-    )
+    // The back of the hand, from the wrist to the knuckles.
+    let mut d = limb(p, wrist, at + to * 0.075, thick * 1.7, thick * 1.9);
+    let knuckle = |i: f32| at + to * 0.05 - side * 0.022 + v(0., (i - 1.5) * thick * 2., 0.);
+    for i in 0..4 {
+        d = smin(d, limb(p, at + to * 0.085, knuckle(i as f32), thick * 1.3, thick * 1.05), 0.012);
+    }
+    // Fingers bend around the pole and end before they meet the thumb.
+    for i in 0..4 {
+        let h = q.y - (i as f32 - 1.5) * thick * 2.02;
+        let long = [4.1, 4.4, 4.3, 3.8][i];
+        let turn = (-q.dot(side)).atan2(q.dot(to)).rem_euclid(TAU);
+        let a = if turn > 0.5 * (long + TAU) { 0.3 } else { turn.clamp(0.3, long) };
+        let r = 0.022 + thick * 0.75;
+        let on = to * (r * a.cos()) - side * (r * a.sin());
+        // Thicker at the joints, thinner at the tip.
+        let joints = 0.07 * (a * 4.2 - 1.2).cos() - 0.16 * a / long;
+        let finger =
+            v(q.x - on.x, h, q.z - on.z).len() - thick * (1.08 + joints - 0.05 * (i as f32 - 1.).abs());
+        d = smin(d, finger, 0.003);
+    }
+    let thumb = [
+        (at + to * 0.075 + side * 0.012 + v(0., thick, 0.), thick * 1.5),
+        (at + to * 0.03 + side * 0.04 + v(0., thick * 3.6, 0.), thick * 1.1),
+        (at - to * 0.018 + side * 0.034 + v(0., thick * 5., 0.), thick * 0.85),
+    ];
+    smin(d, path(p, &thumb, 0.012), 0.01)
 }
 
 const RIGHT: [V; 3] = [v(0.23, 1.42, 0.02), v(0.45, 1.13, -0.03), v(0.36, 1.33, -0.29)];
@@ -100,8 +115,7 @@ fn face(p: V) -> f32 {
     d = smin(d, ball(q, v(0.017, -0.043, -0.123), 0.012), 0.008);
     d = smin(d, egg(q, v(0.094, -0.01, 0.01), v(0.012, 0.034, 0.02)), 0.008);
     // Wrinkles.
-    d + 0.0022 * (p.y * 330. + noise(p * 25.) * 2.).sin() * ss(0.02, 0.05, p.y)
-        + 0.002 * noise(p * v(90., 40., 90.))
+    d + 0.0013 * (p.y * 330. + noise(p * 25.) * 2.).sin() * ss(0.03, 0.06, p.y)
 }
 
 fn strands(p: V, k: f32) -> f32 {
@@ -204,52 +218,69 @@ fn ferryman(dark: bool) -> Part {
             [0.2, 0.33, 0.3, 0.03],
         ];
         let slit = |a: f32| 0.2 + 0.02 * (a * 4.).sin() + 0.45 * ss(0.16, 0.0, a.abs());
-        let mut m = s(robe(p, &rows, 7., 0.1, slit, 0.011), coat, 0.42, 0.5);
-        m = m.u(s(boots(p), rgb(0x2b211a), 0.5, 0.5), 0.);
+        let mut m = s(robe(p, &rows, 7., 0.1, slit, 0.011), coat, 0.7, 0.6).of(CLOTH);
+        m = m.u(s(boots(p), rgb(0x2b211a), 0.5, 0.2), 0.);
         // Cape over the shoulders.
         let cape = [[1.57, 0.1, 0.1, 0.0], [1.46, 0.29, 0.19, 0.01], [1.2, 0.33, 0.24, 0.01]];
         m = m.u(
-            s(robe(p, &cape, 6., 0.08, |a| 1.22 + 0.015 * (a * 5.).sin(), 0.011), cape_color, 0.42, 0.5),
+            s(robe(p, &cape, 6., 0.08, |a| 1.22 + 0.015 * (a * 5.).sin(), 0.011), cape_color, 0.75, 0.6)
+                .of(CLOTH),
             0.008,
         );
-        m = m.u(s(sleeves(p, 0.075, 0.03), coat, 0.42, 0.5), 0.02);
+        // The cape lies over the arms, but not over the raised right hand.
+        let under = p.y < 1.23 + 0.015 * (p.x.atan2(-p.z) * 5.).sin() || (p.x > 0. && p.z < -0.12);
+        let arm = sleeves(p, 0.075, 0.03) - if under { 0. } else { 0.012 };
+        m = m.u(
+            s(arm, if under { coat } else { cape_color }, 0.7, 0.6).of(CLOTH),
+            if under { 0.004 } else { 0.05 },
+        );
         // Belt with a buckle and a purse for the fare.
         let a = v(p.x / 0.225, 0., (p.z - 0.01) / 0.19).len();
         let belt = smax((a - 1.).abs() * 0.19 - 0.014, (p.y - 0.95 + 0.02 * p.x).abs() - 0.026, 0.006);
-        m = m.u(s(belt, rgb(0x4a2f1b), 0.6, 0.4), 0.004);
+        m = m.u(s(belt, rgb(0x4a2f1b), 0.6, 0.15), 0.004);
         let bag = smin(
             egg(p, v(-0.2, 0.83, -0.13), v(0.055, 0.07, 0.045)),
             limb(p, v(-0.2, 0.9, -0.13), v(-0.19, 0.94, -0.12), 0.022, 0.03),
             0.02,
         );
-        m = m.u(s(bag + 0.004 * noise(p * 30.), rgb(0x7a5733), 0.8, 0.5), 0.006);
+        m = m.u(s(bag + 0.004 * noise(p * 30.), rgb(0x7a5733), 0.8, 0.2), 0.006);
         // Scarf.
         let q = p - v(0., 1.53, -0.01);
         let scarf = (q.x.hypot(q.z * 0.95) - 0.1).hypot(q.y * 0.8) - 0.042;
         m = m.u(
-            s(scarf + 0.006 * (p.y * 90. + q.x.atan2(q.z) * 3.).sin(), pick(0xc23b2a, 0x7d3a2a), 0.95, 0.8),
-            0.008,
+            s(scarf + 0.006 * (p.y * 90. + q.x.atan2(q.z) * 3.).sin(), pick(0xc23b2a, 0x7d3a2a), 0.95, 0.9)
+                .of(CLOTH),
+            0.002,
         );
-        m = m.u(s(arms(p, 0.0155), pick(0xd29a78, 0xa8785a), 0.6, 0.3), 0.);
+        m = m.u(s(arms(p, 0.0155), pick(0xd29a78, 0xa8785a), 0.6, 0.3).of(SKIN), 0.);
         let h = p - v(0., 1.665, -0.03);
-        m = m.u(s(face(h), pick(0xdba07e, 0xb07f60), 0.55, 0.25), 0.);
-        m = m.u(s(beard(p, 0.36), pick(0xf0ece0, 0xb9bab2), 0.8, 0.4), 0.004);
-        m = m.u(s(hat(p, 0.34, if dark { 0.16 } else { -0.04 }), pick(0x8a6238, 0x4b3a28), 0.85, 0.7), 0.004);
+        m = m.u(s(face(h), pick(0xdba07e, 0xb07f60), 0.55, 0.3).of(SKIN), 0.);
+        m = m.u(s(beard(p, 0.36), pick(0xf0ece0, 0xb9bab2), 0.8, 0.4).of(HAIR), 0.004);
+        m = m.u(
+            s(hat(p, 0.34, if dark { 0.16 } else { -0.04 }), pick(0x8a6238, 0x4b3a28), 0.85, 0.7).of(CLOTH),
+            0.004,
+        );
         if dark {
             m = m.u(lit(ball(mx(h), v(0.036, 0.004, -0.092), 0.0125), rgb(0x9fe8dc), v(0.12, 0.4, 0.35)), 0.);
         } else {
-            m = m.u(friendly(p, h), 0.);
+            m = m.u(hat_band(p), 0.);
         }
         m.u(pole(p), 0.)
     };
-    let paint = move |p: V, _: V, mut q: S, _: f32| {
+    let name = if dark { "ferryman_dark" } else { "ferryman" };
+    Part { cell: 0.005, ..part(name, f, weathered(dark)) }
+}
+
+/// Stains, damp and red cheeks.
+fn weathered(dark: bool) -> impl Fn(V, V, S, f32) -> S + Sync + 'static {
+    move |p: V, _: V, mut q: S, _: f32| {
         if q.glow.y < 0.5 {
-            q.c = q.c * (1. + 0.55 * fbm(p * 9., 3));
+            q.c = q.c * (1. + if q.kind == SKIN { 0.12 } else { 0.25 } * fbm(p * 9., 3));
             // Wet and mossy from below.
             let wet = ss(0.6, 0.1, p.y + 0.12 * noise(p * 7.));
-            q.c = q.c.lerp(pick(0x6b4a26, 0x2d3a26), if dark { 0.6 } else { 0.35 } * wet);
+            q.c = q.c.lerp(rgb(if dark { 0x2d3a26 } else { 0x6b4a26 }), if dark { 0.6 } else { 0.35 } * wet);
             q.rough = mix(q.rough, 0.3, wet);
-            if q.c.x > 0.3 && q.rough > 0.75 {
+            if q.kind == HAIR && q.c.x > 0.3 {
                 q.c = q.c * if dark { 0.75 + 0.9 * strands(p, 34.) } else { 0.92 + 0.4 * strands(p, 34.) };
             }
             // Red cheeks and nose.
@@ -259,58 +290,63 @@ fn ferryman(dark: bool) -> Part {
                 0.01,
                 (h - v(0., -0.04, -0.15)).len(),
             ));
-            if !dark && q.c.x > 0.3 && q.c.z < 0.35 {
+            if !dark && q.kind == SKIN {
                 q.c = q.c.lerp(rgb(0xd0614a), 0.6 * red);
             }
         }
         q
-    };
-    let name = if dark { "ferryman_dark" } else { "ferryman" };
-    Part { cell: if dark { 0.0105 } else { 0.0065 }, ..part(name, f, paint) }
+    }
 }
 
-/// What makes him friendly: open eyes, raised bushy brows, a moustache that smiles, a band and a
-/// feather on the hat. `h` is `p` seen from the head.
-fn friendly(p: V, h: V) -> S {
+/// What makes him friendly: open eyes, raised bushy brows, a moustache that smiles. A part of its own,
+/// because it needs much smaller triangles than the rest.
+fn friendly_face() -> Part {
+    let f = |p: V| face_details(p, p - v(0., 1.665, -0.03));
+    let (lo, hi) = (v(-0.13, 1.55, -0.2), v(0.13, 1.75, -0.06));
+    Part { lo, hi, cell: 0.0018, ..part("face", f, weathered(false)) }
+}
+
+/// `h` is `p` seen from the head.
+fn face_details(p: V, h: V) -> S {
     let q = mx(h);
     let mut m = s(ball(q, v(0.038, 0.002, -0.0945), 0.021), rgb(0xf4f0e6), 0.25, 0.);
-    m = m.u(s(ball(q, v(0.0365, 0.001, -0.1055), 0.0125), rgb(0x1d3f5c), 0.15, 0.), 0.);
+    m = m.u(s(ball(q, v(0.037, 0.001, -0.1035), 0.0142), rgb(0x3f86a8), 0.15, 0.), 0.);
+    m = m.u(s(ball(q, v(0.0368, 0.001, -0.1115), 0.0082), rgb(0x05080b), 0.1, 0.), 0.);
     // Lids, the lower ones pushed up by a smile.
     let eye = v(0.038, 0.002, -0.0935);
     let lids = smax(ball(q, eye, 0.0235), 0.008 - (h.y - eye.y).max(-0.002 - (h.y - eye.y)), 0.002);
-    m = m.u(s(lids, rgb(0xdba07e), 0.55, 0.2), 0.002);
+    m = m.u(s(lids, rgb(0xdba07e), 0.55, 0.3).of(SKIN), 0.002);
     let white = rgb(0xf0ece0);
     let brow = path(
         q,
-        &[
-            (v(0.016, 0.044, -0.108), 0.006),
-            (v(0.042, 0.058, -0.102), 0.0085),
-            (v(0.074, 0.04, -0.08), 0.004),
-        ],
+        &[(v(0.017, 0.054, -0.106), 0.006), (v(0.043, 0.062, -0.1), 0.0085), (v(0.074, 0.04, -0.08), 0.004)],
         0.01,
     );
-    m = m.u(s(brow + 0.004 * strands(p, 60.), white, 0.8, 0.4), 0.);
+    m = m.u(s(brow + 0.004 * strands(p, 60.), white, 0.8, 0.4).of(HAIR), 0.);
     let smile = path(
         q,
         &[
             (v(0.004, -0.068, -0.14), 0.017),
             (v(0.045, -0.082, -0.137), 0.017),
-            (v(0.085, -0.066, -0.112), 0.011),
-            (v(0.102, -0.036, -0.1), 0.004),
+            (v(0.08, -0.066, -0.104), 0.011),
+            (v(0.09, -0.04, -0.078), 0.004),
         ],
         0.012,
     );
-    m = m.u(s(smile + 0.004 * strands(p, 60.), white, 0.8, 0.4), 0.);
-    // On the hat, which has its own tilt.
+    m.u(s(smile + 0.004 * strands(p, 60.), white, 0.8, 0.4).of(HAIR), 0.)
+}
+
+/// A band and a feather on the hat, which has its own tilt.
+fn hat_band(p: V) -> S {
     let t = (p - v(0., 1.765, 0.0)).rx(-0.04).rz(0.06);
     let r = v(t.x / 0.127, 0., (t.z - 0.01) / 0.137).len();
     let band = smax((r - 1.) * 0.13 - 0.006, (t.y - 0.03).abs() - 0.017, 0.005);
-    m = m.u(s(band, rgb(0xa8322a), 0.8, 0.4), 0.);
+    let m = s(band, rgb(0xa8322a), 0.8, 0.5).of(CLOTH);
     let (a, b, c) = (v(-0.128, 0.03, -0.01), v(-0.17, 0.15, 0.05), v(-0.16, 0.26, 0.15));
     let feather =
         path(t * v(1., 1., 1.), &[(a, 0.006), (a.lerp(b, 0.5), 0.02), (b, 0.024), (c, 0.004)], 0.02);
     let flat = smax(feather, (t.x + 0.128 + 0.33 * (t.y - 0.03)).abs() - 0.008, 0.006);
-    m.u(s(flat, rgb(0x3f8fb0), 0.7, 0.3), 0.)
+    m.u(s(flat, rgb(0x3f8fb0), 0.7, 0.3).of(HAIR), 0.)
 }
 
 /// Hooded and silent; only two lights in the hood. Wears the coins he was paid with.
@@ -326,7 +362,7 @@ fn hooded() -> Part {
             [0.0, 0.42, 0.42, 0.07],
         ];
         let hem = |a: f32| ragged(a, 2., 0.03, 0.12);
-        let mut m = s(robe(p, &rows, 9., 0.15, hem, 0.011), c1, 0.9, 0.5);
+        let mut m = s(robe(p, &rows, 9., 0.15, hem, 0.011), c1, 0.9, 0.7).of(CLOTH);
         let cape = [
             [1.62, 0.12, 0.12, 0.0],
             [1.48, 0.3, 0.2, 0.01],
@@ -334,8 +370,8 @@ fn hooded() -> Part {
             [0.95, 0.4, 0.31, 0.04],
         ];
         let edge = |a: f32| ragged(a, 6., 0.98, 0.1) + 0.5 * ss(1.0, 0.1, a.abs());
-        m = m.u(s(robe(p, &cape, 7., 0.12, edge, 0.011), c2, 0.9, 0.5), 0.01);
-        m = m.u(s(sleeves(p, 0.08, 0.12), c1, 0.9, 0.5), 0.02);
+        m = m.u(s(robe(p, &cape, 7., 0.12, edge, 0.011), c2, 0.9, 0.7).of(CLOTH), 0.01);
+        m = m.u(s(sleeves(p, 0.08, 0.12), c1, 0.9, 0.7).of(CLOTH), 0.02);
         // A deep hood with a long tip.
         let h = p - v(0., 1.74, -0.03);
         let mut hood = egg(h, O, v(0.155, 0.215, 0.19));
@@ -353,7 +389,7 @@ fn hooded() -> Part {
         hood += 0.009 * (h.y * 24. + h.z * 36. + noise(h * 8.) * 2.).sin() * ss(-0.14, 0.06, h.z);
         hood = hood.abs() - 0.011;
         hood = smax(hood, -egg(h, v(0., -0.035, -0.2), v(0.1, 0.165, 0.18)), 0.02);
-        m = m.u(s(hood, c2, 0.9, 0.5), 0.015);
+        m = m.u(s(hood, c2, 0.9, 0.7).of(CLOTH), 0.015);
         // Nothing but darkness inside.
         m = m.u(s(egg(h, v(0., -0.03, 0.02), v(0.125, 0.17, 0.13)), rgb(0x020304), 1., 0.), 0.);
         m = m.u(
@@ -364,12 +400,12 @@ fn hooded() -> Part {
             ),
             0.,
         );
-        m = m.u(s(arms(p, 0.0125), rgb(0xa9a088), 0.65, 0.3), 0.);
+        m = m.u(s(arms(p, 0.0125), rgb(0xa9a088), 0.65, 0.3).of(SKIN), 0.);
         // Rope and chains of coins.
         let a = v(p.x / 0.25, 0., (p.z - 0.01) / 0.2).len();
         let twist = 0.004 * (p.x.atan2(p.z) * 40. + p.y * 260.).sin();
         let rope = ((a - 1.02) * 0.2).hypot(p.y - 0.93 + 0.03 * p.x) - 0.019 + twist;
-        m = m.u(s(rope, rgb(0x9a8152), 0.9, 0.4), 0.);
+        m = m.u(s(rope, rgb(0x9a8152), 0.9, 0.4).of(HAIR), 0.);
         let gold = |d| s(d, rgb(0xd09a3c), 0.3, 0.15);
         for i in 0..5 {
             let t = (i as f32 - 2.) / 4.;

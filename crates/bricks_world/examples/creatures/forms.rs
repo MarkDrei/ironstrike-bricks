@@ -306,7 +306,7 @@ pub fn ragged(ang: f32, seed: f32, base: f32, deep: f32) -> f32 {
 fn shade_a() -> Part {
     let f = |p: V| {
         let q = mx(p);
-        let cl = |d, c| s(d, c, 0.95, 0.3);
+        let cl = |d, c| s(d, c, 0.95, 0.7).of(CLOTH);
         let (c1, c2) = (rgb(0x332f42), rgb(0x474056));
         let rows = [
             [1.52, 0.10, 0.10, 0.02],
