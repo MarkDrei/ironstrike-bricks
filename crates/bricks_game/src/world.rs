@@ -94,9 +94,8 @@ pub struct Terrain {
     /// How finely the models of a chunk are drawn, for chunks that have some.
     pub levels: HashMap<ChunkPos, usize>,
     wood: Wood,
-    /// The glowing part of mushrooms.
-    caps: Shape,
-    glow: Handle<StandardMaterial>,
+    /// The glowing parts of plants.
+    glow: [(Block, Shape, Handle<StandardMaterial>); 2],
     materials: [Handle<SurfaceMaterial>; 2],
     /// Any opaque material: only depths are drawn with it.
     shadow: Handle<StandardMaterial>,
@@ -182,16 +181,18 @@ fn setup(
             (Block::Torch, [0, 1, 2].map(shapes::torch)),
             (Block::BedHead, [0, 1, 2].map(shapes::bed)),
             (Block::Glowcap, [0, 1, 2].map(shapes::glowcap_stems)),
+            (Block::Emberflower, [0, 1, 2].map(shapes::emberflower_stem)),
         ]),
         bushes: [true, false].map(|berries| [0, 1, 2].map(|level| shapes::bush(berries, level))),
         levels: HashMap::new(),
         wood: wood.clone(),
-        caps: shapes::glowcap_caps(),
         shadow: glow.add(StandardMaterial::default()),
-        glow: glow.add(StandardMaterial {
-            emissive: LinearRgba::rgb(0.25, 1.9, 1.7),
-            cull_mode: None,
-            ..default()
+        glow: [
+            (Block::Glowcap, shapes::glowcap_caps(), LinearRgba::rgb(0.25, 1.9, 1.7)),
+            (Block::Emberflower, shapes::emberflower_petals(), LinearRgba::rgb(4.5, 0.95, 0.1)),
+        ]
+        .map(|(block, shape, emissive)| {
+            (block, shape, glow.add(StandardMaterial { emissive, cull_mode: None, ..default() }))
         }),
         materials: [ground, water].map(|base| materials.add(SurfaceMaterial { base, extension: default() })),
     });
@@ -291,7 +292,7 @@ fn build_chunks(
 fn model_place(world: &World, [x, y, z]: [i32; 3], block: Block) -> Transform {
     let middle = Vec3::new(0.5, 0.0, 0.5);
     match block {
-        Block::BerryBush | Block::PickedBush | Block::Glowcap => {
+        Block::BerryBush | Block::PickedBush | Block::Glowcap | Block::Emberflower => {
             let r = hash2(77, x, z);
             Transform::from_translation(middle)
                 .with_rotation(Quat::from_rotation_y(r * 6.3))
@@ -395,7 +396,7 @@ fn set_models(
         commands.entity(e).despawn();
     }
     let mut group = Shape::new();
-    let mut caps = Shape::new();
+    let mut glowing = [Shape::new(), Shape::new()];
     let mut torches = Vec::new();
     for ([x, y, z], block) in world.models(pos) {
         let cell = [ox + x as i32, oy + y as i32, oz + z as i32];
@@ -410,8 +411,8 @@ fn set_models(
         if let Some(model) = model {
             group.add(model, at);
         }
-        if block == Block::Glowcap {
-            caps.add(&terrain.caps, at);
+        if let Some(i) = terrain.glow.iter().position(|g| g.0 == block) {
+            glowing[i].add(&terrain.glow[i].1, at);
         }
         if block == Block::Torch {
             torches.push((at * shapes::TORCH_TIP, IVec3::from(cell).as_vec3()));
@@ -425,8 +426,8 @@ fn set_models(
             Transform::from_xyz(ox as f32, oy as f32, oz as f32),
         ));
         group.with_children(|g| {
-            if !caps.is_empty() {
-                g.spawn((Mesh3d(meshes.add(caps.build())), MeshMaterial3d(terrain.glow.clone())));
+            for (shape, (.., glow)) in glowing.into_iter().zip(&terrain.glow).filter(|(s, _)| !s.is_empty()) {
+                g.spawn((Mesh3d(meshes.add(shape.build())), MeshMaterial3d(glow.clone())));
             }
             for (tip, seed) in torches {
                 fire.light_torch(g, tip, seed);

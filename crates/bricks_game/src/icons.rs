@@ -84,6 +84,7 @@ fn color_at(item: Item, p: Vec2) -> Option<Vec3> {
         Item::Block(Block::Torch) => torch(p),
         Item::Block(Block::BedHead) => bed(p),
         Item::Block(Block::Glowcap) => mushroom(p),
+        Item::Block(Block::Emberflower) => emberflower(p),
         Item::Block(b) => cube(b, p),
         Item::Berries => [(0.36, 0.62), (0.64, 0.6), (0.5, 0.36)]
             .into_iter()
@@ -403,6 +404,21 @@ fn mushroom(p: Vec2) -> Option<Vec3> {
         return Some(Vec3::new(0.45, 0.95, 0.88) * (1.0 + 0.25 * cap.y + 0.1));
     }
     ((p.x - 0.5).abs() < 0.08 && (0.5..0.88).contains(&p.y)).then_some(Vec3::new(0.86, 0.87, 0.78))
+}
+
+fn emberflower(p: Vec2) -> Option<Vec3> {
+    let q = p - Vec2::new(0.5, 0.52);
+    // Three petals side by side, the middle one in front.
+    for (lean, light) in [(0.0, 1.0), (-0.45, 0.8), (0.45, 0.8)] {
+        let up = -q.y / 0.42;
+        let x = (q.x - lean * 0.6 * up * 0.5).abs();
+        if (0.0..1.0).contains(&up) && x < 0.16 * (up * std::f32::consts::PI).sin().powf(0.6) {
+            return Some(Vec3::new(1.0, 0.35 + 0.5 * (1.0 - up), 0.1) * light);
+        }
+    }
+    let leaf = |side: f32| (p - Vec2::new(0.5 + side * 0.13, 0.76)).length() < 0.1 && p.y > 0.74;
+    let green = q.x.abs() < 0.03 && (0.5..0.95).contains(&p.y) || leaf(1.0) || leaf(-1.0);
+    green.then_some(LEAF)
 }
 
 fn torch(p: Vec2) -> Option<Vec3> {

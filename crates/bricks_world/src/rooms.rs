@@ -327,7 +327,7 @@ impl<'a> Plan<'a> {
             }
             match block {
                 Some(Block::BedHead) => home.beds += 1,
-                Some(Block::Torch | Block::Glowcap) => home.lights += 1,
+                Some(Block::Torch | Block::Glowcap | Block::Emberflower) => home.lights += 1,
                 _ => {}
             }
         }

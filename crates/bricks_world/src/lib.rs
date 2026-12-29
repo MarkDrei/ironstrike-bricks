@@ -6,6 +6,7 @@
 pub mod animals;
 pub mod block;
 pub mod boat;
+pub mod camp;
 pub mod chunk;
 pub mod console;
 pub mod creatures;

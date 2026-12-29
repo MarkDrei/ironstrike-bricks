@@ -5,6 +5,7 @@ mod beasts;
 mod boards;
 mod boat;
 mod building;
+mod camp;
 mod config;
 mod console;
 mod critters;
@@ -99,7 +100,7 @@ fn game(settings: Settings, engine: impl PluginGroup) -> App {
             hud::HudPlugin,
             save::SavePlugin,
             console::ConsolePlugin,
-            (pause::PausePlugin, worlds::WorldsPlugin, leaves::LeavesPlugin),
+            (pause::PausePlugin, worlds::WorldsPlugin, leaves::LeavesPlugin, camp::CampPlugin),
         ))
         .add_systems(Startup, spawn_camera);
     app

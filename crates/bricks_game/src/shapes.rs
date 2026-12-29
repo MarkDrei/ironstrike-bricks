@@ -549,6 +549,129 @@ pub fn glowcap_caps() -> Shape {
     s
 }
 
+pub fn emberflower_stem(level: usize) -> Shape {
+    let mut s = Shape::at_level(level);
+    s.grain = false;
+    s.color = Color::srgb(0.24, 0.42, 0.2);
+    s.tube(&curve(7, |t| (Vec3::new(0.05 * (t * PI).sin(), 0.42 * t, 0.0), 0.024 - 0.006 * t)));
+    // Three long leaves bend outwards from the foot.
+    for i in 0..3 {
+        let turn = Quat::from_rotation_y(i as f32 * TAU / 3.0 + 0.4);
+        s.surface(7, 3, |r, c| {
+            let (t, u) = (r as f32 / 6.0, c as f32 - 1.0);
+            let half = 0.055 * (t * PI).sin().max(0.0).powf(0.7);
+            turn * Vec3::new(0.02 + 0.27 * t, 0.3 * (t * 2.2).sin() + 0.02 * u.abs(), u * half)
+        });
+    }
+    s
+}
+
+/// Petals like small flames, open above.
+pub fn emberflower_petals() -> Shape {
+    let mut s = Shape::new();
+    s.grain = false;
+    s.color = Color::srgb(1.0, 0.5, 0.15);
+    for i in 0..9 {
+        let inner = i >= 6;
+        let turn = Quat::from_rotation_y(i as f32 * TAU / if inner { 3.0 } else { 6.0 });
+        let (out, tall) = if inner { (0.06, 0.26) } else { (0.15, 0.22) };
+        s.surface(8, 5, |r, c| {
+            let (t, u) = (r as f32 / 7.0, c as f32 / 2.0 - 1.0);
+            let half = 0.085 * (t * 0.94 * PI + 0.1).sin().max(0.0).powf(0.8);
+            // The belly of a tulip, its tips turned outwards.
+            let far = 0.02 + out * (t * 1.9).sin() + 0.06 * t * t * t - 0.03 * u * u;
+            turn * Vec3::new(far, 0.41 + tall * t, u * half)
+        });
+    }
+    s
+}
+
+/// Around a fire at the origin: a small tent, a kettle, a log to sit on and two cups.
+pub fn camp() -> Mesh {
+    let mut s = Shape::new();
+    // The tent opens to the fire, which is at its +z side.
+    let (back, front, half, top) = (-3.2, -1.2, 1.15, 1.75);
+    s.color = DARK_WOOD;
+    for z in [front, back] {
+        for side in [-1.0, 1.0] {
+            // The poles cross above the cloth.
+            s.tube(&[
+                (Vec3::new(side * (half + 0.05), 0.0, z), 0.035),
+                (Vec3::new(-side * 0.1, top + 0.18, z), 0.028),
+            ]);
+        }
+    }
+    s.tube(&[(Vec3::new(0.0, top, back - 0.15), 0.03), (Vec3::new(0.0, top, front + 0.15), 0.03)]);
+    s.grain = false;
+    s.color = Color::srgb(0.78, 0.68, 0.47);
+    // The cloth hangs through a little; two sheets, as each is seen from one side only.
+    let cloth = |t: f32, u: f32, side: f32| {
+        let sag = 0.09 * (t * PI).sin() * (0.4 + 0.6 * (u * PI).sin());
+        let z = back + (front - back) * u;
+        Vec3::new(side * (half * t - sag * 0.8), top * (1.0 - t) - sag * 0.5 + 0.03, z)
+    };
+    for side in [-1.0, 1.0] {
+        for inside in [0.0, 0.02] {
+            s.surface(9, 13, |i, j| cloth(i as f32 / 8.0, j as f32 / 12.0, side) - Vec3::Y * inside);
+        }
+    }
+    // A patch: he sews as he builds.
+    s.color = Color::srgb(0.45, 0.55, 0.62);
+    s.surface(4, 4, |i, j| {
+        cloth(0.42 + 0.07 * i as f32, 0.5 + 0.06 * j as f32, 1.0) + Vec3::new(0.02, 0.02, 0.0)
+    });
+    s.color = Color::srgb(0.66, 0.56, 0.38);
+    for inside in [0.0, 0.02] {
+        // Closed behind.
+        s.surface(9, 9, |i, j| {
+            let (t, u) = (i as f32 / 8.0, j as f32 / 4.0 - 1.0);
+            Vec3::new(u * half * t, top * (1.0 - t) + 0.02, back + inside)
+        });
+    }
+    // A blanket inside.
+    s.color = Color::srgb(0.62, 0.25, 0.2);
+    s.rounded_box(Vec3::new(0.3, 0.07, -2.3), Vec3::new(0.8, 0.12, 1.6), 0.05);
+    s.color = Color::srgb(0.86, 0.82, 0.72);
+    s.rounded_box(Vec3::new(0.3, 0.17, -2.9), Vec3::new(0.55, 0.13, 0.32), 0.06);
+    s.grain = true;
+    // Something to sit on.
+    s.color = WOOD;
+    s.tube(&curve(8, |t| (Vec3::new(1.45, 0.17, -0.7 + 1.5 * t), 0.18 + 0.012 * (t * 9.0).sin())));
+    s.color = LIGHT_WOOD;
+    for z in [-0.72, 0.81] {
+        s.tube(&[(Vec3::new(1.45, 0.17, z), 0.17), (Vec3::new(1.45, 0.17, z + 0.01 * z.signum()), 0.17)]);
+    }
+    // Three poles over the fire hold the kettle.
+    s.color = DARK_WOOD;
+    for i in 0..3 {
+        let a = i as f32 * TAU / 3.0 + 0.5;
+        let foot = Vec3::new(a.cos() * 0.8, 0.0, a.sin() * 0.8);
+        s.tube(&[(foot, 0.028), (Vec3::new(-foot.x * 0.12, 1.65, -foot.z * 0.12), 0.022)]);
+    }
+    s.grain = false;
+    s.color = Color::srgb(0.2, 0.2, 0.22);
+    s.tube(&[(Vec3::Y * 1.45, 0.008), (Vec3::Y * 1.12, 0.008)]);
+    s.tube(&curve(12, |t| {
+        let a = t * PI;
+        (Vec3::new(0.19 * a.cos(), 0.96 + 0.17 * a.sin(), 0.0), 0.012)
+    }));
+    let pot = [(0.7, 0.1), (0.73, 0.17), (0.82, 0.21), (0.92, 0.2), (0.97, 0.17), (1.0, 0.14), (1.03, 0.03)];
+    s.tube(&pot.map(|(y, r)| (Vec3::Y * y, r)));
+    s.tube(&[(Vec3::new(0.0, 0.84, 0.18), 0.035), (Vec3::new(0.0, 0.95, 0.34), 0.02)]);
+    // Two cups side by side, one of them never used.
+    for (z, color) in [(-0.25, Color::srgb(0.85, 0.38, 0.26)), (0.12, Color::srgb(0.3, 0.5, 0.75))] {
+        s.color = color;
+        let at = Vec3::new(1.45, 0.34, z);
+        let cup = [(0.0, 0.045), (0.02, 0.06), (0.14, 0.068), (0.145, 0.06), (0.05, 0.05)];
+        s.tube(&cup.map(|(y, r)| (at + Vec3::Y * y, r)));
+        s.tube(&curve(8, |t| {
+            let a = (t - 0.5) * PI;
+            (at + Vec3::new(-0.06 - 0.045 * a.cos(), 0.075 + 0.045 * a.sin(), 0.0), 0.011)
+        }));
+    }
+    s.build()
+}
+
 /// Place, height and cap radius of the mushrooms in a group.
 const GLOWCAPS: [([f32; 2], f32, f32); 4] = [
     ([0.0, 0.0], 0.5, 0.2),

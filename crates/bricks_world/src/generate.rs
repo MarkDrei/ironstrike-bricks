@@ -26,6 +26,8 @@ const BUSH_CELL: i32 = 5;
 /// Around the start of the home world so many berries grow that nobody starves.
 const HOME_RADIUS: f32 = 70.0;
 const HOME_BUSHES: f32 = 0.3;
+/// Emberflowers grow from this world on, on this part of all places for bushes.
+const EMBERS: (i32, f32) = (3, 0.05);
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum Biome {
@@ -376,9 +378,12 @@ impl Generator {
                 let bare = c.biome == Biome::River || c.biome == Biome::Mountains && c.height >= TREE_LINE;
                 let growth = c.biome.growth();
                 let bushes = if far < HOME_RADIUS { HOME_BUSHES } else { growth.bushes };
-                let plant = if chance < bushes { Block::BerryBush } else { Block::Glowcap };
+                let hot = (EMBERS.0..SHOWCASE).contains(&self.world);
+                let (glowing, others) =
+                    if hot { (Block::Emberflower, EMBERS.1) } else { (Block::Glowcap, growth.glowcaps) };
+                let plant = if chance < bushes { Block::BerryBush } else { glowing };
                 // The start itself stays free.
-                if !bare && c.shore > 3.0 && far > 3.0 && chance < bushes + growth.glowcaps {
+                if !bare && c.shore > 3.0 && far > 3.0 && chance < bushes + others {
                     found.push(Tree { foot: [x, c.height + 1, z], trunk: 1, kind: TreeKind::Plant(plant) });
                 }
             }
@@ -598,6 +603,19 @@ mod tests {
             let g = Generator::new(seed, 0);
             let [x, z] = g.start();
             assert!((12.0..22.0).contains(&g.shore(x, z)), "seed {seed}");
+        }
+    }
+
+    #[test]
+    fn emberflowers_grow_only_high_above_home() {
+        let count = |world| {
+            let g = Generator::new(731, world);
+            let plants = g.trees([-150, 150], [-150, 150]);
+            plants.iter().filter(|t| matches!(t.kind, TreeKind::Plant(Block::Emberflower))).count()
+        };
+        assert_eq!([-3, 0, 2].map(count), [0; 3]);
+        for world in 3..7 {
+            assert!(count(world) > 25, "world {world}: {}", count(world));
         }
     }
 }

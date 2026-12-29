@@ -36,7 +36,7 @@ use Material as M;
 use Tool as T;
 
 /// Every item with the word used in saves and the console, and its display name.
-pub const ITEMS: [(Item, &str, &str); 42] = [
+pub const ITEMS: [(Item, &str, &str); 43] = [
     (Item::Block(Block::Wood), "wood", "Holz"),
     (Item::Block(Block::Planks), "planks", "Bretter"),
     (Stick, "stick", "Stock"),
@@ -60,6 +60,7 @@ pub const ITEMS: [(Item, &str, &str); 42] = [
     (Item::Block(Block::GloomLeaves), "gloom_leaves", "Dämmerlaub"),
     (Item::Block(Block::Mud), "mud", "Schlamm"),
     (Item::Block(Block::Glowcap), "glowcap", "Leuchtpilz"),
+    (Item::Block(Block::Emberflower), "emberflower", "Glutblume"),
     (Berries, "berries", "Beeren"),
     (Item::Block(Block::Torch), "torch", "Fackel"),
     (Item::Block(Block::BedHead), "bed", "Bett"),
