@@ -116,6 +116,7 @@ fn autosave(
         skills: bag.skills,
         needs: condition.needs,
         story: Some(tale.story),
+        buildings: blocks.0.buildings.clone(),
     };
     state.failed = !store(&slot(&settings), &save.write(&blocks.0.edits));
     state.count += 1;

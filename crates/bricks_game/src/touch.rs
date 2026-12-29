@@ -18,7 +18,7 @@ const STICK_AREA: f32 = 0.45;
 /// A look touch that stays within this many pixels is a hold (mining), not a drag.
 const HOLD_SLOP: f32 = 12.0;
 /// A still touch released within this many seconds is a tap (place a block).
-const TAP_SECONDS: f32 = 0.25;
+pub const TAP_SECONDS: f32 = 0.25;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Component)]
 pub enum Button {
@@ -56,6 +56,8 @@ pub struct TouchState {
     /// The look touch moved: it turns the view instead of mining.
     look_moved: bool,
     look_seconds: f32,
+    /// The finger pulls up a building: it does not turn the view.
+    pub grip: bool,
     buttons: HashMap<u64, Button>,
 }
 
@@ -156,7 +158,7 @@ pub fn read_touches(
         controls.movement += Vec2::new(v.x, -v.y);
     }
     if let Some(t) = state.look.and_then(|id| touches.get_pressed(id)) {
-        state.look_moved |= t.distance().length() > HOLD_SLOP;
+        state.look_moved |= !state.grip && t.distance().length() > HOLD_SLOP;
         if state.look_moved {
             controls.look += t.delta() * LOOK_SENSITIVITY;
         } else {

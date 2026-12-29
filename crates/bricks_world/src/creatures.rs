@@ -4,6 +4,7 @@ use std::collections::HashMap;
 
 use crate::generate::Biome;
 use crate::noise::hash2;
+use crate::parts::Aabb;
 use crate::physics::{Body, MoveInput};
 use crate::{Block, Item};
 
@@ -253,7 +254,7 @@ impl Creature {
     }
 
     /// Move for `dt` seconds. `prey` are the player's feet if they can be hunted, `lit` tells whether
-    /// a fire or torch is close. Returns the damage done to the player.
+    /// a fire or torch is close, `boxes` are parts of buildings nearby. Returns the damage done to the player.
     pub fn step(
         &mut self,
         dt: f32,
@@ -261,6 +262,7 @@ impl Creature {
         lit: bool,
         water_depth: f32,
         solid: &impl Fn(i32, i32, i32) -> bool,
+        boxes: &[Aabb],
     ) -> f32 {
         let t = self.kind.traits();
         self.age += dt;
@@ -314,7 +316,7 @@ impl Creature {
         if self.stagger > 0.0 {
             wish = self.push;
         }
-        self.body.step(MoveInput { wish, jump, water_depth, dive: false }, dt, solid);
+        self.body.step_among(MoveInput { wish, jump, water_depth, dive: false }, dt, solid, boxes);
 
         let within = |reach: f32| seen.is_some_and(|d| d[0].hypot(d[2]) < reach && d[1].abs() < 1.7);
         if afraid || self.stagger > 0.0 {
@@ -371,7 +373,7 @@ mod tests {
     }
 
     fn walk(c: &mut Creature, prey: Option<[f32; 3]>, lit: bool, seconds: f32) -> f32 {
-        (0..(seconds * 30.0) as usize).map(|_| c.step(1.0 / 30.0, prey, lit, 0.0, &floor)).sum()
+        (0..(seconds * 30.0) as usize).map(|_| c.step(1.0 / 30.0, prey, lit, 0.0, &floor, &[])).sum()
     }
 
     #[test]
@@ -440,17 +442,27 @@ mod tests {
         let mut c = Creature::new(Kind::Crab, false, [0.0; 3], -1, 1);
         let near = Some([1.2, 0.0, 0.0]);
         while c.attack.is_none() {
-            assert_eq!(c.step(0.05, near, false, 0.0, &floor), 0.0);
+            assert_eq!(c.step(0.05, near, false, 0.0, &floor, &[]), 0.0);
         }
         assert_eq!(walk(&mut c, near, false, 0.3), 0.0, "still winding up");
         assert_eq!(walk(&mut c, Some([4.0, 0.0, 0.0]), false, 0.4), 0.0, "stepped back");
     }
 
     #[test]
+    fn board_walls_keep_them_out() {
+        let wall = Aabb { min: [2.0, 0.0, -9.0], max: [2.1, 3.0, 9.0] };
+        let mut c = Creature::new(Kind::Crawler, false, [0.0; 3], -1, 1);
+        for _ in 0..200 {
+            c.step(1.0 / 30.0, Some([5.0, 0.0, 0.0]), false, 0.0, &floor, &[wall]);
+        }
+        assert!((1.0..2.0).contains(&c.body.pos[0]), "{:?}", c.body.pos);
+    }
+
+    #[test]
     fn a_hit_pushes_back_and_enough_hits_kill() {
         let mut c = Creature::new(Kind::Toad, false, [2.0, 0.0, 0.0], -1, 1);
         assert!(!c.hurt(10.0, [0.0; 3]));
-        c.step(0.1, Some([0.0; 3]), false, 0.0, &floor);
+        c.step(0.1, Some([0.0; 3]), false, 0.0, &floor, &[]);
         assert!(c.body.pos[0] > 2.3);
         assert!(!c.hurt(10.0, [0.0; 3]) && c.hurt(10.0, [0.0; 3]));
         assert!(Creature::new(Kind::Toad, true, [0.0; 3], -1, 1).life > c.max_life);

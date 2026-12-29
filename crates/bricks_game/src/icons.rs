@@ -6,16 +6,22 @@ use bevy::prelude::*;
 use bevy::render::render_resource::{Extent3d, TextureDimension, TextureFormat};
 use bricks_world::items::{ITEMS, Material as Stuff, Tool};
 use bricks_world::noise::hash2;
+use bricks_world::parts::{CHOICES, Choice, Kind};
 use bricks_world::{Block, Item};
 
 const SIZE: u32 = 64;
 
 #[derive(Resource)]
-pub struct Icons(HashMap<Item, Handle<Image>>);
+pub struct Icons(HashMap<Item, Handle<Image>>, Vec<Handle<Image>>);
 
 impl Icons {
     pub fn get(&self, item: Item) -> Handle<Image> {
         self.0.get(&item).cloned().unwrap_or_default()
+    }
+
+    /// Entry of the building row.
+    pub fn choice(&self, i: usize) -> Handle<Image> {
+        self.1[i].clone()
     }
 }
 
@@ -24,13 +30,15 @@ pub struct IconsPlugin;
 impl Plugin for IconsPlugin {
     fn build(&self, app: &mut App) {
         app.add_systems(PreStartup, |mut commands: Commands, mut images: ResMut<Assets<Image>>| {
-            let all = ITEMS.iter().map(|&(item, ..)| (item, images.add(paint(item)))).collect();
-            commands.insert_resource(Icons(all));
+            let all =
+                ITEMS.iter().map(|&(item, ..)| (item, images.add(paint(|p| color_at(item, p))))).collect();
+            let parts = CHOICES.iter().map(|&c| images.add(paint(|p| choice_at(c, p)))).collect();
+            commands.insert_resource(Icons(all, parts));
         });
     }
 }
 
-fn paint(item: Item) -> Image {
+fn paint(color_at: impl Fn(Vec2) -> Option<Vec3>) -> Image {
     /// Samples per pixel and axis, for smooth edges.
     const FINE: u32 = 3;
     let mut data = Vec::with_capacity((SIZE * SIZE * 4) as usize);
@@ -40,7 +48,7 @@ fn paint(item: Item) -> Image {
             for k in 0..FINE * FINE {
                 let sub = Vec2::new((k % FINE) as f32 + 0.5, (k / FINE) as f32 + 0.5) / FINE as f32;
                 let p = (Vec2::new(x as f32, y as f32) + sub) / SIZE as f32;
-                if let Some(c) = color_at(item, p) {
+                if let Some(c) = color_at(p) {
                     sum += c;
                     hits += 1.0;
                 }
@@ -85,6 +93,89 @@ fn color_at(item: Item, p: Vec2) -> Option<Vec3> {
         }
         Item::Tool(tool, stuff) => tool_at(tool, stuff, p),
         Item::Boat => boat(p),
+        Item::Hammer => hammer(p),
+    }
+}
+
+fn hammer(p: Vec2) -> Option<Vec3> {
+    let (head, side) = bar(p, Vec2::new(0.5, 0.2), Vec2::new(0.76, 0.42));
+    if head < 0.09 {
+        return Some(Vec3::new(0.5, 0.52, 0.56) * (1.0 - side * 4.0));
+    }
+    let (d, side) = bar(p, Vec2::new(0.22, 0.84), Vec2::new(0.62, 0.32));
+    (d < 0.04).then(|| WOOD * (1.0 + side * 7.0))
+}
+
+/// Pictures of the building row.
+fn choice_at(choice: Choice, p: Vec2) -> Option<Vec3> {
+    const PAINT: Vec3 = Vec3::new(0.3, 0.6, 0.57);
+    const TILES: Vec3 = Vec3::new(0.68, 0.36, 0.26);
+    let inside = |x0: f32, x1: f32, y0: f32, y1: f32| (x0..x1).contains(&p.x) && (y0..y1).contains(&p.y);
+    let rows = |c: Vec3, v: f32| Some(c * if (v * 8.0).fract() < 0.16 { 0.65 } else { 1.0 });
+    let wall = || if inside(0.16, 0.84, 0.1, 0.9) { rows(LIGHT, p.y) } else { None };
+    let post = |x: f32| (p.x - x).abs() < 0.045 && inside(0.0, 1.0, 0.25, 0.85);
+    match choice {
+        Choice::Part(Kind::Floor) => {
+            // Seen from the side: boards that run away from the viewer.
+            let v = (p.y - 0.32) / 0.36;
+            let u = (p.x - 0.5) / (0.3 + 0.14 * v) / 2.0 + 0.5;
+            let c = LIGHT * if (u * 5.0).fract() < 0.1 { 0.65 } else { 1.0 };
+            if inside(0.06, 0.94, 0.68, 0.76) {
+                return Some(DARK);
+            }
+            ((0.0..1.0).contains(&v) && (0.0..1.0).contains(&u)).then_some(c)
+        }
+        Choice::Part(Kind::Wall) => wall(),
+        Choice::Part(Kind::Window) => {
+            let bars = (p.x - 0.5).abs() < 0.02 || (p.y - 0.45).abs() < 0.02;
+            match () {
+                _ if inside(0.34, 0.66, 0.28, 0.62) => {
+                    Some(if bars { DARK } else { Vec3::new(0.7, 0.87, 0.95) })
+                }
+                _ if inside(0.2, 0.8, 0.28, 0.62) => Some(PAINT),
+                _ => wall(),
+            }
+        }
+        Choice::Part(Kind::Door) if inside(0.32, 0.68, 0.3, 0.9) => {
+            let knob = p.distance(Vec2::new(0.61, 0.62)) < 0.03;
+            Some(if knob { LIGHT } else { PAINT * if (p.x * 11.0).fract() < 0.12 { 0.7 } else { 1.0 } })
+        }
+        Choice::Part(Kind::Door) => wall(),
+        Choice::Part(Kind::Railing) => {
+            if inside(0.06, 0.94, 0.25, 0.34) {
+                return Some(LIGHT);
+            }
+            if [0.12, 0.88].into_iter().any(post) {
+                return Some(DARK);
+            }
+            [0.31, 0.5, 0.69].into_iter().any(post).then_some(WOOD)
+        }
+        Choice::Part(Kind::Stairs) => {
+            let step = ((p.x - 0.1) / 0.2).floor();
+            let top = 0.74 - 0.16 * step;
+            inside(0.1, 0.9, top, 0.9).then(|| if p.y < top + 0.06 { LIGHT } else { WOOD * 0.9 })
+        }
+        Choice::Part(Kind::Roof | Kind::Ridge) => {
+            let (d, _) = bar(p, Vec2::new(0.14, 0.78), Vec2::new(0.84, 0.22));
+            if d < 0.09 { rows(TILES, p.x) } else { None }
+        }
+        Choice::WholeRoof => {
+            let half = (p.y - 0.2) * 0.75;
+            if inside(0.0, 1.0, 0.2, 0.8) && (p.x - 0.5).abs() < half { rows(TILES, p.y) } else { None }
+        }
+        Choice::House => {
+            if inside(0.0, 1.0, 0.1, 0.48) && (p.x - 0.5).abs() < (p.y - 0.1) * 1.2 {
+                return rows(TILES, p.y);
+            }
+            if inside(0.42, 0.6, 0.6, 0.9) {
+                return Some(PAINT);
+            }
+            if inside(0.18, 0.82, 0.48, 0.9) { rows(LIGHT, p.y) } else { None }
+        }
+        Choice::Remove => [(0.22, 0.78), (0.78, 0.22)].into_iter().find_map(|(a, b)| {
+            let (d, _) = bar(p, Vec2::new(a, 0.22), Vec2::new(b, 0.78));
+            (d < 0.075).then_some(Vec3::new(0.9, 0.34, 0.26))
+        }),
     }
 }
 

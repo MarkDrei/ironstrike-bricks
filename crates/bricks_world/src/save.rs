@@ -8,7 +8,7 @@ use std::str::FromStr;
 
 use crate::skills::SKILLS;
 use crate::store::ChunkEdits;
-use crate::{Block, ChunkPos, Inventory, Item, Needs, Skills, Story};
+use crate::{Block, ChunkPos, Inventory, Item, Needs, Parts, Skills, Story};
 
 /// Changes per parallel world and chunk.
 pub type Edits = BTreeMap<i32, HashMap<ChunkPos, ChunkEdits>>;
@@ -30,6 +30,8 @@ pub struct Save {
     pub needs: Needs,
     /// `None` in a new game (and in saves older than the story).
     pub story: Option<Story>,
+    /// Board parts per parallel world.
+    pub buildings: BTreeMap<i32, Parts>,
 }
 
 const DIGITS: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
@@ -69,6 +71,9 @@ impl Save {
         }
         for ((_, id, ..), practice) in SKILLS.iter().zip(self.skills.0) {
             let _ = writeln!(out, "skill {id} {practice}");
+        }
+        for (world, parts) in &self.buildings {
+            parts.write(*world, &mut out);
         }
         for (world, chunks) in edits {
             for (p, blocks) in chunks {
@@ -118,6 +123,10 @@ impl Save {
                         save.skills.0[i] = practice.parse().ok()?;
                     }
                 }
+                "part" => {
+                    let (world, slot, part) = Parts::read(rest)?;
+                    save.buildings.entry(world).or_default().0.insert(slot, part);
+                }
                 "edits" => {
                     let (place, blocks) = rest.rsplit_once(' ')?;
                     let [world, x, y, z] = numbers(place)?;
@@ -148,11 +157,14 @@ fn numbers<T: FromStr, const N: usize>(text: &str) -> Option<[T; N]> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::parts::{Kind, Layer, Part, Slot};
 
     fn example() -> (Save, Edits) {
         let mut inventory = Inventory::default();
         inventory.add(Item::Boat, 2);
         inventory.add(Item::Block(Block::Wood), 120);
+        let slot = Slot { at: [-2, 5, 7], layer: Layer::EdgeZ };
+        let part = Part { kind: Kind::Door, turn: 0, open: true };
         let save = Save {
             inventory,
             needs: Needs { life: 80.0, food: 42.5, unease: 7.0, ..Needs::default() },
@@ -164,6 +176,7 @@ mod tests {
             hours: Some(13.37),
             boat: Some([3.0, -4.5, 0.1]),
             aboard: true,
+            buildings: BTreeMap::from([(-1, Parts(BTreeMap::from([(slot, part)])))]),
         };
         let mut edits = Edits::new();
         let blocks = ChunkEdits::from([(0, Block::Air), (32767, Block::Ash), (4242, Block::Wood)]);

@@ -293,7 +293,7 @@ mod tests {
         let g = Generator::new(1234, 0);
         let mut s = Story::default();
         let known = |s: &Story| RECIPES.iter().filter(|r| s.knows(r)).count();
-        assert_eq!((s.bottle(), known(&s)), (Some(0), 2));
+        assert_eq!((s.bottle(), known(&s)), (Some(0), 3));
         // Done too early still counts.
         assert!(!s.deed(Deed::Built(Block::Torch)));
         let deeds = [

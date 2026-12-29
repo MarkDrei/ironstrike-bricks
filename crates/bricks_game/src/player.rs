@@ -70,6 +70,8 @@ pub struct Controls {
     pub mine: bool,
     /// Mine the block under this screen point (touch hold).
     pub hold_at: Option<Vec2>,
+    /// A mouse button is held down (pulling up buildings).
+    pub pull: bool,
     /// Place a block at the screen centre (PC).
     pub place: bool,
     /// Place a block at this screen point (short tap).
@@ -150,6 +152,7 @@ pub fn keyboard_mouse(
     if cursor.grab_mode != CursorGrabMode::None {
         controls.look += motion.delta * MOUSE_SENSITIVITY;
         controls.mine = buttons.pressed(MouseButton::Left) && !buttons.just_pressed(MouseButton::Left);
+        controls.pull = controls.mine || buttons.pressed(MouseButton::Right);
         controls.place = buttons.just_pressed(MouseButton::Right);
     }
 }
@@ -196,7 +199,8 @@ pub fn move_player(
                 };
             let wish = (dir * speed).to_array();
             let input = MoveInput { wish, jump: controls.up, water_depth, dive: controls.down };
-            p.body.step(input, dt, &|x, y, z| blocks.solid(x, y, z));
+            let boxes = blocks.0.parts().boxes_near(p.body.pos, 3.0);
+            p.body.step_among(input, dt, &|x, y, z| blocks.solid(x, y, z), &boxes);
             let way = (p.body.pos[0] - x).hypot(p.body.pos[2] - z);
             if p.swimming {
                 bag.practise(Skill::Swimming, way / METRES_SWIMMING, &mut console);

@@ -184,14 +184,22 @@ const grab = (page, count) => page.evaluate((count) => new Promise((ok) => {
 }), count);
 
 // --do 'give wood 9;KeyI;tap 450 300': console commands, keys, taps, 'hold mouse' and
-// 'wait <steps>' before the picture or video.
+// 'wait <steps>' before the picture or video; 'pull x y x y' holds a finger and moves it, without letting go.
+// --save <file> starts from this saved game.
 async function act(page) {
   for (const step of (opt.do || '').split(';').filter(Boolean)) {
     if (/^[A-Z]/.test(step)) {
       await page.keyboard.press(step, { delay: 50 });
       await run(page, 1);
     } else if (step.startsWith('wait ')) await run(page, Number(step.slice(5)));
-    else if (step === 'hold mouse') await page.mouse.down();
+    else if (step.startsWith('pull ')) {
+      const [x, y, x1, y1] = step.split(' ').slice(1).map(Number);
+      const cdp = await page.context().newCDPSession(page);
+      await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x, y }] });
+      await run(page, 12);
+      await cdp.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x: x1, y: y1 }] });
+      await run(page, 2);
+    } else if (step === 'hold mouse') await page.mouse.down();
     else if (step.startsWith('tap ')) await (await tapper(page))(...step.split(' ').slice(1).map(Number));
     else await command(page, step);
   }
@@ -280,7 +288,7 @@ const heard = async (page, id) => {
     let errors = 0;
     // Opens the game with these extra parameters and waits until the world is built.
     const open = async (query, [width, height] = [w, h]) => {
-      const page = await browser.newPage({ viewport: { width, height }, hasTouch: mode === 'e2e' || /tap/.test(opt.do) });
+      const page = await browser.newPage({ viewport: { width, height }, hasTouch: mode === 'e2e' || /tap|pull/.test(opt.do) });
       page.on('console', (m) => {
         // Bevy logs its errors as plain console lines that start with "%cERROR".
         const error = m.type() === 'error' || m.text().startsWith('%cERROR');
@@ -296,6 +304,10 @@ const heard = async (page, id) => {
         window.__bricksBlind = 1;
         window.Audio = class extends Audio { constructor(src) { super(src); window.__voice = this; } };
       });
+      if (opt.save) {
+        const text = fs.readFileSync(opt.save, 'utf8');
+        await page.addInitScript(([k, v]) => localStorage.setItem(k, v), [`welt-${seed}`, text]);
+      }
       page.load = async () => {
         await page.goto(`http://127.0.0.1:${server.address().port}/?test&step=manual&seed=${seed}&${query}`);
         await waitFor(page, 'world ready', (s) => s.ready);

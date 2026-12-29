@@ -1,6 +1,7 @@
-use std::collections::{HashMap, VecDeque};
+use std::collections::{BTreeMap, HashMap, VecDeque};
 
 use crate::generate::{BEDROCK_Y, MAX_LAYER, MIN_LAYER};
+use crate::parts::{NOTHING, Parts};
 use crate::save::Edits;
 use crate::{Block, CHUNK_SIZE, Chunk, ChunkPos, Generator};
 
@@ -18,11 +19,22 @@ pub struct World {
     pub edits: Edits,
     /// Counts block changes, to notice when to save.
     pub changes: u64,
+    /// Board parts of all parallel worlds, and how often they changed.
+    pub buildings: BTreeMap<i32, Parts>,
+    pub rebuilt: u64,
 }
 
 impl World {
     pub fn new(generator: Generator) -> Self {
-        Self { generator, chunks: HashMap::new(), columns: HashMap::new(), edits: Edits::new(), changes: 0 }
+        Self {
+            generator,
+            chunks: HashMap::new(),
+            columns: HashMap::new(),
+            edits: Edits::new(),
+            changes: 0,
+            buildings: BTreeMap::new(),
+            rebuilt: 0,
+        }
     }
 
     /// Go to a parallel world. Everything must be loaded again.
@@ -108,10 +120,22 @@ impl World {
             .find(|&[x, y, z]| self.block(x, y, z) == Some(other))
     }
 
+    /// The buildings of this world.
+    pub fn parts(&self) -> &Parts {
+        self.buildings.get(&self.generator.world).unwrap_or(&NOTHING)
+    }
+
+    /// Change the buildings of this world.
+    pub fn parts_mut(&mut self) -> &mut Parts {
+        self.changes += 1;
+        self.rebuilt += 1;
+        self.buildings.entry(self.generator.world).or_default()
+    }
+
     /// Whether anything solid is above this point.
-    pub fn has_roof(&self, [x, y, z]: [f32; 3]) -> bool {
-        let [x, y, z] = [x, y, z].map(|v| v.floor() as i32);
-        (y + 2..y + 32).any(|y| self.block(x, y, z).is_some_and(|b| b.is_solid()))
+    pub fn has_roof(&self, at: [f32; 3]) -> bool {
+        let [x, y, z] = at.map(|v| v.floor() as i32);
+        (y + 2..y + 32).any(|y| self.block(x, y, z).is_some_and(|b| b.is_solid())) || self.parts().covers(at)
     }
 
     /// Whether this block stands within `reach` cells.

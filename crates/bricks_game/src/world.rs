@@ -108,6 +108,7 @@ impl Plugin for WorldPlugin {
         let y = home.height(x, z) + 1;
         let mut world = World::new(Generator::new(save.seed, save.world));
         world.edits = edits;
+        world.buildings = save.buildings.clone();
         if save.story.is_none() {
             world.furnish(bricks_world::story::house(&home));
         }
@@ -261,9 +262,13 @@ fn model_place(world: &World, [x, y, z]: [i32; 3], block: Block) -> Transform {
             let cube =
                 |[dx, dy, dz]: [i32; 3]| world.block(x + dx, y + dy, z + dz).is_some_and(|b| b.is_solid());
             // Without ground below it leans out from a wall.
-            let wall = [[1, 0, 0], [-1, 0, 0], [0, 0, 1], [0, 0, -1]].into_iter().find(|&d| cube(d));
+            let held = |d: [i32; 3]| {
+                let p = [x as f32 + 0.5, y as f32 + 0.5, z as f32 + 0.5];
+                cube(d) || world.parts().hit(p, d.map(|v| v as f32), 0.6).is_some()
+            };
+            let wall = [[1, 0, 0], [-1, 0, 0], [0, 0, 1], [0, 0, -1]].into_iter().find(|&d| held(d));
             match wall {
-                Some(d) if !cube([0, -1, 0]) => {
+                Some(d) if !held([0, -1, 0]) => {
                     let d = IVec3::from(d).as_vec3();
                     Transform::from_translation(middle + d * 0.46 + Vec3::Y * 0.2)
                         .with_rotation(Quat::from_axis_angle(d.cross(Vec3::Y), 0.45))

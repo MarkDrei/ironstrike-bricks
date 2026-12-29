@@ -14,6 +14,7 @@ use bevy::render::render_resource::AsBindGroup;
 use bevy::shader::ShaderRef;
 use bricks_world::creatures::{Creature, Habitat, Home, Kind, WINDUP_SECONDS, density, is_strong, pick};
 use bricks_world::noise::hash2;
+use bricks_world::physics::raycast;
 use bricks_world::sound::Sound;
 
 use crate::console::Console;
@@ -334,7 +335,18 @@ fn live(
         let depth = if depth > 0.0 { depth + 0.5 } else { 0.0 };
         let blocks = &travel.blocks;
         let stood = c.body.on_ground;
-        damage += c.step(clock.dt, prey, lit, depth, &|x, y, z| blocks.solid(x, y, z));
+        let solid = |x, y, z| blocks.solid(x, y, z);
+        let parts = blocks.0.parts();
+        let done = c.step(clock.dt, prey, lit, depth, &solid, &parts.boxes_near(c.body.pos, 3.0));
+        if done > 0.0 {
+            // Not through walls.
+            let from = Vec3::from(c.body.pos) + Vec3::Y * c.kind.traits().height * 0.7;
+            let to = Vec3::from(travel.player.body.pos) + Vec3::Y * 1.2 - from;
+            let (from, dir, far) = (from.to_array(), to.normalize_or_zero().to_array(), to.length());
+            if raycast(from, dir, far, solid).is_none() && parts.hit(from, dir, far).is_none() {
+                damage += done;
+            }
+        }
         if c.kind == Kind::Toad && stood && c.body.vel[1] > 3.0 {
             let far = Vec3::from(c.body.pos).distance(travel.player.body.pos.into());
             sounds.play_as(Sound::Hop, (1.0 - far / 18.0).max(0.0), 1.0);

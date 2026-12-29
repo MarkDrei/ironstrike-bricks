@@ -84,7 +84,8 @@ fn update(
         if !touch.seen && !settings.test && time.elapsed_secs() < 30.0 {
             line += "\nKlick: Maus fangen | P / Esc: Pause | WASD | Leertaste: Springen/Hoch | F: Fliegen \
                      | Shift: Runter/Tauchen | Strg: schnell\
-                     \nLinke Maustaste halten: Block abbauen | Rechtsklick: setzen / benutzen | I: Tasche | 1-9 oder Mausrad: Hand\
+                     \nLinke Maustaste halten: Block abbauen | Rechtsklick: setzen / benutzen | I: Tasche | 1-9 oder Mausrad: Hand\n\
+                     Bauhammer in der Hand: Mausrad wählt das Teil, ziehen baut mehrere\
                      \nB: Boot | / Befehle | Q / E im Boot: Welt wechseln | J: Aufgaben | G: Optionen | T halten: Zeit vorspulen";
         }
     }
