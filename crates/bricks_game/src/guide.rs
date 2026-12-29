@@ -1,7 +1,7 @@
-//! Shows the way to the chosen task: a compass at the top, a pillar of light at the place, and now
+//! Shows the way to the active quest, and nothing without one: a mark at the top, a pillar of light at the place, and now
 //! and then a swarm of lights that flies ahead. It keeps quiet while the player walks the right way.
 
-use std::f32::consts::{FRAC_PI_4, PI, TAU};
+use std::f32::consts::{PI, TAU};
 
 use bevy::asset::RenderAssetUsages;
 use bevy::light::NotShadowCaster;
@@ -12,14 +12,13 @@ use bricks_world::story::Goal;
 use crate::config::Settings;
 use crate::gfx::Graphics;
 use crate::player::{MainCamera, Player};
-use crate::quests::{Button, Tale};
-use crate::style::{self, DIM, GOLD, TEXT, halo};
+use crate::quests::Tale;
+use crate::style::{self, GOLD, halo};
 use crate::testhook::SimClock;
-use crate::ui::Clickable;
 use crate::world::Blocks;
 
 const WIDTH: f32 = 280.0;
-/// Half of the directions that fit on the compass.
+/// Half of the directions that the mark moves along.
 const SPAN: f32 = 1.35;
 /// The swarm: lights, seconds of a flight, pause between flights, metres.
 const LIGHTS: usize = 14;
@@ -33,11 +32,10 @@ const NEAR_FERRYMAN: f32 = 14.0;
 
 #[derive(Component)]
 struct Compass;
-/// A letter or tick at this bearing, clockwise from north.
-#[derive(Component)]
-struct Bearing(f32);
 #[derive(Component)]
 struct Needle;
+#[derive(Component)]
+struct Distance;
 #[derive(Component)]
 struct Title;
 #[derive(Component)]
@@ -120,43 +118,30 @@ fn spawn(
         ..default()
     };
     commands.spawn((centred, Visibility::Hidden, Compass)).with_children(|root| {
-        let strip = Node { width: Val::Px(WIDTH), height: Val::Px(24.0), ..default() };
+        let strip = Node { width: Val::Px(WIDTH), height: Val::Px(20.0), ..default() };
         root.spawn(strip).with_children(|strip| {
-            for i in 0..8 {
-                let name = ["N", "·", "O", "·", "S", "·", "W", "·"][i];
-                let color = if i % 2 == 0 { TEXT } else { DIM };
-                strip.spawn((
-                    style::text(name, 15.0, color),
-                    halo(),
-                    TextLayout::justify(Justify::Center),
-                    Node { position_type: PositionType::Absolute, width: Val::Px(20.0), ..default() },
-                    Bearing(i as f32 * FRAC_PI_4),
+            let row = Node {
+                position_type: PositionType::Absolute,
+                column_gap: Val::Px(8.0),
+                align_items: AlignItems::Center,
+                ..default()
+            };
+            strip.spawn((row, Needle)).with_children(|row| {
+                let size = Val::Px(9.0);
+                row.spawn((
+                    Node {
+                        width: size,
+                        height: size,
+                        border_radius: BorderRadius::all(Val::Px(2.0)),
+                        ..default()
+                    },
+                    UiTransform::from_rotation(Rot2::degrees(45.0)),
+                    BackgroundColor(GOLD),
                 ));
-            }
-            strip.spawn((
-                Node {
-                    position_type: PositionType::Absolute,
-                    top: Val::Px(5.0),
-                    width: Val::Px(11.0),
-                    height: Val::Px(11.0),
-                    border_radius: BorderRadius::all(Val::Px(2.5)),
-                    ..default()
-                },
-                UiTransform::from_rotation(Rot2::degrees(45.0)),
-                BackgroundColor(GOLD),
-                BoxShadow::new(GOLD.with_alpha(0.7), Val::ZERO, Val::ZERO, Val::Px(1.0), Val::Px(8.0)),
-                Needle,
-            ));
+                row.spawn((style::text("", 13.0, GOLD), halo(), Distance));
+            });
         });
-        root.spawn((
-            style::text("", 13.0, GOLD),
-            halo(),
-            Node { padding: UiRect::axes(Val::Px(12.0), Val::Px(5.0)), ..default() },
-            Clickable,
-            Name::new("quests"),
-            Button::List,
-            Title,
-        ));
+        root.spawn((style::text("", 13.0, GOLD.with_alpha(0.8)), halo(), Title));
     });
 }
 
@@ -165,7 +150,7 @@ fn turn(from: f32, to: f32) -> f32 {
     (to - from + PI).rem_euclid(TAU) - PI
 }
 
-/// Place of the chosen task in the world where the player is.
+/// Place of the active quest in the world where the player is.
 fn goal(tale: &Tale, blocks: &Blocks) -> Option<Vec2> {
     let place = tale.quest()?.place.map(Vec2::from)?;
     (blocks.0.generator.world == 0).then_some(place)
@@ -178,34 +163,29 @@ fn compass(
     blocks: Res<Blocks>,
     tale: Res<Tale>,
     mut root: Single<&mut Visibility, With<Compass>>,
-    mut marks: Query<(&Bearing, &mut Node, &mut TextColor), Without<Needle>>,
     needle: Single<(&mut Node, &mut Visibility), (With<Needle>, Without<Compass>)>,
-    mut title: Single<&mut Text, With<Title>>,
+    mut distance: Single<&mut Text, With<Distance>>,
+    mut title: Single<&mut Text, (With<Title>, Without<Distance>)>,
 ) {
-    let show = !settings.orbit_view && !tale.open();
-    root.set_if_neq(if show { Visibility::Inherited } else { Visibility::Hidden });
-    // Yaw turns left, bearings turn right.
-    let facing = -player.yaw;
-    for (mark, mut node, mut color) in &mut marks {
-        let x = turn(facing, mark.0) / SPAN;
-        node.left = Val::Px(WIDTH / 2.0 * (1.0 + x) - 10.0);
-        // Fades out towards the ends.
-        node.display = if x.abs() < 1.0 { Display::Flex } else { Display::None };
-        color.0.set_alpha((1.4 - 1.4 * x.abs()).clamp(0.0, 0.95));
-    }
+    let quest = tale.quest().filter(|_| !settings.orbit_view && !tale.open() && gfx.guide() < 2);
+    root.set_if_neq(if quest.is_some() { Visibility::Inherited } else { Visibility::Hidden });
+    let Some(quest) = quest else { return };
     let here = Vec3::from(player.body.pos).xz();
     let to = goal(&tale, &blocks).map(|g| g - here);
     let (mut node, mut visible) = needle.into_inner();
-    let on = to.is_some() && gfx.guide() < 2;
-    visible.set_if_neq(if on { Visibility::Inherited } else { Visibility::Hidden });
-    let mut line = tale.quest().map(|q| q.title.clone()).unwrap_or_default();
+    visible.set_if_neq(if to.is_some() { Visibility::Inherited } else { Visibility::Hidden });
     if let Some(to) = to {
-        let x = (turn(facing, to.x.atan2(-to.y)) / SPAN).clamp(-1.0, 1.0);
-        node.left = Val::Px(WIDTH / 2.0 * (1.0 + x) - 5.5);
-        line += &format!("  ·  {:.0} m", to.length());
-    } else if tale.quest().is_some_and(|q| q.place.is_some()) {
-        line += "  ·  in der Heimat";
+        // Yaw turns left, bearings turn right.
+        let x = (turn(-player.yaw, to.x.atan2(-to.y)) / SPAN).clamp(-1.0, 1.0);
+        node.left = Val::Px(WIDTH / 2.0 * (1.0 + x) - 4.5);
+        distance.set_if_neq(Text(format!("{:.0} m", to.length())));
     }
+    // Without a direction the name reminds of it.
+    let line = match (to, quest.place) {
+        (Some(_), _) => String::new(),
+        (None, Some(_)) => format!("{}  ·  in der Heimat", quest.title),
+        (None, None) => quest.title.clone(),
+    };
     title.set_if_neq(Text(line));
 }
 

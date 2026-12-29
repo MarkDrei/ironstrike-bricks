@@ -184,7 +184,7 @@ const grab = (page, count) => page.evaluate((count) => new Promise((ok) => {
   });
 }), count);
 
-// --do 'give wood 9;KeyI;tap 450 300': console commands, keys, taps, 'hold mouse' and
+// --do 'give wood 9;KeyI;tap 450 300': console commands, keys, taps (place or name of a button), 'hold mouse' and
 // 'wait <steps>' before the picture or video; 'pull x y x y' holds a finger and moves it, without letting go.
 // --save <file> starts from this saved game.
 async function act(page) {
@@ -201,6 +201,7 @@ async function act(page) {
       await cdp.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x: x1, y: y1 }] });
       await run(page, 2);
     } else if (step === 'hold mouse') await page.mouse.down();
+    else if (/^tap \D/.test(step)) await (await tapper(page))(...(await page.evaluate((name) => JSON.parse(window.__bricksUi)[name], step.slice(4))));
     else if (step.startsWith('tap ')) await (await tapper(page))(...step.split(' ').slice(1).map(Number));
     else await command(page, step);
   }

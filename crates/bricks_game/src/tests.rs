@@ -16,6 +16,7 @@ use bevy::winit::{WinitPlugin, WinitSettings};
 use bricks_world::Block;
 use bricks_world::animals::{Doing, Species};
 use bricks_world::parts::Kind;
+use bricks_world::story::Goal;
 
 use crate::beasts::Beast;
 use crate::boat::Ship;
@@ -175,6 +176,12 @@ impl Game {
 fn the_ferryman_comes_at_dusk_and_talks() {
     let mut g = Game::new("time=12");
     g.command("set story 6");
+    assert!(g.get::<Tale>().quest().is_none(), "nothing is shown unasked");
+    for button in ["quests", "quest:ferryman", "follow"] {
+        g.press(button);
+        g.steps(2);
+    }
+    g.tip(KeyCode::KeyJ);
     let [x, z] = g.get::<Tale>().quest().and_then(|q| q.place).expect("a place to go");
     // In front of the player, who still looks in the direction of the start.
     let there = format!("teleport {} {}", x + 2.8, z + 4.1);
@@ -481,11 +488,28 @@ fn letters_are_found_read_and_teach() {
     g.steps(3);
     assert_eq!(g.get::<Mining>().placed, 1);
     assert!(g.get::<Tale>().story.bottle() == Some(1), "the task is done, the next bottle waits");
+    assert!(g.get::<Tale>().quest().is_none(), "but only the first is shown unasked");
     g.press("quests");
     g.steps(2);
-    g.press("letter0");
-    g.steps(1);
-    assert!(g.get::<Tale>().open() && g.get::<Voice>().0 == Some(Some("brief_1")), "read again");
+    let names: Vec<_> = g.buttons().into_iter().map(|(n, _)| n).filter(|n| n.starts_with("quest:")).collect();
+    assert_eq!(names.len(), 2, "one open, one done: {names:?}");
+    g.press("follow");
+    g.steps(2);
+    assert_eq!(g.get::<Tale>().story.active, Some(Goal::Bottle));
+    g.press("follow");
+    g.steps(2);
+    assert_eq!(g.get::<Tale>().story.active, None);
+    g.press("quest:task0");
+    g.steps(2);
+    g.press("letter");
+    g.steps(2);
+    assert_eq!(g.get::<Voice>().0, Some(Some("brief_1")), "read again");
+    // Back to the book, then to the game.
+    g.press("close");
+    g.steps(2);
+    assert!(g.get::<Tale>().open() && g.get::<Voice>().0 == Some(None));
+    g.tip(KeyCode::Escape);
+    assert!(!g.get::<Tale>().open());
 }
 
 /// The game with a hammer in the hand, boards, and level ground.

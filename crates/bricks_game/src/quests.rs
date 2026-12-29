@@ -1,8 +1,8 @@
-//! The story in the game: bottles that float at the bank, letters to read, and the list of tasks
-//! (`guide.rs` shows the way). What happens when is decided in `bricks_world::story`.
+//! The story in the game: bottles that float at the bank, letters to read, and the log book
+//! of quests (`guide.rs` shows the way to the active one). What happens when is decided in `bricks_world::story`.
 
 use bevy::prelude::*;
-use bevy::text::FontWeight;
+use bevy::text::{FontWeight, Strikethrough};
 use bevy::window::{CursorOptions, PrimaryWindow};
 use bricks_world::Story;
 use bricks_world::sound::Sound;
@@ -11,11 +11,12 @@ use bricks_world::story::{Deed, Goal, LETTERS, Quest, bottle_place, text};
 use crate::boat::Ship;
 use crate::config::Settings;
 use crate::console::Console;
+use crate::inventory::Bag;
 use crate::player::{Mode, Player};
 use crate::save::Loaded;
 use crate::shapes::{self, Wood};
 use crate::sound::Sounds;
-use crate::style::{DIM, GOLD, INK, Icon, Style, TEXT, panel, pill, text as label};
+use crate::style::{GOLD, Icon, Style};
 use crate::testhook::SimClock;
 use crate::ui::{Clickable, UiClick, capture, release};
 use crate::voice::Voice;
@@ -27,7 +28,8 @@ const REACH: f32 = 3.5;
 #[derive(Clone, Copy, PartialEq)]
 enum Page {
     Letter(usize),
-    List,
+    /// The log book, with only the quests that are done or with all.
+    Book(bool),
 }
 
 #[derive(Resource, Default)]
@@ -36,9 +38,13 @@ pub struct Tale {
     /// What the player did in this frame.
     pub deeds: Vec<Deed>,
     pub quests: Vec<Quest>,
-    /// Title of the task that the marker shows; otherwise the first.
-    chosen: String,
+    /// The quest on the right page of the log book.
+    picked: Option<Goal>,
     page: Option<Page>,
+    /// The letter was opened from the log book and leads back there.
+    from_book: bool,
+    /// Something in the log book was not seen yet.
+    fresh: bool,
     recapture: bool,
 }
 
@@ -47,8 +53,9 @@ impl Tale {
         self.page.is_some()
     }
 
+    /// The active one.
     pub fn quest(&self) -> Option<&Quest> {
-        self.quests.iter().find(|q| q.title == self.chosen).or(self.quests.first())
+        self.quests.iter().find(|q| !q.done && Some(q.goal) == self.story.active)
     }
 
     fn turn_to(&mut self, page: Option<Page>, cursor: &mut CursorOptions) {
@@ -66,12 +73,19 @@ struct Bottle;
 #[derive(Component)]
 struct Paper;
 #[derive(Component, Clone, Copy)]
-pub enum Button {
-    List,
+enum Button {
+    Book,
     Letter(usize),
-    Quest(usize),
+    Quest(Goal),
+    /// Show the way there, or stop that.
+    Follow(Goal),
+    Done(bool),
     Close,
 }
+
+/// On the button of the log book while there is something new.
+#[derive(Component)]
+struct Dot;
 
 pub struct QuestsPlugin;
 
@@ -84,7 +98,7 @@ impl Plugin for QuestsPlugin {
     }
 }
 
-fn spawn(mut commands: Commands, wood: Res<Wood>, mut meshes: ResMut<Assets<Mesh>>) {
+fn spawn(mut commands: Commands, wood: Res<Wood>, style: Res<Style>, mut meshes: ResMut<Assets<Mesh>>) {
     commands.spawn((
         Mesh3d(meshes.add(shapes::bottle())),
         MeshMaterial3d(wood.0.clone()),
@@ -105,8 +119,22 @@ fn spawn(mut commands: Commands, wood: Res<Wood>, mut meshes: ResMut<Assets<Mesh
         GlobalZIndex(7),
         Visibility::Hidden,
         Clickable,
+        // Next to the page.
+        Button::Close,
         Paper,
     ));
+    commands.spawn((style.corner(5, Icon::Log), Name::new("quests"), Button::Book)).with_children(|b| {
+        let dot = Node {
+            position_type: PositionType::Absolute,
+            right: Val::Px(1.0),
+            top: Val::Px(1.0),
+            width: Val::Px(9.0),
+            height: Val::Px(9.0),
+            border_radius: BorderRadius::MAX,
+            ..default()
+        };
+        b.spawn((dot, BackgroundColor(GOLD), Visibility::Hidden, Dot));
+    });
 }
 
 /// Finds bottles and places, and notices finished tasks.
@@ -119,6 +147,7 @@ fn tell(
     mut tale: ResMut<Tale>,
     mut console: ResMut<Console>,
     mut sounds: ResMut<Sounds>,
+    mut bag: ResMut<Bag>,
     mut cursor: Single<&mut CursorOptions, With<PrimaryWindow>>,
     mut known: Local<Option<Story>>,
 ) {
@@ -130,20 +159,28 @@ fn tell(
     if world != 0 {
         tale.deeds.push(Deed::Entered(world));
     }
+    let mut news = Vec::new();
     for deed in std::mem::take(&mut tale.deeds) {
         if tale.story.deed(deed) {
-            sounds.play(Sound::LevelUp);
-            let next = tale.story.bottle().is_some();
-            let more = if next { "Am Ufer glitzert etwas." } else { "Fortsetzung folgt." };
-            console.say(format!("Aufgabe geschafft! {more}"));
+            news.push(format!("Geschafft: {}.", LETTERS[tale.story.found - 1].name()));
         }
+        for side in tale.story.side_deed(deed) {
+            news.push(format!("Geschafft: {}.", side.title));
+            if let Some((item, n)) = side.reward {
+                bag.items.add(item, n);
+                news.push(format!("Dafür gibt es {n} x {}.", item.name()));
+            }
+        }
+    }
+    if !news.is_empty() {
+        sounds.play(Sound::LevelUp);
     }
     if clock.dt > 0.0 && world == 0 && player.mode != Mode::Fly && !settings.orbit_view {
         let [x, _, z] = player.body.pos;
         let near = |[px, pz]: [f32; 2]| (px - x).hypot(pz - z) < REACH;
         // The places are known from the last frame.
         if *known == Some(tale.story) {
-            for quest in tale.quests.iter().filter(|q| q.place.is_some_and(near)) {
+            for quest in tale.quests.iter().filter(|q| !q.done && q.place.is_some_and(near)) {
                 match quest.goal {
                     Goal::Bottle => {
                         let n = tale.story.found;
@@ -155,19 +192,33 @@ fn tell(
                     }
                     Goal::House => {
                         tale.story.visited = true;
-                        console.say("Hier hat jemand gewohnt. Das Bett ist noch gemacht.".into());
+                        news.push("Hier hat jemand gewohnt. Das Bett ist noch gemacht.".into());
                     }
                     // He speaks for himself.
-                    Goal::Ferryman | Goal::Task => {}
+                    Goal::Ferryman | Goal::Task(_) | Goal::Side(_) => {}
                 }
             }
         }
     }
     if *known != Some(tale.story) {
-        *known = Some(tale.story);
         // The places are the same in all worlds, but the ground is that of home.
         let home = bricks_world::Generator::new(blocks.0.generator.seed, 0);
-        tale.quests = tale.story.quests(&home);
+        let quests = tale.story.quests(&home);
+        // New ones wait in the log book until the player wants them.
+        let old = std::mem::replace(&mut tale.quests, quests);
+        let mut new =
+            tale.quests.iter().filter(|q| !q.done && !old.iter().any(|o| !o.done && o.goal == q.goal));
+        if let Some(quest) = new.next().filter(|_| known.is_some()) {
+            tale.fresh = true;
+            news.push(format!("Neu im Logbuch: {}", quest.title));
+        }
+        if tale.quest().is_none() {
+            tale.story.active = None;
+        }
+        *known = Some(tale.story);
+    }
+    if !news.is_empty() {
+        console.say(news.join(" "));
     }
 }
 
@@ -205,21 +256,38 @@ fn pages(
     mut cursor: Single<&mut CursorOptions, With<PrimaryWindow>>,
     mut tale: ResMut<Tale>,
     mut voice: ResMut<Voice>,
-    mut shown: Local<Option<(Page, String)>>,
+    mut dot: Single<&mut Visibility, (With<Dot>, Without<Paper>)>,
+    mut shown: Local<Option<(Page, [Option<Goal>; 2])>>,
 ) {
     let pressed = click.0.and_then(|e| buttons.get(e).ok().copied());
     let close = keys.just_pressed(KeyCode::Escape) && tale.open();
     if close || matches!(pressed, Some(Button::Close)) {
-        tale.turn_to(None, &mut cursor);
-    } else if keys.just_pressed(KeyCode::KeyJ) || matches!(pressed, Some(Button::List)) {
-        let page = if tale.open() { None } else { Some(Page::List) };
+        let back = matches!(tale.page, Some(Page::Letter(_))) && tale.from_book;
+        tale.turn_to(back.then_some(Page::Book(false)), &mut cursor);
+    } else if keys.just_pressed(KeyCode::KeyJ) || matches!(pressed, Some(Button::Book)) {
+        let page = if tale.open() { None } else { Some(Page::Book(false)) };
+        let open = |q: &&Quest| !q.done;
+        tale.picked = tale.story.active.or(tale.quests.iter().find(open).map(|q| q.goal));
+        tale.fresh = false;
         tale.turn_to(page, &mut cursor);
-    } else if let Some(Button::Letter(n)) = pressed {
-        tale.turn_to(Some(Page::Letter(n)), &mut cursor);
-    } else if let Some(Button::Quest(i)) = pressed {
-        tale.chosen = tale.quests.get(i).map(|q| q.title.clone()).unwrap_or_default();
     }
-    let now = tale.page.map(|p| (p, tale.quest().map(|q| q.title.clone()).unwrap_or_default()));
+    match pressed {
+        Some(Button::Letter(n)) => tale.turn_to(Some(Page::Letter(n)), &mut cursor),
+        Some(Button::Quest(goal)) => tale.picked = Some(goal),
+        Some(Button::Follow(goal)) => {
+            tale.story.active = Some(goal).filter(|g| tale.story.active != Some(*g));
+        }
+        Some(Button::Done(only)) => tale.page = Some(Page::Book(only)),
+        _ => {}
+    }
+    // A letter that was just fished out does not belong to the book.
+    tale.from_book = match tale.page {
+        Some(Page::Book(_)) => true,
+        Some(Page::Letter(_)) => tale.from_book,
+        None => false,
+    };
+    dot.set_if_neq(if tale.fresh { Visibility::Inherited } else { Visibility::Hidden });
+    let now = tale.page.map(|p| (p, [tale.picked, tale.story.active]));
     if *shown == now {
         return;
     }
@@ -233,7 +301,7 @@ fn pages(
     *visible = if now.is_some() { Visibility::Inherited } else { Visibility::Hidden };
     commands.entity(paper).despawn_children().with_children(|root| match tale.page {
         Some(Page::Letter(n)) => draw_letter(root, n, &style, settings.test),
-        Some(Page::List) => draw_list(root, &tale),
+        Some(Page::Book(only_done)) => draw_book(root, &tale, only_done, &style),
         None => {}
     });
     *shown = now;
@@ -252,17 +320,20 @@ fn unroll(clock: Res<SimClock>, mut letters: Query<(&mut Unroll, &mut UiTransfor
     }
 }
 
+const BROWN: Color = Color::srgb(0.17, 0.09, 0.05);
+const RUST: Color = Color::srgb(0.55, 0.08, 0.05);
+
+fn written(style: &Style, text: impl Into<String>, size: f32, color: Color) -> impl Bundle {
+    let font = TextFont {
+        font: style.hand.clone().into(),
+        weight: FontWeight(600),
+        ..TextFont::from_font_size(size)
+    };
+    (Text::new(text), font, TextColor(color))
+}
+
 fn draw_letter(root: &mut ChildSpawnerCommands, n: usize, style: &Style, test: bool) {
     let letter = &LETTERS[n];
-    let ink = Color::srgb(0.17, 0.09, 0.05);
-    let written = |text: String, size: f32, color: Color| {
-        let font = TextFont {
-            font: style.hand.clone().into(),
-            weight: FontWeight(600),
-            ..TextFont::from_font_size(size)
-        };
-        (Text::new(text), font, TextColor(color))
-    };
     root.spawn((
         Node {
             width: Val::Vw(78.0),
@@ -280,8 +351,8 @@ fn draw_letter(root: &mut ChildSpawnerCommands, n: usize, style: &Style, test: b
         Button::Close,
     ))
     .with_children(|p| {
-        p.spawn(written(letter.title.into(), 30.0, ink));
-        p.spawn(written(text(letter.id), 22.0, ink));
+        p.spawn(written(style, letter.title, 30.0, BROWN));
+        p.spawn(written(style, text(letter.id), 22.0, BROWN));
         p.spawn(Node {
             justify_content: JustifyContent::SpaceBetween,
             align_items: AlignItems::Center,
@@ -289,7 +360,7 @@ fn draw_letter(root: &mut ChildSpawnerCommands, n: usize, style: &Style, test: b
             ..default()
         })
         .with_children(|line| {
-            line.spawn(written(format!("Aufgabe: {}", letter.task), 22.0, Color::srgb(0.5, 0.1, 0.06)));
+            line.spawn(written(style, format!("Aufgabe: {}", letter.task), 22.0, RUST));
             let size = Val::Px(54.0);
             line.spawn((
                 Node { width: size, height: size, flex_shrink: 0.0, ..default() },
@@ -302,44 +373,143 @@ fn draw_letter(root: &mut ChildSpawnerCommands, n: usize, style: &Style, test: b
     });
 }
 
-fn draw_list(root: &mut ChildSpawnerCommands, tale: &Tale) {
-    let button = |p: &mut ChildSpawnerCommands, text: &str, name: String, chosen: bool, action: Button| {
-        let mut b = p.spawn((pill(false), Name::new(name), action));
-        if chosen {
-            b.insert((BorderColor::all(GOLD), BackgroundColor(GOLD.with_alpha(0.14))));
-        }
-        b.with_children(|b| {
-            b.spawn(label(text, 15.0, if chosen { GOLD } else { TEXT }));
-        });
-    };
-    let sheet = Node {
-        width: Val::Vw(66.0),
-        max_width: Val::Px(620.0),
-        flex_direction: FlexDirection::Column,
-        row_gap: Val::Px(8.0),
-        padding: UiRect::all(Val::Px(18.0)),
+/// How many finished quests are listed below the open ones.
+const FEW: usize = 3;
+
+fn draw_book(root: &mut ChildSpawnerCommands, tale: &Tale, only_done: bool, style: &Style) {
+    let active = tale.quest().map(|q| q.goal);
+    let picked = tale.quests.iter().find(|q| Some(q.goal) == tale.picked);
+    let book = Node {
+        width: Val::Vw(88.0),
+        max_width: Val::Px(860.0),
+        height: Val::Vh(93.0),
+        max_height: Val::Px(470.0),
         ..default()
     };
-    root.spawn(panel(sheet)).with_children(|p| {
-        p.spawn(label("Aufgaben", 20.0, TEXT));
-        for (i, quest) in tale.quests.iter().enumerate() {
-            button(p, &quest.title, format!("quest{i}"), tale.quest() == Some(quest), Button::Quest(i));
-        }
-        if tale.quests.is_empty() {
-            p.spawn(label("Alles erledigt. Fortsetzung folgt.", 14.0, DIM));
-        }
-        if tale.story.found > 0 {
-            p.spawn(label("Briefe von Fiete Kiesel", 15.0, DIM));
-        }
-        let gap = Val::Px(6.0);
-        p.spawn(Node { flex_wrap: FlexWrap::Wrap, column_gap: gap, row_gap: gap, ..default() })
-            .with_children(|row| {
-                for (n, letter) in LETTERS.iter().enumerate().take(tale.story.found) {
-                    button(row, letter.title, format!("letter{n}"), false, Button::Letter(n));
+    let page = |left: bool| Node {
+        width: Val::Percent(50.0),
+        flex_direction: FlexDirection::Column,
+        row_gap: Val::Px(1.0),
+        padding: UiRect {
+            left: Val::Px(if left { 34.0 } else { 30.0 }),
+            right: Val::Px(if left { 26.0 } else { 50.0 }),
+            top: Val::Px(26.0),
+            bottom: Val::Px(26.0),
+        },
+        ..default()
+    };
+    let heading = |p: &mut ChildSpawnerCommands, name: &str| {
+        let gap = Node { margin: UiRect::top(Val::Px(5.0)), ..default() };
+        p.spawn((written(style, name, 18.0, BROWN.with_alpha(0.9)), gap));
+    };
+    let line = |p: &mut ChildSpawnerCommands, quest: &Quest| {
+        let row = Node {
+            padding: UiRect::axes(Val::Px(8.0), Val::Px(if quest.done { 1.0 } else { 2.0 })),
+            margin: UiRect::horizontal(Val::Px(-8.0)),
+            column_gap: Val::Px(9.0),
+            align_items: AlignItems::Center,
+            border_radius: BorderRadius::all(Val::Px(6.0)),
+            ..default()
+        };
+        let back = if picked == Some(quest) { RUST.with_alpha(0.28) } else { Color::NONE };
+        let name = Name::new(format!("quest:{}", quest.goal.id()));
+        p.spawn((row, BackgroundColor(back), Clickable, name, Button::Quest(quest.goal))).with_children(
+            |r| {
+                if quest.done {
+                    r.spawn((written(style, &quest.title, 19.0, BROWN.with_alpha(0.82)), Strikethrough));
+                    return;
+                }
+                let on = active == Some(quest.goal);
+                r.spawn((
+                    Node {
+                        width: Val::Px(14.0),
+                        height: Val::Px(14.0),
+                        border: UiRect::all(Val::Px(2.0)),
+                        border_radius: BorderRadius::MAX,
+                        ..default()
+                    },
+                    BorderColor::all(if on { RUST } else { BROWN.with_alpha(0.75) }),
+                    BackgroundColor(if on { RUST } else { Color::NONE }),
+                ));
+                r.spawn(written(style, &quest.title, 23.0, BROWN));
+            },
+        );
+    };
+    let button = |p: &mut ChildSpawnerCommands, text: &str, filled: bool, name: &str, action: Button| {
+        p.spawn((
+            Node {
+                padding: UiRect::axes(Val::Px(17.0), Val::Px(5.0)),
+                border: UiRect::all(Val::Px(2.0)),
+                border_radius: BorderRadius::MAX,
+                ..default()
+            },
+            BorderColor::all(RUST),
+            BackgroundColor(if filled { RUST } else { Color::NONE }),
+            Clickable,
+            Name::new(name.to_owned()),
+            action,
+        ))
+        .with_children(|b| {
+            let color = if filled { Color::srgb(0.97, 0.91, 0.78) } else { RUST };
+            b.spawn(written(style, text, 21.0, color));
+        });
+    };
+    // Taps on the book do not close it.
+    root.spawn((book, style.icon(Icon::Book, active.is_some()), Clickable)).with_children(|book| {
+        book.spawn(page(true)).with_children(|p| {
+            p.spawn(written(style, if only_done { "Erledigt" } else { "Logbuch" }, 30.0, BROWN));
+            if !only_done {
+                for (name, side) in [("Fietes Spur", false), ("Am Wegesrand", true)] {
+                    let mut open = tale.quests.iter().filter(|q| !q.done && q.is_side() == side).peekable();
+                    if open.peek().is_some() {
+                        heading(p, name);
+                        open.for_each(|q| line(p, q));
+                    }
+                }
+                if tale.quests.iter().all(|q| q.done) {
+                    p.spawn(written(style, "Alles erledigt. Fortsetzung folgt.", 21.0, BROWN));
+                }
+            }
+            // The latest first.
+            let done: Vec<_> = tale.quests.iter().rev().filter(|q| q.done).collect();
+            if !only_done && !done.is_empty() {
+                heading(p, "Erledigt");
+            }
+            done.iter().take(if only_done { usize::MAX } else { FEW }).for_each(|q| line(p, q));
+            if only_done || done.len() > FEW {
+                let text = if only_done { "Zurück".into() } else { format!("Alle {} ansehen", done.len()) };
+                p.spawn((
+                    written(style, text, 19.0, RUST),
+                    Node { margin: UiRect::top(Val::Px(3.0)), ..default() },
+                    Clickable,
+                    Name::new("done"),
+                    Button::Done(!only_done),
+                ));
+            }
+        });
+        book.spawn(page(false)).with_children(|p| {
+            let Some(quest) = picked else { return };
+            p.spawn(written(style, &quest.title, 28.0, BROWN));
+            let kind = if quest.is_side() { "Am Wegesrand" } else { "Fietes Spur" };
+            let kind = if quest.done { format!("{kind}  ·  erledigt") } else { kind.into() };
+            p.spawn(written(style, kind, 18.0, BROWN.with_alpha(0.9)));
+            let words = Node { margin: UiRect::vertical(Val::Px(8.0)), flex_grow: 1.0, ..default() };
+            p.spawn((written(style, &quest.text, 22.0, BROWN), words));
+            p.spawn(Node { column_gap: Val::Px(9.0), ..default() }).with_children(|row| {
+                if !quest.done {
+                    let on = active == Some(quest.goal);
+                    let text = match (quest.place.is_some(), on) {
+                        (true, true) => "Weg wird gezeigt",
+                        (true, false) => "Weg zeigen",
+                        (false, true) => "Ist angeheftet",
+                        (false, false) => "Anheften",
+                    };
+                    button(row, text, on, "follow", Button::Follow(quest.goal));
+                }
+                if let Some(n) = quest.letter {
+                    button(row, "Brief lesen", false, "letter", Button::Letter(n));
                 }
             });
-        p.spawn((pill(true), Name::new("close"), Button::Close)).with_children(|b| {
-            b.spawn(label("Fertig", 15.0, INK));
         });
     });
 }
