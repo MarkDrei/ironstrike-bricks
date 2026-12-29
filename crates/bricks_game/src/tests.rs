@@ -289,7 +289,7 @@ fn crafts_in_the_bag_and_at_the_workbench() {
     };
     g.command("set story 6");
     g.command("give wood 6");
-    g.tip(KeyCode::KeyI);
+    g.tip(KeyCode::KeyE);
     assert!(g.get::<Bag>().open);
     (0..5).for_each(|_| make(&mut g, "planks"));
     assert_eq!((g.count("planks"), g.count("wood")), (20, 1));
@@ -302,7 +302,7 @@ fn crafts_in_the_bag_and_at_the_workbench() {
     g.press(&format!("slot{}", slot.unwrap()));
     g.press("slot0");
     assert_eq!(g.get::<Bag>().items.slots[0].map(|(i, _)| i.id()), Some("workbench"), "moved");
-    g.tip(KeyCode::KeyI);
+    g.tip(KeyCode::KeyE);
     g.tip(KeyCode::Digit1);
     g.tap(0.5, 0.7);
     assert_eq!((g.get::<Mining>().placed, g.count("workbench"), g.get::<Bag>().open), (1, 0, false));
@@ -455,9 +455,9 @@ fn swims_rows_and_changes_worlds() {
     g.hold(KeyCode::KeyW, 45);
     let there = g.feet();
     assert!(there.distance(start) > 2.0, "rows {}", there.distance(start));
-    g.tip(KeyCode::KeyE);
+    g.tip(KeyCode::KeyX);
     assert!(g.world() == 1 && g.get::<Player>().mode == Mode::Boat && g.feet().distance(there) < 1.0);
-    g.tip(KeyCode::KeyQ);
+    g.tip(KeyCode::KeyZ);
     assert_eq!(g.world(), 0);
     g.tip(KeyCode::KeyB);
     assert_eq!(g.get::<Player>().mode, Mode::Walk);
@@ -467,10 +467,10 @@ fn swims_rows_and_changes_worlds() {
 fn letters_are_found_read_and_teach() {
     let mut g = Game::new("");
     let known = |g: &mut Game| {
-        g.tip(KeyCode::KeyI);
+        g.tip(KeyCode::KeyE);
         g.steps(1);
         let n = g.buttons().iter().filter(|(name, _)| name.starts_with("recipe:")).count();
-        g.tip(KeyCode::KeyI);
+        g.tip(KeyCode::KeyE);
         n
     };
     assert_eq!(known(&mut g), 3, "only planks, sticks and the hammer");
@@ -854,4 +854,85 @@ fn a_saved_game_goes_on() {
     assert!(g.get::<Blocks>().0.edits == edits && !edits.is_empty());
     let file = std::env::current_exe().unwrap().with_file_name("welt-4711.txt");
     std::fs::remove_file(file).unwrap();
+}
+
+/// Types text like on a keyboard, letters that are keys of the game too.
+fn type_name(g: &mut Game, name: &str) {
+    for c in name.chars() {
+        let key = if c == 'P' { KeyCode::KeyP } else { KeyCode::F24 };
+        let c = c.to_string();
+        g.send_key(key, Key::Character(c.as_str().into()), Some(&c), ButtonState::Pressed);
+        g.steps(1);
+        g.send_key(key, Key::Character(c.as_str().into()), None, ButtonState::Released);
+    }
+    g.steps(1);
+}
+
+#[test]
+fn worlds_have_names_and_can_be_changed() {
+    let query = "save&seed=4713";
+    let mut g = Game::new(query);
+    g.command("give stone 7");
+    let enter = |g: &mut Game| {
+        g.send_key(KeyCode::Enter, Key::Enter, None, ButtonState::Pressed);
+        g.steps(3);
+    };
+    let list = |g: &mut Game| {
+        g.tip(KeyCode::KeyP);
+        g.press("worlds");
+        g.steps(2);
+    };
+    list(&mut g);
+    g.press("rename:welt-4713");
+    g.steps(2);
+    for _ in 0..30 {
+        g.send_key(KeyCode::Backspace, Key::Backspace, None, ButtonState::Pressed);
+    }
+    type_name(&mut g, "Pier/7");
+    enter(&mut g);
+    assert_eq!(g.get::<SaveState>().name, "Pier/7", "neither pause nor console took the keys");
+    g.press("new");
+    g.steps(2);
+    type_name(&mut g, "b");
+    enter(&mut g);
+
+    let mut g = Game::new(query);
+    let new = g.get::<SaveState>().slot.clone();
+    assert!(new.starts_with("welt-n") && g.get::<SaveState>().name.ends_with('b'), "{new}");
+    assert!(g.count("stone") == 0 && g.get::<Tale>().quest().is_some(), "a game from the beginning");
+    list(&mut g);
+    g.press("play:welt-4713");
+    g.steps(2);
+    let g = Game::new(query);
+    assert_eq!((g.get::<SaveState>().slot.as_str(), g.count("stone")), ("welt-4713", 7));
+    for name in ["welt-4713", "aktuell-4713", &new] {
+        std::fs::remove_file(std::env::current_exe().unwrap().with_file_name(format!("{name}.txt"))).unwrap();
+    }
+}
+
+#[test]
+fn menus_stop_the_game_and_close_with_a_tap_beside_them() {
+    let mut g = Game::new("menu");
+    // Opened by the parameter, which shows the buttons.
+    g.tip(KeyCode::KeyG);
+    let hours = |g: &Game| g.get::<DayTime>().hours;
+    for button in ["bag", "quests", "gfx"] {
+        let open =
+            |g: &Game| g.get::<Bag>().open || g.get::<Tale>().open() || g.get::<crate::gfx::Graphics>().open;
+        if button == "gfx" {
+            g.tip(KeyCode::KeyG);
+        } else {
+            g.press(button);
+        }
+        g.steps(3);
+        let before = hours(&g);
+        g.steps(20);
+        assert!(open(&g) && hours(&g) == before, "{button}: time stands still");
+        g.tap(0.5, 0.45);
+        g.steps(1);
+        assert!(open(&g), "{button}: a tap on it");
+        g.tap(0.01, 0.6);
+        g.steps(5);
+        assert!(!open(&g) && hours(&g) > before, "{button}: goes on");
+    }
 }

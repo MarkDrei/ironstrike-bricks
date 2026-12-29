@@ -30,7 +30,7 @@ const SCALES: [f32; 3] = [1.0, 0.75, 0.5];
 pub struct Graphics {
     /// Chosen level per row of `ROWS`, 0 = best.
     pub levels: [usize; ROWS.len()],
-    open: bool,
+    pub open: bool,
 }
 
 impl Graphics {
@@ -118,6 +118,9 @@ fn spawn(mut commands: Commands, settings: Res<Settings>, style: Res<Style>) {
             },
             GlobalZIndex(10),
             Visibility::Hidden,
+            // Next to the panel.
+            Clickable,
+            MenuButton,
             Menu,
         ))
         .with_children(|root| {

@@ -137,7 +137,8 @@ pub fn keyboard_mouse(
     controls.fast |= keys.pressed(KeyCode::ControlLeft);
     controls.toggle_fly |= keys.just_pressed(KeyCode::KeyF);
     controls.boat |= keys.just_pressed(KeyCode::KeyB);
-    controls.travel += keys.just_pressed(KeyCode::KeyE) as i32 - keys.just_pressed(KeyCode::KeyQ) as i32;
+    // Neighbours on every keyboard: X and, left of it, Y on German ones.
+    controls.travel += keys.just_pressed(KeyCode::KeyX) as i32 - keys.just_pressed(KeyCode::KeyZ) as i32;
 
     // Touch devices also send emulated mouse events: ignore the mouse there.
     if touch.seen || settings.orbit_view {

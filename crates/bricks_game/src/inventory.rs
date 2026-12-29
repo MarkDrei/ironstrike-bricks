@@ -103,6 +103,8 @@ fn spawn(mut commands: Commands, settings: Res<Settings>, style: Res<Style>) {
         GlobalZIndex(6),
         Visibility::Hidden,
         Clickable,
+        // Next to the panels.
+        Button::Toggle,
         Menu,
     ));
 }
@@ -145,8 +147,8 @@ fn menu(
     mut shown: Local<Option<View>>,
 ) {
     let pressed = click.0.and_then(|e| buttons.get(e).ok().copied());
-    let toggle =
-        keys.any_just_pressed([KeyCode::KeyI, KeyCode::Tab]) || matches!(pressed, Some(Button::Toggle));
+    let toggle = keys.any_just_pressed([KeyCode::KeyE, KeyCode::KeyI, KeyCode::Tab])
+        || matches!(pressed, Some(Button::Toggle));
     if toggle || bag.open && keys.just_pressed(KeyCode::Escape) {
         let open = !bag.open;
         bag.set_open(open, &mut cursor);
@@ -206,7 +208,8 @@ fn column(width: f32) -> Node {
 }
 
 fn draw(root: &mut ChildSpawnerCommands, view: &View, icons: &Icons) {
-    root.spawn(Node { column_gap: Val::Px(8.0), align_items: AlignItems::Stretch, ..default() })
+    // Taps on the panels do not close the menu.
+    root.spawn((Node { column_gap: Val::Px(8.0), align_items: AlignItems::Stretch, ..default() }, Clickable))
         .with_children(|row| {
             row.spawn(panel(column(21.0))).with_children(|c| draw_skills(c, view));
             row.spawn(panel(column(44.0))).with_children(|c| draw_bag(c, view, icons));

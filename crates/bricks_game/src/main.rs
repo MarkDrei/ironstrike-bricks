@@ -39,6 +39,7 @@ mod touch;
 mod ui;
 mod voice;
 mod world;
+mod worlds;
 
 use bevy::camera::Hdr;
 use bevy::pbr::DistanceFog;
@@ -97,7 +98,7 @@ fn game(settings: Settings, engine: impl PluginGroup) -> App {
             hud::HudPlugin,
             save::SavePlugin,
             console::ConsolePlugin,
-            pause::PausePlugin,
+            (pause::PausePlugin, worlds::WorldsPlugin),
         ))
         .add_systems(Startup, spawn_camera);
     app
