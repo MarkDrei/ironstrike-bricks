@@ -85,6 +85,9 @@ pub fn build() -> (Parts, Blocks) {
     blocks.push(([15, G, -4], Block::Workbench));
 
     villa(&mut wood, &mut blocks);
+    stone_house(&mut wood, &mut blocks);
+    half_timbered(&mut wood, &mut blocks);
+    cave(&mut wood, &mut blocks);
 
     // Round towers: with a pointed roof, and to look out from.
     wood.all(tower([42, G, -4], 3, 3));
@@ -136,6 +139,67 @@ fn villa(s: &mut Site, blocks: &mut Blocks) {
     s.all(crate::parts::roof([(24, 32), (-8, -2)], G + 2 * STOREY));
     blocks.extend([([31, up, -8], Block::BedHead), ([31, up, -7], Block::BedFoot)]);
     torches(blocks, &[[25, G + 2, -2], [28, G + 2, -2], [24, G + 2, -5], [31, up + 1, -5]]);
+}
+
+/// Walls of blocks from .. to, one metre thick.
+fn stones(blocks: &mut Blocks, [x0, x1]: [i32; 2], [z0, z1]: [i32; 2], free: impl Fn([i32; 3]) -> bool) {
+    for (x, z) in (x0..x1).flat_map(|x| (z0..z1).map(move |z| (x, z))) {
+        let sides = [x == x0 || x == x1 - 1, z == z0 || z == z1 - 1];
+        for at in (G..G + 3).map(|y| [x, y, z]).filter(|at| sides.contains(&true) && !free(*at)) {
+            blocks.push((at, if sides == [true; 2] { Block::Wood } else { Block::Stone }));
+        }
+    }
+}
+
+/// All of blocks but its door.
+fn stone_house(s: &mut Site, blocks: &mut Blocks) {
+    stones(blocks, [0, 7], [-18, -11], |[x, _, z]| z == -12 && (2..4).contains(&x));
+    for i in 0..49 {
+        blocks.push(([i % 7, G + 3, i / 7 - 18], Block::Planks));
+    }
+    s.put([2, G, -11], Layer::EdgeX, Kind::Door, 0);
+    blocks.extend([([5, G, -17], Block::BedHead), ([5, G, -16], Block::BedFoot)]);
+    torches(blocks, &[[1, G + 1, -17], [1, G + 1, -11], [4, G + 1, -11]]);
+}
+
+/// Stones below, boards above.
+fn half_timbered(s: &mut Site, blocks: &mut Blocks) {
+    let (x, z, up) = ([10, 18], [-18, -10], G + STOREY);
+    stones(blocks, x, z, |[x, _, z]| z == -11 && (14..16).contains(&x));
+    s.put([14, G, -10], Layer::EdgeX, Kind::Door, 0);
+    s.put([12, G, -16], Layer::Room, Kind::Stairs, 3);
+    s.floor(x, z, up);
+    // The way up.
+    for x in [12, 14] {
+        s.parts.0.remove(&Slot { at: [x, up, -16], layer: Layer::Flat });
+        s.put([x, up, -14], Layer::EdgeX, Kind::Railing, 0);
+    }
+    s.put([12, up, -16], Layer::EdgeZ, Kind::Railing, 0);
+    s.around(x, z, up, |i| if i % 3 == 0 { Kind::Wall } else { Kind::Window });
+    s.all(crate::parts::roof([(10, 18), (-18, -10)], up + STOREY));
+    blocks.extend([([10, up, -12], Block::BedHead), ([10, up, -11], Block::BedFoot)]);
+    torches(blocks, &[[13, G + 1, -10], [16, G + 1, -10], [11, G + 1, -12], [17, up + 1, -14]]);
+}
+
+/// A home in a hill.
+fn cave(s: &mut Site, blocks: &mut Blocks) {
+    let far = |c: [f32; 3], r: [f32; 3], at: [i32; 3]| {
+        (0..3).map(|i| ((at[i] as f32 + 0.5 - c[i]) / r[i]).powi(2)).sum::<f32>()
+    };
+    let hill = |at| far([10.0, G as f32, -33.0], [11.0, 7.0, 8.5], at) < 1.0;
+    let hollow = |at: [i32; 3]| {
+        far([10.0, G as f32, -33.0], [5.0, 4.5, 4.0], at) < 1.0
+            || (9..11).contains(&at[0]) && at[1] < G + 3 && at[2] > -33
+    };
+    for at in (0..24 * 20 * 8).map(|i| [i % 24 - 2, G + i / 480, i / 24 % 20 - 43]) {
+        if hill(at) && !hollow(at) {
+            let grass = !hill([at[0], at[1] + 1, at[2]]);
+            blocks.push((at, if grass { Block::Grass } else { Block::Stone }));
+        }
+    }
+    s.put([9, G, -26], Layer::EdgeX, Kind::Door, 0);
+    blocks.extend([([8, G, -36], Block::BedHead), ([8, G, -35], Block::BedFoot)]);
+    torches(blocks, &[[12, G, -35], [7, G, -32]]);
 }
 
 /// White walls, blue pointed roofs: a keep with towers of many heights behind a court.

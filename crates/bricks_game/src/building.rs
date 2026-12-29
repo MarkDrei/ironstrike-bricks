@@ -274,7 +274,7 @@ fn inspect(
     player: Res<Player>,
     mut building: ResMut<Building>,
     camera: Single<&GlobalTransform, With<MainCamera>>,
-    mut last: Local<Option<(u64, i32, IVec3, Option<Slot>)>>,
+    mut last: Local<Option<(u64, i32, IVec3, Vec<[i32; 3]>)>>,
 ) {
     if bar.held(&bag) != Some(Item::Hammer) {
         *last = None;
@@ -283,11 +283,11 @@ fn inspect(
     let world = &blocks.0;
     let feet = player.body.pos;
     let (eye, dir) = (camera.translation().to_array(), camera.forward().to_array());
-    let seen = world.parts().hit(eye, dir, REACH).map(|h| h.slot);
-    let now = (world.changes, world.generator.world, Vec3::from(feet).floor().as_ivec3(), seen);
-    if *last != Some(now) {
+    let behind = world.behind(eye, dir);
+    let now = (world.changes, world.generator.world, Vec3::from(feet).floor().as_ivec3(), behind);
+    if last.as_ref() != Some(&now) {
+        building.home = world.home(feet, &now.3).map_or(String::new(), |h| h.text());
         *last = Some(now);
-        building.home = world.home(feet, seen).map_or(String::new(), |h| h.text());
     }
 }
 

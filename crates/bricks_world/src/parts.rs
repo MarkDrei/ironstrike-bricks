@@ -407,7 +407,7 @@ impl Parts {
     }
 
     /// Parts beside a point at any height; the map is sorted by x.
-    fn beside(&self, [x, _, z]: [f32; 3], reach: f32) -> impl Iterator<Item = (Slot, Part)> + '_ {
+    pub(crate) fn beside(&self, [x, _, z]: [f32; 3], reach: f32) -> impl Iterator<Item = (Slot, Part)> + '_ {
         let slot = |x: f32| Slot { at: [x.floor() as i32, i32::MIN, i32::MIN], layer: Layer::Flat };
         // Stairs reach two cells far.
         let wide = move |s: &Slot| (s.at[2] as f32 - z).abs() < reach + 5.0;
@@ -486,13 +486,6 @@ impl Parts {
             .filter(|(d, _)| *d < SAME_BUILDING)
             .min_by(|a, b| a.0.total_cmp(&b.0))
             .map(|(_, at)| at)
-    }
-
-    /// The cell with a floor or stairs in which these feet stand.
-    pub(crate) fn room_at(&self, feet @ [x, y, z]: [f32; 3]) -> Option<[i32; 3]> {
-        // On stairs one belongs to the storey below.
-        let at = self.cell([x, y - 1.2, z]);
-        (self.grid(feet).is_some() && self.within(at, [x, z]) == 2).then_some(at)
     }
 
     /// The cell around a point on the ground or on a floor.

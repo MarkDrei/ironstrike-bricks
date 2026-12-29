@@ -1,18 +1,26 @@
-//! Finds houses made of board parts: which cells belong to a room, whether it is closed all around,
-//! and whether somebody could live there. Later residents move in here.
+//! Finds rooms, no matter what closes them: blocks, rock, board parts or a mixture. Tells whether a
+//! room is closed all around and whether somebody could live there. Later residents move in here.
 
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet, VecDeque};
 
-use crate::parts::{Kind, Layer, Parts, STOREY, Slot, edge, moved};
-use crate::round::{RADIUS, centre, quarter};
+use crate::parts::{Kind, Layer, Part, Parts, REACH, STOREY, Slot, edge, moved, turned};
+use crate::physics::raycast;
+use crate::round::{RADIUS, centre, stairwell};
 use crate::{Block, World};
 
+/// One cubic metre.
 type Cell = [i32; 3];
 
 /// Square metres that a resident needs; the smallest house and one storey of a tower have them.
 const SPACE: f32 = 12.0;
-/// No room is larger; also stops the search on endless floors.
-const MOST_CELLS: usize = 500;
+/// No room is larger; also stops the search in endless caves.
+const MOST_CELLS: usize = 8000;
+/// Board parts this far away belong to the same house.
+const HOUSE: f32 = 48.0;
+/// Walls this far around a place without a roof still make it a room.
+const YARD: i32 = 12;
+/// Nothing is built above.
+const SKY: i32 = 170;
 
 /// What keeps residents away.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
@@ -43,8 +51,9 @@ impl Lack {
 /// All rooms that are connected by doors and stairs.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Home {
-    pub cells: BTreeSet<Cell>,
-    /// Square metres of floor.
+    /// Every free cubic metre.
+    pub cells: HashSet<Cell>,
+    /// Square metres of floor to stand on.
     pub area: f32,
     pub beds: usize,
     pub lights: usize,
@@ -65,105 +74,213 @@ impl Home {
     pub fn text(&self) -> String {
         let lacks = self.lacks.iter().map(|l| l.name()).collect::<Vec<_>>().join(", ");
         if !self.is_closed() {
-            return format!("Noch kein Haus, es fehlt: {lacks}");
+            return format!("Noch kein Zuhause, es fehlt: {lacks}");
         }
         let beds = if self.beds == 1 { "Bett" } else { "Betten" };
         let lights = if self.lights == 1 { "Licht" } else { "Lichter" };
         let state = if lacks.is_empty() { "bewohnbar".into() } else { format!("es fehlt: {lacks}") };
-        format!("Haus: {:.0} m², {} {beds}, {} {lights}, {state}", self.area, self.beds, self.lights)
+        format!("Zuhause: {:.0} m², {} {beds}, {} {lights}, {state}", self.area, self.beds, self.lights)
     }
 }
 
-/// What stands between two cells.
-enum Border {
-    Open,
+/// What board parts put between two neighbouring cells.
+#[derive(Clone, Copy, PartialEq)]
+enum Side {
     Shut,
     Door(Slot),
+    /// A hole in the floor that stairs lead through.
+    Stairs,
 }
 
 /// Cells without a door or stairs between them.
 #[derive(Default)]
 struct Room {
-    cells: BTreeSet<Cell>,
-    /// Doors, and the cells behind them.
-    doors: BTreeMap<Slot, Vec<Cell>>,
+    cells: HashSet<Cell>,
+    /// Doors, and the free cells behind them.
+    doors: BTreeMap<Slot, BTreeSet<Cell>>,
     /// Cells above and below that stairs lead to.
-    stairs: Vec<Cell>,
+    stairs: BTreeSet<Cell>,
     lacks: BTreeSet<Lack>,
 }
 
-fn up([x, y, z]: Cell, storeys: i32) -> Cell {
-    [x, y + storeys * STOREY, z]
+fn to([x, y, z]: Cell, axis: usize, by: i32) -> Cell {
+    let mut cell = [x, y, z];
+    cell[axis] += by;
+    cell
 }
 
-impl Parts {
-    fn border(&self, a: Cell, side: u8) -> Border {
-        let b = moved(a, side, 1);
-        let straight = edge(a, side);
-        let bent = [(a, b), (b, a)].into_iter().filter_map(|(at, other)| {
-            let slot = Slot { at, layer: Layer::Arc };
-            let c = centre(at, self.0.get(&slot)?.turn);
-            // Inside a tower the way around its centre is free.
-            (0..4).all(|u| quarter(c, u) != other).then_some(slot)
-        });
-        let mut found = Border::Open;
-        for slot in bent.chain([straight]) {
-            match self.0.get(&slot).map(|p| p.kind) {
-                Some(k) if k.is_door() => found = Border::Door(slot),
-                Some(k) if k.is_wall() || k.is_round_wall() => return Border::Shut,
-                _ => {}
-            }
+/// The world as the search sees it.
+struct Plan<'a> {
+    world: &'a World,
+    /// Between a cell and its lower neighbour on an axis.
+    sides: HashMap<(Cell, usize), Side>,
+    /// Cells taken by sloping roofs.
+    full: HashSet<Cell>,
+    covered: HashMap<Cell, bool>,
+}
+
+impl<'a> Plan<'a> {
+    fn new(world: &'a World, around: Cell) -> Self {
+        let mut plan = Self { world, sides: HashMap::new(), full: HashSet::new(), covered: HashMap::new() };
+        let parts = world.parts();
+        for (slot, part) in parts.beside(around.map(|v| v as f32), HOUSE) {
+            plan.add(parts, slot, part);
         }
-        found
+        plan
     }
 
-    /// A floor or roof above, however high the room is.
-    fn is_covered(&self, at: Cell) -> bool {
-        let [x, y, z] = at;
-        self.is_stairwell(up(at, 1))
-            || (y + STOREY..y + 30)
-                .any(|y| [Layer::Flat, Layer::Top].iter().any(|&l| self.get([x, y, z], l).is_some()))
+    fn add(&mut self, parts: &Parts, slot: Slot, part: Part) {
+        let square = |[x, y, z]: Cell| (0..4).map(move |i| [x + i % 2, y, z + i / 2]);
+        let [cx, _, cz] = centre(slot.at, part.turn);
+        let in_tower = |[x, _, z]: Cell| ((x - cx) as f32 + 0.5).hypot((z - cz) as f32 + 0.5) < RADIUS;
+        let side = if part.kind.is_door() { Side::Door(slot) } else { Side::Shut };
+        match part.kind {
+            Kind::Floor => self.sides.extend(square(slot.at).map(|c| ((c, 1), side))),
+            Kind::RoundFloor | Kind::Cone => {
+                self.sides.extend(square(slot.at).filter(|c| in_tower(*c)).map(|c| ((c, 1), side)));
+            }
+            Kind::Wall | Kind::Window | Kind::Door => self.wall(slot, 0..STOREY, side),
+            Kind::RoundWall | Kind::RoundWindow | Kind::RoundDoor => {
+                for cell in square(slot.at).filter(|c| in_tower(*c)) {
+                    for (axis, by) in [(0, 0), (0, 1), (2, 0), (2, 1)] {
+                        if !in_tower(to(cell, axis, by * 2 - 1)) {
+                            let low = to(cell, axis, by);
+                            self.sides.extend((0..STOREY).map(|h| ((to(low, 1, h), axis), side)));
+                        }
+                    }
+                }
+            }
+            Kind::Stairs | Kind::Spiral => {
+                let above: Vec<Cell> = if part.kind == Kind::Spiral {
+                    stairwell(slot, part.turn).collect()
+                } else {
+                    [0, 1].map(|k| to(moved(slot.at, part.turn, k), 1, STOREY)).into()
+                };
+                for cell in above.into_iter().filter(|c| parts.get(*c, Layer::Flat).is_none()) {
+                    self.sides.extend(square(cell).map(|c| ((c, 1), Side::Stairs)));
+                }
+            }
+            Kind::Roof | Kind::Ridge => {
+                for i in 0..4 {
+                    let (right, ahead) = ((i % 2) as f32, (i / 2) as f32);
+                    let high = if part.kind == Kind::Roof { ahead } else { 0.0 };
+                    let b = turned(
+                        slot.at,
+                        part.turn,
+                        [right, right + 1.0],
+                        [high, high + 1.0],
+                        [ahead, ahead + 1.0],
+                    );
+                    self.full.insert(b.min.map(|v| v.round() as i32));
+                }
+                for gable in parts.ends(slot, part) {
+                    self.wall(edge(slot.at, gable.side), -gable.below..2, Side::Shut);
+                }
+            }
+            Kind::Railing | Kind::Crenel | Kind::Turret => {}
+        }
     }
 
-    fn room(&self, start: Cell) -> Room {
+    fn wall(&mut self, slot: Slot, heights: std::ops::Range<i32>, side: Side) {
+        let (along, axis) = if slot.layer == Layer::EdgeX { (0, 2) } else { (2, 0) };
+        for h in heights {
+            self.sides.extend([0, 1].map(|i| ((to(to(slot.at, along, i), 1, h), axis), side)));
+        }
+    }
+
+    fn is_block(&self, [x, y, z]: Cell) -> bool {
+        self.world.block(x, y, z).is_none_or(|b| b.is_cube())
+    }
+
+    fn is_full(&self, cell: Cell) -> bool {
+        self.full.contains(&cell) || self.is_block(cell)
+    }
+
+    fn side(&self, cell: Cell, axis: usize, by: i32) -> Option<Side> {
+        self.sides.get(&(if by > 0 { to(cell, axis, 1) } else { cell }, axis)).copied()
+    }
+
+    fn is_shut(&self, cell: Cell, axis: usize, by: i32) -> bool {
+        self.side(cell, axis, by).is_some() || self.is_full(to(cell, axis, by))
+    }
+
+    /// Anything above, however high the room is.
+    fn is_covered(&mut self, cell: Cell) -> bool {
+        if let Some(&known) = self.covered.get(&cell) {
+            return known;
+        }
+        let covered = cell[1] < SKY && (self.is_shut(cell, 1, 1) || self.is_covered(to(cell, 1, 1)));
+        self.covered.insert(cell, covered);
+        covered
+    }
+
+    fn ground(&self, mut cell: Cell) -> Cell {
+        while !self.is_shut(cell, 1, -1) {
+            cell[1] -= 1;
+        }
+        cell
+    }
+
+    /// Walls on all four sides, higher than one block.
+    fn is_walled(&self, ground: Cell) -> bool {
+        let eye = to(ground, 1, 1);
+        [(0, 1), (0, -1), (2, 1), (2, -1)]
+            .into_iter()
+            .all(|(axis, by)| (0..YARD).any(|k| self.is_shut(to(eye, axis, k * by), axis, by)))
+    }
+
+    /// Everything that can be reached from a cell without passing doors and stairs.
+    fn room(&mut self, start: Cell) -> Room {
         let mut room = Room::default();
-        let mut todo = vec![start];
-        while let Some(at) = todo.pop() {
-            if !room.cells.insert(at) {
+        // Cells, and whether the way there led through a hole in the boards of the floor.
+        let mut todo = VecDeque::from([(start, false)]);
+        while let Some((mut cell, fell)) = todo.pop_front() {
+            if room.cells.contains(&cell) {
+                continue;
+            }
+            let gap = if fell { Lack::Floor } else { Lack::Wall };
+            let covered = self.is_covered(cell);
+            if !covered {
+                cell = self.ground(cell);
+                if !self.is_walled(cell) {
+                    room.lacks.insert(gap);
+                    continue;
+                }
+                room.lacks.insert(Lack::Roof);
+            }
+            if !room.cells.insert(cell) {
                 continue;
             }
             if room.cells.len() > MOST_CELLS {
-                room.lacks.insert(Lack::Wall);
+                room.lacks.insert(gap);
                 break;
             }
-            if !self.is_covered(at) {
-                room.lacks.insert(Lack::Roof);
-            }
-            if self.is_stairwell(at) {
-                room.stairs.push(up(at, -1));
-            }
-            if self.has_stairs(at) && self.is_stairwell(up(at, 1)) {
-                room.stairs.push(up(at, 1));
-            }
-            for side in 0..4 {
-                let next = moved(at, side, 1);
-                match self.border(at, side) {
-                    Border::Shut => {}
-                    Border::Door(slot) => room.doors.entry(slot).or_default().push(next),
-                    Border::Open => match self.indoors(next) {
-                        2 => todo.push(next),
-                        1 => _ = room.lacks.insert(Lack::Floor),
-                        _ => _ = room.lacks.insert(Lack::Wall),
-                    },
+            for (axis, by) in [(0, 1), (0, -1), (2, 1), (2, -1), (1, -1), (1, 1)] {
+                let next = to(cell, axis, by);
+                if self.is_full(next) || (axis, by, covered) == (1, 1, false) {
+                    continue;
+                }
+                match self.side(cell, axis, by) {
+                    Some(Side::Shut) => {}
+                    Some(Side::Door(slot)) => _ = room.doors.entry(slot).or_default().insert(next),
+                    Some(Side::Stairs) => _ = room.stairs.insert(next),
+                    None => {
+                        // A missing floor part is two metres wide.
+                        let boards = |k: i32| {
+                            [0, 2].iter().any(|&a| self.side(to(cell, a, k), 1, -1) == Some(Side::Shut))
+                        };
+                        let hole = (axis, by) == (1, -1) && [-2, -1, 1, 2].into_iter().any(boards);
+                        todo.push_back((next, fell || hole));
+                    }
                 }
             }
         }
         room
     }
 
-    /// The house around a cell that has a floor. Rooms behind doors and stairs belong to it when
-    /// they are closed themselves; terraces do not.
-    fn house_around(&self, start: Cell) -> Home {
+    /// The house around a cell. Rooms behind doors and stairs belong to it when they are closed
+    /// themselves; terraces do not.
+    fn house(&mut self, start: Cell) -> Home {
         let first = self.room(start);
         let mut home = Home { lacks: first.lacks.clone(), cells: first.cells.clone(), ..Default::default() };
         if home.is_closed() {
@@ -171,9 +288,8 @@ impl Parts {
             let mut doors = Vec::new();
             let mut todo = vec![first];
             while let Some(room) = todo.pop() {
-                let behind = room.doors.values().flatten().chain(&room.stairs);
-                for &cell in behind {
-                    if self.indoors(cell) == 2 && !seen.contains(&cell) {
+                for &cell in room.doors.values().flatten().chain(&room.stairs) {
+                    if !seen.contains(&cell) {
                         let next = self.room(cell);
                         seen.extend(&next.cells);
                         if next.lacks.is_empty() {
@@ -182,49 +298,29 @@ impl Parts {
                         }
                     }
                 }
-                doors.extend(room.doors.into_values().flatten());
+                doors.extend(room.doors);
             }
-            if doors.iter().all(|cell| home.cells.contains(cell)) {
+            // The opening is in the middle, so both metres behind it must be free.
+            let leads_out = |(slot, behind): &(Slot, BTreeSet<Cell>)| {
+                let free = |y| behind.iter().filter(|c| c[1] == y && !home.cells.contains(*c)).count() > 1;
+                free(slot.at[1]) && free(slot.at[1] + 1)
+            };
+            if !doors.iter().any(leads_out) {
                 home.lacks.insert(Lack::Door);
             }
         }
-        let floor = |at: &Cell| match self.get(*at, Layer::Flat).map(|p| p.kind) {
-            Some(Kind::RoundFloor) => std::f32::consts::PI,
-            Some(_) => 4.0,
-            None => 0.0,
-        };
-        home.area = home.cells.iter().map(floor).sum();
-        home
-    }
-
-    /// Cells on both sides of a part, as far as they are inside a building.
-    fn cells_beside(&self, slot: Slot) -> Vec<Cell> {
-        let beside = match slot.layer {
-            Layer::EdgeX => vec![slot.at, moved(slot.at, 0, 1)],
-            Layer::EdgeZ => vec![slot.at, moved(slot.at, 1, 1)],
-            Layer::Corner => (0..4).map(|u| quarter(slot.at, u)).collect(),
-            _ => vec![slot.at],
-        };
-        beside.into_iter().filter(|at| self.indoors(*at) == 2).collect()
-    }
-}
-
-impl World {
-    /// The house at these feet, or else the one that a part belongs to which is looked at.
-    pub fn home(&self, feet: [f32; 3], seen: Option<Slot>) -> Option<Home> {
-        let parts = self.parts();
-        let here = parts.room_at(feet);
-        let mut found: Option<Home> = None;
-        for cell in here.into_iter().chain(seen.into_iter().flat_map(|s| parts.cells_beside(s))) {
-            let home = parts.house_around(cell);
-            if home.is_closed() {
-                found = Some(home);
-                break;
+        for &cell @ [x, y, z] in &home.cells {
+            let block = self.world.block(x, y, z);
+            let floor = self.side(cell, 1, -1) == Some(Side::Shut) || self.is_block(to(cell, 1, -1));
+            if floor && block != Some(Block::Water) && home.cells.contains(&to(cell, 1, 1)) {
+                home.area += 1.0;
             }
-            found = found.or(Some(home));
+            match block {
+                Some(Block::BedHead) => home.beds += 1,
+                Some(Block::Torch | Block::Glowcap) => home.lights += 1,
+                _ => {}
+            }
         }
-        let mut home = found?;
-        (home.beds, home.lights) = self.furniture(&home.cells);
         // First the walls, then the rest.
         if home.is_closed() {
             let lacks = [
@@ -234,28 +330,65 @@ impl World {
             ];
             home.lacks.extend(lacks.into_iter().filter(|l| l.1).map(|l| l.0));
         }
-        Some(home)
+        home
     }
 
-    /// Beds and lights in these cells.
-    fn furniture(&self, cells: &BTreeSet<Cell>) -> (usize, usize) {
-        let (mut beds, mut lights) = (0, 0);
-        for &at in cells {
-            // A torch outside on a round wall hangs in the same cell.
-            let round = self.parts().get(at, Layer::Arc).map(|p| centre(at, p.turn));
-            let inside = |x: i32, z: i32| {
-                round.is_none_or(|[cx, _, cz]| ((x - cx) as f32 + 0.5).hypot((z - cz) as f32 + 0.5) < RADIUS)
+    /// The bare sky, trees and overhangs of a wood are no start of a house.
+    fn is_wild(&mut self, start: Cell) -> bool {
+        let leaves = |[x, y, z]: Cell| {
+            let above = (y + 1..SKY).filter_map(|y| self.world.block(x, y, z)).find(|b| b.is_cube());
+            above.is_none_or(|b| matches!(b, Block::Leaves | Block::Needles | Block::GloomLeaves))
+        };
+        self.side(self.ground(start), 1, -1).is_none() && leaves(start)
+    }
+}
+
+impl World {
+    /// Free cells behind the first wall that is looked at, of blocks or boards.
+    pub fn behind(&self, eye: [f32; 3], dir: [f32; 3]) -> Vec<Cell> {
+        let full = |x, y, z| self.block(x, y, z).is_none_or(|b| b.is_cube());
+        let on = |far: f32| -> [f32; 3] { std::array::from_fn(|i| eye[i] + dir[i] * far) };
+        let boards = self.parts().hit(eye, dir, REACH).map(|h| h.far);
+        let block =
+            raycast(eye, dir, REACH, full).and_then(|(c, _)| crate::parts::cell_distance(c, eye, dir));
+        let Some(wall) = boards.into_iter().chain(block).min_by(f32::total_cmp) else { return Vec::new() };
+        let mut cells: Vec<Cell> =
+            (1..10).map(|i| on(wall + i as f32 * 0.25).map(|v| v.floor() as i32)).collect();
+        cells.retain(|&[x, y, z]| !full(x, y, z));
+        cells.dedup();
+        cells
+    }
+
+    /// The house around these feet, or else the one that the cells of `behind` belong to.
+    pub fn home(&self, feet: [f32; 3], behind: &[Cell]) -> Option<Home> {
+        let here = [feet[0], feet[1] + 0.05, feet[2]].map(|v| v.floor() as i32);
+        let mut plan = Plan::new(self, here);
+        let here = [here, to(here, 1, 1)].into_iter().find(|c| !plan.is_full(*c));
+        let mut found: Option<Home> = None;
+        let mut seen: HashSet<Cell> = HashSet::new();
+        for start in here.into_iter().chain(behind.iter().copied()) {
+            if plan.is_full(start) || seen.contains(&start) {
+                continue;
+            }
+            let mut home = plan.house(start);
+            if home.is_closed() {
+                return Some(home);
+            }
+            seen.extend(&home.cells);
+            let boards = plan.side(plan.ground(start), 1, -1).is_some();
+            let hopeless = if Some(start) == here {
+                home.lacks.contains(&Lack::Wall) && plan.is_wild(start)
+            } else {
+                !boards
             };
-            for (dx, dy, dz) in (0..12).map(|i| (i % 2, i / 4, i / 2 % 2)) {
-                let [x, y, z] = [at[0] + dx, at[1] + dy, at[2] + dz];
-                match self.block(x, y, z).filter(|_| inside(x, z)) {
-                    Some(Block::BedHead) => beds += 1,
-                    Some(Block::Torch | Block::Glowcap) => lights += 1,
-                    _ => {}
+            if !hopeless && found.is_none() {
+                if !plan.is_covered(start) {
+                    home.lacks.insert(Lack::Roof);
                 }
+                found = Some(home);
             }
         }
-        (beds, lights)
+        found
     }
 }
 
@@ -269,7 +402,9 @@ mod tests {
 
     fn world(list: Vec<(Slot, Part)>) -> World {
         let mut w = World::new(Generator::new(1, SHOWCASE));
-        w.load([0, 0]);
+        for x in -1..2 {
+            (-1..2).for_each(|z| w.load([x, z]));
+        }
         w.parts_mut().build(&list);
         w
     }
@@ -282,30 +417,30 @@ mod tests {
     const FEET: [f32; 3] = [1.0, GROUND as f32 + 0.1, 1.0];
 
     fn lacks(w: &World) -> Vec<Lack> {
-        w.home(FEET, None).unwrap().lacks.into_iter().collect()
+        w.home(FEET, &[]).unwrap().lacks.into_iter().collect()
     }
 
     #[test]
     fn a_hut_becomes_livable() {
         let mut w = world(hut());
-        let home = w.home(FEET, None).unwrap();
-        assert_eq!((home.cells.len(), home.area), (4, 16.0));
+        let home = w.home(FEET, &[]).unwrap();
+        assert_eq!(home.area, 16.0);
         assert_eq!(lacks(&w), [Lack::Bed, Lack::Light]);
-        assert_eq!(home.text(), "Haus: 16 m², 0 Betten, 0 Lichter, es fehlt: Bett, Licht");
+        assert_eq!(home.text(), "Zuhause: 16 m², 0 Betten, 0 Lichter, es fehlt: Bett, Licht");
         w.set(0, GROUND, 0, Block::BedHead);
         w.set(0, GROUND, 1, Block::BedFoot);
         // Outside it does not count.
         w.set(4, GROUND + 1, 0, Block::Torch);
         assert_eq!(lacks(&w), [Lack::Light]);
         w.set(3, GROUND + 1, 0, Block::Torch);
-        let home = w.home(FEET, None).unwrap();
+        let home = w.home(FEET, &[]).unwrap();
         assert!(home.is_livable());
-        assert_eq!(home.text(), "Haus: 16 m², 1 Bett, 1 Licht, bewohnbar");
+        assert_eq!(home.text(), "Zuhause: 16 m², 1 Bett, 1 Licht, bewohnbar");
         // Seen from outside: the wall that is looked at. Beside the house is no house.
         let outside = [1.0, GROUND as f32, 9.0];
-        let wall = Slot { at: [0, GROUND, 4], layer: Layer::EdgeX };
-        assert_eq!(w.home(outside, Some(wall)), Some(home));
-        assert_eq!(w.home(outside, None), None);
+        let wall = w.behind([1.0, GROUND as f32 + 1.6, 9.0], [0.0, 0.0, -1.0]);
+        assert_eq!(w.home(outside, &wall), Some(home));
+        assert_eq!(w.home(outside, &[]), None);
     }
 
     #[test]
@@ -316,7 +451,6 @@ mod tests {
             lacks(&w)
         };
         assert_eq!(without(&|s, _| *s == Slot { at: [0, GROUND, 0], layer: Layer::EdgeX }), [Lack::Wall]);
-        assert_eq!(without(&|s, _| *s == Slot { at: [2, GROUND, 2], layer: Layer::Flat }), [Lack::Floor]);
         assert_eq!(without(&|s, _| s.layer == Layer::Top), [Lack::Roof]);
         let mut w = world(hut());
         w.parts_mut().0.values_mut().filter(|p| p.kind == Kind::Door).for_each(|p| p.kind = Kind::Wall);
@@ -332,18 +466,122 @@ mod tests {
         let mut list = house([0, GROUND, 0], [6, 2], [1.0, 5.0, 50.0]);
         let inner = |z| Slot { at: [4, GROUND, z], layer: Layer::EdgeZ };
         list.extend([(inner(0), part(Kind::Door)), (inner(2), part(Kind::Wall))]);
+        // Without ceilings the rooms meet under the roof.
         let mut w = world(list);
-        assert_eq!(w.home(FEET, None).unwrap().cells.len(), 8);
         w.parts_mut().0.insert(inner(0), part(Kind::Wall));
-        assert_eq!(w.home(FEET, None).unwrap().cells.len(), 4);
+        assert_eq!(w.home(FEET, &[]).unwrap().area, 32.0);
+        w.parts_mut().0.insert(inner(0), part(Kind::Door));
+        for i in 0..8 {
+            let at = [i % 4 * 2, GROUND + STOREY, i / 4 * 2];
+            w.parts_mut().0.insert(Slot { at, layer: Layer::Flat }, part(Kind::Floor));
+        }
+        assert_eq!(w.home(FEET, &[]).unwrap().area, 32.0);
+        w.parts_mut().0.insert(inner(0), part(Kind::Wall));
+        assert_eq!(w.home(FEET, &[]).unwrap().area, 16.0);
         // A tower is one home from the door to its top, for every direction of its door.
         for front in 0..4u8 {
             let w = world(tower([2, GROUND, 2], 3, front));
-            let home = w.home([2.5, GROUND as f32 + 0.1, 2.5], None).unwrap();
-            assert_eq!(home.cells.len(), 12, "front {front}: {:?}", home.lacks);
-            assert!(home.is_closed() && !home.lacks.contains(&Lack::Door));
-            assert!((home.area - 6.0 * std::f32::consts::PI).abs() < 0.01);
+            let home = w.home([2.5, GROUND as f32 + 0.1, 2.5], &[]).unwrap();
+            assert!(home.is_closed() && !home.lacks.contains(&Lack::Door), "front {front}: {:?}", home.lacks);
+            assert_eq!(home.area, 18.0);
         }
+    }
+
+    fn fill(w: &mut World, from: Cell, to: Cell, block: Block) {
+        for x in from[0]..to[0] {
+            for y in from[1]..to[1] {
+                (from[2]..to[2]).for_each(|z| _ = w.set(x, y, z, block));
+            }
+        }
+    }
+
+    fn door(at: Cell) -> (Slot, Part) {
+        (Slot { at, layer: Layer::EdgeX }, part(Kind::Door))
+    }
+
+    /// 4 x 4 m of room around the same place, its walls of stone; the door of boards towards +z.
+    fn stone_house() -> World {
+        let (mut w, g) = (world(vec![door([0, GROUND, 5])]), GROUND);
+        fill(&mut w, [-1, g, -1], [5, g + 4, 5], Block::Stone);
+        fill(&mut w, [0, g, 0], [4, g + 3, 4], Block::Air);
+        fill(&mut w, [0, g, 4], [2, g + 3, 5], Block::Air);
+        w
+    }
+
+    #[test]
+    fn houses_of_blocks_count_too() {
+        let mut w = stone_house();
+        // The place in the doorway belongs to the room.
+        assert_eq!(w.home(FEET, &[]).unwrap().area, 18.0);
+        assert_eq!(lacks(&w), [Lack::Bed, Lack::Light]);
+        w.set(3, GROUND, 0, Block::BedHead);
+        w.set(3, GROUND, 1, Block::BedFoot);
+        w.set(0, GROUND + 1, 0, Block::Torch);
+        assert!(w.home(FEET, &[]).unwrap().is_livable());
+        // From outside, looking at the stones.
+        let outside = [2.5, GROUND as f32, -4.0];
+        let wall = w.behind([2.5, GROUND as f32 + 1.6, -4.0], [0.0, 0.0, 1.0]);
+        assert_eq!(w.home(outside, &[]), None);
+        assert!(w.home(outside, &wall).unwrap().is_livable());
+        // A window without anything in it is a hole.
+        w.set(-1, GROUND + 1, 2, Block::Air);
+        assert_eq!(lacks(&w), [Lack::Wall]);
+        w.set(-1, GROUND + 1, 2, Block::Planks);
+        w.set(2, GROUND + 3, 2, Block::Air);
+        assert_eq!(lacks(&w), [Lack::Roof]);
+        // Boards close the hole as well.
+        w.parts_mut().0.insert(Slot { at: [2, GROUND + 3, 2], layer: Layer::Flat }, part(Kind::Floor));
+        assert!(w.home(FEET, &[]).unwrap().is_livable());
+        // Without a door it is closed, but nobody gets in; the same with a wall right behind the door.
+        w.set(1, GROUND + 1, 5, Block::Stone);
+        assert_eq!(lacks(&w), [Lack::Door]);
+    }
+
+    #[test]
+    fn boards_and_blocks_mix() {
+        // One wall of the hut is replaced by stones.
+        let mut w = world(hut());
+        w.parts_mut().0.retain(|s, _| (s.at[2], s.layer) != (0, Layer::EdgeX) || s.at[1] != GROUND);
+        assert_eq!(lacks(&w), [Lack::Wall]);
+        fill(&mut w, [0, GROUND, -1], [4, GROUND + 3, 0], Block::Stone);
+        assert_eq!(lacks(&w), [Lack::Bed, Lack::Light]);
+        // The lawn is a floor too, but not when the house stands on stilts.
+        let gone = Slot { at: [2, GROUND, 2], layer: Layer::Flat };
+        w.parts_mut().0.remove(&gone);
+        assert_eq!(lacks(&w), [Lack::Bed, Lack::Light]);
+        let mut w = world(house([0, GROUND + 2, 0], [2, 2], [1.0, 5.0, 50.0]));
+        w.parts_mut().0.remove(&Slot { at: gone.at.map(|v| if v == GROUND { v + 2 } else { v }), ..gone });
+        let home = w.home([1.0, GROUND as f32 + 2.1, 1.0], &[]).unwrap();
+        assert_eq!(home.lacks.into_iter().collect::<Vec<_>>(), [Lack::Floor]);
+    }
+
+    #[test]
+    fn a_cave_behind_a_door_is_a_home() {
+        // Dug into a hill: a passage of 2 x 3 m, then an uneven cave.
+        let (mut w, g) = (world(Vec::new()), GROUND);
+        fill(&mut w, [-3, g, -3], [9, g + 8, 9], Block::Stone);
+        fill(&mut w, [0, g, 0], [5, g + 3, 4], Block::Air);
+        fill(&mut w, [1, g + 3, 1], [4, g + 5, 3], Block::Air);
+        fill(&mut w, [0, g, 4], [2, g + 3, 9], Block::Air);
+        assert_eq!(lacks(&w), [Lack::Wall]);
+        w.parts_mut().build(&[door([0, g, 6])]);
+        assert_eq!(lacks(&w), [Lack::Bed, Lack::Light]);
+        w.set(4, g, 0, Block::BedHead);
+        w.set(4, g, 1, Block::BedFoot);
+        w.set(1, g, 0, Block::Glowcap);
+        let home = w.home(FEET, &[]).unwrap();
+        assert_eq!(home.text(), "Zuhause: 24 m², 1 Bett, 1 Licht, bewohnbar");
+    }
+
+    #[test]
+    fn the_wild_is_no_house() {
+        let (mut w, g) = (world(Vec::new()), GROUND);
+        assert_eq!(w.home(FEET, &[]), None);
+        fill(&mut w, [-1, g + 4, -1], [4, g + 6, 4], Block::Leaves);
+        assert_eq!(w.home(FEET, &[]), None);
+        // Looking at the ground.
+        let ground = w.behind([1.0, g as f32 + 1.6, 1.0], [0.0, -1.0, 0.0]);
+        assert_eq!(w.home(FEET, &ground), None);
     }
 
     #[test]
@@ -351,24 +589,28 @@ mod tests {
         let mut w = World::new(Generator::new(1, 0));
         w.enter(SHOWCASE);
         for x in -1..7 {
-            (-3..1).for_each(|z| w.load([x, z]));
+            (-4..1).for_each(|z| w.load([x, z]));
         }
         let g = GROUND as f32 + 0.1;
-        let at = |x: f32, storey: f32, z: f32| w.home([x, g + storey * 3.0, z], None).unwrap();
+        let at = |x: f32, storey: f32, z: f32| w.home([x, g + storey * 3.0, z], &[]).unwrap();
         assert_eq!(at(1.0, 0.0, -1.0).lacks.into_iter().collect::<Vec<_>>(), [Lack::Bed, Lack::Light]);
         for (name, home) in [
             ("cabin", at(13.0, 0.0, -1.0)),
             ("villa", at(29.0, 0.0, -5.0)),
             ("villa above", at(31.0, 1.0, -3.0)),
             ("castle", at(77.0, 0.0, -18.0)),
+            ("stone house", at(3.0, 0.0, -15.0)),
+            ("stones and boards", at(16.5, 0.0, -13.0)),
+            ("stones and boards above", at(16.5, 1.0, -11.0)),
+            ("cave", at(10.0, 0.0, -33.0)),
         ] {
             assert!(home.is_livable(), "{name}: {}", home.text());
         }
         // The roof of the castle is a terrace, not a room.
         assert!(!at(73.0, 3.0, -21.0).is_closed());
         // On the porch, looking at the front wall.
-        let wall = Slot { at: [10, GROUND, 0], layer: Layer::EdgeX };
-        assert!(w.home([13.0, g, 1.0], None).is_some_and(|h| !h.is_closed()));
-        assert!(w.home([13.0, g, 1.0], Some(wall)).unwrap().is_livable());
+        assert!(w.home([13.0, g, 1.0], &[]).is_some_and(|h| !h.is_closed()));
+        let wall = w.behind([11.0, g + 1.5, 1.0], [0.0, 0.0, -1.0]);
+        assert!(w.home([13.0, g, 1.0], &wall).unwrap().is_livable());
     }
 }

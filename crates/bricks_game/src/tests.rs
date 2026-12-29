@@ -527,6 +527,35 @@ fn a_house_becomes_a_home() {
 }
 
 #[test]
+fn a_door_makes_a_home_of_stones() {
+    let mut g = building_site("");
+    let [x, y, z] = g.feet().to_array().map(|v| v.round() as i32);
+    // Six blocks deep in front of the player, a way in of two metres.
+    let (x0, z0) = (x - 3, z - 10);
+    let mut blocks = g.app.world_mut().resource_mut::<Blocks>();
+    for (dx, dy, dz) in (0..6 * 4 * 6).map(|i| (i % 6, i / 36, i / 6 % 6)) {
+        let shell = dx % 5 == 0 || dz % 5 == 0 || dy == 3;
+        if shell && !(dz == 5 && dy < 3 && (2..4).contains(&dx)) {
+            blocks.0.set(x0 + dx, y + dy, z0 + dz, Block::Stone);
+        }
+    }
+    let mut player = g.app.world_mut().resource_mut::<Player>();
+    player.body.pos = [x as f32, y as f32, z0 as f32 + 8.5];
+    (player.yaw, player.pitch) = (0.0, -0.5);
+    g.press("part3");
+    g.steps(3);
+    let home = |g: &Game| g.get::<crate::building::Building>().home.clone();
+    assert_eq!(home(&g), "");
+    g.tap(0.5, 0.5);
+    g.steps(3);
+    assert_eq!(kinds(&g, Kind::Door), 1);
+    // Looking at the door from outside.
+    g.app.world_mut().resource_mut::<Player>().pitch = -0.2;
+    g.steps(2);
+    assert!(home(&g).starts_with("Zuhause: ") && home(&g).ends_with("Bett, Licht"), "{}", home(&g));
+}
+
+#[test]
 fn towers_are_pulled_up_and_carry_torches() {
     let mut g = building_site("");
     g.command("give planks 400");
