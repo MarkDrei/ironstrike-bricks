@@ -2,11 +2,11 @@
 //! One voice at a time, a new one cuts off the old one. It is silent while the game is paused.
 //! On the web the browser plays the file and loads it only then; the exe contains the recordings.
 
-#[cfg(windows)]
+#[cfg(all(windows, not(test)))]
 use bevy::audio::Volume;
 use bevy::prelude::*;
 
-#[cfg(any(target_arch = "wasm32", windows))]
+#[cfg(any(target_arch = "wasm32", all(windows, not(test))))]
 use crate::gfx::Graphics;
 #[cfg(target_arch = "wasm32")]
 use crate::pause::Pause;
@@ -30,8 +30,8 @@ pub struct VoicePlugin;
 impl Plugin for VoicePlugin {
     fn build(&self, app: &mut App) {
         app.init_resource::<Voice>();
-        // The tests look at what is to be said.
-        #[cfg(all(any(target_arch = "wasm32", windows), not(test)))]
+        // Tests are silent, they look at what is to be said.
+        #[cfg(any(target_arch = "wasm32", all(windows, not(test))))]
         app.add_systems(PostUpdate, speak);
     }
 }
@@ -66,12 +66,11 @@ fn speak(mut voice: ResMut<Voice>, pause: Res<Pause>, gfx: Res<Graphics>) {
 }
 
 /// The voice, unlike the other sounds.
-#[cfg(windows)]
+#[cfg(all(windows, not(test)))]
 #[derive(Component)]
 struct Speaking;
 
-#[cfg(windows)]
-#[cfg_attr(test, allow(dead_code))]
+#[cfg(all(windows, not(test)))]
 fn speak(
     mut commands: Commands,
     mut voice: ResMut<Voice>,
@@ -98,7 +97,7 @@ fn speak(
     // Pausing is done for all sounds in `sound.rs`.
 }
 
-#[cfg(windows)]
+#[cfg(all(windows, not(test)))]
 macro_rules! recordings {
     ($($id:literal)*) => {
         fn recording(id: &str) -> &'static [u8] {
@@ -109,6 +108,6 @@ macro_rules! recordings {
         }
     };
 }
-#[cfg(windows)]
+#[cfg(all(windows, not(test)))]
 recordings!("brief_1" "brief_2" "brief_3" "brief_4" "brief_5" "brief_6"
     "faehrmann_1" "faehrmann_2" "faehrmann_3" "faehrmann_4" "traum");

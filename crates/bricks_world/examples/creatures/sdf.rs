@@ -189,7 +189,7 @@ pub struct S {
     pub rough: f32,
     pub bump: f32,
     pub alpha: f32,
-    /// Fine pattern in `beasts.wesl`: HIDE, SKIN, CLOTH, HAIR or WOOD.
+    /// Fine pattern in `beasts.wesl`: HIDE, SKIN, CLOTH, HAIR, WOOD or FUR.
     pub kind: u8,
 }
 pub const HIDE: u8 = 0;
@@ -197,6 +197,7 @@ pub const SKIN: u8 = 1;
 pub const CLOTH: u8 = 2;
 pub const HAIR: u8 = 3;
 pub const WOOD: u8 = 4;
+pub const FUR: u8 = 5;
 pub fn s(d: f32, c: V, rough: f32, bump: f32) -> S {
     S { d, c, glow: v(0., 0., 0.), rough, bump, alpha: 1., kind: HIDE }
 }

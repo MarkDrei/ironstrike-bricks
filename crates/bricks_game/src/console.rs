@@ -5,6 +5,7 @@ use bevy::input::keyboard::{Key, KeyboardInput};
 use bevy::prelude::*;
 use bevy::window::{CursorOptions, PrimaryWindow};
 use bricks_world::Story;
+use bricks_world::animals::Animal;
 use bricks_world::console::{Command, Input, choose, complete, help, options, parse};
 use bricks_world::creatures::{Creature, STRONG_WORLD};
 use bricks_world::showcase;
@@ -12,6 +13,7 @@ use bricks_world::showcase;
 use crate::beasts::BeastParts;
 use crate::boat::Ship;
 use crate::config::Settings;
+use crate::critters::CritterParts;
 use crate::fire::FireParts;
 use crate::inventory::Bag;
 use crate::mining::Mining;
@@ -174,13 +176,24 @@ fn run(
     mut day: ResMut<DayTime>,
     mut ship: ResMut<Ship>,
     mut travel: Travel,
-    (fire, wood, beasts, mut tale): (Res<FireParts>, Res<Wood>, Res<BeastParts>, ResMut<Tale>),
+    (fire, wood, beasts, critters, mut tale): (
+        Res<FireParts>,
+        Res<Wood>,
+        Res<BeastParts>,
+        Res<CritterParts>,
+        ResMut<Tale>,
+    ),
     mut bag: ResMut<Bag>,
     mut condition: ResMut<Condition>,
     (time, mut save, mut voice): (Res<Time<Real>>, ResMut<SaveState>, ResMut<Voice>),
 ) {
     let (world, player) = (&travel.blocks.0, &*travel.player);
-    let [x, _, z] = player.body.pos;
+    let [x, y, z] = player.body.pos;
+    // A place in front of the player.
+    let ahead = || {
+        let to = [x - player.yaw.sin() * 4.0, z - player.yaw.cos() * 4.0];
+        world.landing(to, 3.0).unwrap_or([to[0], y + 0.5, to[1]])
+    };
     // Mistakes and help keep the console open.
     let (message, done) = match parse(&line) {
         Err(problem) => (problem, false),
@@ -233,14 +246,18 @@ fn run(
             (format!("{n} Briefe gefunden"), true)
         }
         Ok(Command::SpawnCreature(kind)) => {
-            let ahead = [x - player.yaw.sin() * 4.0, z - player.yaw.cos() * 4.0];
-            let y = player.body.pos[1] + 0.5;
-            let at = world.landing(ahead, 3.0).unwrap_or([ahead[0], y, ahead[1]]);
+            let at = ahead();
             let number = world.generator.world;
             let creature = Creature::new(kind, number <= STRONG_WORLD, at, number, 1);
             let message = format!("{} erscheint", creature.name());
             beasts.spawn(&mut commands, creature, None);
             (message, true)
+        }
+        Ok(Command::SpawnAnimal(species)) => {
+            let at = ahead();
+            let animal = Animal::new(species, at, at[0].to_bits() as u64);
+            critters.spawn(&mut commands, &beasts, animal, None, 0.5);
+            (format!("{} erscheint", species.traits().name), true)
         }
         Ok(Command::Give(item, n)) => {
             let left = bag.items.add(item, n);

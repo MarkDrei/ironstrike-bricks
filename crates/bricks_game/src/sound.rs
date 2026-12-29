@@ -267,7 +267,7 @@ mod out {
     }
 }
 
-#[cfg(windows)]
+#[cfg(all(windows, not(test)))]
 mod out {
     use bevy::audio::{AudioPlayer, AudioSinkPlayback, AudioSource, PlaybackMode, PlaybackSettings, Volume};
     use bricks_world::sound::wav;
@@ -324,8 +324,8 @@ mod out {
     }
 }
 
-/// Other systems are only used for checking the code: silent.
-#[cfg(not(any(target_arch = "wasm32", windows)))]
+/// Tests, and other systems that are only used for checking the code: silent.
+#[cfg(not(any(target_arch = "wasm32", all(windows, not(test)))))]
 mod out {
     use super::*;
 

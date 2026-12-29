@@ -3,6 +3,7 @@
 //! Holds block data, chunks, terrain generation and chunk meshing. The game shell (Bevy) only
 //! turns [`MeshData`] into GPU meshes; everything here can be tested on its own.
 
+pub mod animals;
 pub mod block;
 pub mod boat;
 pub mod chunk;

@@ -128,6 +128,7 @@ features and keep its status table current; brainstorm open points with the user
 - Negative worlds: gloomy light (`sky.rs`), biomes Gloomwood and Mire, creatures (`bricks_world::creatures`, game side
   `beasts.rs`): toad in the mire, root crawler in the woods, skull crab near water, shade at night and afraid of fire
   light, golem from world -2. From world -3 stronger versions full of light (`STRONG_WORLD`). Worlds >= 0 stay peaceful.
+- In world -1 all of them come only at night and are gone in the morning (user decision 2026-12-29, `creatures::awake`).
 - Calm for working (user wish 2026-12-29): `Habitat` settles every 24 m square once a day, never within 25 m of the
   player (all notice the player only within 7-11 m); where one was beaten it stays quiet for a day.
 - Models: distance functions in `crates/bricks_world/examples/creatures` (no slimes and nothing low-poly: user wish), made with
@@ -143,6 +144,16 @@ features and keep its status table current; brainstorm open points with the user
   At 0 life the player wakes at the start in world 0 and keeps everything (user decision). Creatures ignore flyers.
 - Access is open for now via `/world -1` and the boat; `/spawn toad|crawler|crab|shade|golem` for testing (strong ones in world -3 and below).
 - Story texts and voice scripts: `docs/story.md` (draft); the TextToSpeech session makes the recordings.
+
+## Animals
+- User wish 2026-12-29: friendly, cute animals in all worlds, mostly >= 0 (few below). Twelve kinds, behaviour in
+  `bricks_world::animals` (`group`: who lives where), game side `critters.rs`; nobody can hit them, monsters ignore them.
+- They graze and stroll about their place, look at the player from 7 m, and shy ones run: the faster the player, the
+  sooner (never from someone who stands still); a herd runs together. Hedgehog and penguin trust everyone. Water is ground
+  for `Species::swims`, the others never enter it. At most 14 at once, settled with the same `Habitat` as the creatures.
+- Models: `examples/creatures/animals.rs` (surface kind FUR), all with the same twelve bones, so `joints_of` moves them all;
+  each also has a coarse form (`*_far.bin`, a ninth of the triangles) from 12 m, large ones from 20 m (`COARSE`).
+  `/spawn stag|doe|fawn|reindeer|hare|snow_hare|fox|fennec|hedgehog|squirrel|duck|penguin`.
 
 ## Story
 - `bricks_world::story`: letters in bottles (texts are read from `docs/story.md`), each teaches recipes and sets a task
@@ -168,7 +179,6 @@ features and keep its status table current; brainstorm open points with the user
 - `gfx.rs`, menu button or G: resolution, shadows, anti-aliasing, bloom, view distance, textures. Level 0 of every row is the
   best, the default, and never reduced for weak devices (user decision 2026-12-28). Test mode ignores the
   saved choice, so screenshots and videos always show full graphics; `gfx=221120` overrides, `menu` opens it.
-- Pixel 7 at full graphics near the fires: ~15 FPS (user, 2026-12-28).
 - Overlay look (user wish 2026-12-28: modern, cool): everything uses `style.rs` (fonts, colours, `panel`, `pill`,
   `corner` buttons). Symbols, touch controls, parchment and wax seal are drawn by `style.wesl` (`Icon`); no text on
   touch buttons. Alpha blends in linear space: light fields need tiny alphas. Fonts in `crates/bricks_game/fonts` (OFL):
@@ -176,10 +186,14 @@ features and keep its status table current; brainstorm open points with the user
 - The choice is kept in localStorage (web) or `gfx.txt` next to the exe (Windows).
 
 ## Performance (user wish 2026-12-29: much weaker devices, without giving up any quality)
+- Reasons, numbers, what did not help and open ends: `docs/performance.md`. Read it before larger work on graphics.
+- Pixel 7 with all effects at 75 % resolution: ~30 FPS near the castle, 16 in front of it with a fire in view (user,
+  2026-12-29; content with it). New features must not lose this again: run `bench` before and after anything that adds
+  models, lights or passes.
+- Lights with shadows are the most expensive thing to add, then many copies of a finely built model. Count before optimising.
 - `capture.cjs bench <web> --query ...` counts draws and corners per render pass and the processor time per frame. The
   counts are exact; the software renderer's time only shows the direction. Compare old and new pictures after every change.
 - Before / after (seed 731, start, day): 9.96 -> 1.39 million corners, 882 -> 320 draws; at night by the fires 11.3 -> 1.64.
-  Real speed is only known from the user's devices.
 - `shadows.rs`: shadow maps stay valid for some frames and are drawn in turns; maps of the sun surround the camera, so
   turning the head costs nothing. A light that casts shadows may only move when `Turns::is_due`. The ground casts its shadow with a
   merged mesh on a layer of its own (`ONLY_SHADOW`), so lights with shadows need `casts_all()`.
@@ -253,7 +267,7 @@ features and keep its status table current; brainstorm open points with the user
 
 ## Measured (2026-12-28, first CI runs)
 - CI cold cache: web ~13 min, Windows ~18 min (cross-build), test < 1 min. Watch Actions minutes.
-- Web: wasm 25.7 MB, 6.6 MB gzipped (profile `wasm-release`: opt-level s, fat LTO). Windows zip 22.8 MB.
+- Web: wasm 25.7 MB, 6.6 MB gzipped on the first day; 32.7 / 10.5 MB on 2026-12-29 (`wasm-release`: opt-level s, fat LTO). Windows zip 22.8 MB.
 - The workflow's GITHUB_TOKEN push to `deploy` does trigger the VPS webhook (deploy log 007).
 - SwiftShader: world of 72 chunks ready after ~20 s; ~5–10 s per video frame when the VPS is busy.
   Two different builds gave byte-identical test screenshots.

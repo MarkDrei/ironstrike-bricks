@@ -2,6 +2,7 @@
 //! A new command needs an entry in `choices` (that is also its help) and in `parse`.
 
 use crate::Item;
+use crate::animals::Species;
 use crate::creatures::Kind;
 use crate::items::ITEMS;
 
@@ -11,6 +12,7 @@ pub enum Command {
     SpawnBoat,
     SpawnFire,
     SpawnCreature(Kind),
+    SpawnAnimal(Species),
     /// Blocks break this many times faster.
     Mining(f32),
     /// Hour of the day.
@@ -76,6 +78,18 @@ fn choices(words: &[&str]) -> Vec<Choice> {
             ("crab", "Schädelkrabbe"),
             ("shade", "Schatten"),
             ("golem", "Steinling"),
+            ("stag", "Hirsch"),
+            ("doe", "Reh"),
+            ("fawn", "Kitz"),
+            ("reindeer", "Rentier"),
+            ("hare", "Hase"),
+            ("snow_hare", "Schneehase"),
+            ("fox", "Fuchs"),
+            ("fennec", "Wüstenfuchs"),
+            ("hedgehog", "Igel"),
+            ("squirrel", "Eichhörnchen"),
+            ("duck", "Ente"),
+            ("penguin", "Pinguin"),
         ],
         ["set"] => &[
             ("mining", "Abbau-Tempo, 1 = normal"),
@@ -165,6 +179,9 @@ pub fn parse(line: &str) -> Result<Command, String> {
         ["spawn", "crab"] => Ok(Command::SpawnCreature(Kind::Crab)),
         ["spawn", "shade"] => Ok(Command::SpawnCreature(Kind::Shade)),
         ["spawn", "golem"] => Ok(Command::SpawnCreature(Kind::Golem)),
+        ["spawn", id] if let Some(s) = Species::ALL.into_iter().find(|s| s.traits().id == id) => {
+            Ok(Command::SpawnAnimal(s))
+        }
         ["set", "mining", v] => number(v, 1e6).map(Command::Mining),
         ["set", "time", v] => number(v, 24.0).map(Command::Time),
         ["set", "timespeed", v] => number(v, 1000.0).map(Command::TimeSpeed),
@@ -244,8 +261,9 @@ mod tests {
             ["help", "spawn", "set", "give", "respawn", "new", "teleport", "world", "bauten", "voice"]
         );
         assert_eq!(words("/s"), ["spawn", "set"]);
-        assert_eq!(words("/spawn "), ["boat", "fire", "toad", "crawler", "crab", "shade", "golem"]);
-        assert_eq!(words("/spawn f"), ["fire"]);
+        assert_eq!(words("/spawn ")[..7], ["boat", "fire", "toad", "crawler", "crab", "shade", "golem"]);
+        assert_eq!(words("/spawn ")[7..], Species::ALL.map(|s| s.traits().id));
+        assert_eq!(words("/spawn fi"), ["fire"]);
         assert!(words("/spawn x").is_empty() && words("/spawn boat ").is_empty());
     }
 

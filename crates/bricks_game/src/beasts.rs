@@ -12,7 +12,9 @@ use bevy::pbr::{ExtendedMaterial, MaterialExtension};
 use bevy::prelude::*;
 use bevy::render::render_resource::AsBindGroup;
 use bevy::shader::ShaderRef;
-use bricks_world::creatures::{Creature, Habitat, Home, Kind, WINDUP_SECONDS, density, is_strong, pick};
+use bricks_world::creatures::{
+    Creature, Habitat, Home, Kind, WINDUP_SECONDS, awake, density, is_strong, pick,
+};
 use bricks_world::noise::hash2;
 use bricks_world::physics::raycast;
 use bricks_world::sound::Sound;
@@ -88,7 +90,7 @@ pub type SkinMaterial = ExtendedMaterial<StandardMaterial, Skin>;
 
 /// A body with joints, from a file made by `cargo run --release -p bricks_world --example creatures`.
 pub struct Rig {
-    mesh: Handle<Mesh>,
+    pub mesh: Handle<Mesh>,
     /// Parent and place of every joint.
     joints: Vec<(Option<usize>, Vec3)>,
     bindposes: Handle<SkinnedMeshInverseBindposes>,
@@ -130,7 +132,7 @@ struct Model {
 #[derive(Resource)]
 pub struct BeastParts {
     models: HashMap<(Kind, bool), Model>,
-    skin: Handle<SkinMaterial>,
+    pub skin: Handle<SkinMaterial>,
     chip: Handle<Mesh>,
 }
 
@@ -299,7 +301,7 @@ fn appear(
             if let Some(home) = home {
                 land.0.free(*home);
             }
-        } else if c.kind == Kind::Shade && home.is_some() && !night {
+        } else if home.is_some() && !awake(number, c.kind, night) {
             commands.entity(e).remove::<Beast>().insert((Fading(0.0), NotShadowCaster));
         }
     }
@@ -308,6 +310,9 @@ fn appear(
         return;
     }
     *wait = 0.0;
+    if !night && number == -1 {
+        return;
+    }
     let mut count = beasts.iter().len();
     for home in land.0.due([me.x, me.z], clock.seconds, night) {
         let r =

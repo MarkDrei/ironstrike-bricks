@@ -2,6 +2,7 @@
 //!
 //!     cargo run --release -p bricks_world --example creatures [-- name]
 
+mod animals;
 mod ferrymen;
 mod forms;
 mod mesh;
@@ -13,12 +14,17 @@ fn main() {
     let dir = concat!(env!("CARGO_MANIFEST_DIR"), "/../bricks_game/creatures");
     std::fs::create_dir_all(dir).unwrap();
     let creatures = forms::all().into_iter().map(|p| vec![(p, 18_000)]);
-    for parts in
-        creatures.chain(ferrymen::all()).chain(people::all()).filter(|p| p[0].0.name.starts_with(&only))
-    {
+    // Residents and animals also have a coarse form for the distance.
+    let coarse = |mut parts: Vec<(mesh::Part, usize)>| {
+        parts.iter_mut().for_each(|(_, triangles)| *triangles /= 9);
+        parts
+    };
+    let far = people::all().into_iter().chain(animals::all()).map(coarse).map(|p| (p, "_far"));
+    let near = creatures.chain(ferrymen::all()).chain(people::all()).chain(animals::all()).map(|p| (p, ""));
+    for (parts, far) in near.chain(far).filter(|(p, _)| p[0].0.name.starts_with(&only)) {
         let name = parts[0].0.name;
         let (before, after, file) = mesh::file(&parts);
-        println!("{}: {before} -> {after} triangles, {} kB", name, file.len() / 1000);
-        std::fs::write(format!("{dir}/{name}.bin"), file).unwrap();
+        println!("{name}{far}: {before} -> {after} triangles, {} kB", file.len() / 1000);
+        std::fs::write(format!("{dir}/{name}{far}.bin"), file).unwrap();
     }
 }

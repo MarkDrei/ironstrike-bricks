@@ -14,12 +14,14 @@ use bevy::window::PrimaryWindow;
 use bevy::winit::{WinitPlugin, WinitSettings};
 
 use bricks_world::Block;
+use bricks_world::animals::{Doing, Species};
 use bricks_world::parts::Kind;
 use bricks_world::residents::Who;
 
 use crate::beasts::Beast;
 use crate::boat::Ship;
 use crate::config::Settings;
+use crate::critters::Critter;
 use crate::hotbar::Hotbar;
 use crate::inventory::Bag;
 use crate::mining::Mining;
@@ -374,6 +376,9 @@ fn fights_and_wakes_from_a_bad_dream() {
 #[test]
 fn creatures_keep_their_distance_at_first() {
     let mut g = Game::new("world=-1&time=10&gfx=221120");
+    g.steps(150);
+    assert_eq!(g.beasts(), 0, "none by day in the first world below");
+    g.command("set time 21");
     let me = g.feet();
     let mut nearest = f32::MAX;
     for _ in 0..600 {
@@ -386,6 +391,42 @@ fn creatures_keep_their_distance_at_first() {
     assert!(g.beasts() >= 2, "{} around", g.beasts());
     assert!((15.0..70.0).contains(&nearest), "{nearest} m away");
     assert_eq!(g.get::<Condition>().needs.life, 100.0);
+    g.command("set time 10");
+    g.steps(60);
+    assert_eq!(g.beasts(), 0, "gone in the morning");
+}
+
+#[test]
+fn animals_live_in_the_world_and_run_from_runners() {
+    fn all(g: &mut Game) -> Vec<(Species, Doing, Vec3)> {
+        let world = g.app.world_mut();
+        let mut found = world.query::<&Critter>();
+        found.iter(world).map(|Critter(a, _)| (a.species, a.doing, a.body.pos.into())).collect()
+    }
+    let mut g = Game::new("cam=300,20,246,0,0&time=10");
+    g.tip(KeyCode::KeyF);
+    g.command("teleport 300 246");
+    g.steps(120);
+    let (me, there) = (g.feet(), all(&mut g));
+    assert!((4..=14).contains(&there.len()), "{there:?}");
+    assert!(there.iter().all(|(.., at)| at.distance(me) > 12.0), "{there:?}");
+    // One next to the player: stays while the player stands, runs from a runner.
+    g.command("spawn hare");
+    let near = |g: &mut Game| {
+        let me = g.feet();
+        all(g)
+            .into_iter()
+            .filter(|&(s, _, at)| s == Species::Hare && at.distance(me) < 9.0)
+            .collect::<Vec<_>>()
+    };
+    g.steps(20);
+    assert!(near(&mut g).iter().any(|(_, doing, _)| *doing != Doing::Flee));
+    g.hold(KeyCode::KeyW, 5);
+    assert!(near(&mut g).iter().any(|(_, doing, _)| *doing == Doing::Flee), "{:?}", near(&mut g));
+    // Nobody follows into another world.
+    g.command("bauten");
+    g.steps(5);
+    assert!(all(&mut g).is_empty());
 }
 
 #[test]

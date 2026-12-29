@@ -114,6 +114,11 @@ pub fn pick(world: i32, night: bool, biome: Biome, shore: f32, r: f32) -> Option
     }
 }
 
+/// Whether they are about now: in the first world below only at night (user decision 2026-12-29).
+pub fn awake(world: i32, kind: Kind, night: bool) -> bool {
+    night || (world < -1 && kind != Kind::Shade)
+}
+
 /// Stronger versions begin in this world and get more common below it (user decision 2026-12-29).
 pub const STRONG_WORLD: i32 = -3;
 
@@ -387,6 +392,8 @@ mod tests {
         }
         assert_eq!(pick(-2, false, Biome::Mire, 50.0, 0.9), Some(Kind::Golem));
         assert!(is_strong(-3, 0.4) && !is_strong(-3, 0.6));
+        assert!(Kind::ALL.iter().all(|&k| awake(-1, k, true) && !awake(-1, k, false)));
+        assert!(awake(-2, Kind::Toad, false) && !awake(-2, Kind::Shade, false));
     }
 
     #[test]

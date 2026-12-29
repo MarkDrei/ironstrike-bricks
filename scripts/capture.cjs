@@ -350,7 +350,7 @@ const heard = async (page, id) => {
   const server = await serve(path.resolve(webdir));
   const browser = await chromium.launch({
     executablePath: CHROME,
-    args: ['--enable-unsafe-webgpu', '--use-webgpu-adapter=swiftshader', '--enable-features=Vulkan',
+    args: ['--mute-audio', '--enable-unsafe-webgpu', '--use-webgpu-adapter=swiftshader', '--enable-features=Vulkan',
       '--use-vulkan=swiftshader', '--use-angle=swiftshader'],
   });
   const started = Date.now();

@@ -30,6 +30,8 @@ const STROLL_SPEED: f32 = 0.9;
 const NOTICE: f32 = 3.5;
 /// Going further away ends a talk.
 const EARSHOT: f32 = 6.0;
+/// Drawn with fewer triangles from here on.
+const COARSE: f32 = 14.0;
 /// Not drawn further away.
 const SIGHT: f32 = 60.0;
 
@@ -92,8 +94,9 @@ impl Chat {
     }
 }
 
+/// Every body fine and coarse.
 #[derive(Resource)]
-struct Bodies(HashMap<Who, Rig>, Handle<SkinMaterial>);
+struct Bodies(HashMap<Who, [Rig; 2]>, Handle<SkinMaterial>);
 
 #[derive(Component)]
 struct Panel;
@@ -122,12 +125,16 @@ fn setup(
     mut bindposes: ResMut<Assets<SkinnedMeshInverseBindposes>>,
     mut skins: ResMut<Assets<SkinMaterial>>,
 ) {
-    let files = [
-        (Who::Marla, &include_bytes!("../creatures/marla.bin")[..]),
-        (Who::Bolko, &include_bytes!("../creatures/bolko.bin")[..]),
-        (Who::Nimm, &include_bytes!("../creatures/nimm.bin")[..]),
-    ];
-    let rigs = files.map(|(who, file)| (who, Rig::new(file, &mut meshes, &mut bindposes)));
+    macro_rules! files {
+        ($name:literal) => {
+            [
+                &include_bytes!(concat!("../creatures/", $name, ".bin"))[..],
+                &include_bytes!(concat!("../creatures/", $name, "_far.bin"))[..],
+            ]
+        };
+    }
+    let files = [(Who::Marla, files!("marla")), (Who::Bolko, files!("bolko")), (Who::Nimm, files!("nimm"))];
+    let rigs = files.map(|(who, f)| (who, f.map(|f| Rig::new(f, &mut meshes, &mut bindposes))));
     commands.insert_resource(Bodies(rigs.into(), skins.add(SkinMaterial::default())));
     commands.spawn((
         Node {
@@ -218,7 +225,7 @@ fn settle(
         joints: vec![],
     };
     let root = commands.spawn((Transform::from_translation(n.goal()), Visibility::default())).id();
-    let joints = bodies.0[&who].dress(&mut commands, root, &bodies.1);
+    let joints = bodies.0[&who][0].dress(&mut commands, root, &bodies.1);
     commands.entity(root).insert(Neighbour { joints, ..n });
 }
 
@@ -226,14 +233,17 @@ fn stroll(
     clock: Res<SimClock>,
     player: Res<Player>,
     chat: Res<Chat>,
-    mut present: Query<(&mut Neighbour, &mut Transform, &mut Visibility)>,
+    bodies: Res<Bodies>,
+    mut present: Query<(&mut Neighbour, &mut Transform, &mut Visibility, &mut Mesh3d)>,
     mut joints: Query<&mut Transform, Without<Neighbour>>,
 ) {
     let (dt, me) = (clock.dt, Vec3::from(player.body.pos));
-    for (mut n, mut tf, mut visible) in &mut present {
+    for (mut n, mut tf, mut visible, mut mesh) in &mut present {
         let to_me = me - tf.translation;
         let near = to_me.length() < SIGHT;
         visible.set_if_neq(if near { Visibility::Inherited } else { Visibility::Hidden });
+        let far = to_me.length() > COARSE;
+        mesh.set_if_neq(Mesh3d(bodies.0[&n.who][far as usize].mesh.clone()));
         // Something was built here: step aside.
         if let Some(floor) = n.place.as_ref().map(|p| &p.floor)
             && !floor.contains_key(&n.cell)
