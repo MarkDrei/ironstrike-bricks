@@ -31,7 +31,7 @@ use crate::save::SaveState;
 use crate::sky::DayTime;
 use crate::ui::Clickable;
 use crate::voice::Voice;
-use crate::world::{Blocks, Terrain, WorldProgress, bush_level, distance};
+use crate::world::{Blocks, Terrain, WorldProgress, distance, model_level};
 
 const SIZE: Vec2 = Vec2::new(800.0, 400.0);
 
@@ -214,7 +214,7 @@ fn far_bushes_have_fewer_corners() {
         let levels = &g.get::<Terrain>().levels;
         for (&pos, &level) in levels {
             let d = distance(pos, g.feet());
-            assert!(level >= bush_level(d - 4.0) && level <= bush_level(d), "{pos:?} {d} m: {level}");
+            assert!(level >= model_level(d - 4.0) && level <= model_level(d), "{pos:?} {d} m: {level}");
         }
         assert!(levels.values().any(|&l| l == 0) && levels.values().any(|&l| l == 2), "{levels:?}");
     }

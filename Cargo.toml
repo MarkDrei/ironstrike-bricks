@@ -12,12 +12,13 @@ publish = false
 lto = "thin"
 strip = true
 
-# Web build: whole-program optimisation, for speed.
+# Web build: small. opt-level 3 adds 2 MB to the download (12.5 instead of 10.5) and was not measurably faster.
 [profile.wasm-release]
 inherits = "release"
-opt-level = 3
+opt-level = "s"
 lto = "fat"
 codegen-units = 1
+
 
 # Local builds and tests: quick incremental compiles, no debug info (RAM, disk), but fast enough to run.
 [profile.dev]

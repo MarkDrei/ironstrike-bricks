@@ -77,6 +77,10 @@ pub struct Shape {
     uvs: Vec<[f32; 2]>,
     colors: Vec<[f32; 4]>,
     indices: Vec<u32>,
+    /// First of the four corners of every narrow edge of a broad board.
+    edges: Vec<u32>,
+    /// 0 is the finest; round parts of the others have fewer corners, for the distance.
+    level: usize,
     /// Applied to all parts added from now on.
     pub place: Transform,
     pub color: Color,
@@ -92,10 +96,16 @@ impl Shape {
             uvs: Vec::new(),
             colors: Vec::new(),
             indices: Vec::new(),
+            edges: Vec::new(),
+            level: 0,
             place: Transform::IDENTITY,
             color: WOOD,
             grain: true,
         }
+    }
+
+    pub fn at_level(level: usize) -> Self {
+        Self { level, ..Self::new() }
     }
 
     /// A surface through rows of points, `at(row, column)` = (position, normal). The grain follows
@@ -142,14 +152,17 @@ impl Shape {
 
     /// A round bar along points (position, radius), closed at both ends.
     pub fn tube(&mut self, path: &[(Vec3, f32)]) {
-        const SIDES: usize = 14;
+        let sides = [14, 8, 5][self.level];
+        let last = path.len() - 1;
+        let path: Vec<_> =
+            (0..=last).filter(|i| i % (1 << self.level) == 0 || *i == last).map(|i| path[i]).collect();
         let n = path.len();
-        self.grid(n + 2, SIDES + 1, |i, j| {
+        self.grid(n + 2, sides + 1, |i, j| {
             let k = i.clamp(1, n) - 1;
             let (centre, radius) = path[k];
             let ahead = (path[(k + 1).min(n - 1)].0 - path[k.saturating_sub(1)].0).normalize_or(Vec3::Y);
             let side = ahead.any_orthonormal_vector();
-            let a = j as f32 / SIDES as f32 * TAU;
+            let a = j as f32 / sides as f32 * TAU;
             let out = side * a.cos() + ahead.cross(side) * a.sin();
             match i {
                 0 => (centre, -ahead),
@@ -161,20 +174,20 @@ impl Shape {
 
     /// A box with round edges and corners.
     pub fn rounded_box(&mut self, centre: Vec3, size: Vec3, round: f32) {
-        const STEPS: usize = 4;
+        let steps = [4, 2, 1][self.level];
         let inner = size / 2.0 - round;
         // Angles run through every quarter with both ends doubled, which leaves flat faces between.
-        let quarter = |k: usize| (k % (STEPS + 1)) as f32 / STEPS as f32 * FRAC_PI_2;
-        let (rows, columns) = (2 * (STEPS + 1) + 2, 4 * (STEPS + 1) + 1);
+        let quarter = |k: usize| (k % (steps + 1)) as f32 / steps as f32 * FRAC_PI_2;
+        let (rows, columns) = (2 * (steps + 1) + 2, 4 * (steps + 1) + 1);
         self.grid(rows, columns, |i, j| {
             if i == 0 || i == rows - 1 {
                 let y = if i == 0 { -1.0 } else { 1.0 };
                 return (centre + Vec3::Y * y * size.y / 2.0, Vec3::Y * y);
             }
-            let up = (i - 1) / (STEPS + 1);
+            let up = (i - 1) / (steps + 1);
             let pitch = quarter(i - 1) - FRAC_PI_2 * (1 - up) as f32;
             let j = j % (columns - 1);
-            let q = j / (STEPS + 1);
+            let q = j / (steps + 1);
             let yaw = quarter(j) + q as f32 * FRAC_PI_2;
             let n = Vec3::new(yaw.cos() * pitch.cos(), pitch.sin(), yaw.sin() * pitch.cos());
             let corner = Vec3::new(
@@ -190,6 +203,10 @@ impl Shape {
     pub fn plank(&mut self, size: Vec3) {
         for (axis, along) in [(Vec3::X, Vec3::Y), (Vec3::Y, Vec3::X), (Vec3::Z, Vec3::Y)] {
             for n in [axis, -axis] {
+                // Both broad sides stay: the edges are at most 6 cm wide, the board at least 20.
+                if size.z < 0.065 && size.x > 0.19 && axis != Vec3::Z {
+                    self.edges.push(self.positions.len() as u32);
+                }
                 let across = n.cross(along);
                 let sign = |i: usize| i as f32 * 2.0 - 1.0;
                 self.grid(2, 2, |i, j| ((n + along * sign(i) + across * sign(j)) * size / 2.0, n));
@@ -205,6 +222,33 @@ impl Shape {
         self.uvs.extend(&other.uvs);
         self.colors.extend(&other.colors);
         self.indices.extend(other.indices.iter().map(|i| i + first));
+        self.edges.extend(other.edges.iter().map(|i| i + first));
+    }
+
+    /// The same without the narrow edges of boards, for shadows and the distance.
+    pub fn coarse(&self) -> Self {
+        let mut keep = vec![true; self.positions.len()];
+        for &e in &self.edges {
+            keep[e as usize..e as usize + 4].fill(false);
+        }
+        fn kept<T: Copy>(all: &[T], keep: &[bool]) -> Vec<T> {
+            all.iter().zip(keep).filter(|(_, k)| **k).map(|(v, _)| *v).collect()
+        }
+        let place = keep.iter().scan(0, |n, &k| {
+            *n += k as u32;
+            Some(*n - k as u32)
+        });
+        let place: Vec<u32> = place.collect();
+        let used = self.indices.iter().filter(|i| keep[**i as usize]);
+        Self {
+            positions: kept(&self.positions, &keep),
+            normals: kept(&self.normals, &keep),
+            uvs: kept(&self.uvs, &keep),
+            colors: kept(&self.colors, &keep),
+            indices: used.map(|i| place[*i as usize]).collect(),
+            edges: Vec::new(),
+            ..self.clone()
+        }
     }
 
     /// Corners and colour of every triangle.
@@ -416,8 +460,8 @@ pub fn bush(berries: bool, level: usize) -> Shape {
 pub const TORCH_TIP: Vec3 = Vec3::new(0.0, 0.66, 0.0);
 
 /// Torch standing on the origin.
-pub fn torch() -> Shape {
-    let mut s = Shape::new();
+pub fn torch(level: usize) -> Shape {
+    let mut s = Shape::at_level(level);
     s.color = WOOD;
     s.tube(&curve(8, |t| (Vec3::Y * t * 0.52, 0.026 + 0.012 * t)));
     s.color = DARK_WOOD;
@@ -440,8 +484,8 @@ pub fn bottle() -> Mesh {
 }
 
 /// Bed over two cells; the head is in the cell 0..1, the foot towards +z.
-pub fn bed() -> Shape {
-    let mut s = Shape::new();
+pub fn bed(level: usize) -> Shape {
+    let mut s = Shape::at_level(level);
     s.color = WOOD;
     for x in [0.06, 0.94] {
         s.rounded_box(Vec3::new(x, 0.26, 1.0), Vec3::new(0.07, 0.16, 1.86), 0.03);
@@ -475,8 +519,8 @@ pub fn bed() -> Shape {
 }
 
 /// Stems of a group of mushrooms; origin in the middle of the cell floor.
-pub fn glowcap_stems() -> Shape {
-    let mut s = Shape::new();
+pub fn glowcap_stems(level: usize) -> Shape {
+    let mut s = Shape::at_level(level);
     s.grain = false;
     s.color = Color::srgb(0.8, 0.82, 0.74);
     for ([x, z], tall, _) in GLOWCAPS {
@@ -513,8 +557,8 @@ const GLOWCAPS: [([f32; 2], f32, f32); 4] = [
 ];
 
 /// Workbench standing in the cell 0..1.
-pub fn workbench() -> Shape {
-    let mut s = Shape::new();
+pub fn workbench(level: usize) -> Shape {
+    let mut s = Shape::at_level(level);
     s.color = LIGHT_WOOD;
     for i in 0..3 {
         let z = 0.18 + 0.32 * i as f32;
@@ -620,4 +664,17 @@ pub fn tool(tool: Tool, stuff: Stuff) -> Mesh {
         }
     }
     s.build()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn far_models_have_far_fewer_corners() {
+        for model in [torch, bed, workbench, glowcap_stems, |level| bush(true, level)] {
+            let [near, middle, far] = [0, 1, 2].map(|level| model(level).indices.len());
+            assert!(middle * 2 < near && far * 3 < middle * 2, "{near} {middle} {far}");
+        }
+    }
 }

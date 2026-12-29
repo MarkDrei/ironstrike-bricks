@@ -26,11 +26,11 @@ use crate::surface::SurfaceMaterial;
 /// Time spent on building per frame before handing back to rendering.
 const FRAME_BUDGET: Duration = Duration::from_millis(8);
 
-/// Bushes are drawn with fewer corners from these distances on (metres to their chunk). There are hundreds.
-const BUSH_DISTANCES: [f32; 2] = [24.0, 64.0];
+/// Models are drawn with fewer corners from these distances on (metres to their chunk).
+const MODEL_DISTANCES: [f32; 2] = [24.0, 64.0];
 
-pub fn bush_level(distance: f32) -> usize {
-    BUSH_DISTANCES.iter().filter(|&&d| distance > d).count()
+pub fn model_level(distance: f32) -> usize {
+    MODEL_DISTANCES.iter().filter(|&&d| distance > d).count()
 }
 
 /// Metres from a point to a chunk, 0 inside.
@@ -87,10 +87,11 @@ pub struct Terrain {
     dirty: HashSet<ChunkPos>,
     /// Ground mesh, water mesh, 3D models and the shadow of the ground of each chunk.
     entities: HashMap<ChunkPos, [Option<Entity>; 4]>,
-    models: HashMap<Block, Shape>,
-    /// Bushes with and without berries for the distances of `BUSH_DISTANCES`.
+    /// For the distances of `MODEL_DISTANCES`.
+    models: HashMap<Block, [Shape; 3]>,
+    /// With and without berries.
     bushes: [[Shape; 3]; 2],
-    /// How finely the bushes of a chunk are drawn, for chunks that have some.
+    /// How finely the models of a chunk are drawn, for chunks that have some.
     pub levels: HashMap<ChunkPos, usize>,
     wood: Wood,
     /// The glowing part of mushrooms.
@@ -175,10 +176,10 @@ fn setup(
         dirty: HashSet::new(),
         entities: HashMap::new(),
         models: HashMap::from([
-            (Block::Workbench, shapes::workbench()),
-            (Block::Torch, shapes::torch()),
-            (Block::BedHead, shapes::bed()),
-            (Block::Glowcap, shapes::glowcap_stems()),
+            (Block::Workbench, [0, 1, 2].map(shapes::workbench)),
+            (Block::Torch, [0, 1, 2].map(shapes::torch)),
+            (Block::BedHead, [0, 1, 2].map(shapes::bed)),
+            (Block::Glowcap, [0, 1, 2].map(shapes::glowcap_stems)),
         ]),
         bushes: [true, false].map(|berries| [0, 1, 2].map(|level| shapes::bush(berries, level))),
         levels: HashMap::new(),
@@ -245,10 +246,10 @@ fn build_chunks(
         world.ensure(pos);
         remesh(pos, world, terrain, eye, &mut commands, &mut meshes, &fire);
     }
-    // One chunk per frame gets finer or coarser bushes; the margin avoids switching back and forth.
+    // One chunk per frame gets finer or coarser models; the margin avoids switching back and forth.
     let other = terrain.levels.iter().find(|&(&pos, &level)| {
         let d = distance(pos, eye);
-        bush_level(d) < level || bush_level(d - 4.0) > level
+        model_level(d) < level || model_level(d - 4.0) > level
     });
     if let Some((&pos, _)) = other {
         set_models(pos, world, terrain, eye, &mut commands, &mut meshes, &fire);
@@ -385,7 +386,7 @@ fn set_models(
     fire: &FireParts,
 ) {
     let [ox, oy, oz] = pos.origin();
-    let level = bush_level(distance(pos, eye));
+    let level = model_level(distance(pos, eye));
     terrain.levels.remove(&pos);
     let slots = terrain.entities.entry(pos).or_default();
     if let Some(e) = slots[2].take() {
@@ -400,10 +401,9 @@ fn set_models(
         // The foot of a bed is drawn with the head.
         let model = match block {
             Block::BerryBush | Block::PickedBush => {
-                terrain.levels.insert(pos, level);
                 Some(&terrain.bushes[(block == Block::PickedBush) as usize][level])
             }
-            _ => terrain.models.get(&block),
+            _ => terrain.models.get(&block).map(|levels| &levels[level]),
         };
         if let Some(model) = model {
             group.add(model, at);
@@ -416,6 +416,7 @@ fn set_models(
         }
     }
     if !group.is_empty() {
+        terrain.levels.insert(pos, level);
         let mut group = commands.spawn((
             Mesh3d(meshes.add(group.build())),
             MeshMaterial3d(terrain.wood.0.clone()),

@@ -179,7 +179,6 @@ features and keep its status table current; brainstorm open points with the user
 - `gfx.rs`, menu button or G: resolution, shadows, anti-aliasing, bloom, view distance, textures. Level 0 of every row is the
   best, the default, and never reduced for weak devices (user decision 2026-12-28). Test mode ignores the
   saved choice, so screenshots and videos always show full graphics; `gfx=221120` overrides, `menu` opens it.
-- Pixel 7 at full graphics near the fires: ~15 FPS (user, 2026-12-28).
 - Overlay look (user wish 2026-12-28: modern, cool): everything uses `style.rs` (fonts, colours, `panel`, `pill`,
   `corner` buttons). Symbols, touch controls, parchment and wax seal are drawn by `style.wesl` (`Icon`); no text on
   touch buttons. Alpha blends in linear space: light fields need tiny alphas. Fonts in `crates/bricks_game/fonts` (OFL):
@@ -187,10 +186,14 @@ features and keep its status table current; brainstorm open points with the user
 - The choice is kept in localStorage (web) or `gfx.txt` next to the exe (Windows).
 
 ## Performance (user wish 2026-12-29: much weaker devices, without giving up any quality)
+- Reasons, numbers, what did not help and open ends: `docs/performance.md`. Read it before larger work on graphics.
+- Pixel 7 with all effects at 75 % resolution: ~30 FPS near the castle, 16 in front of it with a fire in view (user,
+  2026-12-29; content with it). New features must not lose this again: run `bench` before and after anything that adds
+  models, lights or passes.
+- Lights with shadows are the most expensive thing to add, then many copies of a finely built model. Count before optimising.
 - `capture.cjs bench <web> --query ...` counts draws and corners per render pass and the processor time per frame. The
   counts are exact; the software renderer's time only shows the direction. Compare old and new pictures after every change.
 - Before / after (seed 731, start, day): 9.96 -> 1.39 million corners, 882 -> 320 draws; at night by the fires 11.3 -> 1.64.
-  Real speed is only known from the user's devices.
 - `shadows.rs`: shadow maps stay valid for some frames and are drawn in turns; maps of the sun surround the camera, so
   turning the head costs nothing. A light that casts shadows may only move when `Turns::is_due`. The ground casts its shadow with a
   merged mesh on a layer of its own (`ONLY_SHADOW`), so lights with shadows need `casts_all()`.
@@ -199,7 +202,9 @@ features and keep its status table current; brainstorm open points with the user
 - `surface.wesl` has its own light loop: shadow maps are only read where light arrives.
 - Never touch a material or mesh asset every frame: the engine prepares everything that uses it again. Shaders take the
   time from `globals.time` (in test mode the simulated time).
-- Round models need a simpler form for the distance (`shapes::bush`, `BUSH_DISTANCES`): bushes were half of all corners.
+- Every model in a block needs a simpler form for the distance (`Shape::at_level`, `MODEL_DISTANCES`): bushes were half of
+  all corners, a bed has 15,000. Buildings (`building.rs`): `Shape::coarse` leaves out the narrow edges of boards, for shadows
+  and from 64 m on.
 
 ## Look and pause
 - `surface.wesl` (material `surface.rs`) computes all block textures from the world position: 16x16 texels per
@@ -262,7 +267,7 @@ features and keep its status table current; brainstorm open points with the user
 
 ## Measured (2026-12-28, first CI runs)
 - CI cold cache: web ~13 min, Windows ~18 min (cross-build), test < 1 min. Watch Actions minutes.
-- Web: wasm 25.7 MB, 6.6 MB gzipped (profile `wasm-release`: opt-level s, fat LTO). Windows zip 22.8 MB.
+- Web: wasm 25.7 MB, 6.6 MB gzipped on the first day; 32.7 / 10.5 MB on 2026-12-29 (`wasm-release`: opt-level s, fat LTO). Windows zip 22.8 MB.
 - The workflow's GITHUB_TOKEN push to `deploy` does trigger the VPS webhook (deploy log 007).
 - SwiftShader: world of 72 chunks ready after ~20 s; ~5–10 s per video frame when the VPS is busy.
   Two different builds gave byte-identical test screenshots.

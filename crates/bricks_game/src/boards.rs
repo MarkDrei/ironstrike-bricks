@@ -794,6 +794,9 @@ mod tests {
                 add_posts(&mut posts, &world, slot, part);
             }
             draw_posts(&mut s, &posts);
+            // The form for shadows and the distance is much smaller and as closed.
+            let coarse = s.coarse();
+            assert!(coarse.triangles().count() * 2 < s.triangles().count(), "{name}");
             // Rays from the middle of the rooms, there and back.
             let cells: Vec<_> = parts.0.keys().filter(|k| k.layer == Layer::Flat).map(|k| k.at).collect();
             let (mut gaps, mut flicker) = (Vec::new(), Vec::new());
@@ -803,7 +806,7 @@ mod tests {
                 let from = Vec3::from(at.map(|v| v as f32)) + Vec3::new(1.0, 0.7 + 1.5 * r(1), 1.0);
                 let (yaw, y) = (r(2) * 6.283, r(3) * 2.0 - 1.0);
                 let dir = Vec3::new(yaw.cos() * (1.0 - y * y).sqrt(), y, yaw.sin() * (1.0 - y * y).sqrt());
-                if hits(&s, from, dir).is_empty() {
+                if hits(&s, from, dir).is_empty() || hits(&coarse, from, dir).is_empty() {
                     gaps.push((from, dir));
                 }
                 for (from, dir) in [(from, dir), (from + dir * 30.0, -dir)] {
