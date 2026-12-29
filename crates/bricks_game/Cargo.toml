@@ -33,8 +33,12 @@ bevy = { version = "0.20.1", default-features = false, features = [
 ] }
 
 # On the web the browser plays sounds and voices.
-[target.'cfg(not(target_arch = "wasm32"))'.dependencies]
+[target.'cfg(windows)'.dependencies]
 bevy = { version = "0.20.1", default-features = false, features = ["bevy_audio", "vorbis", "wav"] }
+
+# Linux only runs the tests, without window, graphics and sound; winit wants one of its backends.
+[target.'cfg(target_os = "linux")'.dependencies]
+bevy = { version = "0.20.1", default-features = false, features = ["x11"] }
 
 [target.'cfg(target_arch = "wasm32")'.dependencies]
 bevy = { version = "0.20.1", default-features = false, features = ["web"] }

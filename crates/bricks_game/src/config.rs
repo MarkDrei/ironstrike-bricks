@@ -62,7 +62,7 @@ impl Default for Settings {
 }
 
 impl Settings {
-    fn apply(&mut self, key: &str, value: Option<&str>) {
+    pub fn apply(&mut self, key: &str, value: Option<&str>) {
         match key {
             "test" => {
                 self.test = value.is_none_or(|v| v != "0");

@@ -8,11 +8,13 @@
 //! bag=<slot:item:count>,... open=<0|1>
 //! food=<0-100> unease=<0-100> hours=<0-24> life=<0-100> beasts=<n> letters=<found>
 //! talks=<times the ferryman spoke> reading=<0|1> place=<x>,<z of the current task>`. In test mode `window.__bricksUi` is a JSON text with the
-//! position of every visible named button.
+//! position of every visible named button, and nothing is drawn while `window.__bricksBlind` is 1:
+//! software rendering takes most of the time of a test.
 
 use bevy::prelude::*;
 
 use crate::config::{Settings, TEST_STEP_SECONDS};
+use crate::player::MainCamera;
 use crate::world::WorldProgress;
 
 #[derive(Resource, Default, Debug)]
@@ -33,7 +35,9 @@ pub struct TestHookPlugin;
 
 impl Plugin for TestHookPlugin {
     fn build(&self, app: &mut App) {
-        app.init_resource::<SimClock>().add_systems(First, advance_clock).add_systems(Last, report);
+        app.init_resource::<SimClock>()
+            .add_systems(First, (advance_clock, draw_or_not))
+            .add_systems(Last, report);
     }
 }
 
@@ -64,15 +68,26 @@ fn advance_clock(
     }
 }
 
-#[cfg(target_arch = "wasm32")]
 fn requested_step() -> Option<u64> {
+    page_number("__bricksStep").map(|f| f as u64)
+}
+
+fn draw_or_not(settings: Res<Settings>, mut camera: Single<&mut Camera, With<MainCamera>>) {
+    let draw = !settings.test || page_number("__bricksBlind").is_none_or(|v| v == 0.0);
+    if camera.is_active != draw {
+        camera.is_active = draw;
+    }
+}
+
+/// A number that the script set in the page.
+#[cfg(target_arch = "wasm32")]
+fn page_number(name: &str) -> Option<f64> {
     let window = web_sys::window()?;
-    let v = js_sys::Reflect::get(&window, &"__bricksStep".into()).ok()?;
-    v.as_f64().map(|f| f as u64)
+    js_sys::Reflect::get(&window, &name.into()).ok()?.as_f64()
 }
 
 #[cfg(not(target_arch = "wasm32"))]
-fn requested_step() -> Option<u64> {
+fn page_number(_: &str) -> Option<f64> {
     None
 }
 

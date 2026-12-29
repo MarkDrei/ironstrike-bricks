@@ -1,0 +1,421 @@
+//! Plays the real game without window, graphics and sound: every update is one step of 1/30 s, keys
+//! and taps go in as the messages a window would send. Hundreds of times faster than the browser.
+
+use bevy::app::PluginGroupBuilder;
+use bevy::input::ButtonState;
+use bevy::input::keyboard::{Key, KeyboardInput};
+use bevy::input::touch::{TouchInput, TouchPhase};
+use bevy::log::LogPlugin;
+use bevy::prelude::*;
+use bevy::render::RenderPlugin;
+use bevy::render::settings::WgpuSettings;
+use bevy::ui::UiGlobalTransform;
+use bevy::window::PrimaryWindow;
+use bevy::winit::{WinitPlugin, WinitSettings};
+
+use crate::beasts::Beast;
+use crate::boat::Ship;
+use crate::config::Settings;
+use crate::hotbar::Hotbar;
+use crate::inventory::Bag;
+use crate::mining::Mining;
+use crate::needs::Condition;
+use crate::player::{Mode, Player};
+use crate::quests::Tale;
+use crate::save::SaveState;
+use crate::sky::DayTime;
+use crate::ui::Clickable;
+use crate::voice::Voice;
+use crate::world::{Blocks, WorldProgress};
+
+const SIZE: Vec2 = Vec2::new(800.0, 400.0);
+
+struct Game {
+    app: App,
+    window: Entity,
+}
+
+impl Game {
+    /// Starts with these parameters (as in the address of the web page) and builds the world.
+    fn new(query: &str) -> Self {
+        let mut settings = Settings::default();
+        for pair in
+            format!("test&seed=1234&view=player&gfx=221120&{query}").split('&').filter(|p| !p.is_empty())
+        {
+            let (key, value) = pair.split_once('=').map_or((pair, None), |(k, v)| (k, Some(v)));
+            settings.apply(key, value);
+        }
+        let window = Window { resolution: (SIZE.x as u32, SIZE.y as u32).into(), ..default() };
+        let engine: PluginGroupBuilder = DefaultPlugins
+            .set(WindowPlugin { primary_window: Some(window), ..default() })
+            .set(RenderPlugin {
+                render_creation: WgpuSettings { backends: None, ..default() }.into(),
+                ..default()
+            })
+            .disable::<LogPlugin>()
+            .disable::<WinitPlugin>();
+        let mut app = crate::game(settings, engine);
+        app.init_resource::<WinitSettings>();
+        app.finish();
+        app.cleanup();
+        app.update();
+        let window =
+            app.world_mut().query_filtered::<Entity, With<PrimaryWindow>>().single(app.world()).unwrap();
+        let mut game = Self { app, window };
+        for _ in 0..5000 {
+            if game.get::<WorldProgress>().ready() {
+                return game;
+            }
+            game.steps(1);
+        }
+        panic!("the world was never ready");
+    }
+
+    fn get<R: Resource>(&self) -> &R {
+        self.app.world().resource::<R>()
+    }
+
+    fn steps(&mut self, n: usize) {
+        for _ in 0..n {
+            self.app.update();
+        }
+    }
+
+    fn send_key(&mut self, key_code: KeyCode, logical_key: Key, text: Option<&str>, state: ButtonState) {
+        let (text, window) = (text.map(Into::into), self.window);
+        let event = KeyboardInput { key_code, logical_key, state, text, repeat: false, window };
+        self.app.world_mut().write_message(event);
+    }
+
+    /// Holds a key down for some steps.
+    fn hold(&mut self, key: KeyCode, steps: usize) {
+        self.send_key(key, Key::F24, None, ButtonState::Pressed);
+        self.steps(steps);
+        self.send_key(key, Key::F24, None, ButtonState::Released);
+        self.steps(1);
+    }
+
+    fn tip(&mut self, key: KeyCode) {
+        self.hold(key, 1);
+    }
+
+    fn command(&mut self, line: &str) {
+        for c in format!("/{line}").chars() {
+            let c = c.to_string();
+            self.send_key(KeyCode::F24, Key::Character(c.as_str().into()), Some(&c), ButtonState::Pressed);
+        }
+        self.steps(1);
+        self.send_key(KeyCode::Enter, Key::Enter, None, ButtonState::Pressed);
+        self.steps(2);
+    }
+
+    /// Part of a touch, at a place given as parts of the window.
+    fn touch(&mut self, phase: TouchPhase, x: f32, y: f32) {
+        let (window, position) = (self.window, SIZE * Vec2::new(x, y));
+        self.app.world_mut().write_message(TouchInput { phase, position, window, force: None, id: 1 });
+        self.steps(1);
+    }
+
+    fn tap(&mut self, x: f32, y: f32) {
+        self.touch(TouchPhase::Started, x, y);
+        self.touch(TouchPhase::Ended, x, y);
+    }
+
+    /// Names and places of the visible buttons.
+    fn buttons(&mut self) -> Vec<(String, Vec2)> {
+        let world = self.app.world_mut();
+        let mut all =
+            world.query_filtered::<(&Name, &UiGlobalTransform, &InheritedVisibility), With<Clickable>>();
+        let seen = all.iter(world).filter(|(.., visible)| visible.get());
+        seen.map(|(name, tf, _)| (name.to_string(), tf.translation / SIZE)).collect()
+    }
+
+    /// A finger taps the button with this name. A menu that has just opened needs a step.
+    fn press(&mut self, name: &str) {
+        self.steps(1);
+        let all = self.buttons();
+        let Some((_, at)) = all.iter().find(|(n, _)| n == name) else {
+            panic!("no button {name} in {all:?}")
+        };
+        self.tap(at.x, at.y);
+    }
+
+    fn feet(&self) -> Vec3 {
+        self.get::<Player>().body.pos.into()
+    }
+
+    /// Where the player is after some steps.
+    fn after(&mut self, steps: usize) -> Vec3 {
+        self.steps(steps);
+        self.feet()
+    }
+
+    fn world(&self) -> i32 {
+        self.get::<Blocks>().0.generator.world
+    }
+
+    fn beasts(&mut self) -> usize {
+        let world = self.app.world_mut();
+        world.query::<&Beast>().iter(world).count()
+    }
+
+    /// How many of an item are in the bag.
+    fn count(&self, id: &str) -> u32 {
+        let slots = self.get::<Bag>().items.slots.iter().flatten();
+        slots.filter(|(item, _)| item.id() == id).map(|&(_, n)| n as u32).sum()
+    }
+}
+
+#[test]
+fn the_ferryman_comes_at_dusk_and_talks() {
+    let mut g = Game::new("time=12");
+    g.command("set story 6");
+    let [x, z] = g.get::<Tale>().quest().and_then(|q| q.place).expect("a place to go");
+    // In front of the player, who still looks in the direction of the start.
+    let there = format!("teleport {} {}", x + 2.8, z + 4.1);
+    g.command(&there);
+    let before = g.feet();
+    g.steps(150);
+    assert_eq!(g.get::<Tale>().story.talks, 0, "nobody waits by day");
+    g.command("set time 20");
+    g.steps(130);
+    assert_eq!(g.get::<Tale>().story.talks, 1, "{:?}", g.get::<Player>().body.pos);
+    assert_eq!(g.get::<Voice>().0, Some(Some("faehrmann_1")));
+    // The current has carried the player away.
+    assert!(g.feet().distance(before) > 1.0);
+    g.command(&there);
+    g.tap(0.5, 0.5);
+    g.steps(1);
+    assert_eq!(g.get::<Tale>().story.talks, 2);
+    assert!(g.get::<DayTime>().hours > 20.0);
+}
+
+#[test]
+fn walks_jumps_and_flies() {
+    let mut g = Game::new("");
+    g.steps(5);
+    let start = g.feet();
+    assert!(start.y.fract().abs() < 0.01 && g.get::<Player>().mode == Mode::Walk);
+    g.hold(KeyCode::Space, 1);
+    let heights: Vec<f32> = (0..14).map(|_| g.after(1).y - start.y).collect();
+    let top = heights.iter().fold(0.0f32, |a, &b| a.max(b));
+    assert!((1.45..1.51).contains(&top), "jumps {top} m");
+    assert!((g.after(12).y - start.y).abs() < 0.01, "lands again");
+    g.hold(KeyCode::KeyW, 10);
+    assert!(g.feet().distance(start) > 0.5);
+    g.tip(KeyCode::KeyF);
+    assert_eq!(g.get::<Player>().mode, Mode::Fly);
+    g.tip(KeyCode::KeyF);
+    assert_eq!(g.get::<Player>().mode, Mode::Walk);
+}
+
+#[test]
+fn holding_a_finger_mines_and_dragging_looks() {
+    let mut g = Game::new("");
+    g.touch(TouchPhase::Started, 0.5, 0.8);
+    g.steps(8);
+    assert_eq!(g.get::<Mining>().broken, 0, "too short");
+    g.steps(30);
+    g.touch(TouchPhase::Ended, 0.5, 0.8);
+    let broken = g.get::<Mining>().broken;
+    assert!(broken >= 1 && g.get::<Bag>().items.slots[0].is_some());
+    let yaw = g.get::<Player>().yaw;
+    g.touch(TouchPhase::Started, 0.5, 0.6);
+    g.touch(TouchPhase::Moved, 0.6, 0.6);
+    g.steps(40);
+    g.touch(TouchPhase::Ended, 0.6, 0.6);
+    assert!(g.get::<Mining>().broken == broken && g.get::<Player>().yaw != yaw);
+}
+
+#[test]
+fn slots_are_chosen_by_key_and_tap() {
+    let mut g = Game::new("");
+    g.command("give boat 5"); // one per slot
+    g.command("give stone 2");
+    g.tip(KeyCode::Digit3);
+    assert_eq!(g.get::<Hotbar>().selected, 2);
+    // Slots are 5 % of the width plus 2 px wide; this is the sixth.
+    g.tap(0.5 + 0.05 + 2.0 / SIZE.x, 1.0 - (6.0 + SIZE.x * 0.025) / SIZE.y);
+    assert_eq!((g.get::<Hotbar>().selected, g.get::<Mining>().placed), (5, 0));
+    g.tap(0.5, 0.8);
+    assert_eq!((g.get::<Mining>().placed, g.count("stone")), (1, 1));
+}
+
+#[test]
+fn crafts_in_the_bag_and_at_the_workbench() {
+    let mut g = Game::new("");
+    let make = |g: &mut Game, item: &str| {
+        g.press(&format!("recipe:{item}"));
+        g.press("craft");
+    };
+    g.command("set story 6");
+    g.command("give wood 6");
+    g.tip(KeyCode::KeyI);
+    assert!(g.get::<Bag>().open);
+    (0..5).for_each(|_| make(&mut g, "planks"));
+    assert_eq!((g.count("planks"), g.count("wood")), (20, 1));
+    make(&mut g, "stick");
+    make(&mut g, "workbench");
+    assert_eq!((g.count("workbench"), g.count("stick"), g.count("wood")), (1, 4, 0));
+    make(&mut g, "wood_shovel");
+    assert_eq!(g.count("wood_shovel"), 0, "needs the workbench");
+    let slot = g.get::<Bag>().items.slots.iter().position(|s| s.is_some_and(|(i, _)| i.id() == "workbench"));
+    g.press(&format!("slot{}", slot.unwrap()));
+    g.press("slot0");
+    assert_eq!(g.get::<Bag>().items.slots[0].map(|(i, _)| i.id()), Some("workbench"), "moved");
+    g.tip(KeyCode::KeyI);
+    g.tip(KeyCode::Digit1);
+    g.tap(0.5, 0.7);
+    assert_eq!((g.get::<Mining>().placed, g.count("workbench"), g.get::<Bag>().open), (1, 0, false));
+    g.tap(0.5, 0.65);
+    assert!(g.get::<Bag>().open, "a tap on the workbench opens it");
+    make(&mut g, "wood_shovel");
+    assert_eq!(g.count("wood_shovel"), 1);
+}
+
+#[test]
+fn eats_plants_and_sleeps() {
+    let mut g = Game::new("");
+    let (bush, bed) = ([0.52, 0.75], [0.66, 0.66]);
+    let tap = |g: &mut Game, [x, y]: [f32; 2]| g.tap(x, y);
+    g.command("set food 50");
+    g.command("give berries 2");
+    tap(&mut g, bed);
+    assert!(g.get::<Condition>().needs.food > 54.0 && g.count("berries") == 1);
+    tap(&mut g, bed);
+    g.command("give berry_bush 1");
+    tap(&mut g, bush);
+    assert_eq!((g.get::<Mining>().placed, g.count("berry_bush")), (1, 0));
+    tap(&mut g, bush);
+    assert_eq!(g.count("berries"), 0, "a new bush has none yet");
+    g.command("give bed 1");
+    tap(&mut g, bed);
+    assert_eq!((g.get::<Mining>().placed, g.count("bed")), (2, 0));
+    g.command("set time 12");
+    tap(&mut g, bed);
+    assert!((11.0..13.0).contains(&g.get::<DayTime>().hours), "nobody sleeps at noon");
+    g.command("set time 22");
+    g.steps(30);
+    assert!(g.get::<Condition>().needs.unease > 0.0);
+    tap(&mut g, bed);
+    assert!((6.0..7.0).contains(&g.get::<DayTime>().hours) && g.get::<Condition>().needs.unease == 0.0);
+    tap(&mut g, bush);
+    let berries = g.count("berries");
+    assert!(berries >= 2, "bears in the morning");
+    g.command("teleport 400 -300");
+    assert!(g.feet().xz().distance(Vec2::new(400.0, -300.0)) < 1.0);
+    g.command("world -1");
+    g.command("respawn");
+    assert!(g.world() == 0 && g.feet().x < 390.0 && g.count("berries") == berries);
+}
+
+#[test]
+fn fights_and_wakes_from_a_bad_dream() {
+    let mut g = Game::new("");
+    g.steps(60);
+    assert_eq!(g.beasts(), 0, "none at home");
+    g.command("give stone_sword 1");
+    g.command("spawn golem");
+    assert_eq!(g.beasts(), 1);
+    // A finger stays on it; it comes closer by itself.
+    g.touch(TouchPhase::Started, 0.51, 0.55);
+    for _ in 0..200 {
+        if g.beasts() > 0 {
+            g.steps(1);
+        }
+    }
+    g.touch(TouchPhase::Ended, 0.51, 0.55);
+    assert_eq!((g.beasts(), g.count("granite"), g.get::<Mining>().broken), (0, 3, 0));
+    g.command("world -1");
+    assert_eq!(g.world(), -1);
+    (0..4).for_each(|_| g.command("spawn golem"));
+    let mut hurt = false;
+    for _ in 0..600 {
+        if g.world() == -1 {
+            g.steps(1);
+            hurt |= g.get::<Condition>().needs.life < 100.0;
+        }
+    }
+    assert!(hurt && g.world() == 0 && g.count("stone_sword") == 1);
+    assert_eq!(g.get::<Condition>().needs.life, 100.0);
+    assert_eq!(g.get::<Voice>().0, Some(Some("traum")));
+}
+
+#[test]
+fn swims_rows_and_changes_worlds() {
+    // The middle of a river, the same in all parallel worlds.
+    let mut g = Game::new("cam=251,3,228,0,0");
+    g.tip(KeyCode::KeyF);
+    let y = g.after(45).y;
+    assert!((-1.9..-0.9).contains(&y), "floats at {y}");
+    g.hold(KeyCode::ShiftLeft, 20);
+    assert!(g.feet().y < -2.5, "dives");
+    g.steps(45);
+    // Typed letters must not trigger game keys.
+    g.command("spawn boat");
+    assert!(g.get::<Player>().mode == Mode::Walk && g.get::<Ship>().boat.is_some());
+    g.tip(KeyCode::KeyB);
+    let start = g.feet();
+    assert!(g.get::<Player>().mode == Mode::Boat && start.y > 0.0);
+    g.hold(KeyCode::KeyW, 45);
+    let there = g.feet();
+    assert!(there.distance(start) > 2.0, "rows {}", there.distance(start));
+    g.tip(KeyCode::KeyE);
+    assert!(g.world() == 1 && g.get::<Player>().mode == Mode::Boat && g.feet().distance(there) < 1.0);
+    g.tip(KeyCode::KeyQ);
+    assert_eq!(g.world(), 0);
+    g.tip(KeyCode::KeyB);
+    assert_eq!(g.get::<Player>().mode, Mode::Walk);
+}
+
+#[test]
+fn letters_are_found_read_and_teach() {
+    let mut g = Game::new("");
+    let known = |g: &mut Game| {
+        g.tip(KeyCode::KeyI);
+        g.steps(1);
+        let n = g.buttons().iter().filter(|(name, _)| name.starts_with("recipe:")).count();
+        g.tip(KeyCode::KeyI);
+        n
+    };
+    assert_eq!(known(&mut g), 2, "only planks and sticks");
+    let [x, z] = g.get::<Tale>().quest().and_then(|q| q.place).expect("the bottle at the bank");
+    g.command(&format!("teleport {x} {z}"));
+    g.steps(3);
+    assert!(g.get::<Tale>().open() && g.get::<Tale>().story.found == 1);
+    assert_eq!(g.get::<Voice>().0, Some(Some("brief_1")));
+    g.press("close");
+    g.steps(1);
+    assert!(!g.get::<Tale>().open() && g.get::<Voice>().0 == Some(None), "silent when closed");
+    assert_eq!(known(&mut g), 3, "and the workbench");
+    g.command("respawn");
+    g.command("give workbench 1");
+    g.steps(5);
+    g.tap(0.5, 0.7);
+    g.steps(3);
+    assert_eq!(g.get::<Mining>().placed, 1);
+    assert!(g.get::<Tale>().story.bottle() == Some(1), "the task is done, the next bottle waits");
+    g.press("quests");
+    g.steps(2);
+    g.press("letter0");
+    g.steps(1);
+    assert!(g.get::<Tale>().open() && g.get::<Voice>().0 == Some(Some("brief_1")), "read again");
+}
+
+#[test]
+fn a_saved_game_goes_on() {
+    // A seed of its own, so no other test writes this file.
+    let query = "save&seed=4711";
+    let mut g = Game::new(query);
+    g.command("give stone 7");
+    g.hold(KeyCode::KeyW, 20);
+    g.tap(0.5, 0.8);
+    g.steps(40);
+    assert!(g.get::<SaveState>().count > 0 && g.get::<Mining>().placed == 1);
+    let (feet, edits) = (g.feet(), g.get::<Blocks>().0.edits.clone());
+    let g = Game::new(query);
+    assert!(g.feet().distance(feet) < 0.2 && g.count("stone") == 6);
+    assert!(g.get::<Blocks>().0.edits == edits && !edits.is_empty());
+    let file = std::env::current_exe().unwrap().with_file_name("welt-4711.txt");
+    std::fs::remove_file(file).unwrap();
+}

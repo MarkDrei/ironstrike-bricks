@@ -19,10 +19,22 @@ features and keep its status table current; brainstorm open points with the user
 
 ## Machine limits (VPS ironstrike.de, shared)
 - 6 cores, ~3.5 GB RAM free, no GPU, ~11 other sessions and live sites. Keep RAM low.
+- Working rhythm (retro with the user, 2026-12-29): after every change `scripts/check.sh quick` (seconds), the full
+  gate once before the push. Push every finished feature on its own. Keep working while CI builds, and go on with an
+  announced next step instead of stopping. Never judge a run by the exit code of a pipe; look for "e2e passed".
+- **Tests (user decision 2026-12-29): most of the functionality is proven by fast unit tests**, integration tests come
+  after they are green. Three layers, always use the first that can show it:
+  1. `bricks_world`: rules and numbers without an engine. New logic goes here whenever it can.
+  2. `crates/bricks_game/src/tests.rs`: the whole game without window, graphics and sound (10 tests in 6 s). Keys and
+     taps go in like from a window; look at the resources afterwards. Every new feature gets a test here. An action may
+     take effect one step after the tap.
+  3. `capture.cjs e2e`: only what needs a browser (drawing, sound, stored games, pause). Rarely add something here.
+- Two sessions work on this repo (second clone `ironstrike-bricks-2`): heavy commands only through
+  `flock ~/.cache/bricks-heavy.lock <command>`, pull before pushing, agree by message who changes which files.
 - **Work locally, never wait for CI** (user decision 2026-12-28). `scripts/check.sh` is the gate before
-  every push: format, clippy, unit tests, local web build (dev profile, 3 jobs, niced), then a
-  play-through in headless Chromium. Push when it is green and carry on; look at the CI result later
-  and fix or revert if it failed. New behaviour gets a unit test or an e2e step in `capture.cjs`.
+  every push: format, clippy, unit tests, local web build (dev profile, 3 jobs, niced), then
+  the browser part in headless Chromium. Push when it is green and carry on; look at the CI result later
+  and fix or revert if it failed. The first native build of the tests takes ~7 min.
   CI alone builds the optimised web version and Windows, and publishes.
 - Rust is in `~/.cargo` (rustup). Keep `target/` for incremental builds; close browsers and servers.
 - The repo is public (user decision 2026-12-28), so standard Actions runners are free. Still use caching
@@ -153,7 +165,10 @@ features and keep its status table current; brainstorm open points with the user
 
 ## Testability
 - `capture.cjs shot --do 'give wood 9;KeyI;tap 450 300'` runs commands, keys, taps before the picture;
-  `e2e <web> --only e2eCraft` plays single parts. `window.__bricksUi` has the positions of named buttons.
+  `e2e <web> --only e2eVoice` plays single parts. `window.__bricksUi` has the positions of named buttons.
+- Drawing without a GPU takes most of the time, so test pages start with the 3D view off (`window.__bricksBlind`).
+  Pictures fast-forward without drawing and draw only the end; every e2e part draws a few frames at its end and
+  `e2eBuild` all of them, so shader errors still fail the gate.
 - Test mode: `?test&seed=N&step=manual` (web) or `--test --seed N` (native); `view=player`, `fly`,
   `touch` (show overlay), `cam=x,y,z,yaw,pitch`, `time=HH`, `lapse=N` for other test images
   (`view=player` is needed with `cam`, otherwise the camera orbits the start; `world=N`; `boat` starts in

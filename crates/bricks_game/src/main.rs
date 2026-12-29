@@ -27,6 +27,8 @@ mod sound;
 mod style;
 mod surface;
 mod testhook;
+#[cfg(test)]
+mod tests;
 mod touch;
 mod ui;
 mod voice;
@@ -40,9 +42,7 @@ use bevy::window::PresentMode;
 use config::Settings;
 
 fn main() {
-    let settings = Settings::from_env();
-    let mut app = App::new();
-    app.add_plugins(DefaultPlugins.set(WindowPlugin {
+    let plugins = DefaultPlugins.set(WindowPlugin {
         primary_window: Some(Window {
             title: "Ironstrike Bricks".into(),
             canvas: Some("#bricks".into()),
@@ -52,42 +52,49 @@ fn main() {
             ..default()
         }),
         ..default()
-    }))
-    .insert_resource(settings.clone())
-    .add_plugins((
-        testhook::TestHookPlugin,
-        style::StylePlugin,
-        voice::VoicePlugin,
-        world::WorldPlugin,
-        orbit::OrbitCameraPlugin,
-        player::PlayerPlugin,
-        touch::TouchPlugin,
-        boat::BoatPlugin,
-        mining::MiningPlugin,
-        sky::SkyPlugin,
-        fire::FirePlugin,
-        ferryman::FerrymanPlugin,
-        surface::SurfacePlugin,
-    ))
-    .add_plugins((
-        shapes::ShapesPlugin,
-        icons::IconsPlugin,
-        inventory::InventoryPlugin,
-        hand::HandPlugin,
-        needs::NeedsPlugin,
-        beasts::BeastsPlugin,
-        quests::QuestsPlugin,
-        guide::GuidePlugin,
-        sound::SoundPlugin,
-        gfx::GraphicsPlugin,
-        hotbar::HotbarPlugin,
-        hud::HudPlugin,
-        save::SavePlugin,
-        console::ConsolePlugin,
-        pause::PausePlugin,
-    ))
-    .add_systems(Startup, spawn_camera);
-    app.run();
+    });
+    game(Settings::from_env(), plugins).run();
+}
+
+/// The whole game on top of these engine plugins; the tests use some without window and graphics.
+fn game(settings: Settings, engine: impl PluginGroup) -> App {
+    let mut app = App::new();
+    app.add_plugins(engine)
+        .insert_resource(settings)
+        .add_plugins((
+            testhook::TestHookPlugin,
+            style::StylePlugin,
+            voice::VoicePlugin,
+            world::WorldPlugin,
+            orbit::OrbitCameraPlugin,
+            player::PlayerPlugin,
+            touch::TouchPlugin,
+            boat::BoatPlugin,
+            mining::MiningPlugin,
+            sky::SkyPlugin,
+            fire::FirePlugin,
+            ferryman::FerrymanPlugin,
+            surface::SurfacePlugin,
+        ))
+        .add_plugins((
+            shapes::ShapesPlugin,
+            icons::IconsPlugin,
+            inventory::InventoryPlugin,
+            hand::HandPlugin,
+            needs::NeedsPlugin,
+            beasts::BeastsPlugin,
+            quests::QuestsPlugin,
+            guide::GuidePlugin,
+            sound::SoundPlugin,
+            gfx::GraphicsPlugin,
+            hotbar::HotbarPlugin,
+            hud::HudPlugin,
+            save::SavePlugin,
+            console::ConsolePlugin,
+            pause::PausePlugin,
+        ))
+        .add_systems(Startup, spawn_camera);
+    app
 }
 
 fn spawn_camera(mut commands: Commands) {
