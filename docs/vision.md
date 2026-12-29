@@ -18,6 +18,7 @@ noch nicht entschieden.
 - [M] Sie tragen mehr bei als Händler.
 - [V] Jeder Bewohner bringt eine Fähigkeit statt eines Ladens, z. B. Steinmetz (neue Blockformen),
   Gärtnerin (Pflanzen wachsen, Setzlinge), Laternenmacher (neue Lichtquellen), Kartograf (zeigt Orte).
+- [M] Wohnraum-Erkennung für Bretterbauten ist gebaut: geschlossen, Tür nach draußen, 12 m², ein Bett je Bewohner, Licht.
 - [V] Wohnraum-Regel: geschlossener Raum, Tür, Licht, Mindestgröße. Dazu je Bewohner ein Wunsch
   (Material, Aussicht, Höhe, Nähe zu Wasser).
 - [M] Eine einzige Siedlung oder mehrere Heimaten: beides geht. Wer mehrere hat, muss gegebenenfalls reisen.
