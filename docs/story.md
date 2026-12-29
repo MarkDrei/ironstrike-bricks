@@ -73,6 +73,15 @@ Regie: Warnung vor den Welten unten, ohne Drohung.
 > Flussauf und flussab kannst du fahren, wie du willst. Aber es gibt auch ein Darunter. Dort schreibt niemand
 > lustige Briefe.
 
+## Idee für die Fortsetzung (Richtung vom Nutzer am 2026-12-29 gutgeheißen, noch nicht gebaut)
+Knüpft an „Er hat noch nicht bezahlt“ an. Texte zuerst dem Nutzer zeigen, dann aufnehmen lassen.
+- **Bezahlen:** Der Fährmann bittet den Spieler, Fietes Schulden zu begleichen, mit etwas, das es nur in einer
+  anderen Welt gibt. So bekommt das Reisen einen Zweck.
+- **Belohnung:** Er gibt Fietes siebten Brief heraus, den er als Pfand behalten hat. Der Brief führt zu Fietes Lager in
+  einer anderen Welt.
+- **Dunkle Seite:** In den Welten unten ist derselbe Fährmann ein anderer. Er redet, als hätte *der Spieler* noch
+  nicht bezahlt.
+
 ## Nach dem Tod
 
 ### traum
