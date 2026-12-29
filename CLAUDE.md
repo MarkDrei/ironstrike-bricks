@@ -188,7 +188,9 @@ features and keep its status table current; brainstorm open points with the user
 - `surface.wesl` has its own light loop: shadow maps are only read where light arrives.
 - Never touch a material or mesh asset every frame: the engine prepares everything that uses it again. Shaders take the
   time from `globals.time` (in test mode the simulated time).
-- Round models need a simpler form for the distance (`shapes::bush`, `BUSH_DISTANCES`): bushes were half of all corners.
+- Every model in a block needs a simpler form for the distance (`Shape::at_level`, `MODEL_DISTANCES`): bushes were half of
+  all corners, a bed has 15,000. Buildings (`building.rs`): `Shape::coarse` leaves out the narrow edges of boards, for shadows
+  and from 64 m on.
 
 ## Look and pause
 - `surface.wesl` (material `surface.rs`) computes all block textures from the world position: 16x16 texels per
