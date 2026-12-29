@@ -10,12 +10,14 @@ use bricks_world::noise::hash2;
 use bricks_world::parts::Aabb;
 use bricks_world::residents::{Place, Resident, Who, feet, newcomer, trade};
 use bricks_world::showcase::SHOWCASE;
+use bricks_world::story::Deed;
 use bricks_world::{Block, Item};
 
 use crate::beasts::{Rig, SkinMaterial};
 use crate::console::Console;
 use crate::inventory::Bag;
 use crate::player::Player;
+use crate::quests::Tale;
 use crate::save::Loaded;
 use crate::sky::DayTime;
 use crate::style::{GOLD, INK, TEXT, panel, pill, text as label};
@@ -320,6 +322,7 @@ fn talk(
     mut cursor: Single<&mut CursorOptions, With<PrimaryWindow>>,
     mut residents: ResMut<Residents>,
     mut bag: ResMut<Bag>,
+    mut tale: ResMut<Tale>,
     mut console: ResMut<Console>,
     mut chat: ResMut<Chat>,
     mut shown: Local<Option<View>>,
@@ -354,7 +357,13 @@ fn talk(
     let person = r.who.person();
     let things = |(item, n): (Item, u32)| format!("{n}x {}", item.name());
     if std::mem::take(&mut chat.fresh) {
-        chat.line = if n.place.as_ref().is_none_or(|p| !p.home.is_livable()) {
+        let met = Deed::Met(r.who);
+        // Only a look ahead: the deed itself counts in `quests.rs`.
+        let side = { tale.story }.side_deed(met).pop();
+        chat.line = if let Some(side) = side {
+            tale.deeds.push(met);
+            side.said.into()
+        } else if n.place.as_ref().is_none_or(|p| !p.home.is_livable()) {
             let lacks = n.place.iter().flat_map(|p| &p.home.lacks).map(|l| l.name()).collect::<Vec<_>>();
             format!("So kann ich hier nicht wohnen. Es fehlt: {}.", lacks.join(", "))
         } else if r.fulfil(n.place.as_ref(), &mut bag.items) {

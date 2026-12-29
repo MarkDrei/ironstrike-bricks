@@ -98,6 +98,8 @@ Die meisten Hauptkapitel findet man als vollständige Flaschenpost; Bruchstücke
 ### Bolko, Tüftler
 - Vergesslicher, begeisterter Erfinder; fängt drei Projekte an und beendet keins.
 - Zieht ein, wenn zusätzlich eine Werkbank im Raum steht. Später: ein Tisch mit Licht darüber.
+- Erstes Gespräch: Er schenkt dem Spieler seinen Bauhammer und die Zeichnung dazu (Entscheidung des Nutzers, 2026-12-29).
+  Vorher kennt niemand das Rezept. Hinweis im Logbuch ab dem ersten Brief: „Bolkos Hammer“.
 - Gibt: bessere Werkzeuge gegen Material. Geht etwas schief, wird eine Nebenquest daraus (entlaufener Apparat).
 - Hauptgeschichte: klein; er könnte ein Fernrohr oder einen Kompass bauen.
 

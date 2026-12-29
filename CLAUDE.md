@@ -80,7 +80,7 @@ features and keep its status table current; brainstorm open points with the user
   optional extra. Blocks stay beside it. Several storeys and inner stairs. Parts need no support.
 - `bricks_world::parts`: grid of 2 x 2 m cells, storeys of 3 m; the first part decides where the grid lies. Slots (cell +
   layer), snapping (`spot`), pulling (`plan`), costs, collision boxes, roofs, gables. Saved as `part` lines.
-- `building.rs`: item "Bauhammer" (1 plank, 2 sticks) shows the row of parts; mouse wheel or tap chooses, click / tap
+- `building.rs`: item "Bauhammer" (1 plank, 2 sticks, recipe from Bolko) shows the row of parts; mouse wheel or tap chooses, click / tap
   builds one, holding and pulling builds many, as far as the boards last. Taking away gives all boards back.
   Posts, beams, gables and roof edges follow from the neighbours. Doors open without the hammer.
 - Prices were doubled by the user (2026-12-29). Two switches in the row: straight / round (R), wood / white with blue
@@ -188,7 +188,8 @@ features and keep its status table current; brainstorm open points with the user
 - Quests are unobtrusive offers (user decision 2026-12-29, open world): nothing is on the screen unless the player makes a
   quest active in the log book (`Story::active`, at most one); only the very first starts active. New ones only give a short line
   and a dot on the button. `Story::quests` lists open and done ones. Quests besides the story go into `story::SIDES` (append
-  only, never needed to go on, optional reward); the list is still empty. The book is drawn in `style.wesl` (`book`).
+  only, never needed to go on, optional reward and recipes). First one: the first talk with Bolko gives the hammer and its
+  recipe (user decision 2026-12-29); saves with a hammer in the bag know it already. The book is drawn in `style.wesl` (`book`).
 - `guide.rs` shows the way to the active quest without disturbing (user wish): mark with the distance, pillar of light at the place, a swarm of lights that
   flies ahead every 8 s, but not while the player already walks there. Option "Wegweiser" turns it down.
 - Ferryman (`ferryman.rs`, `story::TALKS`): from dusk to dawn, near the place of the house, in every world but the

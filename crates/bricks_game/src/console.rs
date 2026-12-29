@@ -9,6 +9,7 @@ use bricks_world::animals::Animal;
 use bricks_world::console::{Command, Input, choose, complete, help, options, parse};
 use bricks_world::creatures::{Creature, STRONG_WORLD};
 use bricks_world::showcase;
+use bricks_world::story::LETTERS;
 
 use crate::beasts::BeastParts;
 use crate::boat::Ship;
@@ -247,7 +248,9 @@ fn run(
             (format!("Satt: {v}"), true)
         }
         Ok(Command::Story(n)) => {
-            tale.story = Story { found: n, done: (1 << n) - 1, active: None, ..default() };
+            // All letters: the recipes of residents too.
+            let sides = if n == LETTERS.len() { u32::MAX } else { 0 };
+            tale.story = Story { found: n, done: (1 << n) - 1, sides, active: None, ..default() };
             (format!("{n} Briefe gefunden"), true)
         }
         Ok(Command::SpawnCreature(kind)) => {
