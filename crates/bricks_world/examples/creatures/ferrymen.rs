@@ -1,6 +1,6 @@
-//! The ferryman, friendly at home and gloomy in the worlds below, and two figures that were drafts of
-//! him: `hooded` and `river_spirit` are kept for later enemies and are not in the game yet (user decision).
-//! They stand on y = 0, look towards -z and hold a pole.
+//! Two figures that were drafts of the ferryman (he is in `people.rs`): `hooded` and `river_spirit` are
+//! kept for later enemies and are not in the game yet (user decision). They stand on y = 0, look
+//! towards -z and hold a pole.
 
 use std::f32::consts::TAU;
 
@@ -10,21 +10,16 @@ use crate::sdf::*;
 
 const O: V = v(0.0, 0.0, 0.0);
 /// Where the pole stands, and how high the hands hold it: right, left.
-const POLE: V = v(0.3, 0.0, -0.38);
+pub const POLE: V = v(0.3, 0.0, -0.38);
 const HANDS: [f32; 2] = [1.36, 1.04];
 
 /// Figures of one or more parts, each with its number of triangles: they are seen from close by, and
 /// only one at a time.
 pub fn all() -> Vec<Vec<(Part, usize)>> {
-    vec![
-        vec![(ferryman(false), 40_000), (friendly_face(), 9_000)],
-        vec![(ferryman(true), 40_000)],
-        vec![(hooded(), 40_000)],
-        vec![(spirit(), 40_000)],
-    ]
+    vec![vec![(hooded(), 40_000)], vec![(spirit(), 40_000)]]
 }
 
-fn pole(p: V) -> S {
+pub fn pole(p: V) -> S {
     let bend = v(0.012 * (p.y * 2.1).sin(), 0., 0.01 * (p.y * 1.7).cos());
     let mut d = limb(p + bend, POLE + v(0., 0.04, 0.), POLE + v(0., 2.55, 0.), 0.025, 0.019);
     d += 0.002 * noise(p * v(60., 6., 60.));
@@ -35,7 +30,7 @@ fn pole(p: V) -> S {
 }
 
 /// A hand closed around the pole; `wrist` is where the arm ends.
-fn grip(p: V, wrist: V, y: f32, thick: f32) -> f32 {
+pub fn grip(p: V, wrist: V, y: f32, thick: f32) -> f32 {
     let at = POLE + v(0., y, 0.);
     let q = p - at;
     let to = ((wrist - at) * v(1., 0., 1.)).norm();
@@ -118,7 +113,7 @@ fn face(p: V) -> f32 {
     d + 0.0013 * (p.y * 330. + noise(p * 25.) * 2.).sin() * ss(0.03, 0.06, p.y)
 }
 
-pub fn strands(p: V, k: f32) -> f32 {
+fn strands(p: V, k: f32) -> f32 {
     let w = p + v(noise(p * 6.), 0., noise(p * 6. + v(4., 0., 0.))) * 0.05;
     noise(w * v(k, k * 0.09, k)) * 0.6 + noise(w * v(k * 2.1, k * 0.15, k * 2.1)) * 0.4
 }
@@ -139,31 +134,6 @@ fn beard(p: V, long: f32) -> f32 {
         0.006,
     );
     if d.abs() < 0.05 { d + 0.02 * strands(p, 34.) } else { d }
-}
-
-fn hat(p: V, wide: f32, tilt: f32) -> f32 {
-    let h = (p - v(0., 1.765, 0.0)).rx(tilt).rz(0.06);
-    let r = h.x.hypot(h.z);
-    let a = h.x.atan2(-h.z);
-    let droop = -0.13 * ss(0.12, wide, r) * ss(-0.3, -1.4, -a.abs())
-        + (0.02 * (a * 2. + 0.6).sin() + 0.012 * (a * 5.).sin()) * ss(0.1, wide, r);
-    let mut d = smax(
-        (h.y - droop).abs() * 0.8 - 0.008,
-        r - wide + 0.02 * noise(v(a.cos() * 4., 0., a.sin() * 4.)),
-        0.01,
-    );
-    let mut crown = egg(h, v(0., 0.02, 0.01), v(0.125, 0.165, 0.135));
-    crown = smax(crown, -egg(h, v(0.0, 0.215, -0.03), v(0.05, 0.075, 0.12)), 0.05);
-    crown = smax(crown, -h.y, 0.01);
-    d = smin(d, crown, 0.02);
-    d + 0.004 * noise(p * 16.)
-}
-
-pub fn boots(p: V) -> f32 {
-    let q = mx(p);
-    let mut d = limb(q, v(0.11, 0.42, 0.0), v(0.12, 0.09, 0.01), 0.075, 0.06);
-    d = smin(d, egg(q, v(0.125, 0.055, -0.06), v(0.058, 0.055, 0.13)), 0.04);
-    smax(d + 0.004 * (p.y * 60. + noise(p * 9.) * 3.).sin(), 0.012 - p.y, 0.01)
 }
 
 /// Skirt and legs, chest with arms and pole, head.
@@ -201,152 +171,6 @@ fn part(
         f: Box::new(f),
         paint: Box::new(paint),
     }
-}
-
-/// An old man of the river: oilskin, long beard, a hat that has seen much rain. `dark` is how he looks
-/// in the worlds below, with light in his eyes.
-fn ferryman(dark: bool) -> Part {
-    let pick = move |friendly: u32, gloomy: u32| rgb(if dark { gloomy } else { friendly });
-    let f = move |p: V| {
-        let (coat, cape_color) = (pick(0xd99a2b, 0x3f5552), pick(0x2c7480, 0x2c3d3e));
-        let rows = [
-            [1.52, 0.09, 0.09, 0.0],
-            [1.43, 0.25, 0.15, 0.01],
-            [1.15, 0.225, 0.17, 0.01],
-            [0.95, 0.2, 0.165, 0.01],
-            [0.5, 0.29, 0.25, 0.02],
-            [0.2, 0.33, 0.3, 0.03],
-        ];
-        let slit = |a: f32| 0.2 + 0.02 * (a * 4.).sin() + 0.45 * ss(0.16, 0.0, a.abs());
-        let mut m = s(robe(p, &rows, 7., 0.1, slit, 0.011), coat, 0.7, 0.6).of(CLOTH);
-        m = m.u(s(boots(p), rgb(0x2b211a), 0.5, 0.2), 0.);
-        // Cape over the shoulders.
-        let cape = [[1.57, 0.1, 0.1, 0.0], [1.46, 0.29, 0.19, 0.01], [1.2, 0.33, 0.24, 0.01]];
-        m = m.u(
-            s(robe(p, &cape, 6., 0.08, |a| 1.22 + 0.015 * (a * 5.).sin(), 0.011), cape_color, 0.75, 0.6)
-                .of(CLOTH),
-            0.008,
-        );
-        // The cape lies over the arms, but not over the raised right hand.
-        let under = p.y < 1.23 + 0.015 * (p.x.atan2(-p.z) * 5.).sin() || (p.x > 0. && p.z < -0.12);
-        let arm = sleeves(p, 0.075, 0.03) - if under { 0. } else { 0.012 };
-        m = m.u(
-            s(arm, if under { coat } else { cape_color }, 0.7, 0.6).of(CLOTH),
-            if under { 0.004 } else { 0.05 },
-        );
-        // Belt with a buckle and a purse for the fare.
-        let a = v(p.x / 0.225, 0., (p.z - 0.01) / 0.19).len();
-        let belt = smax((a - 1.).abs() * 0.19 - 0.014, (p.y - 0.95 + 0.02 * p.x).abs() - 0.026, 0.006);
-        m = m.u(s(belt, rgb(0x4a2f1b), 0.6, 0.15), 0.004);
-        let bag = smin(
-            egg(p, v(-0.2, 0.83, -0.13), v(0.055, 0.07, 0.045)),
-            limb(p, v(-0.2, 0.9, -0.13), v(-0.19, 0.94, -0.12), 0.022, 0.03),
-            0.02,
-        );
-        m = m.u(s(bag + 0.004 * noise(p * 30.), rgb(0x7a5733), 0.8, 0.2), 0.006);
-        // Scarf.
-        let q = p - v(0., 1.53, -0.01);
-        let scarf = (q.x.hypot(q.z * 0.95) - 0.1).hypot(q.y * 0.8) - 0.042;
-        m = m.u(
-            s(scarf + 0.006 * (p.y * 90. + q.x.atan2(q.z) * 3.).sin(), pick(0xc23b2a, 0x7d3a2a), 0.95, 0.9)
-                .of(CLOTH),
-            0.002,
-        );
-        m = m.u(s(arms(p, 0.0155), pick(0xd29a78, 0xa8785a), 0.6, 0.3).of(SKIN), 0.);
-        let h = p - v(0., 1.665, -0.03);
-        m = m.u(s(face(h), pick(0xdba07e, 0xb07f60), 0.55, 0.3).of(SKIN), 0.);
-        m = m.u(s(beard(p, 0.36), pick(0xf0ece0, 0xb9bab2), 0.8, 0.4).of(HAIR), 0.004);
-        m = m.u(
-            s(hat(p, 0.34, if dark { 0.16 } else { -0.04 }), pick(0x8a6238, 0x4b3a28), 0.85, 0.7).of(CLOTH),
-            0.004,
-        );
-        if dark {
-            m = m.u(lit(ball(mx(h), v(0.036, 0.004, -0.092), 0.0125), rgb(0x9fe8dc), v(0.12, 0.4, 0.35)), 0.);
-        } else {
-            m = m.u(hat_band(p), 0.);
-        }
-        m.u(pole(p), 0.)
-    };
-    let name = if dark { "ferryman_dark" } else { "ferryman" };
-    Part { cell: 0.005, ..part(name, f, weathered(dark)) }
-}
-
-/// Stains, damp and red cheeks.
-fn weathered(dark: bool) -> impl Fn(V, V, S, f32) -> S + Sync + 'static {
-    move |p: V, _: V, mut q: S, _: f32| {
-        if q.glow.y < 0.5 {
-            q.c = q.c * (1. + if q.kind == SKIN { 0.12 } else { 0.25 } * fbm(p * 9., 3));
-            // Wet and mossy from below.
-            let wet = ss(0.6, 0.1, p.y + 0.12 * noise(p * 7.));
-            q.c = q.c.lerp(rgb(if dark { 0x2d3a26 } else { 0x6b4a26 }), if dark { 0.6 } else { 0.35 } * wet);
-            q.rough = mix(q.rough, 0.3, wet);
-            if q.kind == HAIR && q.c.x > 0.3 {
-                q.c = q.c * if dark { 0.75 + 0.9 * strands(p, 34.) } else { 0.92 + 0.4 * strands(p, 34.) };
-            }
-            // Red cheeks and nose.
-            let h = mx(p) - v(0., 1.665, -0.03);
-            let red = ss(0.035, 0.01, (h - v(0.052, -0.034, -0.085)).len()).max(ss(
-                0.03,
-                0.01,
-                (h - v(0., -0.04, -0.15)).len(),
-            ));
-            if !dark && q.kind == SKIN {
-                q.c = q.c.lerp(rgb(0xd0614a), 0.6 * red);
-            }
-        }
-        q
-    }
-}
-
-/// What makes him friendly: open eyes, raised bushy brows, a moustache that smiles. A part of its own,
-/// because it needs much smaller triangles than the rest.
-fn friendly_face() -> Part {
-    let f = |p: V| face_details(p, p - v(0., 1.665, -0.03));
-    let (lo, hi) = (v(-0.13, 1.55, -0.2), v(0.13, 1.75, -0.06));
-    Part { lo, hi, cell: 0.0018, ..part("face", f, weathered(false)) }
-}
-
-/// `h` is `p` seen from the head.
-fn face_details(p: V, h: V) -> S {
-    let q = mx(h);
-    let mut m = s(ball(q, v(0.038, 0.002, -0.0945), 0.021), rgb(0xf4f0e6), 0.25, 0.);
-    m = m.u(s(ball(q, v(0.037, 0.001, -0.1035), 0.0142), rgb(0x3f86a8), 0.15, 0.), 0.);
-    m = m.u(s(ball(q, v(0.0368, 0.001, -0.1115), 0.0082), rgb(0x05080b), 0.1, 0.), 0.);
-    // Lids, the lower ones pushed up by a smile.
-    let eye = v(0.038, 0.002, -0.0935);
-    let lids = smax(ball(q, eye, 0.0235), 0.008 - (h.y - eye.y).max(-0.002 - (h.y - eye.y)), 0.002);
-    m = m.u(s(lids, rgb(0xdba07e), 0.55, 0.3).of(SKIN), 0.002);
-    let white = rgb(0xf0ece0);
-    let brow = path(
-        q,
-        &[(v(0.017, 0.054, -0.106), 0.006), (v(0.043, 0.062, -0.1), 0.0085), (v(0.074, 0.04, -0.08), 0.004)],
-        0.01,
-    );
-    m = m.u(s(brow + 0.004 * strands(p, 60.), white, 0.8, 0.4).of(HAIR), 0.);
-    let smile = path(
-        q,
-        &[
-            (v(0.004, -0.068, -0.14), 0.017),
-            (v(0.045, -0.082, -0.137), 0.017),
-            (v(0.08, -0.066, -0.104), 0.011),
-            (v(0.09, -0.04, -0.078), 0.004),
-        ],
-        0.012,
-    );
-    m.u(s(smile + 0.004 * strands(p, 60.), white, 0.8, 0.4).of(HAIR), 0.)
-}
-
-/// A band and a feather on the hat, which has its own tilt.
-fn hat_band(p: V) -> S {
-    let t = (p - v(0., 1.765, 0.0)).rx(-0.04).rz(0.06);
-    let r = v(t.x / 0.127, 0., (t.z - 0.01) / 0.137).len();
-    let band = smax((r - 1.) * 0.13 - 0.006, (t.y - 0.03).abs() - 0.017, 0.005);
-    let m = s(band, rgb(0xa8322a), 0.8, 0.5).of(CLOTH);
-    let (a, b, c) = (v(-0.128, 0.03, -0.01), v(-0.17, 0.15, 0.05), v(-0.16, 0.26, 0.15));
-    let feather =
-        path(t * v(1., 1., 1.), &[(a, 0.006), (a.lerp(b, 0.5), 0.02), (b, 0.024), (c, 0.004)], 0.02);
-    let flat = smax(feather, (t.x + 0.128 + 0.33 * (t.y - 0.03)).abs() - 0.008, 0.006);
-    m.u(s(flat, rgb(0x3f8fb0), 0.7, 0.3).of(HAIR), 0.)
 }
 
 /// Hooded and silent; only two lights in the hood. Wears the coins he was paid with.

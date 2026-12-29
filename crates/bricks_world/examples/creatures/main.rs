@@ -20,7 +20,12 @@ fn main() {
         parts
     };
     let far = people::all().into_iter().chain(animals::all()).map(coarse).map(|p| (p, "_far"));
-    let near = creatures.chain(ferrymen::all()).chain(people::all()).chain(animals::all()).map(|p| (p, ""));
+    let near = creatures
+        .chain(ferrymen::all())
+        .chain(people::ferryman())
+        .chain(people::all())
+        .chain(animals::all())
+        .map(|p| (p, ""));
     for (parts, far) in near.chain(far).filter(|(p, _)| p[0].0.name.starts_with(&only)) {
         let name = parts[0].0.name;
         let (before, after, file) = mesh::file(&parts);

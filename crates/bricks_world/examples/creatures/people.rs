@@ -1,6 +1,7 @@
-//! The residents Marla, Bolko and Nimm (`bricks_world::residents`), like figures of an animated film
+//! The residents Marla, Bolko and Nimm (`bricks_world::residents`) and the ferryman, like figures of an animated film
 //! (style chosen by the user). They stand on y = 0 and look towards -z, arms hanging down.
 
+use crate::ferrymen::{POLE, grip, pole};
 use crate::mesh::{Bone, Part};
 use crate::sdf::*;
 
@@ -32,7 +33,7 @@ pub fn all() -> Vec<Vec<(Part, usize)>> {
             hi,
             cell,
             f,
-            paint: Box::new(|_, _, q, _| friendly(q)),
+            paint: Box::new(|_, _, q, _| friendly(q, 0.026)),
         };
         let r = at.size * 1.12;
         let head = move |p: V| scaled(head((p - at.head) * (1. / at.size), &face), at.size);
@@ -46,9 +47,9 @@ pub fn all() -> Vec<Vec<(Part, usize)>> {
 }
 
 /// A little light of their own keeps the colours clear and the faces readable in dark rooms.
-fn friendly(q: S) -> S {
+fn friendly(q: S, light: f32) -> S {
     let bright = q.c.x.max(q.c.y).max(q.c.z).max(1e-4);
-    if q.glow.len() > 0.03 { q } else { S { glow: q.c * (0.026 / bright), ..q } }
+    if q.glow.len() > 0.03 { q } else { S { glow: q.c * (light / bright), ..q } }
 }
 
 /// Hips with the skirt of the coat, chest, head, arms, legs.
@@ -104,6 +105,8 @@ struct Face {
     brow: u32,
     /// Thickness of the brows.
     thick: f32,
+    /// Eyes that shine in the dark.
+    shining: bool,
 }
 
 /// A head of radius 1 around the origin.
@@ -165,6 +168,10 @@ fn eyes(h: V, f: &Face) -> S {
     let small = oval(side + 0.25 * a, h.y + 0.36 * b, a * 0.11, b * 0.11);
     let g = ss(0.006, -0.006, shine.min(small));
     let mut m = S { glow: v(0.5, 0.5, 0.5) * g, ..s(d, c.lerp(rgb(0xffffff), g), 0.12, 0.) };
+    if f.shining {
+        let light = ss(0.02, -0.06, r);
+        m = lit(d, rgb(0x0b1a1c).lerp(rgb(0x9ff5e6), light), v(0.2, 0.9, 0.78) * light);
+    }
     // Upper lid with a lash.
     let line: [(V, f32); 7] = std::array::from_fn(|i| {
         let t = i as f32 / 6. * 2.5 + 0.32;
@@ -272,6 +279,7 @@ const MARLA_FACE: Face = Face {
     round: 0.35,
     brow: 0x8a4320,
     thick: 1.,
+    shining: false,
 };
 
 /// Hair of a head of radius 1: cap, fringe, two braids with ribbons.
@@ -419,6 +427,7 @@ const BOLKO_FACE: Face = Face {
     round: 1.,
     brow: GINGER,
     thick: 1.9,
+    shining: false,
 };
 const GINGER: u32 = 0xd96a24;
 
@@ -426,7 +435,7 @@ const GINGER: u32 = 0xd96a24;
 fn bolko(p: V) -> S {
     let q = mx(p);
     let h = (p - BOLKO.head) * (1. / BOLKO.size);
-    let mut m = scaled(wild(h).u(goggles(h), 0.).u(moustache(h), 0.), BOLKO.size);
+    let mut m = scaled(wild(h).u(goggles(h), 0.).u(moustache(h, GINGER), 0.), BOLKO.size);
     m = m.u(boot(q - v(BOLKO.foot, 0., 0.), 0.215, 0x7a4a2a, 0x4a2f1e), 0.);
     let legs = path(
         q,
@@ -517,7 +526,7 @@ fn wild(h: V) -> S {
     s(d + 0.025 * hair, rgb(GINGER) * (1. + 0.4 * hair), 0.7, 0.4).of(HAIR)
 }
 
-fn moustache(h: V) -> S {
+fn moustache(h: V, c: u32) -> S {
     let line = [
         (v(0.03, -0.35, -0.99), 0.1),
         (v(0.25, -0.41, -0.95), 0.115),
@@ -526,7 +535,7 @@ fn moustache(h: V) -> S {
         (v(0.56, -0.11, -0.84), 0.022),
     ];
     let hair = strands(h.rz(1.4), 11.);
-    s(path(mx(h), &line, 0.07) + 0.012 * hair, rgb(GINGER) * (1.05 + 0.4 * hair), 0.7, 0.4).of(HAIR)
+    s(path(mx(h), &line, 0.07) + 0.012 * hair, rgb(c) * (1.05 + 0.4 * hair), 0.7, 0.4).of(HAIR)
 }
 
 fn goggles(h: V) -> S {
@@ -560,6 +569,7 @@ const NIMM_FACE: Face = Face {
     round: 0.9,
     brow: 0x9fb4e6,
     thick: 0.9,
+    shining: false,
 };
 
 /// Small and shy, from the worlds below: a cloak that is too long, a hood, glowing mushrooms.
@@ -645,4 +655,187 @@ fn hood(h: V, cloak: V, gold: V) -> S {
     }
     let w = strands(h, 9.);
     m.u(s(hair + 0.02 * w, rgb(0xeef4ff) * (1. + 0.15 * w), 0.7, 0.3).of(HAIR), 0.)
+}
+
+const OLD: V = v(0., 1.5, -0.03);
+const OLD_SIZE: f32 = 0.19;
+/// Shoulder, elbow, wrist, and how high the hand holds the pole.
+const PULLS: ([V; 3], f32) = ([v(0.165, 1.2, 0.01), v(0.36, 0.99, -0.05), v(0.355, 1.17, -0.3)], 1.2);
+const RESTS: ([V; 3], f32) = ([v(-0.165, 1.2, 0.01), v(-0.24, 0.94, -0.17), v(0.19, 0.9, -0.345)], 0.92);
+
+/// The old man of the river: oilskin, a proud beard, a hat with a feather. In the worlds below the same
+/// man is silent and pale, with light in his eyes.
+pub fn ferryman() -> Vec<Vec<(Part, usize)>> {
+    let build = |(name, dark): (&'static str, bool)| {
+        let face = Face {
+            skin: if dark { 0xa9b8a8 } else { 0xf6b48c },
+            blush: if dark { 0x8b8f92 } else { 0xec6a50 },
+            eye: (0.17, 0.195),
+            iris: 0x3f9ad0,
+            nose: 0.19,
+            mouth: if dark { 0. } else { 0.9 },
+            round: 0.8,
+            brow: if dark { 0xb9c4bd } else { 0xfffaf0 },
+            thick: 1.9,
+            shining: dark,
+        };
+        let part = |name, lo, hi, cell, f| Part {
+            name,
+            bones: old_bones(),
+            lo,
+            hi,
+            cell,
+            f,
+            paint: Box::new(move |_, _, q, _| friendly(q, if dark { 0.008 } else { 0.026 })),
+        };
+        let r = OLD_SIZE * 1.12;
+        let head = move |p: V| scaled(head((p - OLD) * (1. / OLD_SIZE), &face), OLD_SIZE);
+        let body = move |p: V| old_man(p, dark);
+        vec![
+            (part(name, v(-0.48, -0.02, -0.5), v(0.48, 2.62, 0.42), 0.005, Box::new(body)), 32_000),
+            (part("face", OLD - v(r, r, r), OLD + v(r, r, r), 0.0022, Box::new(head)), 11_000),
+        ]
+    };
+    [("ferryman", false), ("ferryman_dark", true)].map(build).into()
+}
+
+/// Coat and legs, chest with arms and pole, head.
+fn old_bones() -> Vec<Bone> {
+    let mut chest = vec![(v(0., 0.98, 0.), v(0., 1.16, 0.), 0.17), (POLE, POLE + v(0., 2.5, 0.), 0.05)];
+    for ([a, b, c], _) in [PULLS, RESTS] {
+        chest.extend([(a, b, 0.07), (b, c, 0.07)]);
+    }
+    let beard = (OLD + v(0., -0.14, -0.12), OLD + v(0., -0.34, -0.17), 0.08);
+    let skull = vec![(OLD - v(0., 0.04, 0.), OLD + v(0., 0.14, 0.02), OLD_SIZE), beard];
+    vec![
+        Bone { parent: -1, pivot: V::default(), segments: vec![(v(0., 0.1, 0.), v(0., 0.7, 0.), 0.25)] },
+        Bone { parent: 0, pivot: v(0., 0.85, 0.), segments: chest },
+        Bone { parent: 1, pivot: v(0., 1.31, 0.), segments: skull },
+    ]
+}
+
+fn old_man(p: V, dark: bool) -> S {
+    let pick = move |friendly: u32, gloomy: u32| if dark { gloomy } else { friendly };
+    let cloth = |d, c: u32| s(d, rgb(c), 0.85, 0.35).of(CLOTH);
+    let q = mx(p);
+    let h = (p - OLD) * (1. / OLD_SIZE);
+    let white = pick(0xf6f1e6, 0x9fb0aa);
+    let mut m = beard(h, white).u(moustache(h, white), 0.);
+    m = scaled(m.u(old_hat(h, dark), 0.), OLD_SIZE);
+    m = m.u(boot(q - v(0.115, 0., 0.), 0.215, pick(0x3f7a4c, 0x26332f), pick(0x2a5535, 0x1a2422)), 0.);
+    let legs = path(q, &[(v(0.08, 0.72, 0.), 0.12), (v(0.112, 0.2, 0.005), 0.085)], 0.03);
+    m = m.u(cloth(legs + 0.004 * (p.y * 48. + noise(p * 9.) * 3.).sin(), pick(0x5b4a8a, 0x2a3140)), 0.);
+    let jumper = smin(
+        egg(p, v(0., 1.04, 0.), v(0.15, 0.24, 0.125)),
+        egg(p, v(0., 0.8, -0.01), v(0.165, 0.18, 0.15)),
+        0.06,
+    );
+    m = m.u(cloth(jumper + 0.003 * (p.x.atan2(-p.z) * 40.).sin(), pick(0xfff0d6, 0x59676a)), 0.);
+    // Long oilskin, open in front, with turned up cuffs.
+    let oil = s(0., rgb(pick(0xf4a51c, 0x3d5a58)), 0.4, 0.08);
+    let trim = pick(0xd9820c, 0x2c4443);
+    let rows = [
+        [1.3, 0.09, 0.085],
+        [1.21, 0.175, 0.13],
+        [1.0, 0.17, 0.15],
+        [0.86, 0.185, 0.168],
+        [0.26, 0.295, 0.265],
+    ];
+    m = m.u(S { d: coat(p, &rows, 0.12, 0.012), ..oil }, 0.);
+    let pocket = (q.x - 0.165).abs().max((p.y - 0.64).abs() - 0.012).max(p.z) - 0.046;
+    m = m.u(S { d: smax(coat(p, &rows, 0., 0.022), pocket, 0.012), c: rgb(trim), ..oil }, 0.);
+    let skin = pick(0xf6b48c, 0xa9b8a8);
+    for ([a, b, c], y) in [PULLS, RESTS] {
+        let end = b.lerp(c, 0.72);
+        let folds = 0.003 * (p.y * 60. + noise(p * 9.) * 3.).sin();
+        let sleeve = smin(limb(p, a, b, 0.064, 0.062), limb(p, b, end, 0.062, 0.07), 0.03) + folds;
+        let dir = (c - b).norm();
+        let along = (p - end).dot(dir);
+        let off = (p - end - dir * along).len();
+        m = m.u(S { d: smax(sleeve, along - 0.012, 0.01), ..oil }, 0.012);
+        let cuff = smax((off - 0.066).abs() - 0.012, along.abs() - 0.024, 0.01);
+        m = m.u(S { d: cuff, c: rgb(trim), ..oil }, 0.);
+        let bare = smin(limb(p, b, c, 0.044, 0.032), grip(p, c, y, 0.0185), 0.02);
+        m = m.u(s(bare, rgb(skin), 0.55, 0.1).of(SKIN), 0.);
+    }
+    // Short cape over the shoulders.
+    let cape = [[1.31, 0.1, 0.1], [1.23, 0.215, 0.165], [1.06, 0.268, 0.215]];
+    let blue = pick(0x1f8a9c, 0x2a3f46);
+    m = m.u(cloth(coat(p, &cape, 0.09, 0.012), blue), 0.008);
+    let hem = smax(coat(p, &cape, 0.09, 0.018), p.y - 1.082, 0.006);
+    m = m.u(cloth(hem, pick(0xffd98a, 0x54706c)), 0.);
+    // Belt with a buckle, and a purse for the fare.
+    let round = v(p.x / 0.2, 0., p.z / 0.18).len();
+    let belt = smax((round - 1.0).abs() * 0.18 - 0.016, (p.y - 0.885).abs() - 0.024, 0.006);
+    m = m.u(s(belt, rgb(pick(0x8a5530, 0x2b2622)), 0.5, 0.2), 0.);
+    let gold = |d| s(d, rgb(pick(0xf2c75a, 0x7f9a8a)), 0.25, 0.);
+    let (x, y) = (p.x.abs(), (p.y - 0.885).abs());
+    let buckle = smax((x.max(y * 1.1) - 0.03).abs() - 0.008, (p.z + 0.187).abs() - 0.014, 0.004);
+    m = m.u(gold(buckle), 0.);
+    let purse = smin(
+        egg(p, v(-0.13, 0.785, -0.2), v(0.052, 0.06, 0.042)),
+        limb(p, v(-0.13, 0.84, -0.195), v(-0.13, 0.875, -0.185), 0.02, 0.032),
+        0.018,
+    );
+    m = m.u(s(purse, rgb(pick(0xa8642c, 0x3b332b)), 0.7, 0.2), 0.);
+    m = m.u(gold(ball(p, v(-0.13, 0.842, -0.222), 0.012)), 0.);
+    let k = p - v(0., 1.315, -0.005);
+    let ring = (k.x.hypot(k.z) - 0.1).hypot(k.y * 0.8) - 0.04;
+    m = m.u(cloth(ring + 0.0022 * (k.x.atan2(-k.z) * 34. + k.y * 60.).sin(), pick(RED, 0x5a3a3a)), 0.);
+    m.u(pole(p), 0.)
+}
+
+/// Full beard and hair of a head of radius 1; the mouth stays free.
+fn beard(h: V, c: u32) -> S {
+    let q = mx(h);
+    let jaw = [(v(0.88, 0.2, -0.05), 0.12), (v(0.84, -0.3, -0.25), 0.2), (v(0.5, -0.75, -0.6), 0.27)];
+    let mut d = path(q, &jaw, 0.1);
+    d = smin(d, egg(h, v(0., -1.0, -0.66), v(0.6, 0.5, 0.36)), 0.2);
+    // Three curls at the end.
+    d = smin(
+        d,
+        path(
+            h,
+            &[(v(0., -1.2, -0.72), 0.36), (v(0.03, -1.65, -0.9), 0.2), (v(-0.04, -2., -1.02), 0.05)],
+            0.1,
+        ),
+        0.12,
+    );
+    let side = [(v(0.3, -1.15, -0.7), 0.25), (v(0.42, -1.5, -0.8), 0.14), (v(0.36, -1.75, -0.95), 0.04)];
+    d = smin(d, path(q, &side, 0.08), 0.08);
+    d = smax(d, -egg(h, v(0., -0.5, -1.05), v(0.42, 0.36, 0.44)), 0.08);
+    let mut back = egg(h, v(0., 0.0, 0.16), v(1.02, 0.98, 0.94));
+    back = smax(back, -egg(h, v(0., -0.1, -0.95), v(0.96, 1.2, 0.95)), 0.1);
+    back = smax(smax(back, -0.72 - h.y, 0.1), h.y - 0.5, 0.05);
+    let w = strands(h, 8.);
+    s(smin(d, back, 0.08) + 0.035 * w, rgb(c) * (0.95 + 0.25 * w), 0.75, 0.35).of(HAIR)
+}
+
+/// Wide brim that has seen much rain, for a head of radius 1.
+fn old_hat(h: V, dark: bool) -> S {
+    let t = (h - v(0., 0.5, 0.05)).rx(if dark { 0.1 } else { -0.16 }).rz(0.05);
+    let (r, a) = (t.x.hypot(t.z), t.x.atan2(-t.z));
+    let wave = (0.09 * (a * 2. + 0.6).cos() + 0.04 * (a * 3.).sin()) * ss(0.9, 1.8, r);
+    let brim = smax((t.y - wave).abs() * 0.8 - 0.045, r - 1.6, 0.05);
+    let mut crown = egg(t, v(0., 0.02, 0.02), v(1.02, 0.98, 1.02));
+    crown = smax(crown, -egg(t, v(0., 1.12, -0.1), v(0.32, 0.38, 0.8)), 0.25);
+    crown = smax(crown, -t.y, 0.03);
+    let felt = |d, c: u32| s(d, rgb(c), 0.9, 0.35).of(CLOTH);
+    let hollow = egg(h, v(0., 0.1, 0.06), v(0.93, 0.95, 0.93));
+    let mut m = felt(smax(smin(brim, crown, 0.1), -hollow, 0.02), if dark { 0x37413c } else { 0xa06a38 });
+    let band = smax((r - 1.0).abs() - 0.06, (t.y - 0.14).abs() - 0.085, 0.03);
+    m = m.u(felt(band, if dark { 0x24403f } else { RED }), 0.);
+    // The feather leans back.
+    let quill = [
+        (v(-0.98, 0.12, 0.0), 0.035),
+        (v(-1.12, 0.6, 0.18), 0.15),
+        (v(-1.18, 1.05, 0.5), 0.17),
+        (v(-1.1, 1.4, 1.0), 0.03),
+    ];
+    let near = path(t, &quill, 0.1);
+    let flat = smax(near, (t.x + 1.0 + 0.16 * t.y).abs() - 0.045, 0.03);
+    let stripes = ss(-0.3, 0.3, ((t.y + t.z) * 14.).sin()) * ss(0.7, 1.2, t.y);
+    let c = rgb(if dark { 0x4a5a58 } else { 0x2f9fd6 })
+        .lerp(rgb(if dark { 0x2a3636 } else { 0xfff3dc }), stripes);
+    m.u(s(flat, c, 0.7, 0.2).of(HAIR), 0.)
 }
