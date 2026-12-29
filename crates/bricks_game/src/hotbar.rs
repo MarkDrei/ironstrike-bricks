@@ -55,7 +55,12 @@ fn spawn(mut commands: Commands, settings: Res<Settings>, style: Res<Style>, ico
             ..default()
         })
         .with_children(|root| {
-            root.spawn((style::text("", 14.0, TEXT), halo(), SelectedName));
+            root.spawn((
+                style::text("", 14.0, TEXT),
+                halo(),
+                TextLayout::justify(Justify::Center),
+                SelectedName,
+            ));
             spawn_palette(root, &icons);
             spawn_gauges(root, &style);
             root.spawn(panel(Node {
