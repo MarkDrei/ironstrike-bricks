@@ -111,7 +111,7 @@ noch nicht entschieden.
 | Überleben | Hunger, Beeren, Unbehagen (nur Anzeige), Bett | Wirkung des Unbehagens, warme Kleidung, mehr Essen |
 | Speichern | automatisch, je Seed ein Spielstand | Neue Welt im Menü (bisher Befehl `/new`) |
 | Biome | Steppe, Wald, Berge, Schneeland, Sandmeer; in fernen Welten Eisfeld und Aschenland | Inhalt, Hürden |
-| Tiere | zwölf freundliche Arten je nach Biom, grasen, streifen umher, scheue laufen weg | Laute, Zutrauen, Nutzen |
+| Tiere | zwölf freundliche Arten je nach Biom, grasen, streifen umher, scheue laufen weg, haben Stimmen, werden durch Beeren zahm und begleiten einen | zahme Tiere speichern, Nutzen |
 | Bewohner | Einzug von Marla, Bolko und Nimm, je ein Wunsch, Gespräche, Tausch, Geschenke | Nebenquests, Marlas Kapitel, Tagesablauf, Stimmen |
 | Welt | endlos | |
 | Wasser und Flüsse | Flussnetz, Seen, Schwimmen, Strömung fürs Boot | |

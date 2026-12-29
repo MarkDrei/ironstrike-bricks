@@ -160,6 +160,10 @@ features and keep its status table current; brainstorm open points with the user
   each also has a coarse form (`*_far.bin`, a ninth of the triangles) from 12 m, large ones from 20 m (`COARSE`).
   `/spawn stag|doe|fawn|reindeer|hare|snow_hare|fox|fennec|hedgehog|squirrel|duck|penguin`.
 
+- Trust (user wish 2026-12-29): berries in the hand draw animals from 10 m, unless the player runs. Tap / right click feeds one
+  (`mining::feed`): it is tame from then on, never runs again and comes along for 2 minutes. Not saved, and forgotten when
+  it is left behind. Voices: `Species::voice`, computed like all sounds, called every 12-42 s, on fright and when fed.
+
 ## Story
 - `bricks_world::story`: letters in bottles (texts are read from `docs/story.md`), each teaches recipes and sets a task
   (`Deed`); recipes in no letter are known from the start. The writer's half-ruined house stands south of the start; it is

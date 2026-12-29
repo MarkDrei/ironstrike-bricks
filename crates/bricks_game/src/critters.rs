@@ -3,15 +3,21 @@
 use std::collections::HashMap;
 use std::f32::consts::{PI, TAU};
 
+use bevy::asset::RenderAssetUsages;
+use bevy::light::NotShadowCaster;
 use bevy::mesh::skinning::{SkinnedMesh, SkinnedMeshInverseBindposes};
+use bevy::mesh::{Indices, PrimitiveTopology};
 use bevy::prelude::*;
-use bricks_world::Block;
-use bricks_world::animals::{Animal, Doing, Species, group};
+use bricks_world::animals::{Animal, Doing, Someone, Species, apart, group};
 use bricks_world::creatures::{Habitat, Home};
 use bricks_world::noise::hash2;
+use bricks_world::{Block, Item};
 
 use crate::beasts::{BeastParts, Rig};
-use crate::player::{Mode, Player};
+use crate::hotbar::Hotbar;
+use crate::inventory::Bag;
+use crate::player::{MainCamera, Mode, Player};
+use crate::sound::Sounds;
 use crate::testhook::SimClock;
 use crate::world::Blocks;
 
@@ -24,6 +30,9 @@ const FORGET: f32 = 85.0;
 const ALARM: f32 = 15.0;
 /// Large and small ones are drawn with a ninth of the triangles from here on.
 const COARSE: [f32; 2] = [20.0, 12.0];
+/// Their voices are heard from here.
+const EARSHOT: f32 = 32.0;
+const HEART_SECONDS: f32 = 1.6;
 const GROW_SECONDS: f32 = 0.5;
 /// Ducks lie this deep in the water.
 const DRAUGHT: f32 = 0.11;
@@ -54,7 +63,14 @@ struct Gait {
 
 /// Every body fine and coarse.
 #[derive(Resource)]
-pub struct CritterParts(HashMap<Species, [Rig; 2]>);
+pub struct CritterParts(HashMap<Species, [Rig; 2]>, (Handle<Mesh>, Handle<StandardMaterial>));
+
+/// Rises from an animal that was fed.
+#[derive(Component)]
+struct Heart {
+    from: Vec3,
+    age: f32,
+}
 
 impl CritterParts {
     pub fn spawn(
@@ -82,6 +98,23 @@ impl CritterParts {
         let root = commands.spawn((at, gait, Critter(animal, home))).id();
         rig.dress(commands, root, &beasts.skin);
     }
+
+    /// Hearts rise above an animal.
+    pub fn hearts(&self, commands: &mut Commands, animal: &Animal) {
+        let (mesh, material) = &self.1;
+        for i in 0..5 {
+            let turn = i as f32 * 2.4;
+            let from = Vec3::from(animal.body.pos)
+                + Vec3::new(turn.sin() * 0.3, 0.45 + 0.1 * i as f32, turn.cos() * 0.3);
+            commands.spawn((
+                Mesh3d(mesh.clone()),
+                MeshMaterial3d(material.clone()),
+                Transform::from_translation(from).with_scale(Vec3::ZERO),
+                Heart { from, age: -0.15 * i as f32 },
+                NotShadowCaster,
+            ));
+        }
+    }
 }
 
 pub struct CrittersPlugin;
@@ -89,7 +122,7 @@ pub struct CrittersPlugin;
 impl Plugin for CrittersPlugin {
     fn build(&self, app: &mut App) {
         app.add_systems(Startup, setup)
-            .add_systems(Update, (appear, live.after(crate::player::move_player), pose).chain());
+            .add_systems(Update, (appear, live.after(crate::player::move_player), pose, rise).chain());
     }
 }
 
@@ -97,6 +130,7 @@ fn setup(
     mut commands: Commands,
     mut meshes: ResMut<Assets<Mesh>>,
     mut bindposes: ResMut<Assets<SkinnedMeshInverseBindposes>>,
+    mut materials: ResMut<Assets<StandardMaterial>>,
 ) {
     macro_rules! files {
         ($name:literal) => {
@@ -123,7 +157,24 @@ fn setup(
         };
         (s, files.map(|file| Rig::new(file, &mut meshes, &mut bindposes)))
     });
-    commands.insert_resource(CritterParts(HashMap::from(rigs)));
+    let outline = (0..40).map(|i| {
+        let (s, c) = (i as f32 / 40.0 * TAU).sin_cos();
+        let y = 0.8125 * c - 0.3125 * (2.0 * c * c - 1.0) - 0.125 * (4.0 * c * c * c - 3.0 * c);
+        // Turns from the top to the right, a face to the viewer needs the other way.
+        [-s * s * s * 0.09, y * 0.09, 0.0]
+    });
+    let points: Vec<[f32; 3]> = std::iter::once([0.0; 3]).chain(outline).collect();
+    let mut heart = Mesh::new(PrimitiveTopology::TriangleList, RenderAssetUsages::default());
+    heart.insert_attribute(Mesh::ATTRIBUTE_NORMAL, vec![[0.0, 0.0, 1.0]; points.len()]);
+    heart.insert_attribute(Mesh::ATTRIBUTE_POSITION, points);
+    heart.insert_indices(Indices::U16((0..40).flat_map(|i| [0, i + 1, (i + 1) % 40 + 1]).collect()));
+    let heart = meshes.add(heart);
+    let red = materials.add(StandardMaterial {
+        base_color: Color::srgb(0.95, 0.2, 0.3),
+        emissive: LinearRgba::rgb(0.5, 0.05, 0.1),
+        ..default()
+    });
+    commands.insert_resource(CritterParts(HashMap::from(rigs), (heart, red)));
 }
 
 /// Settles the land around the player, far enough away that nobody sees them come.
@@ -207,7 +258,8 @@ fn hash_seed(([x, z], _): Home, i: usize) -> u64 {
 fn live(
     clock: Res<SimClock>,
     blocks: Res<Blocks>,
-    player: Res<Player>,
+    (player, bag, hotbar): (Res<Player>, Res<Bag>, Res<Hotbar>),
+    mut sounds: ResMut<Sounds>,
     mut critters: Query<&mut Critter>,
     mut before: Local<Option<Vec3>>,
 ) {
@@ -217,17 +269,29 @@ fn live(
     let me = Vec3::from(player.body.pos);
     let speed = before.replace(me).map_or(0.0, |b| (me - b).with_y(0.0).length() / clock.dt);
     // Flying is only for testing. Faster than anything is a jump to another place.
-    let someone =
-        (player.mode != Mode::Fly).then_some((me.to_array(), if speed < 30.0 { speed } else { 0.0 }));
+    let someone = (player.mode != Mode::Fly).then_some(Someone {
+        pos: me.to_array(),
+        speed: if speed < 30.0 { speed } else { 0.0 },
+        berries: hotbar.held(&bag) == Some(Item::Berries),
+    });
     let parts = blocks.0.parts();
     let water = |x, y, z| blocks.0.block(x, y, z) == Some(Block::Water);
     let solid = |x, y, z| blocks.solid(x, y, z);
     let mut alarms = vec![];
-    for mut critter in &mut critters {
+    let places: Vec<_> = critters.iter().map(|c| (c.0.body.pos, c.0.species.size()[0])).collect();
+    for (i, mut critter) in critters.iter_mut().enumerate() {
         let Critter(a, home) = &mut *critter;
+        let others = places.iter().enumerate().filter(|(j, _)| *j != i);
+        let push = others.map(|(_, &other)| Vec2::from(apart(places[i], other)));
+        a.shove = push.sum::<Vec2>().to_array();
         let boxes = parts.boxes_near(a.body.pos, 3.0);
         if a.step(clock.dt, someone, &water, &solid, &boxes) && home.is_some() {
             alarms.push((*home, Vec3::from(a.body.pos)));
+        }
+        if a.calls {
+            let (sound, speed, volume) = a.species.voice();
+            let near = (1.0 - me.distance(a.body.pos.into()) / EARSHOT).max(0.0);
+            sounds.play_as(sound, volume * near * near, speed * (0.94 + 0.12 * a.yaw.sin().abs()));
         }
     }
     for (herd, at) in alarms {
@@ -241,6 +305,24 @@ fn live(
 
 fn yes(b: bool) -> f32 {
     b as u8 as f32
+}
+
+fn rise(
+    mut commands: Commands,
+    clock: Res<SimClock>,
+    camera: Single<&GlobalTransform, With<MainCamera>>,
+    mut hearts: Query<(Entity, &mut Heart, &mut Transform)>,
+) {
+    for (e, mut heart, mut tf) in &mut hearts {
+        heart.age += clock.dt;
+        let u = (heart.age / HEART_SECONDS).max(0.0);
+        if u >= 1.0 {
+            commands.entity(e).despawn();
+        }
+        tf.translation = heart.from + Vec3::new(0.06 * (u * 9.0).sin(), u * 0.9, 0.0);
+        tf.rotation = camera.rotation();
+        tf.scale = Vec3::splat((u * PI).sin().max(0.0).sqrt());
+    }
 }
 
 /// Angle between -PI and PI.

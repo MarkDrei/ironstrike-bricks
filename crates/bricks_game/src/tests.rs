@@ -437,6 +437,34 @@ fn animals_live_in_the_world_and_run_from_runners() {
 }
 
 #[test]
+fn a_fed_animal_becomes_a_friend() {
+    let mut g = Game::new("cam=300,20,246,0,0&time=10");
+    g.tip(KeyCode::KeyF);
+    g.command("teleport 300 246");
+    g.steps(30);
+    g.command("give berries 2");
+    g.command("spawn doe");
+    g.steps(90);
+    let doe = |g: &mut Game| {
+        let (me, world) = (g.feet(), g.app.world_mut());
+        let mut all = world.query::<&Critter>();
+        let near = all.iter(world).map(|c| (me.distance(c.0.body.pos.into()), c.0.clone()));
+        near.min_by(|a, b| a.0.total_cmp(&b.0)).unwrap()
+    };
+    let (far, animal) = doe(&mut g);
+    assert!(far < 3.0 && !animal.tame && animal.species == Species::Doe, "{far} m away");
+    // It stands right in front of the player.
+    g.tap(0.5, 0.6);
+    g.steps(1);
+    assert!(doe(&mut g).1.tame && g.count("berries") == 1);
+    g.steps(90);
+    g.hold(KeyCode::KeyS, 60);
+    g.steps(60);
+    let (far, animal) = doe(&mut g);
+    assert!(far < 5.0 && animal.tame, "comes along: {far} m away");
+}
+
+#[test]
 fn swims_rows_and_changes_worlds() {
     // The middle of a river, the same in all parallel worlds.
     let mut g = Game::new("cam=251,3,228,0,0");

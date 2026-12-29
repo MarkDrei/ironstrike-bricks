@@ -19,6 +19,7 @@ use crate::boat::Ship;
 use crate::building::Building;
 use crate::config::Settings;
 use crate::console::Console;
+use crate::critters::{Critter, CritterParts};
 use crate::ferryman::Ferryman;
 use crate::hotbar::Hotbar;
 use crate::inventory::Bag;
@@ -83,6 +84,8 @@ struct Hands<'w, 's> {
     parts: Res<'w, BeastParts>,
     land: ResMut<'w, Land>,
     neighbours: Query<'w, 's, (&'static Neighbour, &'static Transform), Without<Highlight>>,
+    critters: Query<'w, 's, (Entity, &'static mut Critter)>,
+    critter_parts: Res<'w, CritterParts>,
     chat: ResMut<'w, Chat>,
     cursor: Single<'w, 's, &'static mut CursorOptions, With<PrimaryWindow>>,
 }
@@ -242,6 +245,13 @@ fn mine(
         }
         return;
     }
+    if used
+        && let Some((o, d)) = ray
+        && let Some(e) = critter_at(&hands, &blocks, o.to_array(), d.to_array())
+    {
+        feed(&mut commands, &mut hands, e);
+        return;
+    }
     // A creature in reach comes before the blocks behind it.
     state.rest = (state.rest - clock.dt).max(0.0);
     let foe = ray.and_then(|(o, d)| {
@@ -379,6 +389,36 @@ fn mine(
             Pop(0.0),
         ));
     }
+}
+
+/// The animal in reach that the player points at.
+fn critter_at(hands: &Hands, blocks: &Blocks, o: [f32; 3], d: [f32; 3]) -> Option<Entity> {
+    let near = hands.critters.iter().filter_map(|(e, c)| Some((c.0.hit_by(o, d)?, e)));
+    let (far, e) = near.min_by(|a, b| a.0.total_cmp(&b.0))?;
+    let clear = raycast(o, d, far, |x, y, z| blocks.solid(x, y, z)).is_none()
+        && blocks.0.parts().hit(o, d, far).is_none();
+    (far < REACH && clear).then_some(e)
+}
+
+/// Gives a berry from the hand, or tells that berries are welcome.
+fn feed(commands: &mut Commands, hands: &mut Hands, e: Entity) {
+    let held = hands.hotbar.held(&hands.bag) == Some(Item::Berries);
+    let Ok((_, mut critter)) = hands.critters.get_mut(e) else { return };
+    let animal = &mut critter.0;
+    let name = animal.species.traits().name;
+    if !held {
+        hands.console.say(format!("{name}: mag Beeren"));
+        return;
+    }
+    if !animal.tame {
+        hands.console.say(format!("{name}: vertraut dir jetzt und begleitet dich"));
+    }
+    animal.feed();
+    hands.critter_parts.hearts(commands, animal);
+    hands.bag.items.take_one(hands.hotbar.selected);
+    let (voice, speed, volume) = animal.species.voice();
+    hands.sounds.play_as(Sound::Eat, 0.7, 1.3);
+    hands.sounds.play_as(voice, volume, speed * 1.08);
 }
 
 /// One blow with whatever is in the hand lands; tells whether it was the last one, or None if the
