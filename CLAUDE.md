@@ -253,7 +253,7 @@ features and keep its status table current; brainstorm open points with the user
 
 ## Measured (2026-12-28, first CI runs)
 - CI cold cache: web ~13 min, Windows ~18 min (cross-build), test < 1 min. Watch Actions minutes.
-- Web: wasm 25.7 MB, 6.6 MB gzipped (profile `wasm-release`: opt-level s, fat LTO). Windows zip 22.8 MB.
+- Web: wasm 25.7 MB, 6.6 MB gzipped on the first day; 32.7 / 10.5 MB on 2026-12-29 (`wasm-release`: opt-level s, fat LTO). Windows zip 22.8 MB.
 - The workflow's GITHUB_TOKEN push to `deploy` does trigger the VPS webhook (deploy log 007).
 - SwiftShader: world of 72 chunks ready after ~20 s; ~5–10 s per video frame when the VPS is busy.
   Two different builds gave byte-identical test screenshots.

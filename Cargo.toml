@@ -12,7 +12,7 @@ publish = false
 lto = "thin"
 strip = true
 
-# Web build: small. opt-level 3 doubled the download.
+# Web build: small. opt-level 3 adds 2 MB to the download (12.5 instead of 10.5) and was not measurably faster.
 [profile.wasm-release]
 inherits = "release"
 opt-level = "s"
