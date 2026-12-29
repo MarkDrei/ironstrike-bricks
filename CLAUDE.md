@@ -124,6 +124,8 @@ features and keep its status table current; brainstorm open points with the user
 - Models: distance functions in `crates/bricks_world/examples/creatures` (no slimes and nothing low-poly: user wish), made with
   `cargo run --release -p bricks_world --example creatures [-- name]` into `crates/bricks_game/creatures/*.bin`
   (18,000 triangles each, with bones; about 2 MB of the download together). Skin and hit flash: `beasts.wesl`.
+- `hooded.bin` and `river_spirit.bin` are finished models for later enemies, liked by the user; not in the game yet
+  (no kind, no spawning, not in the download). Their forms are in `examples/creatures/ferrymen.rs`.
 - Fighting is in `mining.rs` (`strike`): a creature in reach comes before blocks. Every swing is heard, also a miss, and lands
   0.13 s later; hits flash, throw splinters and show a cross; the crosshair is red when one is in reach. Attacks of
   creatures wind up for 0.45 s and can be dodged. Sword recipes, skill "Kampf".
@@ -138,8 +140,10 @@ features and keep its status table current; brainstorm open points with the user
   Fiete Kiesel (user decision).
 - `guide.rs` shows the way without disturbing (user wish): compass, pillar of light at the place, a swarm of lights that
   flies ahead every 8 s, but not while the player already walks there. Option "Wegweiser" turns it down.
-- Ferryman (`ferryman.rs`, `story::TALKS`): from dusk to dawn, near the house in the home world, once the player has
-  rowed after letter 5. Rises from the water, greets within 9 m, each tap / right click gives the next line (panel + voice).
+- Ferryman (`ferryman.rs`, `story::TALKS`): from dusk to dawn, near the place of the house, in every world but the
+  showcase, once the player has rowed after letter 5; the quest leads to him at home. Friendly and colourful with warm
+  light in worlds >= 0, gloomy with glowing eyes and cold light below (user decision 2026-12-29); his words are the same
+  everywhere so far. Rises from the water, greets within 9 m, each tap / right click gives the next line (panel + voice).
 - `/set story 6` gives all recipes for testing. Voices: `voice.rs`, `Voice::say(<id>)` plays `assets/voice/<id>.ogg`
   (made by the TextToSpeech session; loudness follows "Klang"); letters are read aloud while open, `/voice <id>` for all.
 

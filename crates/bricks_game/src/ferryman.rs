@@ -1,12 +1,15 @@
 //! The ferryman: rises from the river at dusk, greets the player and says more when tapped. What he
-//! says and where he waits is in `bricks_world::story`.
+//! says and where he waits is in `bricks_world::story`. In the worlds below he looks gloomy.
 
 use bevy::light::NotShadowCaster;
+use bevy::mesh::skinning::SkinnedMeshInverseBindposes;
 use bevy::prelude::*;
 use bricks_world::Generator;
+use bricks_world::showcase::SHOWCASE;
 use bricks_world::sound::Sound;
 use bricks_world::story::{TALKS, ferryman_place, text};
 
+use crate::beasts::{Rig, SkinMaterial};
 use crate::config::Settings;
 use crate::player::{Mode, Player};
 use crate::quests::Tale;
@@ -45,10 +48,14 @@ impl Ferryman {
     }
 }
 
+/// His boat; there is one for the worlds below and one for all others.
 #[derive(Component)]
-struct Barge;
-#[derive(Component)]
-struct Figure;
+struct Barge {
+    below: bool,
+    figure: Entity,
+    chest: Entity,
+    head: Entity,
+}
 #[derive(Component)]
 struct Speech;
 
@@ -67,34 +74,45 @@ fn spawn(
     wood: Res<Wood>,
     mut meshes: ResMut<Assets<Mesh>>,
     mut materials: ResMut<Assets<StandardMaterial>>,
+    mut skins: ResMut<Assets<SkinMaterial>>,
+    mut bindposes: ResMut<Assets<SkinnedMeshInverseBindposes>>,
 ) {
-    // His light is colder than that of other boats.
-    let glass = materials.add(StandardMaterial {
-        base_color: Color::BLACK,
-        emissive: LinearRgba::rgb(2.0, 11.0, 9.0),
-        ..default()
-    });
-    let mut wooden = |mesh: Mesh| (Mesh3d(meshes.add(mesh)), MeshMaterial3d(wood.0.clone()));
-    let (hull, figure) = (wooden(shapes::boat()), wooden(shapes::ferryman()));
-    commands.spawn((hull, Transform::default(), Visibility::Hidden, Barge)).with_children(|hull| {
-        hull.spawn((figure, Transform::from_xyz(0.0, 0.0, 0.25), Figure));
-        hull.spawn((
-            Mesh3d(meshes.add(shapes::lantern_glass())),
-            MeshMaterial3d(glass),
-            Transform::from_translation(shapes::LANTERN),
-            NotShadowCaster,
-        ));
-        hull.spawn((
-            PointLight {
-                color: Color::srgb(0.45, 0.95, 0.85),
-                intensity: 160_000.0,
-                range: 22.0,
-                radius: 0.1,
-                ..default()
-            },
-            Transform::from_translation(shapes::LANTERN - Vec3::Y * 0.25),
-        ));
-    });
+    let skin = skins.add(SkinMaterial::default());
+    let hull = meshes.add(shapes::boat());
+    let glass = meshes.add(shapes::lantern_glass());
+    let friendly = &include_bytes!("../creatures/ferryman.bin")[..];
+    let dark = &include_bytes!("../creatures/ferryman_dark.bin")[..];
+    // Warm light at home, a cold one in the worlds below.
+    let looks = [
+        (false, friendly, LinearRgba::rgb(12.0, 7.0, 2.6), Color::srgb(1.0, 0.8, 0.55)),
+        (true, dark, LinearRgba::rgb(2.0, 11.0, 9.0), Color::srgb(0.45, 0.95, 0.85)),
+    ];
+    for (below, file, emissive, color) in looks {
+        let figure = commands.spawn((Transform::from_xyz(0.0, 0.0, 0.25), Visibility::Inherited)).id();
+        let joints = Rig::new(file, &mut meshes, &mut bindposes).dress(&mut commands, figure, &skin);
+        let light = materials.add(StandardMaterial { base_color: Color::BLACK, emissive, ..default() });
+        commands
+            .spawn((
+                Mesh3d(hull.clone()),
+                MeshMaterial3d(wood.0.clone()),
+                Transform::default(),
+                Visibility::Hidden,
+                Barge { below, figure, chest: joints[1], head: joints[2] },
+            ))
+            .add_child(figure)
+            .with_children(|hull| {
+                hull.spawn((
+                    Mesh3d(glass.clone()),
+                    MeshMaterial3d(light),
+                    Transform::from_translation(shapes::LANTERN),
+                    NotShadowCaster,
+                ));
+                hull.spawn((
+                    PointLight { color, intensity: 160_000.0, range: 22.0, radius: 0.1, ..default() },
+                    Transform::from_translation(shapes::LANTERN - Vec3::Y * 0.25),
+                ));
+            });
+    }
     commands.spawn((
         Node {
             position_type: PositionType::Absolute,
@@ -117,17 +135,20 @@ fn appear(
     player: Res<Player>,
     mut ferryman: ResMut<Ferryman>,
     mut sounds: ResMut<Sounds>,
-    barge: Single<(&mut Transform, &mut Visibility), With<Barge>>,
-    mut figure: Single<&mut Transform, (With<Figure>, Without<Barge>)>,
+    mut barges: Query<(&Barge, &mut Transform, &mut Visibility)>,
+    mut joints: Query<&mut Transform, Without<Barge>>,
     mut place: Local<Option<[f32; 2]>>,
     mut risen: Local<f32>,
 ) {
-    let (mut tf, mut visible) = barge.into_inner();
     let world = &blocks.0.generator;
-    if !tale.story.ferryman() || world.world != 0 {
+    let comes = tale.story.ferryman() && world.world != SHOWCASE;
+    for (barge, _, mut visible) in &mut barges {
+        let here = comes && *risen > 0.0 && barge.below == (world.world < 0);
+        visible.set_if_neq(if here { Visibility::Inherited } else { Visibility::Hidden });
+    }
+    if !comes {
         *risen = 0.0;
         ferryman.at = None;
-        visible.set_if_neq(Visibility::Hidden);
         return;
     }
     let [x, z] = *place.get_or_insert_with(|| ferryman_place(&Generator::new(world.seed, 0)));
@@ -138,18 +159,41 @@ fn appear(
     }
     let step = clock.dt / RISE_SECONDS;
     *risen = (*risen + if dark { step } else { -step }).clamp(0.0, 1.0);
-    visible.set_if_neq(if *risen > 0.0 { Visibility::Inherited } else { Visibility::Hidden });
 
+    let Some((barge, mut tf, _)) = barges.iter_mut().find(|b| b.0.below == (world.world < 0)) else {
+        return;
+    };
     let (t, left) = (clock.seconds, (1.0 - *risen).powi(2));
     tf.translation = Vec3::new(x, (t * 1.1).sin() * 0.03 - DEPTH * left, z);
     // The bow points against the current; it comes up first.
     let [fx, fz] = world.current(x.floor() as i32, z.floor() as i32);
     let yaw = fx.atan2(fz);
     tf.rotation = Quat::from_euler(EulerRot::YXZ, yaw, 0.35 * left, (t * 0.8).sin() * 0.02);
-    // He slowly turns to whoever is near.
+    // He slowly turns to whoever is near, the head first.
     let look = if to.length() < REACH * 2.0 { (-to.x).atan2(-to.z) - yaw } else { 0.0 };
-    figure.rotation = figure.rotation.slerp(Quat::from_rotation_y(look), (clock.dt * 2.0).min(1.0));
+    let Ok(mut figure) = joints.get_mut(barge.figure) else { return };
+    figure.rotation = figure.rotation.slerp(Quat::from_rotation_y(look), (clock.dt * 0.8).min(1.0));
+    let rest = (figure.rotation.inverse() * Quat::from_rotation_y(look)).to_euler(EulerRot::YXZ).0;
     ferryman.at = (*risen == 1.0).then_some(tf.transform_point(figure.translation));
+    // Breathes and leans on his pole.
+    if let Ok(mut chest) = joints.get_mut(barge.chest) {
+        chest.rotation = Quat::from_euler(
+            EulerRot::YXZ,
+            (t * 0.5).sin() * 0.05,
+            (t * 0.8).sin() * 0.025 - 0.02,
+            (t * 0.6).sin() * 0.03,
+        );
+        chest.scale = Vec3::new(1.0, 1.0, 1.0 + 0.012 * (t * 1.9).sin());
+    }
+    if let Ok(mut head) = joints.get_mut(barge.head) {
+        let to = Quat::from_euler(
+            EulerRot::YXZ,
+            rest.clamp(-0.9, 0.9) + (t * 0.37).sin() * 0.06,
+            (t * 0.9).sin() * 0.03,
+            0.0,
+        );
+        head.rotation = head.rotation.slerp(to, (clock.dt * 4.0).min(1.0));
+    }
 }
 
 /// Greets by himself, everything else after a tap. The words stay on the screen while he speaks.
