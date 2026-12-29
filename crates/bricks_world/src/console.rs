@@ -64,7 +64,7 @@ fn choices(words: &[&str]) -> Vec<Choice> {
             ("set", "Einstellungen zum Testen"),
             ("give", "Gegenstand in die Tasche legen"),
             ("respawn", "zum Startpunkt in der Heimat"),
-            ("new", "neues Spiel, auch mit Seed: /new 42 (ersetzt den Spielstand)"),
+            ("new", "neue Welt, auch mit Seed: /new 42 (die alte bleibt, siehe Pause)"),
             ("teleport", "zu einem Ort: X Z oder X Y Z"),
             ("world", "in eine andere Welt, 0 = Heimat"),
             ("bauten", "Ausstellung fertiger Häuser und Türme, zurück mit /respawn"),

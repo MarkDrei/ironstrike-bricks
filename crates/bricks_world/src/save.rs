@@ -17,6 +17,10 @@ pub type Edits = BTreeMap<i32, HashMap<ChunkPos, ChunkEdits>>;
 
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Save {
+    /// What the player calls this world; empty in older saves.
+    pub name: String,
+    /// When it was saved, in seconds since 1970.
+    pub played: u64,
     pub seed: u64,
     /// Parallel world the player is in.
     pub world: i32,
@@ -40,7 +44,8 @@ const DIGITS: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz
 
 impl Save {
     pub fn write(&self, edits: &Edits) -> String {
-        let mut out = format!("bricks 1\nseed {}\nworld {}\n", self.seed, self.world);
+        let Self { name, played, seed, world, .. } = self;
+        let mut out = format!("bricks 1\nname {name}\nplayed {played}\nseed {seed}\nworld {world}\n");
         let mut floats = |key: &str, values: &[f32]| {
             out += key;
             for v in values {
@@ -103,6 +108,8 @@ impl Save {
         for line in lines {
             let (key, rest) = line.split_once(' ')?;
             match key {
+                "name" => save.name = rest.into(),
+                "played" => save.played = rest.parse().ok()?,
                 "seed" => save.seed = rest.parse().ok()?,
                 "world" => save.world = rest.parse().ok()?,
                 "player" => save.player = Some(numbers(rest)?),
@@ -154,6 +161,28 @@ impl Save {
         }
         Some((save, edits))
     }
+
+    /// Only name, time and seed: quick, for the list of worlds.
+    pub fn head(text: &str) -> Option<(String, u64, u64)> {
+        let (mut name, mut played, mut seed) = (String::new(), 0, None);
+        for line in text.strip_prefix("bricks 1\n")?.lines().take(4) {
+            match line.split_once(' ')? {
+                ("name", rest) => name = rest.into(),
+                ("played", rest) => played = rest.parse().ok()?,
+                ("seed", rest) => seed = Some(rest.parse().ok()?),
+                _ => {}
+            }
+        }
+        Some((name, played, seed?))
+    }
+
+    /// The same save with another name.
+    pub fn renamed(text: &str, name: &str) -> String {
+        let mut lines = text.lines().filter(|l| !l.starts_with("name "));
+        let first = lines.next().unwrap_or_default();
+        let rest: String = lines.flat_map(|l| [l, "\n"]).collect();
+        format!("{first}\nname {name}\n{rest}")
+    }
 }
 
 /// Exactly N numbers separated by spaces.
@@ -174,6 +203,8 @@ mod tests {
         let slot = Slot { at: [-2, 5, 7], layer: Layer::EdgeZ };
         let part = Part { kind: Kind::Door, turn: 0, open: true, paint: 1 };
         let save = Save {
+            name: "Fietes Bucht ä 2".into(),
+            played: 1_800_000_000,
             inventory,
             needs: Needs { life: 80.0, food: 42.5, unease: 7.0, ..Needs::default() },
             skills: Skills([1.5, 0.0, 77.25, 1e4, 0.0, 3.0, 0.5]),
@@ -204,6 +235,20 @@ mod tests {
     fn round_trip() {
         let (save, edits) = example();
         assert_eq!(Save::read(&save.write(&edits)), Some((save, edits)));
+    }
+
+    #[test]
+    fn worlds_are_listed_and_renamed_without_reading_all() {
+        let (mut save, edits) = example();
+        let text = save.write(&edits);
+        assert_eq!(Save::head(&text), Some((save.name.clone(), save.played, save.seed)));
+        save.name = "Anders".into();
+        assert_eq!(Save::read(&Save::renamed(&text, "Anders")), Some((save, edits)));
+        // From before there were names.
+        let old = "bricks 1\nseed 7\nworld 0\n";
+        assert_eq!(Save::head(old), Some((String::new(), 0, 7)));
+        assert_eq!(Save::head(&Save::renamed(old, "Alt")), Some(("Alt".into(), 0, 7)));
+        assert_eq!(Save::head("etwas anderes"), None);
     }
 
     #[test]

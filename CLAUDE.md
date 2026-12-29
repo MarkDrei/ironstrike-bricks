@@ -117,10 +117,14 @@ features and keep its status table current; brainstorm open points with the user
   pixel cracks appear where they meet smaller ones.
 - Saving (`bricks_world::save` format, `save.rs` in the game): seed, world number, player, time and changed
   blocks only (4 characters each), as text lines; new keys can be added freely. Saved 1 s after a block
-  change, otherwise every 10 s; localStorage key `welt` (or `welt-N` with `seed=N`), Windows: file next to the
-  exe. Test mode only saves with `save`. Old saves may be lost for now (user decision 2026-12-28), so the
+  change, otherwise every 10 s; localStorage, Windows: text files in `%APPDATA%\Ironstrike Bricks` (older saves next to
+  the exe are still found). Test mode only saves with `save`. Old saves may be lost for now (user decision 2026-12-28), so the
   generator can change freely.
 
+- Several named worlds (user wish 2026-12-29): pause screen, "Meine Welten" (`worlds.rs`). Each has a slot: `welt`, `welt-N`
+  with `seed=N`, new ones `welt-n1`, `welt-n2` ...; `aktuell` holds the slot played last. Changing worlds saves, then starts the
+  page or program again. Names are typed in the browser's own prompt on the web (keyboard on phones). Worlds cannot be
+  deleted in the game yet.
 - Default seed 731 (`save::HOME_SEED`): flat, green, wooded start (user wish), found with
   `cargo run --release -p bricks_world --example seeds -- 20000`. Tests keep seed 1234.
 
@@ -187,7 +191,7 @@ features and keep its status table current; brainstorm open points with the user
   `corner` buttons). Symbols, touch controls, parchment and wax seal are drawn by `style.wesl` (`Icon`); no text on
   touch buttons. Alpha blends in linear space: light fields need tiny alphas. Fonts in `crates/bricks_game/fonts` (OFL):
   Chakra Petch replaces Bevy's default (umlauts work), Caveat for letters.
-- The choice is kept in localStorage (web) or `gfx.txt` next to the exe (Windows).
+- The choice is kept in localStorage (web) or `gfx.txt` with the saves (Windows).
 
 ## Performance (user wish 2026-12-29: much weaker devices, without giving up any quality)
 - Reasons, numbers, what did not help and open ends: `docs/performance.md`. Read it before larger work on graphics.
@@ -230,7 +234,7 @@ features and keep its status table current; brainstorm open points with the user
 - "/" or its button. Logic, help and parsing in `bricks_world::console` (tested there), display and effects in
   `console.rs`. Tab completes, suggestions show while typing and can be tapped, arrow up = history (session only).
   `/help`, `/spawn boat|fire`, `/set mining|food|time|timespeed <n>`, `/give <item> <n>`, `/respawn`,
-  `/new [seed]` (new game, old save stays as `<slot>-alt`), `/teleport x z` or `x y z`, `/world <n>` (moving: `world::Travel`). New test switches go here (user wish
+  `/new [seed]` (new world, the others stay), `/teleport x z` or `x y z`, `/world <n>` (moving: `world::Travel`). New test switches go here (user wish
   2026-12-28), not on new keys; only add what is needed.
 
 ## Models

@@ -12,6 +12,7 @@ use crate::inventory::Bag;
 use crate::quests::Tale;
 use crate::style::{self, ACCENT, Icon, Style, TEXT, halo};
 use crate::ui::{UiClick, release};
+use crate::worlds::Action;
 
 #[derive(Resource, Default)]
 pub struct Pause(pub bool);
@@ -55,6 +56,13 @@ fn spawn(mut commands: Commands, settings: Res<Settings>, style: Res<Style>) {
         .with_children(|c| {
             c.spawn((style::text("PAUSE", 46.0, TEXT), halo()));
             c.spawn((style::text("Tippen, klicken oder P zum Weiterspielen", 16.0, ACCENT), halo()));
+            c.spawn(Node { height: Val::Px(12.0), ..default() });
+            // A row around it, as the button would sit at the left on its own.
+            c.spawn(Node::default()).with_children(|row| {
+                row.spawn((style::pill(false), Name::new("worlds"), Action::Open)).with_children(|b| {
+                    b.spawn(style::text("Meine Welten", 16.0, TEXT));
+                });
+            });
         });
 }
 

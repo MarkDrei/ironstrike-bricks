@@ -722,3 +722,57 @@ fn a_saved_game_goes_on() {
     let file = std::env::current_exe().unwrap().with_file_name("welt-4711.txt");
     std::fs::remove_file(file).unwrap();
 }
+
+/// Types text like on a keyboard, letters that are keys of the game too.
+fn type_name(g: &mut Game, name: &str) {
+    for c in name.chars() {
+        let key = if c == 'P' { KeyCode::KeyP } else { KeyCode::F24 };
+        let c = c.to_string();
+        g.send_key(key, Key::Character(c.as_str().into()), Some(&c), ButtonState::Pressed);
+        g.steps(1);
+        g.send_key(key, Key::Character(c.as_str().into()), None, ButtonState::Released);
+    }
+    g.steps(1);
+}
+
+#[test]
+fn worlds_have_names_and_can_be_changed() {
+    let query = "save&seed=4713";
+    let mut g = Game::new(query);
+    g.command("give stone 7");
+    let enter = |g: &mut Game| {
+        g.send_key(KeyCode::Enter, Key::Enter, None, ButtonState::Pressed);
+        g.steps(3);
+    };
+    let list = |g: &mut Game| {
+        g.tip(KeyCode::KeyP);
+        g.press("worlds");
+        g.steps(2);
+    };
+    list(&mut g);
+    g.press("rename:welt-4713");
+    g.steps(2);
+    for _ in 0..30 {
+        g.send_key(KeyCode::Backspace, Key::Backspace, None, ButtonState::Pressed);
+    }
+    type_name(&mut g, "Pier/7");
+    enter(&mut g);
+    assert_eq!(g.get::<SaveState>().name, "Pier/7", "neither pause nor console took the keys");
+    g.press("new");
+    g.steps(2);
+    type_name(&mut g, "b");
+    enter(&mut g);
+
+    let mut g = Game::new(query);
+    let new = g.get::<SaveState>().slot.clone();
+    assert!(new.starts_with("welt-n") && g.get::<SaveState>().name.ends_with('b'), "{new}");
+    assert!(g.count("stone") == 0 && g.get::<Tale>().quest().is_some(), "a game from the beginning");
+    list(&mut g);
+    g.press("play:welt-4713");
+    g.steps(2);
+    let g = Game::new(query);
+    assert_eq!((g.get::<SaveState>().slot.as_str(), g.count("stone")), ("welt-4713", 7));
+    for name in ["welt-4713", "aktuell-4713", &new] {
+        std::fs::remove_file(std::env::current_exe().unwrap().with_file_name(format!("{name}.txt"))).unwrap();
+    }
+}

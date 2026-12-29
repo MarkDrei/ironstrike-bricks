@@ -333,7 +333,9 @@ async function e2eSave(page, load) {
   await page.keyboard.press('Enter');
   await loaded;
   const fresh = await waitFor(page, 'a new game', (x) => x.ready && x.step === 0);
-  check(/^seed 77$/m.test(await text()) && count(fresh, 'stone') === 0, 'a new game with a chosen seed', fresh);
+  const slot = await page.evaluate(() => localStorage.getItem(localStorage.getItem('aktuell-1234')));
+  check(/^seed 77$/m.test(slot) && count(fresh, 'stone') === 0, 'a new game with a chosen seed', fresh);
+  check(/^seed 1234$/m.test(await text()), 'and the old one stays', fresh);
 }
 
 // The recording is really playing: its position moves on.

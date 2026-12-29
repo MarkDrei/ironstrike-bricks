@@ -26,6 +26,7 @@ use crate::style::{self, ACCENT, DIM, FIELD, Icon, Style, TEXT, panel};
 use crate::ui::{Clickable, UiClick, capture, release};
 use crate::voice::Voice;
 use crate::world::Travel;
+use crate::worlds::Worlds;
 
 /// Answers stay visible this long after the console closed.
 const MESSAGE_SECONDS: f32 = 6.0;
@@ -104,13 +105,18 @@ impl Console {
     }
 }
 
-fn read_keys(
+pub fn read_keys(
     mut events: MessageReader<KeyboardInput>,
     mut keys: ResMut<ButtonInput<KeyCode>>,
     mut cursor: Single<&mut CursorOptions, With<PrimaryWindow>>,
     mut console: ResMut<Console>,
+    worlds: Res<Worlds>,
     mut commands: Commands,
 ) {
+    if worlds.typing() {
+        events.clear();
+        return;
+    }
     let was_open = console.open;
     for event in events.read().filter(|e| e.state.is_pressed()) {
         let c = &mut *console;
@@ -185,7 +191,7 @@ fn run(
     ),
     mut bag: ResMut<Bag>,
     mut condition: ResMut<Condition>,
-    (time, mut save, mut voice): (Res<Time<Real>>, ResMut<SaveState>, ResMut<Voice>),
+    (mut save, mut voice): (ResMut<SaveState>, ResMut<Voice>),
 ) {
     let (world, player) = (&travel.blocks.0, &*travel.player);
     let [x, y, z] = player.body.pos;
@@ -213,9 +219,8 @@ fn run(
             }
         }
         Ok(Command::New(seed)) => {
-            // Without a wish the clock decides.
-            let seed = seed.unwrap_or((time.elapsed_secs_f64() * 1e6) as u64 % 1_000_000);
-            save.restart = Some(seed);
+            let name = format!("Welt {}", crate::save::worlds().len() + 1);
+            let seed = crate::save::create(&mut save, seed, name);
             (format!("Neue Welt mit Seed {seed} ..."), true)
         }
         Ok(Command::Respawn) => {
