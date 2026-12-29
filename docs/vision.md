@@ -102,7 +102,7 @@ noch nicht entschieden.
 ## Stand gegen Vision (2026-12-28)
 | Baustein | Stand | Es fehlt |
 |---|---|---|
-| Abbauen und Bauen | Inventar, Werkbank, Werkzeuge aus Holz und Stein | Glas, Türen, Formen |
+| Abbauen und Bauen | Inventar, Werkbank, Werkzeuge aus Holz und Stein; Häuser aus Bretter-Teilen (Boden, Wand, Fenster, Tür, Geländer, Treppe, Dach), mehrere Stockwerke, ganzes Haus aufziehen | Glas, weitere Teile und Materialien |
 | Talente | steigen durch Benutzen: Spitzhacke, Schaufel, Axt, Laufen, Schwimmen, Rudern | weitere, Belohnungen |
 | Licht | Tag/Nacht, Fackeln, Lagerfeuer als Deko | Lampen |
 | Überleben | Hunger, Beeren, Unbehagen (nur Anzeige), Bett | Wirkung des Unbehagens, warme Kleidung, mehr Essen |

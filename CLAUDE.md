@@ -74,6 +74,17 @@ features and keep its status table current; brainstorm open points with the user
 - Phone: landscape, overlay controller: floating stick left, drag right half to look, buttons
   right (jump/up, down, fly toggle). Fullscreen button locks landscape where supported.
 
+## Buildings of board parts
+- User decision 2026-12-29: ready-made parts that snap together, freely combinable; pulling up a whole house is an
+  optional extra. Blocks stay beside it. Several storeys and inner stairs. Parts need no support.
+- `bricks_world::parts`: grid of 2 x 2 m cells, storeys of 3 m; the first part decides where the grid lies. Slots (cell +
+  layer), snapping (`spot`), pulling (`plan`), costs, collision boxes, roofs, gables. Saved as `part` lines.
+- `building.rs`: item "Bauhammer" (1 plank, 2 sticks) shows the row of parts; mouse wheel or tap chooses, click / tap
+  builds one, holding and pulling builds many, as far as the boards last. Taking away gives all boards back.
+  Posts, beams, gables and roof edges follow from the neighbours. Doors open without the hammer.
+- `Body::step_among` collides with parts and walks up steps of 0.4 m; anything else that asks for "solid" sees blocks only.
+- Pictures: `capture.cjs shot --save <file>` starts from a saved game, `--do 'pull x y x y'` keeps the finger down.
+
 ## Blocks, world data, saving
 - Endless world, water surface at y = 0 everywhere. y from -64 (bedrock) to 159 (build limit), slate below
   ~-36, stone with granite and gravel pockets, 3-5 soil. Mining: aim (PC crosshair / touch hold still),

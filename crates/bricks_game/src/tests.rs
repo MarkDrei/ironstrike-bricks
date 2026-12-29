@@ -13,6 +13,9 @@ use bevy::ui::UiGlobalTransform;
 use bevy::window::PrimaryWindow;
 use bevy::winit::{WinitPlugin, WinitSettings};
 
+use bricks_world::Block;
+use bricks_world::parts::Kind;
+
 use crate::beasts::Beast;
 use crate::boat::Ship;
 use crate::config::Settings;
@@ -378,7 +381,7 @@ fn letters_are_found_read_and_teach() {
         g.tip(KeyCode::KeyI);
         n
     };
-    assert_eq!(known(&mut g), 2, "only planks and sticks");
+    assert_eq!(known(&mut g), 3, "only planks, sticks and the hammer");
     let [x, z] = g.get::<Tale>().quest().and_then(|q| q.place).expect("the bottle at the bank");
     g.command(&format!("teleport {x} {z}"));
     g.steps(3);
@@ -387,7 +390,7 @@ fn letters_are_found_read_and_teach() {
     g.press("close");
     g.steps(1);
     assert!(!g.get::<Tale>().open() && g.get::<Voice>().0 == Some(None), "silent when closed");
-    assert_eq!(known(&mut g), 3, "and the workbench");
+    assert_eq!(known(&mut g), 4, "and the workbench");
     g.command("respawn");
     g.command("give workbench 1");
     g.steps(5);
@@ -400,6 +403,91 @@ fn letters_are_found_read_and_teach() {
     g.press("letter0");
     g.steps(1);
     assert!(g.get::<Tale>().open() && g.get::<Voice>().0 == Some(Some("brief_1")), "read again");
+}
+
+/// The game with a hammer in the hand, boards, and level ground.
+fn building_site(query: &str) -> Game {
+    let mut g = Game::new(&format!("seed=731&{query}"));
+    let [x, _, z] = g.feet().to_array().map(|v| v.floor() as i32);
+    let mut blocks = g.app.world_mut().resource_mut::<Blocks>();
+    let y = blocks.0.generator.height(x, z) + 1;
+    for (dx, dz) in (-9..9).flat_map(|x| (-9..9).map(move |z| (x, z))) {
+        for h in -3..12 {
+            blocks.0.set(x + dx, y + h, z + dz, if h < 0 { Block::Dirt } else { Block::Air });
+        }
+    }
+    let mut player = g.app.world_mut().resource_mut::<Player>();
+    player.body.pos = [x as f32 + 0.5, y as f32, z as f32 + 6.5];
+    (player.yaw, player.pitch) = (0.0, -0.25);
+    g.command("give hammer 1");
+    g.command("give planks 99");
+    g.steps(2);
+    g
+}
+
+fn kinds(g: &Game, kind: Kind) -> usize {
+    g.get::<Blocks>().0.parts().0.values().filter(|p| p.kind == kind).count()
+}
+
+#[test]
+fn builds_with_the_hammer_and_opens_the_door() {
+    let mut g = building_site("");
+    g.tap(0.5, 0.6);
+    assert_eq!((kinds(&g, Kind::Floor), g.count("planks")), (1, 97), "a tap lays a floor");
+    // A held finger pulls up a whole house without turning the view.
+    g.press("part9");
+    g.tap(0.5, 0.6);
+    assert_eq!((kinds(&g, Kind::Floor), g.count("planks")), (0, 99), "and it comes back");
+    g.press("part8");
+    let yaw = g.get::<Player>().yaw;
+    g.touch(TouchPhase::Started, 0.46, 0.62);
+    g.steps(12);
+    g.touch(TouchPhase::Moved, 0.6, 0.55);
+    g.touch(TouchPhase::Ended, 0.6, 0.55);
+    g.steps(1);
+    let rest = g.count("planks");
+    assert!(kinds(&g, Kind::Floor) >= 4 && kinds(&g, Kind::Door) == 1 && rest < 70, "{rest} left");
+    assert_eq!(g.get::<Player>().yaw, yaw);
+    assert_eq!(g.get::<Mining>().broken, 0);
+    // To the door, open it with the empty hand and go in.
+    let door = |g: &Game| {
+        let all = &g.get::<Blocks>().0.parts().0;
+        all.iter().find(|(_, p)| p.kind == Kind::Door).map(|(s, p)| (s.at, p.open)).unwrap()
+    };
+    let (at, open) = door(&g);
+    assert!(!open);
+    let mut player = g.app.world_mut().resource_mut::<Player>();
+    player.body.pos = [at[0] as f32 + 1.0, at[1] as f32, at[2] as f32 + 2.0];
+    player.pitch = 0.0;
+    g.steps(3);
+    g.hold(KeyCode::KeyW, 30);
+    assert!(g.feet().z > at[2] as f32 + 0.3, "closed");
+    g.tip(KeyCode::Digit5);
+    g.tap(0.5, 0.5);
+    g.steps(1);
+    assert!(door(&g).1);
+    g.hold(KeyCode::KeyW, 15);
+    assert!(g.feet().z < at[2] as f32 - 0.5, "inside: {} {at:?}", g.feet());
+    assert!(g.get::<Blocks>().0.has_roof(g.feet().to_array()));
+}
+
+#[test]
+fn boards_run_out_and_buildings_are_saved() {
+    let query = "save&seed=4712";
+    let mut g = building_site(query);
+    g.press("part8");
+    g.app.world_mut().resource_mut::<Bag>().items.remove(bricks_world::Item::Block(Block::Planks), 90);
+    g.tap(0.5, 0.6);
+    g.steps(1);
+    assert_eq!((kinds(&g, Kind::Floor), g.count("planks")), (4, 1), "only as far as they last");
+    g.command("give planks 99");
+    g.tap(0.5, 0.6);
+    g.steps(40);
+    assert_eq!((kinds(&g, Kind::Door), kinds(&g, Kind::Roof)), (1, 4), "and it goes on");
+    let built = g.get::<Blocks>().0.buildings.clone();
+    let g = Game::new(query);
+    assert_eq!(g.get::<Blocks>().0.buildings, built);
+    std::fs::remove_file(std::env::current_exe().unwrap().with_file_name("welt-4712.txt")).unwrap();
 }
 
 #[test]

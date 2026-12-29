@@ -180,6 +180,17 @@ impl Shape {
         });
     }
 
+    /// A box with sharp edges around the origin; few corners, for things made of many boards.
+    pub fn plank(&mut self, size: Vec3) {
+        for (axis, along) in [(Vec3::X, Vec3::Y), (Vec3::Y, Vec3::X), (Vec3::Z, Vec3::Y)] {
+            for n in [axis, -axis] {
+                let across = n.cross(along);
+                let sign = |i: usize| i as f32 * 2.0 - 1.0;
+                self.grid(2, 2, |i, j| ((n + along * sign(i) + across * sign(j)) * size / 2.0, n));
+            }
+        }
+    }
+
     /// Copy another model into this one.
     pub fn add(&mut self, other: &Shape, at: Transform) {
         let first = self.positions.len() as u32;
@@ -679,6 +690,16 @@ pub fn workbench() -> Shape {
         (Vec3::new(0.48, 1.0, 0.3) + along, 0.046 + 0.008 * (t * PI).sin())
     }));
     s
+}
+
+/// The builder's hammer, held like the tools.
+pub fn hammer() -> Mesh {
+    let mut s = Shape::new();
+    s.tube(&[(Vec3::Y * -0.12, 0.02), (Vec3::Y * 0.42, 0.017)]);
+    (s.color, s.grain) = (STONE, false);
+    s.rounded_box(Vec3::new(0.0, 0.4, 0.0), Vec3::new(0.05, 0.055, 0.15), 0.01);
+    s.rounded_box(Vec3::new(0.0, 0.4, -0.08), Vec3::new(0.07, 0.07, 0.04), 0.012);
+    s.build()
 }
 
 /// A tool; the hand holds it at the origin, the handle points up, the working end to -z.

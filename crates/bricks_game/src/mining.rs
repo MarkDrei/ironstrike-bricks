@@ -7,6 +7,7 @@ use bevy::light::NotShadowCaster;
 use bevy::prelude::*;
 use bevy::window::{CursorOptions, PrimaryWindow};
 use bricks_world::noise::hash2;
+use bricks_world::parts::{Kind, Look, cell_distance};
 use bricks_world::physics::raycast;
 use bricks_world::sound::Sound;
 use bricks_world::story::Deed;
@@ -14,6 +15,7 @@ use bricks_world::{Block, Item, Skill, World};
 
 use crate::beasts::{Beast, Fading};
 use crate::boat::Ship;
+use crate::building::Building;
 use crate::config::Settings;
 use crate::console::Console;
 use crate::ferryman::Ferryman;
@@ -56,6 +58,7 @@ struct Hands<'w, 's> {
     player: Res<'w, Player>,
     hotbar: Res<'w, Hotbar>,
     bag: ResMut<'w, Bag>,
+    building: Res<'w, Building>,
     ship: ResMut<'w, Ship>,
     console: ResMut<'w, Console>,
     sounds: ResMut<'w, Sounds>,
@@ -89,7 +92,7 @@ impl Plugin for MiningPlugin {
     fn build(&self, app: &mut App) {
         app.init_resource::<Mining>()
             .add_systems(Startup, spawn)
-            .add_systems(Update, (mine.after(crate::player::move_player), pop));
+            .add_systems(Update, (mine.after(crate::building::hammer), pop));
     }
 }
 
@@ -127,6 +130,26 @@ fn spawn(
     ));
 }
 
+fn uses_crosshair(touch: &TouchState, settings: &Settings) -> bool {
+    !touch.seen && !settings.orbit_view && settings.cam.is_none()
+}
+
+/// Where the player points: origin and direction.
+pub fn aim(
+    controls: &Controls,
+    touch: &TouchState,
+    settings: &Settings,
+    window: &Window,
+    (cam, at): (&Camera, &GlobalTransform),
+) -> Option<(Vec3, Vec3)> {
+    let Some(p) = controls.hold_at.or(controls.tap_at) else {
+        return uses_crosshair(touch, settings).then(|| (at.translation(), *at.forward()));
+    };
+    // The camera's picture may be smaller than the window (graphics option).
+    let p = p / window.size() * cam.logical_viewport_size().unwrap_or(window.size());
+    cam.viewport_to_world(at, p).ok().map(|r| (r.origin, *r.direction))
+}
+
 fn mine(
     mut commands: Commands,
     mut hands: Hands,
@@ -146,26 +169,18 @@ fn mine(
     mut materials: ResMut<Assets<StandardMaterial>>,
     mut meshes: ResMut<Assets<Mesh>>,
 ) {
-    let (cam, cam_tf) = *camera;
-    let pc = !touch.seen && !settings.orbit_view && settings.cam.is_none();
-    **crosshair = if pc { Visibility::Inherited } else { Visibility::Hidden };
+    **crosshair = if uses_crosshair(&touch, &settings) { Visibility::Inherited } else { Visibility::Hidden };
 
     // PC aims through the screen centre all the time; touch only while a finger holds still.
-    let ray = match hands.controls.hold_at.or(hands.controls.tap_at) {
-        // The camera's picture may be smaller than the window (graphics option).
-        Some(p) => cam
-            .viewport_to_world(
-                cam_tf,
-                p / window.size() * cam.logical_viewport_size().unwrap_or(window.size()),
-            )
-            .ok()
-            .map(|r| (r.origin, *r.direction)),
-        None if pc => Some((cam_tf.translation(), *cam_tf.forward())),
-        None => None,
-    };
+    let ray = aim(&hands.controls, &touch, &settings, &window, *camera);
     let used = hands.controls.place || hands.controls.tap_at.is_some();
     if used && ray.is_some_and(|(o, d)| hands.ferryman.is_aimed(o, d)) {
         hands.ferryman.asked = true;
+        return;
+    }
+    if hands.hotbar.held(&hands.bag) == Some(Item::Hammer) {
+        state.working = hands.building.struck;
+        *highlight.1 = Visibility::Hidden;
         return;
     }
     // A creature in reach comes before the blocks behind it.
@@ -174,7 +189,8 @@ fn mine(
         let (o, d) = (o.to_array(), d.to_array());
         let near = hands.beasts.iter().filter_map(|(e, b)| Some((b.0.hit_by(o, d)?, e)));
         let (far, e) = near.min_by(|a, b| a.0.total_cmp(&b.0))?;
-        let clear = raycast(o, d, far, |x, y, z| blocks.solid(x, y, z)).is_none();
+        let clear = raycast(o, d, far, |x, y, z| blocks.solid(x, y, z)).is_none()
+            && blocks.0.parts().hit(o, d, far).is_none();
         (far < BLOW_REACH && clear).then_some(e)
     });
     if let Some(foe) = foe {
@@ -193,6 +209,28 @@ fn mine(
             blocks.0.block(x, y, z).is_some_and(|b| !b.is_free())
         })
     });
+    // A part of a building in front of the blocks: doors open, things go in front of it.
+    let part = ray.and_then(|(o, d)| {
+        let (o, d) = (o.to_array(), d.to_array());
+        let part = blocks.0.parts().hit(o, d, REACH)?;
+        let behind = hit.and_then(|(cell, _)| cell_distance(cell, o, d)).is_none_or(|far| part.far < far);
+        let mut p = Look { eye: o, dir: d, ground: None }.point(part.far);
+        p[part.side.0] += 0.05 * part.side.1 as f32;
+        behind.then_some((part, p.map(|v| v.floor() as i32)))
+    });
+    if let Some((part, free)) = part {
+        (state.working, state.target, state.seconds) = (false, None, 0.0);
+        *highlight.1 = Visibility::Hidden;
+        if used && part.part.kind == Kind::Door {
+            if let Some(door) = blocks.0.parts_mut().0.get_mut(&part.slot) {
+                door.open = !door.open;
+            }
+            hands.sounds.play(Sound::Place);
+        } else if used {
+            use_item(&mut hands, Some((free, free)), &mut blocks.0, &mut terrain, &mut state);
+        }
+        return;
+    }
     let target = hit.map(|(block, _)| block);
     let mining = hands.controls.mine || hands.controls.hold_at.is_some();
     state.working = mining && target.is_some();

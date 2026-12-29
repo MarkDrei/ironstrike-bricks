@@ -4,7 +4,7 @@ use bevy::light::NotShadowCaster;
 use bevy::platform::collections::HashMap;
 use bevy::prelude::*;
 use bricks_world::Item;
-use bricks_world::items::{ITEMS, Material as Stuff, Tool};
+use bricks_world::items::ITEMS;
 
 use crate::hotbar::Hotbar;
 use crate::inventory::Bag;
@@ -46,26 +46,25 @@ fn hold(
     mining: Res<Mining>,
     clock: Res<SimClock>,
     mut meshes: ResMut<Assets<Mesh>>,
-    mut made: Local<HashMap<(Tool, Stuff), Handle<Mesh>>>,
+    mut made: Local<HashMap<Item, Handle<Mesh>>>,
     mut swing: Local<f32>,
     mut hand: Single<(&mut Mesh3d, &mut Transform, &mut Visibility), With<Hand>>,
 ) {
     if made.is_empty() {
         for (item, ..) in ITEMS {
             if let Item::Tool(tool, stuff) = item {
-                made.insert((tool, stuff), meshes.add(shapes::tool(tool, stuff)));
+                made.insert(item, meshes.add(shapes::tool(tool, stuff)));
             }
         }
+        made.insert(Item::Hammer, meshes.add(shapes::hammer()));
     }
     let (mesh, tf, visible) = &mut *hand;
-    let Some((Item::Tool(tool, stuff), _)) = bag.items.slots[bar.selected] else {
+    let Some(m) = bar.held(&bag).and_then(|item| made.get(&item)) else {
         **visible = Visibility::Hidden;
         return;
     };
     **visible = Visibility::Inherited;
-    if let Some(m) = made.get(&(tool, stuff))
-        && mesh.0 != *m
-    {
+    if mesh.0 != *m {
         mesh.0 = m.clone();
     }
     // Finish a swing that has begun, then rest.

@@ -1,4 +1,4 @@
-//! Things the player carries, and what can be made from them. Names have no umlauts (game font).
+//! Things the player carries, and what can be made from them.
 
 use crate::Block;
 
@@ -24,14 +24,16 @@ pub enum Item {
     Boat,
     Berries,
     Slime,
+    /// In the hand: build with board parts.
+    Hammer,
 }
 
-use Item::{Berries, Boat, Slime, Stick};
+use Item::{Berries, Boat, Hammer, Slime, Stick};
 use Material as M;
 use Tool as T;
 
 /// Every item with the word used in saves and the console, and its display name.
-pub const ITEMS: [(Item, &str, &str); 37] = [
+pub const ITEMS: [(Item, &str, &str); 38] = [
     (Item::Block(Block::Wood), "wood", "Holz"),
     (Item::Block(Block::Planks), "planks", "Bretter"),
     (Stick, "stick", "Stock"),
@@ -45,6 +47,7 @@ pub const ITEMS: [(Item, &str, &str); 37] = [
     (Item::Tool(T::Sword, M::Wood), "wood_sword", "Holzschwert"),
     (Item::Tool(T::Sword, M::Stone), "stone_sword", "Steinschwert"),
     (Boat, "boat", "Ruderboot"),
+    (Hammer, "hammer", "Bauhammer"),
     (Slime, "slime", "Schleimklumpen"),
     (Item::Block(Block::GloomGrass), "gloom_grass", "Dämmergras"),
     (Item::Block(Block::GloomLeaves), "gloom_leaves", "Dämmerlaub"),
@@ -106,7 +109,7 @@ impl Item {
 
     /// How many fit into one slot.
     pub fn stack(self) -> u32 {
-        if matches!(self, Item::Tool(..) | Boat) { 1 } else { 99 }
+        if matches!(self, Item::Tool(..) | Boat | Hammer) { 1 } else { 99 }
     }
 }
 
@@ -141,9 +144,10 @@ const fn bench(result: Item, needs: &'static [(Item, u32)]) -> Recipe {
     Recipe { result, count: 1, needs, workbench: true }
 }
 
-pub const RECIPES: [Recipe; 16] = [
+pub const RECIPES: [Recipe; 17] = [
     hand(PLANKS, 4, &[(WOOD, 1)]),
     hand(Stick, 4, &[(PLANKS, 2)]),
+    hand(Hammer, 1, &[(PLANKS, 1), (Stick, 2)]),
     hand(Item::Block(Block::Workbench), 1, &[(PLANKS, 6), (WOOD, 1)]),
     hand(Item::Block(Block::Torch), 4, &[(WOOD, 1), (Stick, 2)]),
     // Stuffed with whatever grows nearby.
@@ -210,7 +214,7 @@ impl Inventory {
         }
     }
 
-    fn remove(&mut self, item: Item, mut n: u32) {
+    pub fn remove(&mut self, item: Item, mut n: u32) {
         // From the back, so the bar keeps its things longest.
         for slot in self.slots.iter_mut().rev() {
             if let Some((i, have)) = *slot

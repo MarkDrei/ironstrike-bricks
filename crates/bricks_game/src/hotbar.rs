@@ -2,18 +2,28 @@
 
 use bevy::input::mouse::AccumulatedMouseScroll;
 use bevy::prelude::*;
+use bricks_world::Item;
 use bricks_world::items::{BAR, Slot as Stack};
+use bricks_world::parts::CHOICES;
 
+use crate::building::{Building, spawn_palette};
 use crate::config::Settings;
 use crate::icons::Icons;
 use crate::inventory::{Bag, fill_slot};
 use crate::needs::spawn_gauges;
 use crate::style::{self, ACCENT, FIELD, Style, TEXT, halo, panel};
 use crate::ui::{Clickable, UiClick};
+use crate::world::Blocks;
 
 #[derive(Resource, Default)]
 pub struct Hotbar {
     pub selected: usize,
+}
+
+impl Hotbar {
+    pub fn held(&self, bag: &Bag) -> Option<Item> {
+        bag.items.slots[self.selected].map(|(item, _)| item)
+    }
 }
 
 #[derive(Component)]
@@ -29,7 +39,7 @@ impl Plugin for HotbarPlugin {
     }
 }
 
-fn spawn(mut commands: Commands, settings: Res<Settings>, style: Res<Style>) {
+fn spawn(mut commands: Commands, settings: Res<Settings>, style: Res<Style>, icons: Res<Icons>) {
     // Camera flights show the world only.
     if settings.orbit_view || settings.cam.is_some() {
         return;
@@ -46,6 +56,7 @@ fn spawn(mut commands: Commands, settings: Res<Settings>, style: Res<Style>) {
         })
         .with_children(|root| {
             root.spawn((style::text("", 14.0, TEXT), halo(), SelectedName));
+            spawn_palette(root, &icons);
             spawn_gauges(root, &style);
             root.spawn(panel(Node {
                 padding: UiRect::all(Val::Px(4.0)),
@@ -81,6 +92,8 @@ fn select(
     click: Res<UiClick>,
     bag: Res<Bag>,
     icons: Res<Icons>,
+    blocks: Res<Blocks>,
+    mut building: ResMut<Building>,
     mut commands: Commands,
     mut shown: Local<Option<[Stack; BAR]>>,
     mut bar: ResMut<Hotbar>,
@@ -103,8 +116,10 @@ fn select(
     }
     // One slot per wheel notch, whatever unit the browser reports; wheel down moves right.
     if scroll.delta.y != 0.0 {
-        let step = if scroll.delta.y < 0.0 { 1 } else { BAR - 1 };
-        bar.selected = (bar.selected + step) % BAR;
+        // With the hammer it chooses the part to build.
+        let hammer = bar.held(&bag) == Some(Item::Hammer);
+        let (at, n) = if hammer { (&mut building.chosen, CHOICES.len()) } else { (&mut bar.selected, BAR) };
+        *at = (*at + if scroll.delta.y < 0.0 { 1 } else { n - 1 }) % n;
     }
     let now: [Stack; BAR] = std::array::from_fn(|i| bag.items.slots[i]);
     for (e, slot, mut border, mut back) in &mut slots {
@@ -119,8 +134,11 @@ fn select(
         back.set_if_neq(BackgroundColor(if chosen { ACCENT.with_alpha(0.16) } else { FIELD }));
     }
     *shown = Some(now);
-    let held = now[bar.selected].map_or("", |(item, _)| item.name());
+    let held = match bar.held(&bag) {
+        Some(Item::Hammer) => building.label(blocks.0.parts(), &bag),
+        item => item.map_or("", |i| i.name()).into(),
+    };
     for mut text in &mut name {
-        text.set_if_neq(Text::new(held));
+        text.set_if_neq(Text::new(held.clone()));
     }
 }

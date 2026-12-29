@@ -3,6 +3,7 @@
 
 mod beasts;
 mod boat;
+mod building;
 mod config;
 mod console;
 mod ferryman;
@@ -87,7 +88,7 @@ fn game(settings: Settings, engine: impl PluginGroup) -> App {
             guide::GuidePlugin,
             sound::SoundPlugin,
             gfx::GraphicsPlugin,
-            hotbar::HotbarPlugin,
+            (hotbar::HotbarPlugin, building::BuildingPlugin),
             hud::HudPlugin,
             save::SavePlugin,
             console::ConsolePlugin,

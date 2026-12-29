@@ -1,6 +1,8 @@
 //! Player body: axis-aligned box that walks, falls, jumps and collides with solid blocks.
 //! One block is one metre.
 
+use crate::parts::Aabb;
+
 /// Half the player's width (box is 0.6 m × 0.6 m footprint).
 pub const PLAYER_HALF_WIDTH: f32 = 0.3;
 pub const PLAYER_HEIGHT: f32 = 1.8;
@@ -17,6 +19,8 @@ const FLOAT_DEPTH: f32 = 1.35;
 pub const SWIM_FACTOR: f32 = 0.7;
 const DIVE_SPEED: f32 = 3.0;
 const MAX_SUBSTEP: f32 = 0.25;
+/// Steps of stairs up to this height are walked up without jumping.
+const STEP_UP: f32 = 0.4;
 /// Gap left between the box and a block it stops against, so resting contact is never overlap.
 const SKIN: f32 = 1e-3;
 
@@ -55,6 +59,21 @@ impl Body {
     /// coordinates blocks movement. Gravity is integrated exactly (constant acceleration),
     /// so the jump apex does not depend on the frame rate.
     pub fn step(&mut self, input: MoveInput, dt: f32, solid: &impl Fn(i32, i32, i32) -> bool) {
+        self.step_among(input, dt, solid, &[]);
+    }
+
+    /// The same between the parts of buildings, given as boxes.
+    pub fn step_among(
+        &mut self,
+        input: MoveInput,
+        dt: f32,
+        solid: &impl Fn(i32, i32, i32) -> bool,
+        boxes: &[Aabb],
+    ) {
+        // A floor that was just laid under the feet lifts them.
+        if let Some(top) = self.low_top(self.pos, boxes) {
+            self.lift(self.pos, top, solid, boxes);
+        }
         self.vel[0] = input.wish[0];
         self.vel[2] = input.wish[1];
         let depth = input.water_depth;
@@ -77,7 +96,7 @@ impl Body {
         for _ in 0..n {
             let dy = self.vel[1] * h - 0.5 * gravity * h * h;
             self.vel[1] -= gravity * h;
-            if self.move_axis(1, dy, solid) {
+            if self.move_axis(1, dy, solid, boxes) {
                 if dy < 0.0 {
                     self.on_ground = true;
                 }
@@ -86,7 +105,7 @@ impl Body {
                 self.on_ground = false;
             }
             for axis in [0, 2] {
-                if self.move_axis(axis, self.vel[axis] * h, solid) {
+                if self.move_axis(axis, self.vel[axis] * h, solid, boxes) {
                     self.vel[axis] = 0.0;
                     self.blocked = true;
                 }
@@ -116,8 +135,40 @@ impl Body {
         (0..3).all(|a| min[a] < cell[a] as f32 + 1.0 && max[a] > cell[a] as f32)
     }
 
+    /// Highest top of the boxes in the way, if all of them are low enough to step on.
+    fn low_top(&self, pos: [f32; 3], boxes: &[Aabb]) -> Option<f32> {
+        let (min, max) = Self::aabb(pos);
+        let tops = boxes.iter().filter(|b| b.overlaps(min, max)).map(|b| b.max[1]);
+        tops.reduce(f32::max).filter(|top| *top <= pos[1] + STEP_UP)
+    }
+
+    /// Go to a place at another height if there is room.
+    fn lift(
+        &mut self,
+        [x, _, z]: [f32; 3],
+        top: f32,
+        solid: &impl Fn(i32, i32, i32) -> bool,
+        boxes: &[Aabb],
+    ) -> bool {
+        let next = [x, top + SKIN, z];
+        let (min, max) = Self::aabb(next);
+        let cells = |a: usize| min[a].floor() as i32..max[a].ceil() as i32;
+        let blocked = cells(1).any(|y| cells(2).any(|z| cells(0).any(|x| solid(x, y, z))));
+        if blocked || boxes.iter().any(|b| b.overlaps(min, max)) {
+            return false;
+        }
+        self.pos = next;
+        true
+    }
+
     /// Move along one axis; on collision stop flush against the block. Returns true on collision.
-    fn move_axis(&mut self, axis: usize, d: f32, solid: &impl Fn(i32, i32, i32) -> bool) -> bool {
+    fn move_axis(
+        &mut self,
+        axis: usize,
+        d: f32,
+        solid: &impl Fn(i32, i32, i32) -> bool,
+        boxes: &[Aabb],
+    ) -> bool {
         if d == 0.0 {
             return false;
         }
@@ -141,12 +192,28 @@ impl Body {
                 }
             }
         }
+        // The side of the first obstacle that the body meets.
+        let mut hit = hit.map(|b| if d > 0.0 { b as f32 } else { b as f32 + 1.0 });
+        // Whoever stands in a new wall can walk out of it.
+        let (now_min, now_max) = Self::aabb(self.pos);
+        for b in boxes.iter().filter(|b| b.overlaps(min, max) && !b.overlaps(now_min, now_max)) {
+            let side = if d > 0.0 { b.min[axis] } else { b.max[axis] };
+            hit = Some(hit.map_or(side, |h| if d > 0.0 { h.min(side) } else { h.max(side) }));
+        }
+        if axis != 1
+            && hit.is_some()
+            && self.vel[1] <= 0.0
+            && let Some(top) = self.low_top(next, boxes)
+            && self.lift(next, top, solid, boxes)
+        {
+            return false;
+        }
         let (below, above) = Self::extent(axis);
         match hit {
             None => self.pos = next,
             // Stop flush (minus the skin), but never move backwards past the start.
-            Some(b) if d > 0.0 => self.pos[axis] = (b as f32 - above - SKIN).max(self.pos[axis]),
-            Some(b) => self.pos[axis] = (b as f32 + 1.0 + below + SKIN).min(self.pos[axis]),
+            Some(side) if d > 0.0 => self.pos[axis] = (side - above - SKIN).max(self.pos[axis]),
+            Some(side) => self.pos[axis] = (side + below + SKIN).min(self.pos[axis]),
         }
         hit.is_some()
     }
