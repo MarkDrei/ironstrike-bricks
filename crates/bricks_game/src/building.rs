@@ -8,7 +8,7 @@ use bevy::light::NotShadowCaster;
 use bevy::platform::collections::HashMap;
 use bevy::prelude::*;
 use bevy::window::PrimaryWindow;
-use bricks_world::parts::{CHOICES, Choice, Look, Part, REACH, Slot, Spot};
+use bricks_world::parts::{CHOICES, Choice, Look, Part, REACH, SETS, Slot, Spot};
 use bricks_world::physics::raycast;
 use bricks_world::sound::Sound;
 use bricks_world::{Block, Item, Parts, World};
@@ -23,7 +23,7 @@ use crate::player::{Controls, MainCamera, Player};
 use crate::shadows::ONLY_SHADOW;
 use crate::shapes::{Shape, Wood};
 use crate::sound::Sounds;
-use crate::style::{ACCENT, FIELD};
+use crate::style::{self, ACCENT, FIELD, TEXT};
 use crate::testhook::SimClock;
 use crate::touch::{TAP_SECONDS, TouchState};
 use crate::ui::{Clickable, UiClick};
@@ -38,9 +38,10 @@ const FAR: f32 = 64.0;
 
 #[derive(Resource, Default)]
 pub struct Building {
+    /// Entry of the row: a part of the set, then the two switches (next set, colours).
     pub chosen: usize,
-    /// The set of round parts.
-    pub round: bool,
+    /// Which of `CHOICES`.
+    pub set: usize,
     /// Colours of new parts.
     pub paint: u8,
     /// Something was built or taken away in this step (moves the hammer).
@@ -50,21 +51,41 @@ pub struct Building {
     from: Option<Spot>,
     list: Vec<(Slot, Part)>,
     held: f32,
+    /// Pulling in the last step already.
+    pressed: bool,
 }
 
 impl Building {
-    pub fn choice(&self) -> Choice {
-        CHOICES[self.round as usize][self.chosen]
+    /// `None` on a switch.
+    pub fn choice(&self) -> Option<Choice> {
+        CHOICES[self.set].get(self.chosen).copied()
+    }
+
+    /// Of the row, with its switches.
+    pub fn entries(&self) -> usize {
+        CHOICES[self.set].len() + 2
+    }
+
+    /// Use a switch: the first goes on to the next set, the second to the other colours.
+    fn switch(&mut self, second: bool) {
+        if second {
+            self.paint = 1 - self.paint;
+        } else {
+            (self.set, self.chosen) = ((self.set + 1) % CHOICES.len(), 0);
+        }
     }
 
     /// What the line above the bar says.
     pub fn label(&self, parts: &Parts, bag: &Bag) -> String {
-        let cost = match self.choice() {
+        let Some(choice) = self.choice() else {
+            return "Klicken zum Umschalten".into();
+        };
+        let cost = match choice {
             Choice::Part(kind) if self.list.len() < 2 => kind.cost() as i32,
             _ => parts.cost(&self.list),
         };
         let have = bag.items.count(PLANKS);
-        let name = self.choice().name();
+        let name = choice.name();
         let part = if cost == 0 { name.into() } else { format!("{name}: {cost} Bretter (du hast {have})") };
         if self.home.is_empty() { part } else { format!("{}\n{part}", self.home) }
     }
@@ -77,6 +98,11 @@ struct Entry(usize);
 /// The picture of an entry.
 #[derive(Component)]
 struct Picture(usize);
+/// What a switch says.
+#[derive(Component)]
+struct Switch(usize);
+/// Places for parts in the row, for the largest set.
+const PLACES: usize = 10;
 #[derive(Component)]
 pub struct Ghost;
 
@@ -92,10 +118,14 @@ impl Plugin for BuildingPlugin {
 
 /// The row of parts, shown while the hammer is in the hand.
 pub fn spawn_palette(root: &mut ChildSpawnerCommands, icons: &Icons) {
-    let row = Node { column_gap: Val::Px(3.0), display: Display::None, ..default() };
+    let row = Node {
+        column_gap: Val::Px(3.0),
+        align_items: AlignItems::Center,
+        display: Display::None,
+        ..default()
+    };
     root.spawn((row, Palette)).with_children(|row| {
-        // The parts, then the switches for round parts and for the colours.
-        for i in 0..CHOICES[0].len() + 2 {
+        for i in 0..PLACES {
             row.spawn((
                 Node {
                     width: Val::Vw(4.2),
@@ -112,10 +142,21 @@ pub fn spawn_palette(root: &mut ChildSpawnerCommands, icons: &Icons) {
                 Entry(i),
             ))
             .with_child((
-                ImageNode::new(icons.choice(false, 0, i)),
+                ImageNode::new(icons.choice(0, 0, i)),
                 Picture(i),
                 Node { width: Val::Percent(100.0), height: Val::Percent(100.0), ..default() },
             ));
+        }
+        for i in 0..2 {
+            let name = Name::new(format!("part{}", PLACES + i));
+            row.spawn((style::pill(false), name, Entry(PLACES + i)))
+                .insert(Node {
+                    padding: UiRect::axes(Val::Px(9.0), Val::Px(5.0)),
+                    border: UiRect::all(Val::Px(2.0)),
+                    border_radius: BorderRadius::MAX,
+                    ..default()
+                })
+                .with_child((style::text("", 13.0, TEXT), Switch(i)));
         }
     });
 }
@@ -142,8 +183,11 @@ fn choose(
     mut building: ResMut<Building>,
     mut row: Query<&mut Node, With<Palette>>,
     mut entries: Query<(Entity, &Entry, &mut BorderColor, &mut BackgroundColor)>,
+    mut nodes: Query<(&Entry, &mut Node), Without<Palette>>,
     mut pictures: Query<(&Picture, &mut ImageNode)>,
-    mut shown: Local<(bool, u8)>,
+    mut switches: Query<(&Switch, &mut Text)>,
+    touch: Res<TouchState>,
+    mut shown: Local<Option<(usize, u8, bool)>>,
 ) {
     let held = bar.held(&bag) == Some(Item::Hammer);
     let display = if held { Display::Flex } else { Display::None };
@@ -152,29 +196,43 @@ fn choose(
             node.display = display;
         }
     }
-    let n = CHOICES[0].len();
     let clicked = entries.iter().find(|(e, ..)| click.0 == Some(*e)).map(|(_, entry, ..)| entry.0);
-    if let Some(i) = clicked.filter(|&i| i < n) {
+    if let Some(i) = clicked.filter(|&i| i < PLACES) {
         building.chosen = i;
     }
     // While pulling a part up nothing changes.
     let free = held && building.from.is_none();
-    if free && (clicked == Some(n) || keys.just_pressed(KeyCode::KeyR)) {
-        building.round = !building.round;
+    if free && (clicked == Some(PLACES) || keys.just_pressed(KeyCode::KeyR)) {
+        building.switch(false);
     }
-    if free && (clicked == Some(n + 1) || keys.just_pressed(KeyCode::KeyC)) {
-        building.paint = 1 - building.paint;
+    if free && (clicked == Some(PLACES + 1) || keys.just_pressed(KeyCode::KeyC)) {
+        building.switch(true);
     }
     for (_, entry, mut border, mut back) in &mut entries {
-        let chosen = entry.0 == building.chosen;
-        border.set_if_neq(BorderColor::all(if chosen { ACCENT } else { Color::NONE }));
+        let n = CHOICES[building.set].len();
+        // The switches follow the parts of the set, whatever their number.
+        let i = if entry.0 < PLACES { entry.0 } else { entry.0 - PLACES + n };
+        let chosen = i == building.chosen && (entry.0 < n || entry.0 >= PLACES);
+        let idle = if entry.0 < PLACES { Color::NONE } else { ACCENT.with_alpha(0.45) };
+        border.set_if_neq(BorderColor::all(if chosen { ACCENT } else { idle }));
         back.set_if_neq(BackgroundColor(if chosen { ACCENT.with_alpha(0.16) } else { FIELD }));
     }
-    let now = (building.round, building.paint);
-    if *shown != now {
-        *shown = now;
-        for (picture, mut image) in &mut pictures {
+    let now = (building.set, building.paint, touch.seen);
+    if *shown != Some(now) {
+        *shown = Some(now);
+        let n = CHOICES[now.0].len();
+        for (entry, mut node) in &mut nodes {
+            let there = entry.0 < n || entry.0 >= PLACES;
+            node.display = if there { Display::Flex } else { Display::None };
+        }
+        for (picture, mut image) in pictures.iter_mut().filter(|(p, _)| p.0 < n) {
             image.image = icons.choice(now.0, now.1, picture.0);
+        }
+        for (switch, mut text) in &mut switches {
+            let (key, what) =
+                if switch.0 == 0 { ("R", SETS[now.0]) } else { ("C", ["Holz", "Weiß"][now.1 as usize]) };
+            // Fingers have no keys.
+            text.0 = if now.2 { what.into() } else { format!("{key}: {what}") };
         }
     }
 }
@@ -208,7 +266,16 @@ pub fn hammer(
     }
     b.held = if controls.hold_at.is_some() { b.held + clock.dt } else { 0.0 };
     let down = controls.pull || b.held >= TAP_SECONDS;
-    let choice = b.choice();
+    let click = controls.tap_at.is_some() || down && !b.pressed;
+    b.pressed = down;
+    let Some(choice) = b.choice() else {
+        if click {
+            b.switch(b.chosen + 1 == b.entries());
+        }
+        b.list.clear();
+        *visible = Visibility::Hidden;
+        return;
+    };
     let parts = blocks.0.parts();
     if let Some((eye, dir)) = crate::mining::aim(&controls, &touch, &settings, &window, *camera) {
         let (eye, dir) = (eye.to_array(), dir.to_array());

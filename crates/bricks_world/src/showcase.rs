@@ -3,7 +3,8 @@
 
 use crate::Block;
 use crate::parts::{Kind, Layer, Part, Parts, STOREY, Slot, house, part};
-use crate::round::{quarter, tower};
+use crate::plans::{keep, lookout};
+use crate::round::tower;
 
 /// Number of its world, far away from those that boats reach.
 pub const SHOWCASE: i32 = 5000;
@@ -20,41 +21,36 @@ pub fn is_lawn(x: i32, z: i32) -> bool {
 type Blocks = Vec<([i32; 3], Block)>;
 
 /// Collects parts of one colour.
-struct Site<'a> {
-    parts: &'a mut Parts,
-    paint: u8,
+pub(crate) struct Site<'a> {
+    pub parts: &'a mut Parts,
+    pub paint: u8,
 }
 
 impl Site<'_> {
-    fn put(&mut self, at: [i32; 3], layer: Layer, kind: Kind, turn: u8) {
+    pub fn put(&mut self, at: [i32; 3], layer: Layer, kind: Kind, turn: u8) {
         self.all(vec![(Slot { at, layer }, Part { turn, ..part(kind) })]);
     }
 
-    fn all(&mut self, mut list: Vec<(Slot, Part)>) {
+    pub fn all(&mut self, mut list: Vec<(Slot, Part)>) {
         list.iter_mut().for_each(|(_, p)| p.paint = self.paint);
         self.parts.build(&list);
     }
 
     /// Floor over the cells from .. to.
-    fn floor(&mut self, [x0, x1]: [i32; 2], [z0, z1]: [i32; 2], y: i32) {
+    pub fn floor(&mut self, [x0, x1]: [i32; 2], [z0, z1]: [i32; 2], y: i32) {
         for x in (x0..x1).step_by(2) {
             (z0..z1).step_by(2).for_each(|z| self.put([x, y, z], Layer::Flat, Kind::Floor, 0));
         }
     }
 
     /// The same kind along all four sides.
-    fn around(&mut self, [x0, x1]: [i32; 2], [z0, z1]: [i32; 2], y: i32, kind: impl Fn(i32) -> Kind) {
+    pub fn around(&mut self, [x0, x1]: [i32; 2], [z0, z1]: [i32; 2], y: i32, kind: impl Fn(i32) -> Kind) {
         for (i, x) in (x0..x1).step_by(2).enumerate() {
             [z0, z1].into_iter().for_each(|z| self.put([x, y, z], Layer::EdgeX, kind(i as i32), 0));
         }
         for (i, z) in (z0..z1).step_by(2).enumerate() {
             [x0, x1].into_iter().for_each(|x| self.put([x, y, z], Layer::EdgeZ, kind(i as i32), 0));
         }
-    }
-
-    /// Four round quarters.
-    fn ring(&mut self, c: [i32; 3], layer: Layer, kind: Kind) {
-        (0..4).for_each(|turn| self.put(quarter(c, turn), layer, kind, turn));
     }
 }
 
@@ -92,13 +88,7 @@ pub fn build() -> (Parts, Blocks) {
     // Round towers: with a pointed roof, and to look out from.
     wood.all(tower([42, G, -4], 3, 3));
     torches(&mut blocks, &[[41, G + 2, -2], [44, G + 2, -5]]);
-    wood.all(
-        tower([52, G, -4], 4, 3)
-            .into_iter()
-            .filter(|(s, p)| s.at[1] < G + 9 || p.kind == Kind::RoundFloor)
-            .collect(),
-    );
-    wood.ring([52, G + 9, -4], Layer::Arc, Kind::Crenel);
+    wood.all(lookout([52, G, -4], 3, 3));
 
     let mut white = Site { parts: &mut parts, paint: 1 };
     castle(&mut white, &mut blocks);
@@ -205,52 +195,7 @@ fn cave(s: &mut Site, blocks: &mut Blocks) {
 /// White walls, blue pointed roofs: a keep with towers of many heights behind a court.
 fn castle(s: &mut Site, blocks: &mut Blocks) {
     let top = G + 3 * STOREY;
-    for level in 0..4 {
-        let y = G + level * STOREY;
-        s.floor([72, 84], [-26, -16], y);
-        // The corners belong to the towers. In front are doors and slim towers instead of windows.
-        let pick = |i: usize| if i % 2 == 0 { Kind::Window } else { Kind::Wall };
-        let kind = |k| if level == 3 { Kind::Crenel } else { k };
-        for (i, x) in (74..82).step_by(2).enumerate() {
-            let front = if level == 0 && (76..80).contains(&x) { Kind::Door } else { Kind::Wall };
-            s.put([x, y, -26], Layer::EdgeX, kind(pick(i)), 0);
-            s.put([x, y, -16], Layer::EdgeX, kind(front), 0);
-        }
-        for (i, z) in (-24..-18).step_by(2).enumerate() {
-            [72, 84].into_iter().for_each(|x| s.put([x, y, z], Layer::EdgeZ, kind(pick(i)), 0));
-        }
-    }
-    // Stairs to and fro in the middle of the room, one above the other, with railings around the holes.
-    for (level, x, z, turn) in [(0, 74, -22, 0), (1, 76, -24, 2), (2, 74, -22, 0)] {
-        let y = G + level * STOREY;
-        s.put([x, y, z], Layer::Room, Kind::Stairs, turn);
-        let up = y + STOREY;
-        s.put([x, up, if turn == 0 { -20 } else { -24 }], Layer::EdgeX, Kind::Railing, 0);
-        for z in [-24, -22] {
-            s.put([if turn == 0 { 74 } else { 78 }, up, z], Layer::EdgeZ, Kind::Railing, 0);
-            if up == top {
-                s.put([76, up, z], Layer::EdgeZ, Kind::Railing, 0);
-            }
-        }
-    }
-    // Towers at the corners are open to the keep and to its roof; above that stairs lead on.
-    let corners = [([72, -16], 4, 0), ([84, -16], 4, 1), ([72, -26], 6, 3), ([84, -26], 5, 2)];
-    for ([cx, cz], storeys, inner) in corners {
-        let open =
-            |s: &Slot| s.at[1] <= top && [s.at[0], s.at[2]] == [0, 2].map(|a| quarter([cx, G, cz], inner)[a]);
-        let mut list = tower([cx, G, cz], storeys, inner);
-        list.retain(|(slot, p)| if p.kind == Kind::Spiral { slot.at[1] >= top } else { !open(slot) });
-        for (slot, p) in list.iter_mut().filter(|(slot, _)| slot.at[1] < top && slot.layer == Layer::Arc) {
-            let level = (slot.at[1] - G) / STOREY;
-            p.kind = if (p.turn as i32 + level) % 2 == 0 { Kind::RoundWindow } else { Kind::RoundWall };
-        }
-        s.all(list);
-        for turn in (0..4).filter(|t| *t != inner) {
-            for y in [G + STOREY, G + 2 * STOREY, top] {
-                s.put(quarter([cx, y, cz], turn), Layer::Flat, Kind::RoundFloor, turn);
-            }
-        }
-    }
+    keep(s, [72, G, -26], [6, 5], 3, [4, 4, 6, 5]);
     // The highest tower stands on the roof, with slim ones on its walls.
     let mut list = tower([78, top, -22], 5, 3);
     list.retain(|(slot, _)| slot.layer != Layer::Flat || slot.at[1] > top);

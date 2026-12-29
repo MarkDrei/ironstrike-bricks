@@ -548,6 +548,8 @@ fn building_site(query: &str) -> Game {
     let [x, _, z] = g.feet().to_array().map(|v| v.floor() as i32);
     let mut blocks = g.app.world_mut().resource_mut::<Blocks>();
     let y = blocks.0.generator.height(x, z) + 1;
+    // Without the door of the writer's house.
+    blocks.0.parts_mut().0.clear();
     for (dx, dz) in (-9..9).flat_map(|x| (-9..9).map(move |z| (x, z))) {
         for h in -3..12 {
             blocks.0.set(x + dx, y + h, z + dz, if h < 0 { Block::Dirt } else { Block::Air });
@@ -808,6 +810,7 @@ fn towers_are_pulled_up_and_carry_torches() {
     let mut g = building_site("");
     g.command("give planks 400");
     g.press("part10");
+    g.steps(1);
     g.press("part11");
     g.press("part8");
     g.touch(TouchPhase::Started, 0.5, 0.6);
@@ -838,6 +841,41 @@ fn towers_are_pulled_up_and_carry_torches() {
     g.tap(0.5, 0.45);
     g.steps(1);
     assert_eq!((g.get::<Mining>().placed, g.count("torch")), (placed + 1, 4));
+}
+
+/// On a PC everything in the row is reached with the wheel, also the switches at its end.
+#[test]
+fn finished_buildings_are_chosen_with_the_wheel() {
+    let mut g = building_site("");
+    g.command("give planks 900");
+    let turn = |g: &mut Game, notches: usize| {
+        for _ in 0..notches {
+            let (window, unit) = (g.window, bevy::input::mouse::MouseScrollUnit::Line);
+            let phase = TouchPhase::Moved;
+            let wheel = bevy::input::mouse::MouseWheel { unit, x: 0.0, y: -1.0, window, phase };
+            g.app.world_mut().write_message(wheel);
+            g.steps(2);
+        }
+    };
+    let row = |g: &Game| {
+        let b = g.get::<crate::building::Building>();
+        (b.set, b.chosen, b.paint)
+    };
+    turn(&mut g, 10);
+    g.tap(0.5, 0.6);
+    assert_eq!(row(&g), (1, 0, 0), "round parts");
+    turn(&mut g, 10);
+    g.tap(0.5, 0.6);
+    assert_eq!(row(&g), (2, 0, 0), "finished buildings");
+    turn(&mut g, 9);
+    g.tap(0.5, 0.6);
+    assert_eq!(row(&g), (2, 9, 1), "colours");
+    assert!(g.get::<Blocks>().0.parts().0.is_empty(), "nothing built so far");
+    // From there on to the first one, then to the house with two storeys.
+    turn(&mut g, 4);
+    g.tap(0.5, 0.6);
+    g.steps(2);
+    assert_eq!((kinds(&g, Kind::Stairs), kinds(&g, Kind::Door)), (1, 2));
 }
 
 #[test]

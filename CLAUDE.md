@@ -83,10 +83,12 @@ features and keep its status table current; brainstorm open points with the user
 - `building.rs`: item "Bauhammer" (1 plank, 2 sticks, recipe from Bolko) shows the row of parts; mouse wheel or tap chooses, click / tap
   builds one, holding and pulling builds many, as far as the boards last. Taking away gives all boards back.
   Posts, beams, gables and roof edges follow from the neighbours. Doors open without the hammer.
-- Prices were doubled by the user (2026-12-29). Two switches in the row: straight / round (R), wood / white with blue
-  roofs (C, `Part::paint`). Models are in `boards.rs`.
+- Prices were doubled by the user (2026-12-29). Two switches at the end of the row, reached with the wheel too: set (R: straight,
+  round, finished buildings, `CHOICES`), wood / white with blue roofs (C, `Part::paint`). Models are in `boards.rs`.
 - Round parts (`round.rs`): quarters around a grid corner, a tower is 4 m across; winding stairs, pointed roofs,
   battlements, slim corner turrets. "Turm aufziehen": the higher the player looks while pulling, the higher the tower.
+- Finished buildings (`plans.rs`, user wish 2026-12-29: more variants): porch, roof terrace, two storeys, lookout, small castle.
+  Drawn with the front to +z, turned to the viewer, grow with pulling. A test proves that each is a valid home from every side.
 - Showcase (`showcase.rs`, world 5000, `/bauten`): finished buildings from a hut to a castle, for looking, pictures
   (`--query 'world=5000&view=player&fly&cam=...'`) and tests. Never saved, built again on every visit. New kinds of
   parts must be shown there (a test checks it).
@@ -96,7 +98,8 @@ features and keep its status table current; brainstorm open points with the user
   share a height; the ray test in `boards.rs` checks both, a test in `showcase.rs` walks up to the highest tower.
 - Homes (`rooms.rs`, `World::home`): any closed room counts, of blocks, rock (caves), board parts or a mixture (user decision
   2026-12-29). The search fills cubic metres; blocks and parts stop it, doors and stairs connect rooms. Livable: way out
-  through a door part (2 m wide free on both sides), 12 m², a bed per resident, a light. The hammer shows what is missing
+  through a door part (2 m wide free on both sides), 12 m². A hole of one block with a frame is a window, not a missing
+  wall (user wish 2026-12-29); a bed per resident, a light. The hammer shows what is missing
   (`Building::home`). Examples in the showcase: stone house, stones with boards above, cave.
 - `Body::step_among` collides with parts and walks up steps of 0.4 m; anything else that asks for "solid" sees blocks only.
 - Pictures: `capture.cjs shot --save <file>` starts from a saved game, `--do 'pull x y x y'` keeps the finger down.
@@ -183,13 +186,14 @@ features and keep its status table current; brainstorm open points with the user
 ## Story
 - `bricks_world::story`: letters in bottles (texts are read from `docs/story.md`), each teaches recipes and sets a task
   (`Deed`); recipes in no letter are known from the start. The writer's half-ruined house stands south of the start; it is
-  put into the edits of a new game (`World::furnish`). `quests.rs`: bottle, letter, log book (J, book button). The writer is
+  put into the edits of a new game (`World::furnish`) with a door part (`house_door`): with its roof repaired it is a valid home,
+  so the first resident can come before the player has a hammer. `quests.rs`: bottle, letter, log book (J, book button). The writer is
   Fiete Kiesel (user decision).
 - Quests are unobtrusive offers (user decision 2026-12-29, open world): nothing is on the screen unless the player makes a
   quest active in the log book (`Story::active`, at most one); only the very first starts active. New ones only give a short line
   and a dot on the button. `Story::quests` lists open and done ones. Quests besides the story go into `story::SIDES` (append
   only, never needed to go on, optional reward and recipes). First one: the first talk with Bolko gives the hammer and its
-  recipe (user decision 2026-12-29); saves with a hammer in the bag know it already. The book is drawn in `style.wesl` (`book`).
+  recipe (user decision 2026-12-29); old saves know it already: those with a hammer in the bag or without any part. The book is drawn in `style.wesl` (`book`).
 - `guide.rs` shows the way to the active quest without disturbing (user wish): mark with the distance, pillar of light at the place, a swarm of lights that
   flies ahead every 8 s, but not while the player already walks there. Option "Wegweiser" turns it down.
 - Ferryman (`ferryman.rs`, `story::TALKS`): from dusk to dawn, near the place of the house, in every world but the
