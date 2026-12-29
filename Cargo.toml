@@ -12,27 +12,13 @@ publish = false
 lto = "thin"
 strip = true
 
-# Web build: small, except for what runs in every frame (speed for everything doubled the download).
+# Web build: small. opt-level 3 doubled the download.
 [profile.wasm-release]
 inherits = "release"
 opt-level = "s"
 lto = "fat"
 codegen-units = 1
 
-[profile.wasm-release.package.bricks_world]
-opt-level = 3
-[profile.wasm-release.package.bevy_ecs]
-opt-level = 3
-[profile.wasm-release.package.bevy_render]
-opt-level = 3
-[profile.wasm-release.package.bevy_pbr]
-opt-level = 3
-[profile.wasm-release.package.bevy_camera]
-opt-level = 3
-[profile.wasm-release.package.bevy_light]
-opt-level = 3
-[profile.wasm-release.package.bevy_transform]
-opt-level = 3
 
 # Local builds and tests: quick incremental compiles, no debug info (RAM, disk), but fast enough to run.
 [profile.dev]
