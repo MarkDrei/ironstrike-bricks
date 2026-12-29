@@ -1,0 +1,648 @@
+//! The residents Marla, Bolko and Nimm (`bricks_world::residents`), like figures of an animated film
+//! (style chosen by the user). They stand on y = 0 and look towards -z, arms hanging down.
+
+use crate::mesh::{Bone, Part};
+use crate::sdf::*;
+
+/// Where the joints are. Hands and feet are mirrored.
+struct Frame {
+    hips: f32,
+    chest: f32,
+    head: V,
+    /// Radius of the head.
+    size: f32,
+    /// Shoulder, elbow, wrist.
+    arm: [V; 3],
+    foot: f32,
+    /// Thickness of the body.
+    wide: f32,
+}
+
+pub fn all() -> Vec<Vec<(Part, usize)>> {
+    let people: [(&'static str, &'static Frame, fn(V) -> S, Face); 3] = [
+        ("marla", &MARLA, marla, MARLA_FACE),
+        ("bolko", &BOLKO, bolko, BOLKO_FACE),
+        ("nimm", &NIMM, nimm, NIMM_FACE),
+    ];
+    let build = |(name, at, body, face): (_, &'static Frame, fn(V) -> S, Face)| {
+        let part = |name, lo, hi, cell, f| Part {
+            name,
+            bones: bones(at),
+            lo,
+            hi,
+            cell,
+            f,
+            paint: Box::new(|_, _, q, _| friendly(q)),
+        };
+        let r = at.size * 1.12;
+        let head = move |p: V| scaled(head((p - at.head) * (1. / at.size), &face), at.size);
+        vec![
+            (part(name, v(-0.45, -0.02, -0.42), v(0.45, 1.86, 0.48), 0.005, Box::new(body)), 26_000),
+            // The face is drawn into the colours, that needs a finer grid.
+            (part("face", at.head - v(r, r, r), at.head + v(r, r, r), 0.0022, Box::new(head)), 11_000),
+        ]
+    };
+    people.map(build).into()
+}
+
+/// A little light of their own keeps the colours clear and the faces readable in dark rooms.
+fn friendly(q: S) -> S {
+    let bright = q.c.x.max(q.c.y).max(q.c.z).max(1e-4);
+    if q.glow.len() > 0.03 { q } else { S { glow: q.c * (0.026 / bright), ..q } }
+}
+
+/// Hips with the skirt of the coat, chest, head, arms, legs.
+fn bones(at: &Frame) -> Vec<Bone> {
+    let neck = v(0., at.head.y - at.size, 0.);
+    let braid = |x: f32| (at.head + v(x, -0.1, 0.02), at.head + v(x * 0.96, -0.23, -0.03), 0.03);
+    let mut skull = vec![(at.head - v(0., at.size * 0.25, 0.), at.head + v(0., 0.1, 0.02), at.size)];
+    if std::ptr::eq(at, &MARLA) {
+        skull.extend([braid(0.18), braid(-0.18)]);
+    }
+    let hips = v(0., at.hips, 0.);
+    let mut all = vec![
+        (-1, hips, vec![(hips - v(0., 0.16, 0.), hips + v(0., 0.04, 0.), at.wide * 1.1)]),
+        (0, hips + v(0., 0.08, 0.), vec![(v(0., at.chest, 0.), neck - v(0., 0.1, 0.), at.wide)]),
+        (1, neck, skull),
+    ];
+    for side in [1., -1.] {
+        let [a, b, c] = at.arm.map(|p| v(p.x * side, p.y, p.z));
+        all.push((1, a, vec![(a, b, 0.05), (b, c + (c - b).norm() * 0.1, 0.055)]));
+    }
+    for x in [at.foot, -at.foot] {
+        all.push((0, v(x, at.hips - 0.06, 0.), vec![(v(x, at.hips - 0.36, 0.), v(x, 0.05, -0.02), 0.08)]));
+    }
+    all.into_iter().map(|(parent, pivot, segments)| Bone { parent, pivot, segments }).collect()
+}
+
+fn mx(p: V) -> V {
+    v(p.x.abs(), p.y, p.z)
+}
+fn scaled(m: S, k: f32) -> S {
+    S { d: m.d * k, ..m }
+}
+/// Distance to an ellipse, about.
+fn oval(x: f32, y: f32, a: f32, b: f32) -> f32 {
+    ((x / a).hypot(y / b) - 1.) * a.min(b)
+}
+fn strands(p: V, k: f32) -> f32 {
+    let w = p + v(noise(p * 6.), 0., noise(p * 6. + v(4., 0., 0.))) * 0.04;
+    noise(w * v(k, k * 0.1, k)) * 0.65 + noise(w * v(k * 2.1, k * 0.15, k * 2.1)) * 0.35
+}
+
+struct Face {
+    skin: u32,
+    blush: u32,
+    /// Half width and height.
+    eye: (f32, f32),
+    iris: u32,
+    nose: f32,
+    /// Size of the laughing mouth; 0 = closed, a small smile.
+    mouth: f32,
+    /// Full cheeks and chin.
+    round: f32,
+    brow: u32,
+    /// Thickness of the brows.
+    thick: f32,
+}
+
+/// A head of radius 1 around the origin.
+fn head(h: V, f: &Face) -> S {
+    let q = mx(h);
+    let mut d = egg(h, v(0., 0.06, 0.04), v(0.88, 0.92, 0.9));
+    d = smin(d, egg(h, v(0., -0.36, -0.1), v(0.62 + 0.2 * f.round, 0.5, 0.68)), 0.3);
+    d = smin(d, ball(q, v(0.44, -0.3, -0.5), 0.27 + 0.03 * f.round), 0.22);
+    d = smin(d, egg(q, v(0.9, -0.1, 0.06), v(0.1, 0.2, 0.15)), 0.06);
+    d = smax(d, -egg(q, v(0.96, -0.09, 0.0), v(0.06, 0.12, 0.08)), 0.05);
+    // Shallow sockets keep the eyes in the face.
+    let (a, b) = f.eye;
+    d = smax(d, -egg(q, v(EYE, 0., -1.02), v(a * 1.25, b * 1.2, 0.24)), 0.12);
+    let bend = 0.55 * h.x * h.x;
+    let lip = if f.mouth > 0. {
+        smax(oval(h.x, h.y + 0.47, 0.27 * f.mouth, 0.2 * f.mouth), h.y + 0.475 - bend, 0.02)
+    } else {
+        9.
+    };
+    let front = ss(-0.3, -0.5, h.z);
+    d += 0.06 * ss(0.0, -0.05, lip) * front;
+    let blush = (q - v(0.5, -0.3, -0.72)).len();
+    let mut c = rgb(f.skin).lerp(rgb(f.blush), 0.55 * ss(0.3, 0.06, blush));
+    let nose = v(0., -0.19, -0.9);
+    d = smin(d, egg(h, nose, v(f.nose, f.nose * 0.85, f.nose)), 0.07);
+    c = c.lerp(rgb(f.blush), 0.4 * ss(0.12 + f.nose * 0.8, 0.06, (h - nose - v(0., 0., -0.1)).len()));
+    if f.mouth > 0. {
+        let tongue = ss(0.03, -0.02, oval(h.x, h.y + 0.47 + 0.21 * f.mouth, 0.16 * f.mouth, 0.1 * f.mouth));
+        let teeth = ss(0.01, -0.01, smax(lip + 0.022, -(h.y + 0.535 - bend * 1.2), 0.01));
+        let inner = rgb(0x7c1f22).lerp(rgb(0xf0736a), tongue).lerp(rgb(0xfffaf0), teeth);
+        c = c.lerp(rgb(0xb4533f), front * ss(0.03, 0.012, lip.abs()));
+        c = c.lerp(inner, front * ss(0.006, -0.006, lip));
+    } else {
+        // Corners a little up, and a dent at each end.
+        let line = (h.y + 0.5 - 1.1 * h.x * h.x).abs().max((q.x - 0.15) * 0.8);
+        c = c.lerp(rgb(f.blush) * 0.35, front * ss(0.03, 0.012, line));
+        d += 0.02 * front * ss(0.03, 0., line);
+    }
+    s(d, c, 0.55, 0.1).of(SKIN).u(eyes(h, f), 0.)
+}
+
+/// The eyes sit this far from the middle.
+const EYE: f32 = 0.35;
+
+fn eyes(h: V, f: &Face) -> S {
+    let q = mx(h);
+    let (a, b) = f.eye;
+    let d = egg(q, v(EYE, 0., -0.62), v(a, b, 0.2 + 0.05 * f.round));
+    let (x, y) = (q.x - EYE + 0.02, h.y + 0.01);
+    let mut c = rgb(0xfffdf8);
+    let r = oval(x, y, a * 0.7, b * 0.74);
+    let iris = rgb(f.iris).lerp(rgb(f.iris) * 0.2, ss(-0.3 * b, 0.6 * b, y));
+    c = c.lerp(iris, ss(0.008, -0.008, r));
+    c = c.lerp(rgb(f.iris) * 1.5, 0.7 * ss(0., -0.03, r) * ss(-0.1 * b, -0.6 * b, y));
+    c = c.lerp(rgb(0x07090d), ss(0.008, -0.008, oval(x, y, a * 0.36, b * 0.42)));
+    // Both eyes shine on the same side.
+    let side = h.x - EYE * h.x.signum();
+    let shine = oval(side - 0.25 * a, h.y - 0.32 * b, a * 0.22, b * 0.22);
+    let small = oval(side + 0.25 * a, h.y + 0.36 * b, a * 0.11, b * 0.11);
+    let g = ss(0.006, -0.006, shine.min(small));
+    let mut m = S { glow: v(0.5, 0.5, 0.5) * g, ..s(d, c.lerp(rgb(0xffffff), g), 0.12, 0.) };
+    // Upper lid with a lash.
+    let line: [(V, f32); 7] = std::array::from_fn(|i| {
+        let t = i as f32 / 6. * 2.5 + 0.32;
+        let out = t.cos().max(0.);
+        let p = v(EYE + a * 1.02 * t.cos(), b * 1.02 * t.sin(), -0.72 - 0.05 * t.sin() + 0.12 * out);
+        (p, 0.028 + 0.016 * out)
+    });
+    let lash = limb(q, line[0].0, line[0].0 + v(0.075, 0.05, 0.03), 0.026, 0.008);
+    m = m.u(s(path(q, &line, 0.01).min(lash), rgb(0x3a2018), 0.7, 0.), 0.);
+    let up = b + 0.13;
+    let brow = [
+        (v(EYE - a * 0.6, up + 0.05, -0.85), 0.026 * f.thick),
+        (v(EYE + 0.02, up + 0.075, -0.81), 0.036 * f.thick),
+        (v(EYE + a * 1.05, up - 0.03, -0.68), 0.014 * f.thick),
+    ];
+    m.u(s(path(q, &brow, 0.05), rgb(f.brow), 0.8, 0.2).of(HAIR), 0.)
+}
+
+/// A rubber boot whose sole is at 0, `k` its size.
+fn boot(p: V, k: f32, c: u32, trim: u32) -> S {
+    let q = p * (1. / k);
+    let mut d = limb(q, v(0., 0.95, 0.03), v(0., 0.3, 0.06), 0.36, 0.3);
+    d = smin(d, egg(q, v(0., 0.26, -0.26), v(0.35, 0.27, 0.5)), 0.16);
+    d = smax(d, (q.y - 1.05).max(0.02 - q.y), 0.04);
+    let mut m = s(d, rgb(c), 0.25, 0.05);
+    let rim = smax((q.x.hypot(q.z - 0.03) - 0.37).abs() - 0.045, (q.y - 1.02).abs() - 0.07, 0.04);
+    m = m.u(s(rim, rgb(trim), 0.4, 0.05), 0.02);
+    let flat = v(q.x, 0., q.z);
+    let sole = egg(flat, v(0., 0., -0.2), v(0.4, 1., 0.62)).min(ball(flat, v(0., 0., 0.08), 0.36));
+    m = m.u(s(smax(sole, (q.y - 0.07).abs() - 0.07, 0.03), rgb(trim), 0.5, 0.1), 0.);
+    scaled(m, k)
+}
+
+/// A small round hand: palm at the origin, fingers down, thumb to -z.
+fn hand(q: V, k: f32) -> f32 {
+    let q = q * (1. / k);
+    let mut d = egg(q, v(0., 0., 0.), v(0.42, 0.6, 0.6));
+    for i in 0..4 {
+        let z = (i as f32 - 1.5) * 0.31;
+        let long = [0.7, 0.86, 0.82, 0.62][i];
+        d = smin(d, limb(q, v(0., -0.3, z * 0.95), v(-0.12, -0.3 - long, z * 1.15), 0.2, 0.17), 0.09);
+    }
+    let thumb = [(v(0., 0.1, -0.4), 0.2), (v(-0.08, -0.25, -0.82), 0.19), (v(-0.16, -0.5, -0.86), 0.16)];
+    smin(d, path(q, &thumb, 0.08), 0.12) * k
+}
+
+/// Sleeve with a cuff at `end` (0 = elbow, 1 = wrist), and the arm and hand below it.
+fn arm(q: V, a: [V; 3], r: f32, end: f32, k: f32, cloth: S, cuff: u32, skin: u32) -> S {
+    let dir = (a[2] - a[1]).norm();
+    let e = a[1].lerp(a[2], end);
+    let sleeve = smin(limb(q, a[0], a[1], r, r * 1.02), limb(q, a[1], e, r * 1.02, r * 1.15), 0.03);
+    let x = q - e;
+    let (along, off) = (x.dot(dir), (x - dir * x.dot(dir)).len());
+    let ring = smax((off - r * 1.12).abs() - r * 0.2, along.abs() - r * 0.36, r * 0.15);
+    let folds = 0.003 * (q.y * 60. + noise(q * 9.) * 3.).sin();
+    let mut m = S { d: smax(sleeve + folds, along - r * 0.2, 0.01), ..cloth };
+    m = m.u(S { c: rgb(cuff), d: ring, ..cloth }, 0.);
+    let below = limb(q, a[1], a[2], r * 0.72, k * 0.52);
+    let bare = smin(below, hand(q - a[2] - dir * k * 0.35, k), 0.02);
+    m.u(s(bare, rgb(skin), 0.55, 0.1).of(SKIN), 0.)
+}
+
+/// Coat from collar to hem as a surface of revolution: (height, width, depth), open in front.
+fn coat(p: V, rows: &[[f32; 3]], open: f32, thick: f32) -> f32 {
+    let last = rows[rows.len() - 1][0];
+    let y = p.y.clamp(last, rows[0][0]);
+    let i = rows.windows(2).position(|w| y >= w[1][0]).unwrap_or(rows.len() - 2);
+    let (a, b) = (rows[i], rows[i + 1]);
+    let t = ss(0., 1., (a[0] - y) / (a[0] - b[0]));
+    let (w, dp) = (mix(a[1], b[1], t), mix(a[2], b[2], t));
+    let down = (rows[0][0] - y) / (rows[0][0] - last);
+    let r = 1. + 0.045 * down * down * (p.x.atan2(-p.z) * 5. + 0.6).sin();
+    let d = ((p.x / (w * r)).hypot(p.z / (dp * r)) - 1.) * w.min(dp) * 0.9;
+    let d = smax(d.abs() - thick, (p.y - rows[0][0]).max(last - p.y), thick);
+    if open > 0. { smax(d, -smax(p.x.abs() - open * down, p.z, 0.02), thick) } else { d }
+}
+
+fn button(p: V, at: V, r: f32, c: u32) -> S {
+    let q = p - at;
+    let e = q.x.hypot(q.y);
+    let d = smax(e - r, q.z.abs() - r * 0.4, r * 0.25);
+    s(d + r * 0.2 * ss(r * 0.7, r * 0.55, e), rgb(c), 0.35, 0.)
+}
+
+const CREAM: u32 = 0xfff3dc;
+const PEACH: u32 = 0xf9bd94;
+const RED: u32 = 0xe8432f;
+
+const MARLA: Frame = Frame {
+    hips: 0.78,
+    chest: 0.95,
+    head: v(0., 1.42, -0.02),
+    size: 0.185,
+    arm: [v(0.15, 1.12, 0.), v(0.235, 0.94, 0.02), v(0.255, 0.76, -0.05)],
+    foot: 0.105,
+    wide: 0.14,
+};
+const MARLA_FACE: Face = Face {
+    skin: PEACH,
+    blush: 0xf47a63,
+    eye: (0.19, 0.225),
+    iris: 0x3aa58a,
+    nose: 0.125,
+    mouth: 1.05,
+    round: 0.35,
+    brow: 0x8a4320,
+    thick: 1.,
+};
+
+/// Hair of a head of radius 1: cap, fringe, two braids with ribbons.
+fn braids(h: V) -> S {
+    let mut d = egg(h, v(0., 0.1, 0.09), v(1.0, 1.0, 0.98));
+    d = smax(d, -egg(h, v(0., -0.35, -0.95), v(0.86, 0.95, 0.78)), 0.12);
+    d = smax(d, -0.62 - h.y, 0.1);
+    for (x0, x1, y1) in [(0.05, 0.42, 0.42), (0.0, -0.3, 0.47), (-0.2, -0.62, 0.3), (0.3, 0.72, 0.2)] {
+        let tip = v(x1, y1, -0.84 + 0.35 * x1 * x1);
+        let lock = [(v(x0, 0.82, -0.52), 0.15), (v((x0 + x1) * 0.55, 0.66, -0.8), 0.13), (tip, 0.03)];
+        d = smin(d, path(h, &lock, 0.08), 0.05);
+    }
+    d += 0.022 * strands(h, 9.);
+    // Nothing comes through the hat.
+    let t = (h - v(0., 0.5, 0.06)).rx(-0.2);
+    let brim = t.y + (t.x.hypot(t.z) - 0.8).max(0.) * (0.18 + 0.65 * ss(-0.2, 1., t.z));
+    d = smax(d, egg(t, v(0., -0.02, 0.02), v(0.93, 0.66, 0.93)).min(brim + 0.04), 0.02);
+    let q = mx(h);
+    let line = [v(0.86, -0.3, 0.18), v(1.02, -0.6, 0.04), v(0.99, -0.85, -0.12), v(0.93, -1.12, -0.26)];
+    let mut braid = 9f32;
+    for i in 0..8 {
+        let t = i as f32 / 7. * 2.999;
+        let k = t as usize;
+        let side = v(if i % 2 == 0 { 0.045 } else { -0.045 }, 0., 0.);
+        let c = line[k].lerp(line[k + 1], t - k as f32) + side;
+        braid = smin(braid, egg(q, c, v(0.165, 0.16, 0.15) * (1. - 0.09 * t)), 0.03);
+    }
+    braid += 0.014 * strands(h, 14.);
+    let end = line[3] - v(0., 0.13, 0.);
+    braid = smin(braid, limb(q, end, end + v(0.02, -0.21, -0.02), 0.07, 0.035), 0.03);
+    let c = rgb(0xa8552a) * (1. + 0.45 * strands(h, 9.));
+    let bow =
+        |x: f32| egg((q - end - v(x * 0.11, 0., -0.1)).rz(-x * 0.35), V::default(), v(0.12, 0.075, 0.05));
+    let ribbon = egg(q, end, v(0.12, 0.055, 0.12)).min(bow(1.)).min(bow(-1.));
+    s(smin(d, braid, 0.06), c, 0.6, 0.4).of(HAIR).u(s(ribbon, rgb(RED), 0.6, 0.2).of(CLOTH), 0.)
+}
+
+/// Yellow sou'wester for a head of radius 1, tilted back.
+fn hat(h: V) -> S {
+    let t = (h - v(0., 0.5, 0.06)).rx(-0.2);
+    let (r, a) = (t.x.hypot(t.z), t.x.atan2(-t.z));
+    let back = ss(-0.2, 1., t.z);
+    let y = t.y + (r - 0.8).max(0.) * (0.18 + 0.65 * back) - 0.02 * (a * 3.).sin() * r;
+    let brim = smax(y.abs() * 0.8 - 0.035, r - 1.28 - 0.22 * back, 0.05);
+    let seam = ss(0.05, 0., ((a * 3.).sin() / 3.).abs() * r);
+    let dome = smax(egg(t, v(0., -0.02, 0.02), v(1.0, 0.72, 1.0)), -t.y, 0.03) + 0.02 * seam;
+    let d = smax(smin(brim, dome, 0.06), -egg(h, v(0., 0.1, 0.06), v(0.93, 0.95, 0.93)), 0.02);
+    let band = smax((r - 1.0).abs() - 0.05, (t.y - 0.1).abs() - 0.055, 0.03);
+    let band = band.min(egg(t, v(0., 0.71, 0.02), v(0.1, 0.06, 0.1)));
+    s(d, rgb(YELLOW), 0.35, 0.05).u(s(band, rgb(0xe89a10), 0.4, 0.05), 0.)
+}
+
+const YELLOW: u32 = 0xffb70a;
+
+/// Collects what the sea throws out: raincoat, sou'wester, one boot.
+fn marla(p: V) -> S {
+    let q = mx(p);
+    let h = (p - MARLA.head) * (1. / MARLA.size);
+    let mut m = scaled(braids(h).u(hat(h), 0.), MARLA.size);
+    m = m.u(s(limb(p, v(0., 1.12, 0.), v(0., 1.3, 0.), 0.058, 0.052), rgb(PEACH), 0.55, 0.1).of(SKIN), 0.);
+    let foot = q - v(MARLA.foot, 0., 0.);
+    m = m.u(if p.x < 0. { boot(foot, 0.2, RED, CREAM) } else { sock(foot, 0.19) }, 0.);
+    let teal = |d, c| s(d, rgb(c), 0.85, 0.4).of(CLOTH);
+    let legs = path(
+        q,
+        &[(v(0.07, 0.72, 0.), 0.105), (v(0.095, 0.42, -0.01), 0.075), (v(0.105, 0.2, 0.005), 0.07)],
+        0.03,
+    ) + 0.004 * (p.y * 48. + noise(p * 9.) * 3.).sin();
+    m = m.u(teal(legs, 0x2f8f96), 0.);
+    m = m.u(teal(smax(legs - 0.012, (p.y - 0.22).abs() - 0.03, 0.01), 0x51b0b2), 0.);
+    let shirt = smin(
+        egg(p, v(0., 0.98, 0.), v(0.135, 0.22, 0.105)),
+        egg(p, v(0., 0.76, 0.), v(0.13, 0.13, 0.11)),
+        0.06,
+    );
+    let stripes = rgb(CREAM).lerp(rgb(0x2d6f9e), ss(-0.2, 0.2, (p.y * 105.).sin()));
+    m = m.u(s(shirt, stripes, 0.9, 0.3).of(CLOTH), 0.);
+    let rows = [
+        [1.2, 0.09, 0.085],
+        [1.13, 0.165, 0.12],
+        [0.95, 0.155, 0.135],
+        [0.8, 0.165, 0.145],
+        [0.5, 0.25, 0.215],
+    ];
+    let rubber = s(0., rgb(YELLOW), 0.35, 0.08);
+    m = m.u(S { d: coat(p, &rows, 0.085, 0.011), ..rubber }, 0.);
+    let pocket = (q.x - 0.145).abs().max((p.y - 0.68).abs() - 0.012).max(p.z) - 0.042;
+    let pocket = smax(coat(p, &rows, 0., 0.02), pocket, 0.012);
+    m = m.u(S { d: pocket, c: rgb(0xf5a60c), ..rubber }, 0.);
+    for (y, x, z) in [(1.06, 0.06, -0.128), (0.96, 0.063, -0.136), (0.82, 0.07, -0.143)] {
+        m = m.u(button(p, v(x, y, z), 0.018, 0x2d6f9e), 0.);
+    }
+    let round = v(p.x / 0.155, 0., p.z / 0.135).len();
+    let belt = smax((round - 1.07).abs() * 0.14 - 0.014, (p.y - 0.885).abs() - 0.02, 0.006);
+    m = m.u(s(belt, rgb(0x8a5530), 0.5, 0.2), 0.);
+    let buckle = smax((p.x.hypot(p.y - 0.885) - 0.028).abs() - 0.008, (p.z + 0.153).abs() - 0.012, 0.004);
+    m = m.u(s(buckle, rgb(0xf2c75a), 0.25, 0.), 0.);
+    m = m.u(arm(q, MARLA.arm, 0.05, 0.86, 0.058, rubber, 0xe89a10, PEACH), 0.01);
+    m.u(scarf(p, v(0., 1.215, -0.005)), 0.)
+}
+
+/// The sock where the other boot is missing: striped, the big toe looks out.
+fn sock(p: V, k: f32) -> S {
+    let q = p * (1. / k);
+    let mut d = limb(q, v(0., 0.9, 0.02), v(0., 0.25, 0.05), 0.25, 0.23);
+    d = smin(d, egg(q, v(0., 0.2, -0.24), v(0.27, 0.2, 0.42)), 0.12);
+    d = smax(d, 0.01 - q.y, 0.03);
+    let along = if q.z < -0.1 { -q.z * 1.1 + 0.2 } else { q.y + 0.1 };
+    let c = rgb(RED).lerp(rgb(CREAM), ss(-0.15, 0.15, (along * 19.).sin()));
+    let toe = s(ball(q, v(-0.06, 0.17, -0.66), 0.12), rgb(PEACH), 0.55, 0.1).of(SKIN);
+    scaled(s(d, c, 0.95, 0.4).of(CLOTH).u(toe, 0.), k)
+}
+
+fn scarf(p: V, c: V) -> S {
+    const THICK: f32 = 0.036;
+    let k = p - c;
+    let a = k.x.atan2(-k.z);
+    let ring = (k.x.hypot(k.z) - 0.088).hypot((k.y - 0.012 * (a * 2.).sin()) * 0.8) - THICK;
+    let e = c + v(0.045, -0.01, -0.106);
+    let tail =
+        path(p, &[(e, 0.029), (e + v(0.03, -0.09, -0.022), 0.025), (e + v(0.05, -0.18, -0.03), 0.031)], 0.02);
+    let end = e.z - 0.15 * (e.y - p.y).clamp(0., 0.2);
+    let d = smin(ring, smax(tail, (p.z - end).abs() - 0.02, 0.012), 0.012);
+    let d = smin(d, ball(p, e, 0.034), 0.015) + 0.0022 * (a * 34. + k.y * 60.).sin();
+    let light = ss(-0.13, -0.133, k.y) * ss(-0.166, -0.163, k.y);
+    s(d, rgb(RED).lerp(rgb(CREAM), light), 0.95, 0.6).of(CLOTH)
+}
+
+const BOLKO: Frame = Frame {
+    hips: 0.74,
+    chest: 0.95,
+    head: v(0., 1.44, -0.03),
+    size: 0.195,
+    arm: [v(0.2, 1.13, 0.), v(0.315, 0.94, 0.0), v(0.33, 0.75, -0.06)],
+    foot: 0.125,
+    wide: 0.2,
+};
+const BOLKO_FACE: Face = Face {
+    skin: 0xf6ae86,
+    blush: 0xec6a50,
+    eye: (0.165, 0.195),
+    iris: 0x4a86c8,
+    nose: 0.2,
+    mouth: 0.9,
+    round: 1.,
+    brow: GINGER,
+    thick: 1.9,
+};
+const GINGER: u32 = 0xd96a24;
+
+/// Round inventor: leather apron, rolled up sleeves, goggles pushed up into wild hair.
+fn bolko(p: V) -> S {
+    let q = mx(p);
+    let h = (p - BOLKO.head) * (1. / BOLKO.size);
+    let mut m = scaled(wild(h).u(goggles(h), 0.).u(moustache(h), 0.), BOLKO.size);
+    m = m.u(boot(q - v(BOLKO.foot, 0., 0.), 0.215, 0x7a4a2a, 0x4a2f1e), 0.);
+    let legs = path(
+        q,
+        &[(v(0.09, 0.7, 0.), 0.14), (v(0.118, 0.42, -0.005), 0.104), (v(0.125, 0.21, 0.008), 0.096)],
+        0.03,
+    ) + 0.004 * (p.y * 46. + noise(p * 9.) * 3.).sin();
+    let trunk = smin(
+        egg(p, v(0., 0.86, -0.02), v(0.25, 0.25, 0.225)),
+        egg(p, v(0., 1.06, 0.), v(0.2, 0.17, 0.145)),
+        0.08,
+    );
+    // Trousers up over the lower half of a proud belly.
+    let seat = smax(trunk - 0.012, p.y - 0.8 - 0.03 * p.z, 0.012);
+    m = m.u(s(smin(legs, seat, 0.03), rgb(0x3f6f9f), 0.85, 0.4).of(CLOTH), 0.);
+    let shirt = s(0., rgb(0xfff0d0), 0.9, 0.3).of(CLOTH);
+    let check = ss(0.6, 0.85, (p.x * 58.).sin().max((p.y * 58.).sin()));
+    let checked = rgb(0xfff0d0).lerp(rgb(0xe2574a), check * 0.8);
+    m = m.u(S { d: trunk, c: checked, ..shirt }, 0.);
+    m = m.u(arm(q, BOLKO.arm, 0.064, 0.18, 0.066, shirt, 0xe2574a, BOLKO_FACE.skin), 0.015);
+    m = m.u(
+        s(limb(p, v(0., 1.15, 0.), v(0., 1.33, 0.), 0.085, 0.08), rgb(BOLKO_FACE.skin), 0.55, 0.1).of(SKIN),
+        0.,
+    );
+    let k = p - v(0., 1.215, 0.);
+    let collar = (k.x.hypot(k.z) - 0.105).hypot(k.y * 0.7) - 0.03;
+    m = m.u(S { d: collar, c: rgb(0xe2574a), ..shirt }, 0.01);
+    // Apron: in front only, wide below, sewn edge, pocket with tools.
+    let below = coat(p, &[[0.95, 0.2, 0.2], [0.8, 0.262, 0.255], [0.4, 0.25, 0.245]], 0., 0.);
+    let over = smin(trunk, below, 0.03);
+    let side = 0.105 + 0.1 * ss(1.12, 0.9, p.y);
+    let edge = (q.x - side).max((p.y - 1.16).max(0.41 - p.y));
+    let leather = rgb(0xb8702f);
+    let sewn = ss(0.009, 0.005, (edge + 0.018).abs());
+    let apron = smax(smax(over.abs() - 0.016, edge, 0.012), p.z + 0.03, 0.01);
+    m = m.u(s(apron, leather.lerp(rgb(CREAM), sewn), 0.6, 0.2), 0.);
+    let frame = (q.x - 0.1).max((p.y - 0.72).abs() - 0.062);
+    let pocket = smax(smax(over - 0.03, frame, 0.01), p.z, 0.01);
+    m = m.u(s(pocket, rgb(0x95571f), 0.6, 0.2), 0.);
+    let z = -0.262;
+    let pencil = limb(p, v(0.05, 0.72, z), v(0.062, 0.86, z - 0.004), 0.011, 0.011);
+    m = m.u(s(pencil, rgb(0xffc52e), 0.5, 0.), 0.);
+    let tip = limb(p, v(0.062, 0.86, z - 0.004), v(0.065, 0.885, z - 0.004), 0.0105, 0.003);
+    m = m.u(s(tip, rgb(0xf3d9ae), 0.6, 0.), 0.);
+    let handle = limb(p, v(-0.045, 0.72, z), v(-0.05, 0.84, z - 0.006), 0.011, 0.011);
+    m = m.u(s(handle, rgb(0xd8533f), 0.4, 0.), 0.);
+    let w = p - v(-0.052, 0.872, z - 0.006);
+    let spanner = smax(ball(w, V::default(), 0.027), w.z.abs() - 0.008, 0.004);
+    let spanner = smax(spanner, -(w.x.abs() - 0.01).max(-w.y), 0.004);
+    m = m.u(s(spanner, rgb(0xaebac2), 0.3, 0.), 0.);
+    let strap = path(
+        q,
+        &[
+            (v(0.09, 1.13, -0.13), 0.017),
+            (v(0.115, 1.215, -0.05), 0.017),
+            (v(0.09, 1.17, 0.12), 0.017),
+            (v(0.05, 1.0, 0.165), 0.017),
+            (v(0.13, 0.82, 0.185), 0.017),
+            (v(0.215, 0.76, 0.06), 0.017),
+            (v(0.215, 0.76, -0.1), 0.017),
+        ],
+        0.02,
+    );
+    m = m.u(s(strap, leather, 0.6, 0.2), 0.);
+    m.u(button(q, v(0.088, 1.125, -0.155), 0.018, 0xf2c75a), 0.)
+}
+
+/// Hair that stands off to all sides, high above the forehead.
+fn wild(h: V) -> S {
+    let mut d = egg(h, v(0., 0.14, 0.14), v(1.0, 0.98, 0.94));
+    d = smax(d, -egg(h, v(0., -0.25, -0.95), v(0.95, 0.98, 0.85)), 0.12);
+    d = smax(d, -0.5 - h.y, 0.1);
+    for i in 0..17 {
+        // Around the head and up over the top.
+        let a = i as f32 * 2.4;
+        let up = 0.1 + 0.85 * hash(i, 3, 1, 5);
+        let dir = v(a.cos() * (1.1 - up), up, a.sin() * (1.1 - up) + 0.15).norm();
+        let dir = if dir.z < -0.35 { v(dir.x, dir.y + 0.5, -0.35).norm() } else { dir };
+        let long = 1.28 + 0.2 * hash(i, 5, 2, 5);
+        let from = v(0., 0.14, 0.12) + dir * 0.75;
+        let mid = v(0., 0.14, 0.12) + dir * (long - 0.2);
+        let to = v(0., 0.2, 0.12) + dir * long + v(0.12 * a.sin(), 0.05, 0.);
+        d = smin(d, path(h, &[(from, 0.27), (mid, 0.15), (to, 0.03)], 0.08), 0.07);
+    }
+    let q = mx(h);
+    // Whiskers in front of the ears.
+    d = smin(d, limb(q, v(0.84, 0.2, -0.12), v(0.83, -0.34, -0.2), 0.14, 0.07), 0.08);
+    let hair = strands(h, 9.);
+    s(d + 0.025 * hair, rgb(GINGER) * (1. + 0.4 * hair), 0.7, 0.4).of(HAIR)
+}
+
+fn moustache(h: V) -> S {
+    let line = [
+        (v(0.03, -0.35, -0.99), 0.1),
+        (v(0.25, -0.41, -0.95), 0.115),
+        (v(0.48, -0.37, -0.83), 0.075),
+        (v(0.62, -0.22, -0.78), 0.04),
+        (v(0.56, -0.11, -0.84), 0.022),
+    ];
+    let hair = strands(h.rz(1.4), 11.);
+    s(path(mx(h), &line, 0.07) + 0.012 * hair, rgb(GINGER) * (1.05 + 0.4 * hair), 0.7, 0.4).of(HAIR)
+}
+
+fn goggles(h: V) -> S {
+    let g = (h - v(0., 0.56, 0.)).rx(-0.24);
+    let round = (v(g.x / 1.0, 0., (g.z - 0.1) / 0.98).len() - 1.).abs();
+    let mut m = s(smax(round - 0.04, g.y.abs() - 0.09, 0.03), rgb(0x5a3a24), 0.7, 0.2);
+    let e = (mx(g) - v(0.35, 0.02, -0.86)).ry(0.32);
+    let (r, z) = (e.x.hypot(e.y), e.z);
+    m = m.u(s(smax((r - 0.27).abs() - 0.055, z.abs() - 0.13, 0.03), rgb(0xf0b440), 0.28, 0.), 0.);
+    let glass = rgb(0x67c9de).lerp(rgb(0xe8fbff), ss(0.05, 0.02, (e.x + e.y * 0.7 - 0.04).abs()));
+    m = m.u(s(smax(r - 0.25, z.abs() - 0.07, 0.02), glass, 0.1, 0.), 0.);
+    m.u(s(limb(g, v(-0.1, 0.02, -0.93), v(0.1, 0.02, -0.93), 0.05, 0.05), rgb(0xf0b440), 0.28, 0.), 0.)
+}
+
+const NIMM: Frame = Frame {
+    hips: 0.42,
+    chest: 0.55,
+    head: v(0., 0.9, -0.03),
+    size: 0.2,
+    arm: [v(0.125, 0.66, 0.), v(0.2, 0.52, 0.0), v(0.215, 0.4, -0.05)],
+    foot: 0.085,
+    wide: 0.13,
+};
+const NIMM_FACE: Face = Face {
+    skin: 0xb9d6ff,
+    blush: 0xf08fb4,
+    eye: (0.24, 0.285),
+    iris: 0x24b8a4,
+    nose: 0.085,
+    mouth: 0.,
+    round: 0.9,
+    brow: 0x9fb4e6,
+    thick: 0.9,
+};
+
+/// Small and shy, from the worlds below: a cloak that is too long, a hood, glowing mushrooms.
+fn nimm(p: V) -> S {
+    let q = mx(p);
+    let h = (p - NIMM.head) * (1. / NIMM.size);
+    let (cloak, inside, gold) = (rgb(0x8a63d2), rgb(0x54389a), rgb(0xffcf6a));
+    let cloth = |d, c| s(d, c, 0.9, 0.4).of(CLOTH);
+    let f = q - v(NIMM.foot, 0., 0.);
+    let shoe = smin(
+        egg(f, v(0., 0.05, -0.03), v(0.066, 0.056, 0.105)),
+        path(
+            f,
+            &[(v(0., 0.045, -0.12), 0.034), (v(0., 0.09, -0.165), 0.018), (v(0., 0.115, -0.15), 0.012)],
+            0.02,
+        ),
+        0.03,
+    );
+    let mut m = cloth(smax(shoe, 0.003 - p.y, 0.008), rgb(0x3aa79a));
+    m = m.u(cloth(limb(q, v(0.07, 0.4, 0.), v(0.085, 0.08, 0.), 0.075, 0.052), inside), 0.);
+    m = m.u(cloth(egg(p, v(0., 0.5, 0.), v(0.13, 0.2, 0.115)), rgb(0xf3e6cf)), 0.);
+    let rows = [[0.75, 0.09, 0.085], [0.68, 0.145, 0.125], [0.5, 0.165, 0.15], [0.12, 0.25, 0.235]];
+    let shell = coat(p, &rows, 0.075, 0.012);
+    // A golden seam, and stars that shine a little.
+    let hem = ss(0.008, 0.005, (p.y - 0.152).abs());
+    let mut c = cloak.lerp(gold, hem);
+    let a = p.x.atan2(-p.z) * 5. / std::f32::consts::PI;
+    let n = a.round();
+    let (x, y) = ((a - n) * 0.14, p.y - 0.26 - 0.07 * (n as i32).rem_euclid(2) as f32);
+    let star = x.hypot(y) - 0.012 - 0.008 * (x.atan2(y) * 5.).cos();
+    let star = ss(0.003, -0.002, star);
+    c = c.lerp(gold, star);
+    m = m.u(S { glow: gold * (0.25 * star), ..cloth(shell, c) }, 0.);
+    m = m.u(arm(q, NIMM.arm, 0.047, 1., 0.05, cloth(0., cloak), 0xffcf6a, NIMM_FACE.skin), 0.015);
+    m = m.u(scaled(hood(h, cloak, gold), NIMM.size), 0.01);
+    let clasp = p - v(0., 0.683, -0.135);
+    m = m.u(s(egg(clasp, V::default(), v(0.026, 0.026, 0.014)), gold, 0.25, 0.), 0.);
+    // Rope belt with a glowing mushroom.
+    let ring = (v(p.x / 0.17, 0., p.z / 0.155).len() - 1.) * 0.16;
+    let twist = 0.002 * (p.x.atan2(p.z) * 34. + p.y * 260.).sin();
+    m = m.u(s(ring.abs().hypot(p.y - 0.5) - 0.013 + twist, rgb(0xe2bd7c), 0.9, 0.3).of(HAIR), 0.);
+    m.u(mushroom(p - v(0.095, 0.41, -0.18), 0.045), 0.)
+}
+
+/// Stem from the origin upwards, `k` is the radius of the cap.
+fn mushroom(p: V, k: f32) -> S {
+    let q = p * (1. / k);
+    let stem = s(limb(q, v(0., 0., 0.), v(0.05, 1.1, 0.), 0.32, 0.24), rgb(0xfff2dc), 0.6, 0.);
+    let cap = smax(egg(q, v(0.05, 1.05, 0.), v(1., 0.95, 1.)), 1. - q.y, 0.12);
+    let dots =
+        [v(0.05, 1.95, -0.3), v(-0.6, 1.5, -0.6), v(0.7, 1.4, -0.6), v(0.1, 1.45, -0.95), v(0.2, 1.6, 0.8)];
+    let dot = dots.iter().map(|&d| ball(q, d, 0.2)).fold(9f32, f32::min);
+    let c = rgb(0x49e0c4).lerp(rgb(0xf4fff8), ss(0.05, -0.02, dot));
+    scaled(stem.u(lit(cap, c, c * 0.45), 0.), k)
+}
+
+/// Hood with a long tip, and pale hair that looks out.
+fn hood(h: V, cloak: V, gold: V) -> S {
+    let mut d = egg(h, v(0., 0.06, 0.12), v(1.14, 1.16, 1.12));
+    let tip = [
+        (v(0., 0.75, 0.3), 0.6),
+        (v(0., 1.3, 0.6), 0.36),
+        (v(0.1, 1.55, 1.0), 0.23),
+        (v(0.2, 1.35, 1.42), 0.15),
+        (v(0.26, 0.95, 1.56), 0.09),
+    ];
+    d = smin(d, path(h, &tip, 0.12), 0.25);
+    d = smin(d, limb(h, v(0., -0.75, 0.1), v(0., -1.05, 0.08), 0.6, 0.7), 0.3);
+    let hole = egg(h, v(0., -0.04, -1.0), v(0.84, 0.92, 0.95));
+    let folds = 0.03 * (h.y * 5. + h.z * 7. + noise(h * 1.6) * 2.).sin() * ss(-0.5, 0.4, h.z);
+    let shell = smax((d + folds).abs() - 0.07, -hole, 0.08);
+    let trim = ss(0.11, 0.08, hole) * ss(-0.12, -0.08, d);
+    let mut m = s(shell, cloak.lerp(gold, trim), 0.9, 0.4).of(CLOTH);
+    m = m.u(scaled(mushroom((h - v(0.27, 0.72, 1.58)).rx(std::f32::consts::PI) * (1. / 0.2), 1.), 0.2), 0.);
+    let mut hair = 9f32;
+    for (x0, x1, y1) in [(0.12, 0.5, 0.55), (0.1, 0.16, 0.47), (0.0, -0.3, 0.5), (-0.2, -0.62, 0.5)] {
+        let lock = [
+            (v(x0, 0.78, -0.5), 0.15),
+            (v((x0 + x1) * 0.6, 0.68, -0.74), 0.15),
+            (v(x1, y1, -0.86 + 0.3 * x1 * x1), 0.05),
+        ];
+        hair = smin(hair, path(h, &lock, 0.08), 0.08);
+    }
+    let w = strands(h, 9.);
+    m.u(s(hair + 0.02 * w, rgb(0xeef4ff) * (1. + 0.15 * w), 0.7, 0.3).of(HAIR), 0.)
+}

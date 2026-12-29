@@ -118,7 +118,7 @@ fn face(p: V) -> f32 {
     d + 0.0013 * (p.y * 330. + noise(p * 25.) * 2.).sin() * ss(0.03, 0.06, p.y)
 }
 
-fn strands(p: V, k: f32) -> f32 {
+pub fn strands(p: V, k: f32) -> f32 {
     let w = p + v(noise(p * 6.), 0., noise(p * 6. + v(4., 0., 0.))) * 0.05;
     noise(w * v(k, k * 0.09, k)) * 0.6 + noise(w * v(k * 2.1, k * 0.15, k * 2.1)) * 0.4
 }
@@ -159,7 +159,7 @@ fn hat(p: V, wide: f32, tilt: f32) -> f32 {
     d + 0.004 * noise(p * 16.)
 }
 
-fn boots(p: V) -> f32 {
+pub fn boots(p: V) -> f32 {
     let q = mx(p);
     let mut d = limb(q, v(0.11, 0.42, 0.0), v(0.12, 0.09, 0.01), 0.075, 0.06);
     d = smin(d, egg(q, v(0.125, 0.055, -0.06), v(0.058, 0.055, 0.13)), 0.04);

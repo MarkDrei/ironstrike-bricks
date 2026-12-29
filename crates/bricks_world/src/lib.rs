@@ -16,6 +16,7 @@ pub mod needs;
 pub mod noise;
 pub mod parts;
 pub mod physics;
+pub mod residents;
 pub mod river;
 pub mod rooms;
 pub mod round;

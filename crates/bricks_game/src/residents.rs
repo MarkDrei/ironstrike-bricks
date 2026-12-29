@@ -1,0 +1,440 @@
+//! Residents in the game: they move in, stroll through their room and talk. Who comes, their wishes
+//! and texts are in `bricks_world::residents`.
+
+use std::collections::HashMap;
+
+use bevy::mesh::skinning::SkinnedMeshInverseBindposes;
+use bevy::prelude::*;
+use bevy::window::{CursorGrabMode, CursorOptions, PrimaryWindow};
+use bricks_world::noise::hash2;
+use bricks_world::parts::Aabb;
+use bricks_world::residents::{Place, Resident, Who, feet, newcomer, trade};
+use bricks_world::showcase::SHOWCASE;
+use bricks_world::{Block, Item};
+
+use crate::beasts::{Rig, SkinMaterial};
+use crate::console::Console;
+use crate::inventory::Bag;
+use crate::player::Player;
+use crate::save::Loaded;
+use crate::sky::DayTime;
+use crate::style::{GOLD, INK, TEXT, panel, pill, text as label};
+use crate::testhook::SimClock;
+use crate::ui::{Clickable, UiClick, capture, release};
+use crate::world::Blocks;
+
+/// One home is looked at this often, and only if something was built.
+const LOOK_SECONDS: f32 = 0.5;
+const STROLL_SPEED: f32 = 0.9;
+/// They stop and look at the player this close.
+const NOTICE: f32 = 3.5;
+/// Going further away ends a talk.
+const EARSHOT: f32 = 6.0;
+/// Drawn with fewer triangles from here on.
+const COARSE: f32 = 14.0;
+/// Not drawn further away.
+const SIGHT: f32 = 60.0;
+
+#[derive(Resource)]
+pub struct Residents(pub Vec<Resident>);
+
+/// A resident in the world.
+#[derive(Component)]
+pub struct Neighbour {
+    pub who: Who,
+    place: Option<Place>,
+    /// Where this one stands or goes to.
+    cell: [i32; 3],
+    rest: f32,
+    turns: i32,
+    /// Of the steps, and how much the legs swing.
+    phase: f32,
+    walk: f32,
+    joints: Vec<Entity>,
+}
+
+impl Neighbour {
+    fn goal(&self) -> Vec3 {
+        let floor = self.place.as_ref().and_then(|p| p.floor.get(&self.cell));
+        feet(self.cell, floor.map_or(self.cell[1] as f32, |f| f.0)).into()
+    }
+
+    /// How far along a ray this one is.
+    pub fn hit_by(&self, at: Vec3, origin: Vec3, dir: Vec3) -> Option<f32> {
+        let half = Vec3::new(0.35, 0.0, 0.35);
+        let high = at + half + Vec3::Y * if self.who == Who::Nimm { 1.45 } else { 1.9 };
+        Some(Aabb::new((at - half).into(), high.into()).hit(origin.into(), dir.into())?.0)
+    }
+}
+
+/// The talk with a resident.
+#[derive(Resource, Default)]
+pub struct Chat {
+    pub with: Option<Who>,
+    pub line: String,
+    turn: usize,
+    /// Just addressed: decide what to say.
+    fresh: bool,
+    recapture: bool,
+}
+
+impl Chat {
+    pub fn greet(&mut self, who: Who, cursor: &mut CursorOptions) {
+        if self.with.is_none() {
+            self.recapture = release(cursor);
+        }
+        (self.with, self.fresh) = (Some(who), true);
+    }
+
+    fn end(&mut self, cursor: &mut CursorOptions) {
+        if self.recapture {
+            capture(cursor);
+        }
+        self.with = None;
+    }
+}
+
+/// Every body fine and coarse.
+#[derive(Resource)]
+struct Bodies(HashMap<Who, [Rig; 2]>, Handle<SkinMaterial>);
+
+#[derive(Component)]
+struct Panel;
+#[derive(Component, Clone, Copy)]
+enum Button {
+    More,
+    Trade(usize),
+    Bye,
+}
+
+pub struct ResidentsPlugin;
+
+impl Plugin for ResidentsPlugin {
+    fn build(&self, app: &mut App) {
+        let residents = app.world().resource::<Loaded>().0.residents.clone();
+        app.insert_resource(Residents(residents))
+            .init_resource::<Chat>()
+            .add_systems(Startup, setup)
+            .add_systems(Update, (settle, stroll, talk).chain().after(crate::player::move_player));
+    }
+}
+
+fn setup(
+    mut commands: Commands,
+    mut meshes: ResMut<Assets<Mesh>>,
+    mut bindposes: ResMut<Assets<SkinnedMeshInverseBindposes>>,
+    mut skins: ResMut<Assets<SkinMaterial>>,
+) {
+    macro_rules! files {
+        ($name:literal) => {
+            [
+                &include_bytes!(concat!("../creatures/", $name, ".bin"))[..],
+                &include_bytes!(concat!("../creatures/", $name, "_far.bin"))[..],
+            ]
+        };
+    }
+    let files = [(Who::Marla, files!("marla")), (Who::Bolko, files!("bolko")), (Who::Nimm, files!("nimm"))];
+    let rigs = files.map(|(who, f)| (who, f.map(|f| Rig::new(f, &mut meshes, &mut bindposes))));
+    commands.insert_resource(Bodies(rigs.into(), skins.add(SkinMaterial::default())));
+    commands.spawn((
+        Node {
+            position_type: PositionType::Absolute,
+            bottom: Val::Px(92.0),
+            width: Val::Percent(100.0),
+            justify_content: JustifyContent::Center,
+            ..default()
+        },
+        GlobalZIndex(4),
+        Visibility::Hidden,
+        Panel,
+    ));
+}
+
+/// Moving in and out, and the morning presents.
+fn settle(
+    mut commands: Commands,
+    clock: Res<SimClock>,
+    day: Res<DayTime>,
+    blocks: Res<Blocks>,
+    bodies: Res<Bodies>,
+    mut residents: ResMut<Residents>,
+    mut console: ResMut<Console>,
+    mut present: Query<(Entity, &mut Neighbour)>,
+    mut wait: Local<f32>,
+    mut was_light: Local<Option<bool>>,
+    // World, and which state of it every bed has seen.
+    mut seen: Local<(i32, HashMap<[i32; 3], u64>)>,
+) {
+    let world = &blocks.0;
+    let number = world.generator.world;
+    let light = (6.0..18.0).contains(&day.hours);
+    if was_light.replace(light) == Some(false) && light {
+        for r in residents.0.iter_mut().filter(|r| r.happy) {
+            r.gift = r.who.person().gift.is_some();
+        }
+    }
+    *wait -= clock.dt;
+    if seen.0 == number && (*wait > 0.0 || clock.dt <= 0.0) {
+        return;
+    }
+    *wait = LOOK_SECONDS;
+    if seen.0 != number {
+        *seen = (number, HashMap::new());
+    }
+    let beds = if number == SHOWCASE { vec![] } else { world.beds() };
+    seen.1.retain(|bed, _| beds.contains(bed));
+    for r in residents.0.iter_mut().filter(|r| r.world == number && !r.away) {
+        let [x, y, z] = r.bed;
+        if world.block(x, y, z).is_some_and(|b| b != Block::BedHead) {
+            r.away = true;
+            console.say(format!("{} hat kein Bett mehr und zieht aus", r.who.person().name));
+        }
+    }
+    // Moved out, too far away, or in another world.
+    let lives = |r: &&Resident| r.world == number && !r.away && beds.contains(&r.bed);
+    for (e, n) in &present {
+        if !residents.0.iter().filter(lives).any(|r| r.who == n.who) {
+            commands.entity(e).despawn();
+        }
+    }
+    let Some(&bed) = beds.iter().find(|b| seen.1.get(*b) != Some(&world.changes)) else { return };
+    seen.1.insert(bed, world.changes);
+    let place = world.place(bed);
+    let arrived = place.as_ref().and_then(|p| newcomer(number, bed, p, &residents.0));
+    if let Some(who) = arrived {
+        console.say(format!("{} zieht ein: „{}“", who.person().name, who.person().hello));
+        match residents.0.iter_mut().find(|r| r.who == who) {
+            Some(back) => (back.world, back.bed, back.away) = (number, bed, false),
+            None => residents.0.push(Resident::new(who, number, bed)),
+        }
+    }
+    let Some(who) = residents.0.iter().filter(lives).find(|r| r.bed == bed).map(|r| r.who) else { return };
+    if let Some((_, mut n)) = present.iter_mut().find(|(_, n)| n.who == who) {
+        n.place = place;
+        return;
+    }
+    let entry = place.as_ref().and_then(|p| p.entry);
+    let n = Neighbour {
+        who,
+        place,
+        cell: entry.unwrap_or(bed),
+        rest: 1.0,
+        turns: 0,
+        phase: 0.0,
+        walk: 0.0,
+        joints: vec![],
+    };
+    let root = commands.spawn((Transform::from_translation(n.goal()), Visibility::default())).id();
+    let joints = bodies.0[&who][0].dress(&mut commands, root, &bodies.1);
+    commands.entity(root).insert(Neighbour { joints, ..n });
+}
+
+fn stroll(
+    clock: Res<SimClock>,
+    player: Res<Player>,
+    chat: Res<Chat>,
+    bodies: Res<Bodies>,
+    mut present: Query<(&mut Neighbour, &mut Transform, &mut Visibility, &mut Mesh3d)>,
+    mut joints: Query<&mut Transform, Without<Neighbour>>,
+) {
+    let (dt, me) = (clock.dt, Vec3::from(player.body.pos));
+    for (mut n, mut tf, mut visible, mut mesh) in &mut present {
+        let to_me = me - tf.translation;
+        let near = to_me.length() < SIGHT;
+        visible.set_if_neq(if near { Visibility::Inherited } else { Visibility::Hidden });
+        let far = to_me.length() > COARSE;
+        mesh.set_if_neq(Mesh3d(bodies.0[&n.who][far as usize].mesh.clone()));
+        // Something was built here: step aside.
+        if let Some(floor) = n.place.as_ref().map(|p| &p.floor)
+            && !floor.contains_key(&n.cell)
+            && let Some(&other) = floor.keys().next()
+        {
+            n.cell = other;
+            tf.translation = n.goal();
+        }
+        let way = n.goal() - tf.translation;
+        // Nobody stops in the wall between two cells.
+        let arrived = way.length() < 0.02;
+        let greets = arrived && (chat.with == Some(n.who) || to_me.length() < NOTICE);
+        if !arrived {
+            tf.translation += way.clamp_length_max(STROLL_SPEED * dt);
+        } else if !greets {
+            n.rest -= dt;
+        }
+        if n.rest <= 0.0 && arrived {
+            n.turns += 1;
+            let r = hash2(n.who as u64 + 5, n.turns, clock.steps as i32);
+            let ways = n.place.as_ref().and_then(|p| p.floor.get(&n.cell)).map_or(&[][..], |f| &f.1);
+            if let Some(&next) = ways.get((r * ways.len() as f32) as usize) {
+                n.cell = next;
+            }
+            // Often several steps in a row.
+            n.rest = if r > 0.6 { 1.0 + r * 4.0 } else { 0.0 };
+        }
+        let look = if greets { Some(to_me) } else { (!arrived).then_some(way) };
+        let yaw = tf.rotation.to_euler(EulerRot::YXZ).0;
+        let turn = look.map_or(yaw, |d| (-d.x).atan2(-d.z));
+        tf.rotation = tf.rotation.slerp(Quat::from_rotation_y(turn), (dt * 5.0).min(1.0));
+
+        // Legs and arms swing while walking; the head is faster than the body.
+        n.walk += ((!arrived) as u8 as f32 - n.walk) * (dt * 8.0).min(1.0);
+        n.phase += dt * n.walk * 6.0;
+        let (t, swing) = (clock.seconds + n.who as i32 as f32 * 1.7, n.phase.sin() * n.walk);
+        let (breath, rx) = ((t * 1.8).sin(), Quat::from_rotation_x);
+        let ahead = (tf.rotation.inverse() * Quat::from_rotation_y(turn)).to_euler(EulerRot::YXZ).0;
+        let head = ahead.clamp(-0.8, 0.8) + (t * 0.4).sin() * 0.12 * !greets as u8 as f32;
+        let arm = |s: f32| rx(s * swing * 0.4 + 0.02 * breath) * Quat::from_rotation_z(s * 0.02 * breath);
+        let turns = [
+            Quat::from_rotation_z(swing * 0.02),
+            Quat::from_euler(EulerRot::YXZ, swing * 0.06, breath * 0.012, 0.0),
+            Quat::from_euler(EulerRot::YXZ, head, (t * 0.9).sin() * 0.03, 0.0),
+            arm(1.0),
+            arm(-1.0),
+            rx(-swing * 0.45),
+            rx(swing * 0.45),
+        ];
+        for (&joint, turn) in n.joints.iter().zip(turns) {
+            if let Ok(mut joint) = joints.get_mut(joint) {
+                joint.rotation = turn;
+            }
+        }
+    }
+}
+
+/// What the panel shows; it is rebuilt when this changes.
+#[derive(PartialEq, Clone)]
+struct View {
+    who: Who,
+    line: String,
+    trades: Vec<bool>,
+}
+
+fn talk(
+    mut commands: Commands,
+    keys: Res<ButtonInput<KeyCode>>,
+    click: Res<UiClick>,
+    buttons: Query<&Button>,
+    player: Res<Player>,
+    present: Query<(&Neighbour, &Transform)>,
+    root: Single<(Entity, &mut Visibility), With<Panel>>,
+    mut cursor: Single<&mut CursorOptions, With<PrimaryWindow>>,
+    mut residents: ResMut<Residents>,
+    mut bag: ResMut<Bag>,
+    mut console: ResMut<Console>,
+    mut chat: ResMut<Chat>,
+    mut shown: Local<Option<View>>,
+) {
+    let (root, mut visible) = root.into_inner();
+    let pressed = click.0.and_then(|e| buttons.get(e).ok().copied());
+    let resident = chat.with.and_then(|who| residents.0.iter_mut().find(|r| r.who == who));
+    let partner = present.iter().find(|(n, _)| Some(n.who) == chat.with);
+    let (Some(r), Some((n, tf))) = (resident, partner) else {
+        if chat.with.is_some() {
+            chat.end(&mut cursor);
+        }
+        if shown.take().is_some() {
+            *visible = Visibility::Hidden;
+            commands.entity(root).despawn_children();
+        }
+        return;
+    };
+    let away = tf.translation.distance(player.body.pos.into()) > EARSHOT;
+    // A click beside the panel catches the mouse again.
+    let caught = !chat.fresh && cursor.grab_mode != CursorGrabMode::None;
+    if away
+        || caught
+        || bag.open
+        || keys.just_pressed(KeyCode::Escape)
+        || matches!(pressed, Some(Button::Bye))
+    {
+        chat.end(&mut cursor);
+        return;
+    }
+
+    let person = r.who.person();
+    let things = |(item, n): (Item, u32)| format!("{n}x {}", item.name());
+    if std::mem::take(&mut chat.fresh) {
+        chat.line = if n.place.as_ref().is_none_or(|p| !p.home.is_livable()) {
+            let lacks = n.place.iter().flat_map(|p| &p.home.lacks).map(|l| l.name()).collect::<Vec<_>>();
+            format!("So kann ich hier nicht wohnen. Es fehlt: {}.", lacks.join(", "))
+        } else if r.fulfil(n.place.as_ref(), &mut bag.items) {
+            console.say(format!("Bekommen: {}", things(person.reward)));
+            person.thanks.into()
+        } else if let Some(gift) = person.gift.filter(|_| r.gift)
+            && bag.items.add(gift.0, gift.1) == 0
+        {
+            r.gift = false;
+            console.say(format!("Geschenk: {}", things(gift)));
+            "Das ist für dich.".into()
+        } else if r.happy {
+            chat.turn += 1;
+            let lines = person.talk[1];
+            lines[chat.turn % lines.len()].into()
+        } else {
+            person.asks.into()
+        };
+    }
+    match pressed {
+        Some(Button::More) => {
+            chat.turn += 1;
+            let lines = person.talk[r.happy as usize];
+            // The wish comes up again and again.
+            let turn = chat.turn % (lines.len() + !r.happy as usize);
+            chat.line = lines.get(turn).unwrap_or(&person.asks).to_string();
+        }
+        Some(Button::Trade(i)) => {
+            chat.line = match person.trades.get(i) {
+                Some(deal) if trade(&mut bag.items, deal) => format!("{}, bitte sehr.", things(deal.1)),
+                Some(deal) if bag.items.count(deal.0.0) < deal.0.1 => {
+                    format!("Dafür brauche ich {}.", things(deal.0))
+                }
+                _ => "Deine Tasche ist voll.".into(),
+            };
+        }
+        _ => {}
+    }
+    let trades = if r.happy { person.trades } else { &[] };
+    let view = View {
+        who: r.who,
+        line: chat.line.clone(),
+        trades: trades.iter().map(|((item, n), _)| bag.items.count(*item) >= *n).collect(),
+    };
+    if shown.as_ref() == Some(&view) {
+        return;
+    }
+    *visible = Visibility::Inherited;
+    let sheet = Node {
+        width: Val::Vw(64.0),
+        max_width: Val::Px(640.0),
+        flex_direction: FlexDirection::Column,
+        row_gap: Val::Px(8.0),
+        padding: UiRect::axes(Val::Px(18.0), Val::Px(12.0)),
+        ..default()
+    };
+    commands.entity(root).despawn_children().with_children(|root| {
+        root.spawn((panel(sheet), Clickable)).with_children(|p| {
+            p.spawn(label(person.name, 15.0, GOLD));
+            p.spawn(label(&view.line, 16.0, TEXT));
+            p.spawn(Node {
+                flex_wrap: FlexWrap::Wrap,
+                column_gap: Val::Px(8.0),
+                row_gap: Val::Px(8.0),
+                ..default()
+            })
+            .with_children(|row| {
+                let mut button = |text: &str, name: String, action: Button, bright: bool| {
+                    row.spawn((pill(bright), Name::new(name), action)).with_children(|b| {
+                        b.spawn(label(text, 14.0, if bright { INK } else { TEXT }));
+                    });
+                };
+                button("Erzähl mal", "more".into(), Button::More, false);
+                for (i, (&(give, get), &possible)) in trades.iter().zip(&view.trades).enumerate() {
+                    let text = format!("{} für {}", things(get), things(give));
+                    button(&text, format!("trade{i}"), Button::Trade(i), possible);
+                }
+                button("Tschüss", "bye".into(), Button::Bye, false);
+            });
+        });
+    });
+    *shown = Some(view);
+}

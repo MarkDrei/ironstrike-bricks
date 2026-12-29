@@ -9,6 +9,7 @@ use bevy::window::{CursorOptions, PrimaryWindow};
 use bricks_world::noise::hash2;
 use bricks_world::parts::{Look, cell_distance};
 use bricks_world::physics::raycast;
+use bricks_world::residents::feet;
 use bricks_world::sound::{Sound, Stuff};
 use bricks_world::story::Deed;
 use bricks_world::{Block, Item, Skill, World};
@@ -24,6 +25,7 @@ use crate::inventory::Bag;
 use crate::needs::Condition;
 use crate::player::{Controls, MainCamera, Player};
 use crate::quests::Tale;
+use crate::residents::{Chat, Neighbour};
 use crate::sky::DayTime;
 use crate::sound::Sounds;
 use crate::touch::TouchState;
@@ -80,6 +82,8 @@ struct Hands<'w, 's> {
     beasts: Query<'w, 's, (Entity, &'static mut Beast, &'static mut Motion)>,
     parts: Res<'w, BeastParts>,
     land: ResMut<'w, Land>,
+    neighbours: Query<'w, 's, (&'static Neighbour, &'static Transform), Without<Highlight>>,
+    chat: ResMut<'w, Chat>,
     cursor: Single<'w, 's, &'static mut CursorOptions, With<PrimaryWindow>>,
 }
 
@@ -219,6 +223,23 @@ fn mine(
         state.working = hands.building.struck;
         (state.in_reach, state.blow, state.swing) = (false, None, BLOW_SECONDS);
         *highlight.1 = Visibility::Hidden;
+        return;
+    }
+    let neighbour = ray.and_then(|(o, d)| {
+        let near = hands.neighbours.iter();
+        let near = near.filter_map(|(n, tf)| Some((n.hit_by(tf.translation, o, d)?, n.who)));
+        let (far, who) = near.min_by(|a, b| a.0.total_cmp(&b.0))?;
+        let (o, d) = (o.to_array(), d.to_array());
+        let clear = raycast(o, d, far, |x, y, z| blocks.solid(x, y, z)).is_none()
+            && blocks.0.parts().hit(o, d, far).is_none();
+        (far < REACH && clear).then_some(who)
+    });
+    if let Some(who) = neighbour {
+        (state.working, state.seconds, state.in_reach, state.blow) = (false, 0.0, false, None);
+        *highlight.1 = Visibility::Hidden;
+        if used {
+            hands.chat.greet(who, &mut hands.cursor);
+        }
         return;
     }
     // A creature in reach comes before the blocks behind it.
@@ -447,7 +468,11 @@ fn use_item(
                         tale.deeds.push(Deed::Slept);
                         console.say("Guten Morgen!".into());
                     }
-                    Err(problem) => console.say(problem.into()),
+                    Err(problem) => {
+                        // Tells what residents would miss here.
+                        let home = world.home(feet(at, y as f32), &[]).map(|h| h.text());
+                        console.say(format!("{problem}. {}", home.unwrap_or_default()));
+                    }
                 }
                 return;
             }

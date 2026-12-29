@@ -6,6 +6,7 @@ mod animals;
 mod ferrymen;
 mod forms;
 mod mesh;
+mod people;
 mod sdf;
 
 fn main() {
@@ -13,13 +14,13 @@ fn main() {
     let dir = concat!(env!("CARGO_MANIFEST_DIR"), "/../bricks_game/creatures");
     std::fs::create_dir_all(dir).unwrap();
     let creatures = forms::all().into_iter().map(|p| vec![(p, 18_000)]);
-    // Animals also have a coarse form for the distance.
+    // Residents and animals also have a coarse form for the distance.
     let coarse = |mut parts: Vec<(mesh::Part, usize)>| {
         parts.iter_mut().for_each(|(_, triangles)| *triangles /= 9);
         parts
     };
-    let far = animals::all().into_iter().map(coarse).map(|p| (p, "_far"));
-    let near = creatures.chain(ferrymen::all()).chain(animals::all()).map(|p| (p, ""));
+    let far = people::all().into_iter().chain(animals::all()).map(coarse).map(|p| (p, "_far"));
+    let near = creatures.chain(ferrymen::all()).chain(people::all()).chain(animals::all()).map(|p| (p, ""));
     for (parts, far) in near.chain(far).filter(|(p, _)| p[0].0.name.starts_with(&only)) {
         let name = parts[0].0.name;
         let (before, after, file) = mesh::file(&parts);

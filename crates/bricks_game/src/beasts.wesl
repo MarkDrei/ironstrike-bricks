@@ -198,8 +198,8 @@ fn fragment(in: Skin, @builtin(front_facing) is_front: bool) -> FragmentOutput {
     pbr.material.perceptual_roughness = clamp(in.uv.y, 0.06, 1.0);
     pbr.diffuse_occlusion = vec3(open);
     pbr.specular_occlusion = open;
-    // A little light on the outline separates dark bodies from the night.
-    let rim = pow(saturate(1.0 - abs(dot(pbr.N, pbr.V))), 3.0) * open;
+    // A little light on the outline separates dark bodies from the night; those with light of their own do without.
+    let rim = pow(saturate(1.0 - abs(dot(pbr.N, pbr.V))), 3.0) * open * saturate(1.0 - 12.0 * light);
     // Light shines through the tips of the hairs.
     pbr.material.base_color = vec4(min(skin * (1.0 + 0.9 * in.fur * rim), vec3(0.95)), 1.0);
     let edge = smoothstep(gone * 1.05 + 0.1, gone * 1.05, burn) * step(0.001, gone);

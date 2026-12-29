@@ -16,6 +16,8 @@ noch nicht entschieden.
 ## Bewohner (Vorbild Terraria)
 - [M] Wer passenden Wohnraum baut, bekommt neue Bewohner. Sie tauchen von selbst auf.
 - [M] Sie tragen mehr bei als Händler.
+- [M] Die ersten drei: Marla, Bolko und Nimm, siehe `story.md`. Jeder hat einen Zweck: Geschichte, Handel oder beides.
+- [M] Figuren (2026-12-29): kindgerecht, positiv, detailliert. Gewählt ist der Stil „Trickfilm“: schlanke Figuren mit großem, ausdrucksvollem Kopf und bunter Kleidung. Der Fährmann gefällt noch nicht recht und kann angeglichen werden.
 - [V] Jeder Bewohner bringt eine Fähigkeit statt eines Ladens, z. B. Steinmetz (neue Blockformen),
   Gärtnerin (Pflanzen wachsen, Setzlinge), Laternenmacher (neue Lichtquellen), Kartograf (zeigt Orte).
 - [M] Wohnraum-Erkennung ist gebaut, für Bretter, Blöcke, Mischungen und Höhlen: geschlossen, Tür nach draußen, 12 m², ein Bett je Bewohner, Licht.
@@ -110,7 +112,7 @@ noch nicht entschieden.
 | Speichern | automatisch, je Seed ein Spielstand | Neue Welt im Menü (bisher Befehl `/new`) |
 | Biome | Steppe, Wald, Berge, Schneeland, Sandmeer; in fernen Welten Eisfeld und Aschenland | Inhalt, Hürden |
 | Tiere | zwölf freundliche Arten je nach Biom, grasen, streifen umher, scheue laufen weg | Laute, Zutrauen, Nutzen |
-| Bewohner | nichts | Raumerkennung, Figuren, Wünsche |
+| Bewohner | Einzug von Marla, Bolko und Nimm, je ein Wunsch, Gespräche, Tausch, Geschenke | Nebenquests, Marlas Kapitel, Tagesablauf, Stimmen |
 | Welt | endlos | |
 | Wasser und Flüsse | Flussnetz, Seen, Schwimmen, Strömung fürs Boot | |
 | Schiffe | ein Ruderboot, an der Werkbank baubar, Strömung | weitere Typen, Fracht |

@@ -10,6 +10,7 @@ use bevy::winit::{UpdateMode, WinitSettings};
 use crate::config::Settings;
 use crate::inventory::Bag;
 use crate::quests::Tale;
+use crate::residents::Chat;
 use crate::style::{self, ACCENT, Icon, Style, TEXT, halo};
 use crate::ui::{UiClick, release};
 use crate::worlds::Action;
@@ -74,7 +75,7 @@ fn pause(
     buttons: Query<(), With<PauseButton>>,
     settings: Res<Settings>,
     bag: Res<Bag>,
-    tale: Res<Tale>,
+    (tale, chat): (Res<Tale>, Res<Chat>),
     window: Single<(&Window, &mut CursorOptions), With<PrimaryWindow>>,
     mut state: ResMut<Pause>,
     mut winit: ResMut<WinitSettings>,
@@ -96,7 +97,7 @@ fn pause(
                 touches.clear_just_pressed(id);
             }
         }
-    } else if keys.just_pressed(KeyCode::Escape) && !bag.open && !tale.open()
+    } else if keys.just_pressed(KeyCode::Escape) && !bag.open && !tale.open() && chat.with.is_none()
         || !settings.test && lost_focus(window, locked)
     {
         state.0 = true;
