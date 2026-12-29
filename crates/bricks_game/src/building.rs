@@ -18,7 +18,7 @@ use crate::console::Console;
 use crate::hotbar::Hotbar;
 use crate::icons::Icons;
 use crate::inventory::Bag;
-use crate::player::{Controls, MainCamera};
+use crate::player::{Controls, MainCamera, Player};
 use crate::shapes::{Shape, Wood};
 use crate::sound::Sounds;
 use crate::style::{ACCENT, FIELD};
@@ -40,6 +40,8 @@ pub struct Building {
     pub paint: u8,
     /// Something was built or taken away in this step (moves the hammer).
     pub struck: bool,
+    /// What the building here is still missing to become a home.
+    pub home: String,
     from: Option<Spot>,
     list: Vec<(Slot, Part)>,
     held: f32,
@@ -58,7 +60,8 @@ impl Building {
         };
         let have = bag.items.count(PLANKS);
         let name = self.choice().name();
-        if cost == 0 { name.into() } else { format!("{name}: {cost} Bretter (du hast {have})") }
+        let part = if cost == 0 { name.into() } else { format!("{name}: {cost} Bretter (du hast {have})") };
+        if self.home.is_empty() { part } else { format!("{}\n{part}", self.home) }
     }
 }
 
@@ -78,7 +81,7 @@ impl Plugin for BuildingPlugin {
     fn build(&self, app: &mut App) {
         app.init_resource::<Building>()
             .add_systems(Startup, spawn_ghost)
-            .add_systems(Update, (choose, hammer, draw).chain().after(crate::player::move_player));
+            .add_systems(Update, (choose, hammer, inspect, draw).chain().after(crate::player::move_player));
     }
 }
 
@@ -261,6 +264,31 @@ pub fn hammer(
         }
     }
     *visible = if b.list.is_empty() { Visibility::Hidden } else { Visibility::Inherited };
+}
+
+/// Looks at the house around the player or the one in front when something has changed.
+fn inspect(
+    bar: Res<Hotbar>,
+    bag: Res<Bag>,
+    blocks: Res<Blocks>,
+    player: Res<Player>,
+    mut building: ResMut<Building>,
+    camera: Single<&GlobalTransform, With<MainCamera>>,
+    mut last: Local<Option<(u64, i32, IVec3, Option<Slot>)>>,
+) {
+    if bar.held(&bag) != Some(Item::Hammer) {
+        *last = None;
+        return;
+    }
+    let world = &blocks.0;
+    let feet = player.body.pos;
+    let (eye, dir) = (camera.translation().to_array(), camera.forward().to_array());
+    let seen = world.parts().hit(eye, dir, REACH).map(|h| h.slot);
+    let now = (world.changes, world.generator.world, Vec3::from(feet).floor().as_ivec3(), seen);
+    if *last != Some(now) {
+        *last = Some(now);
+        building.home = world.home(feet, seen).map_or(String::new(), |h| h.text());
+    }
 }
 
 fn parts_cost(world: &World, list: &[(Slot, Part)]) -> i32 {

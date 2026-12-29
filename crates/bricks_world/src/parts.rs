@@ -308,13 +308,13 @@ pub(crate) fn part(kind: Kind) -> Part {
     Part { kind, turn: 0, open: false, paint: 0 }
 }
 
-fn moved(at: [i32; 3], turn: u8, steps: i32) -> [i32; 3] {
+pub(crate) fn moved(at: [i32; 3], turn: u8, steps: i32) -> [i32; 3] {
     let [dx, dz] = DIRS[turn as usize % 4];
     [at[0] + dx * CELL * steps, at[1], at[2] + dz * CELL * steps]
 }
 
 /// The edge of a cell on the side of a direction.
-fn edge([x, y, z]: [i32; 3], side: u8) -> Slot {
+pub(crate) fn edge([x, y, z]: [i32; 3], side: u8) -> Slot {
     match side % 4 {
         0 => Slot { at: [x, y, z], layer: Layer::EdgeX },
         1 => Slot { at: [x, y, z], layer: Layer::EdgeZ },
@@ -486,6 +486,13 @@ impl Parts {
             .filter(|(d, _)| *d < SAME_BUILDING)
             .min_by(|a, b| a.0.total_cmp(&b.0))
             .map(|(_, at)| at)
+    }
+
+    /// The cell with a floor or stairs in which these feet stand.
+    pub(crate) fn room_at(&self, feet @ [x, y, z]: [f32; 3]) -> Option<[i32; 3]> {
+        // On stairs one belongs to the storey below.
+        let at = self.cell([x, y - 1.2, z]);
+        (self.grid(feet).is_some() && self.within(at, [x, z]) == 2).then_some(at)
     }
 
     /// The cell around a point on the ground or on a floor.

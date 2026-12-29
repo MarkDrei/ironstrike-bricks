@@ -489,6 +489,36 @@ fn builds_with_the_hammer_and_opens_the_door() {
 }
 
 #[test]
+fn a_house_becomes_a_home() {
+    let mut g = building_site("");
+    g.press("part8");
+    g.tap(0.5, 0.6);
+    g.steps(2);
+    let (at, _) = g.get::<Blocks>().0.parts().0.iter().find(|(_, p)| p.kind == Kind::Door).unwrap();
+    let door = at.at;
+    let mut player = g.app.world_mut().resource_mut::<Player>();
+    player.body.pos = [door[0] as f32 + 1.0, door[1] as f32 + 0.2, door[2] as f32 - 0.6];
+    (player.yaw, player.pitch) = (0.0, -0.7);
+    g.steps(3);
+    let home = |g: &Game| g.get::<crate::building::Building>().home.clone();
+    assert!(home(&g).ends_with("es fehlt: Bett, Licht"), "{}", home(&g));
+    // Bed and torch stand on the boards.
+    for item in ["bed", "torch"] {
+        g.command(&format!("give {item} 1"));
+        let id = |s: &Option<(bricks_world::Item, u32)>| s.is_some_and(|(i, _)| i.id() == item);
+        let slot = g.get::<Bag>().items.slots.iter().position(|s| id(s));
+        g.press(&format!("bar{}", slot.unwrap_or_else(|| panic!("no {item}"))));
+        g.tap(0.5, 0.5);
+        g.steps(1);
+        g.app.world_mut().resource_mut::<Player>().yaw = 0.9;
+        g.steps(1);
+    }
+    g.press("bar0");
+    g.steps(2);
+    assert!(home(&g).ends_with("1 Bett, 1 Licht, bewohnbar"), "{}", home(&g));
+}
+
+#[test]
 fn towers_are_pulled_up_and_carry_torches() {
     let mut g = building_site("");
     g.command("give planks 400");

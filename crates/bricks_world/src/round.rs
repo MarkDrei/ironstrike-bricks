@@ -166,7 +166,7 @@ pub fn tower([x, y, z]: [i32; 3], storeys: i32, front: u8) -> Vec<(Slot, Part)> 
 
 impl Parts {
     /// How surely a point (x, z) of a cell is indoors, see `Parts::indoors`.
-    fn within(&self, at: [i32; 3], [x, z]: [f32; 2]) -> u8 {
+    pub(crate) fn within(&self, at: [i32; 3], [x, z]: [f32; 2]) -> u8 {
         let up = [at[0], at[1] + STOREY, at[2]];
         let bent = [(at, Layer::Arc), (at, Layer::Flat), (up, Layer::Flat)]
             .into_iter()

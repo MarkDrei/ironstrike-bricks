@@ -134,6 +134,7 @@ fn villa(s: &mut Site, blocks: &mut Blocks) {
     }
     s.put([26, up, -8], Layer::EdgeZ, Kind::Railing, 0);
     s.all(crate::parts::roof([(24, 32), (-8, -2)], G + 2 * STOREY));
+    blocks.extend([([31, up, -8], Block::BedHead), ([31, up, -7], Block::BedFoot)]);
     torches(blocks, &[[25, G + 2, -2], [28, G + 2, -2], [24, G + 2, -5], [31, up + 1, -5]]);
 }
 
@@ -219,6 +220,7 @@ fn castle(s: &mut Site, blocks: &mut Blocks) {
     for x in [76, 80] {
         (0..3).for_each(|k| s.put([x, G + k * STOREY, front], Layer::Corner, Kind::Turret, 0));
     }
+    blocks.extend([([82, G + STOREY, -23], Block::BedFoot), ([83, G + STOREY, -23], Block::BedHead)]);
     torches(
         blocks,
         &[

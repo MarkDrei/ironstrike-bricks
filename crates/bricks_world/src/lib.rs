@@ -16,6 +16,7 @@ pub mod noise;
 pub mod parts;
 pub mod physics;
 pub mod river;
+pub mod rooms;
 pub mod round;
 pub mod save;
 pub mod showcase;

@@ -93,6 +93,9 @@ features and keep its status table current; brainstorm open points with the user
   they stand free. What a part blocks between its neighbours: `Parts::shape`, not `boxes`. No windows behind stairs.
 - User wish: no gaps between boards and no flicker. Behind all boards lies a closed layer (`slab`, `lining`), and tops never
   share a height; the ray test in `boards.rs` checks both, a test in `showcase.rs` walks up to the highest tower.
+- Homes (`rooms.rs`, `World::home`): rooms of board parts, connected by doors and stairs; closed with walls, floor and roof.
+  Livable (user decision 2026-12-29): way out, 12 m², a bed per resident, a light. The hammer shows what is missing
+  (`Building::home`). NPCs are not built yet; houses of blocks are not recognised.
 - `Body::step_among` collides with parts and walks up steps of 0.4 m; anything else that asks for "solid" sees blocks only.
 - Pictures: `capture.cjs shot --save <file>` starts from a saved game, `--do 'pull x y x y'` keeps the finger down.
 
