@@ -82,6 +82,13 @@ features and keep its status table current; brainstorm open points with the user
 - `building.rs`: item "Bauhammer" (1 plank, 2 sticks) shows the row of parts; mouse wheel or tap chooses, click / tap
   builds one, holding and pulling builds many, as far as the boards last. Taking away gives all boards back.
   Posts, beams, gables and roof edges follow from the neighbours. Doors open without the hammer.
+- Prices were doubled by the user (2026-12-29). Two switches in the row: straight / round (R), wood / white with blue
+  roofs (C, `Part::paint`). Models are in `boards.rs`.
+- Round parts (`round.rs`): quarters around a grid corner, a tower is 4 m across; winding stairs, pointed roofs,
+  battlements, slim corner turrets. "Turm aufziehen": the higher the player looks while pulling, the higher the tower.
+- Showcase (`showcase.rs`, world 5000, `/bauten`): finished buildings from a hut to a castle, for looking, pictures
+  (`--query 'world=5000&view=player&fly&cam=...'`) and tests. Never saved, built again on every visit. New kinds of
+  parts must be shown there (a test checks it).
 - `Body::step_among` collides with parts and walks up steps of 0.4 m; anything else that asks for "solid" sees blocks only.
 - Pictures: `capture.cjs shot --save <file>` starts from a saved game, `--do 'pull x y x y'` keeps the finger down.
 

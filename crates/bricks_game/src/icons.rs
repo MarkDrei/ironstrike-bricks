@@ -20,8 +20,8 @@ impl Icons {
     }
 
     /// Entry of the building row.
-    pub fn choice(&self, i: usize) -> Handle<Image> {
-        self.1[i].clone()
+    pub fn choice(&self, round: bool, paint: u8, i: usize) -> Handle<Image> {
+        self.1[(paint as usize * 2 + round as usize) * (CHOICES[0].len() + 2) + i].clone()
     }
 }
 
@@ -32,7 +32,14 @@ impl Plugin for IconsPlugin {
         app.add_systems(PreStartup, |mut commands: Commands, mut images: ResMut<Assets<Image>>| {
             let all =
                 ITEMS.iter().map(|&(item, ..)| (item, images.add(paint(|p| color_at(item, p))))).collect();
-            let parts = CHOICES.iter().map(|&c| images.add(paint(|p| choice_at(c, p)))).collect();
+            let mut parts = Vec::new();
+            for white in [false, true] {
+                for (round, set) in CHOICES.iter().enumerate() {
+                    parts.extend(set.iter().map(|&c| images.add(paint(|p| choice_at(c, white, p)))));
+                    parts.push(images.add(paint(|p| form_at(round == 1, p))));
+                    parts.push(images.add(paint(|p| colors_at(white, p))));
+                }
+            }
             commands.insert_resource(Icons(all, parts));
         });
     }
@@ -107,21 +114,20 @@ fn hammer(p: Vec2) -> Option<Vec3> {
 }
 
 /// Pictures of the building row.
-fn choice_at(choice: Choice, p: Vec2) -> Option<Vec3> {
-    const PAINT: Vec3 = Vec3::new(0.3, 0.6, 0.57);
-    const TILES: Vec3 = Vec3::new(0.68, 0.36, 0.26);
+fn choice_at(choice: Choice, white: bool, p: Vec2) -> Option<Vec3> {
+    let [light, dark, accent, tiles] = SCHEMES[white as usize];
     let inside = |x0: f32, x1: f32, y0: f32, y1: f32| (x0..x1).contains(&p.x) && (y0..y1).contains(&p.y);
     let rows = |c: Vec3, v: f32| Some(c * if (v * 8.0).fract() < 0.16 { 0.65 } else { 1.0 });
-    let wall = || if inside(0.16, 0.84, 0.1, 0.9) { rows(LIGHT, p.y) } else { None };
+    let wall = || if inside(0.16, 0.84, 0.1, 0.9) { rows(light, p.y) } else { None };
     let post = |x: f32| (p.x - x).abs() < 0.045 && inside(0.0, 1.0, 0.25, 0.85);
     match choice {
         Choice::Part(Kind::Floor) => {
             // Seen from the side: boards that run away from the viewer.
             let v = (p.y - 0.32) / 0.36;
             let u = (p.x - 0.5) / (0.3 + 0.14 * v) / 2.0 + 0.5;
-            let c = LIGHT * if (u * 5.0).fract() < 0.1 { 0.65 } else { 1.0 };
+            let c = light * if (u * 5.0).fract() < 0.1 { 0.65 } else { 1.0 };
             if inside(0.06, 0.94, 0.68, 0.76) {
-                return Some(DARK);
+                return Some(dark);
             }
             ((0.0..1.0).contains(&v) && (0.0..1.0).contains(&u)).then_some(c)
         }
@@ -130,53 +136,150 @@ fn choice_at(choice: Choice, p: Vec2) -> Option<Vec3> {
             let bars = (p.x - 0.5).abs() < 0.02 || (p.y - 0.45).abs() < 0.02;
             match () {
                 _ if inside(0.34, 0.66, 0.28, 0.62) => {
-                    Some(if bars { DARK } else { Vec3::new(0.7, 0.87, 0.95) })
+                    Some(if bars { dark } else { Vec3::new(0.7, 0.87, 0.95) })
                 }
-                _ if inside(0.2, 0.8, 0.28, 0.62) => Some(PAINT),
+                _ if inside(0.2, 0.8, 0.28, 0.62) => Some(accent),
                 _ => wall(),
             }
         }
         Choice::Part(Kind::Door) if inside(0.32, 0.68, 0.3, 0.9) => {
             let knob = p.distance(Vec2::new(0.61, 0.62)) < 0.03;
-            Some(if knob { LIGHT } else { PAINT * if (p.x * 11.0).fract() < 0.12 { 0.7 } else { 1.0 } })
+            Some(if knob { light } else { accent * if (p.x * 11.0).fract() < 0.12 { 0.7 } else { 1.0 } })
         }
         Choice::Part(Kind::Door) => wall(),
         Choice::Part(Kind::Railing) => {
             if inside(0.06, 0.94, 0.25, 0.34) {
-                return Some(LIGHT);
+                return Some(light);
             }
             if [0.12, 0.88].into_iter().any(post) {
-                return Some(DARK);
+                return Some(dark);
             }
-            [0.31, 0.5, 0.69].into_iter().any(post).then_some(WOOD)
+            [0.31, 0.5, 0.69].into_iter().any(post).then_some((dark + light) / 2.0)
         }
         Choice::Part(Kind::Stairs) => {
             let step = ((p.x - 0.1) / 0.2).floor();
             let top = 0.74 - 0.16 * step;
-            inside(0.1, 0.9, top, 0.9).then(|| if p.y < top + 0.06 { LIGHT } else { WOOD * 0.9 })
+            inside(0.1, 0.9, top, 0.9).then(|| if p.y < top + 0.06 { light } else { (dark + light) * 0.45 })
         }
         Choice::Part(Kind::Roof | Kind::Ridge) => {
             let (d, _) = bar(p, Vec2::new(0.14, 0.78), Vec2::new(0.84, 0.22));
-            if d < 0.09 { rows(TILES, p.x) } else { None }
+            if d < 0.09 { rows(tiles, p.x) } else { None }
         }
         Choice::WholeRoof => {
             let half = (p.y - 0.2) * 0.75;
-            if inside(0.0, 1.0, 0.2, 0.8) && (p.x - 0.5).abs() < half { rows(TILES, p.y) } else { None }
+            if inside(0.0, 1.0, 0.2, 0.8) && (p.x - 0.5).abs() < half { rows(tiles, p.y) } else { None }
         }
         Choice::House => {
             if inside(0.0, 1.0, 0.1, 0.48) && (p.x - 0.5).abs() < (p.y - 0.1) * 1.2 {
-                return rows(TILES, p.y);
+                return rows(tiles, p.y);
             }
             if inside(0.42, 0.6, 0.6, 0.9) {
-                return Some(PAINT);
+                return Some(accent);
             }
-            if inside(0.18, 0.82, 0.48, 0.9) { rows(LIGHT, p.y) } else { None }
+            if inside(0.18, 0.82, 0.48, 0.9) { rows(light, p.y) } else { None }
         }
+        Choice::Part(kind) => round_at(kind, SCHEMES[white as usize], p),
+        Choice::Tower => tower_at(SCHEMES[white as usize], p),
         Choice::Remove => [(0.22, 0.78), (0.78, 0.22)].into_iter().find_map(|(a, b)| {
             let (d, _) = bar(p, Vec2::new(a, 0.22), Vec2::new(b, 0.78));
             (d < 0.075).then_some(Vec3::new(0.9, 0.34, 0.26))
         }),
     }
+}
+
+/// Colours of the building row: boards, frames, doors, shingles.
+type Scheme = [Vec3; 4];
+const SCHEMES: [Scheme; 2] = [
+    [LIGHT, DARK, Vec3::new(0.3, 0.6, 0.57), Vec3::new(0.68, 0.36, 0.26)],
+    [
+        Vec3::new(0.95, 0.93, 0.88),
+        Vec3::new(0.6, 0.57, 0.62),
+        Vec3::new(0.8, 0.38, 0.46),
+        Vec3::new(0.3, 0.45, 0.78),
+    ],
+];
+
+fn round_at(kind: Kind, [light, dark, accent, tiles]: Scheme, p: Vec2) -> Option<Vec3> {
+    let q = p - 0.5;
+    // Upright boards on a round wall, darker to the sides.
+    let across = q.x / 0.34;
+    let staves = |y0: f32, y1: f32| {
+        // Seen from slightly above: both ends are bent.
+        let bow = 0.09 * (1.0 - across * across).max(0.0).sqrt();
+        let inside = across.abs() < 1.0 && p.y > y0 + bow && p.y < y1 + bow;
+        let seam = (across.clamp(-1.0, 1.0).asin() * 3.2 + 9.0).fract() < 0.14;
+        inside.then_some(light * if seam { 0.65 } else { 1.05 - 0.35 * across.abs() })
+    };
+    let arch = |half: f32, y0: f32, y1: f32| p.y < y1 && p.y > y0 + q.x.abs() * 0.8 && q.x.abs() < half;
+    match kind {
+        Kind::RoundFloor => {
+            let d = Vec2::new(q.x / 0.42, q.y / 0.26);
+            let seam = (p.y * 14.0).fract() < 0.18;
+            if d.length() < 1.0 {
+                return Some(light * if seam { 0.65 } else { 1.0 });
+            }
+            (Vec2::new(q.x / 0.42, (q.y - 0.07) / 0.26).length() < 1.0).then_some(dark)
+        }
+        Kind::RoundWall => staves(0.06, 0.82),
+        Kind::RoundWindow if arch(0.13, 0.32, 0.66) => {
+            Some(if q.x.abs() < 0.02 { dark } else { Vec3::new(0.7, 0.87, 0.95) })
+        }
+        Kind::RoundDoor if arch(0.18, 0.36, 0.9) => Some(accent * if q.x.abs() < 0.015 { 0.6 } else { 1.0 }),
+        Kind::RoundWindow | Kind::RoundDoor => staves(0.06, 0.82),
+        Kind::Crenel => staves(if ((p.x - 0.1) * 5.0) as i32 % 2 == 0 { 0.25 } else { 0.42 }, 0.72),
+        Kind::Spiral => (0..5).find_map(|i| {
+            // Steps that turn around a post.
+            let y = 0.82 - 0.16 * i as f32;
+            let reach = 0.36 * (i as f32 * 1.1).cos();
+            let (d, _) = bar(p, Vec2::new(0.5, y), Vec2::new(0.5 + reach, y));
+            if d < 0.045 {
+                return Some(light);
+            }
+            (q.x.abs() < 0.04 && q.y.abs() < 0.42).then_some(dark)
+        }),
+        Kind::Cone => tip_at(p, [0.06, 0.9], 0.4, tiles),
+        Kind::Turret => tip_at(p, [0.04, 0.42], 0.24, tiles).or_else(|| {
+            let slit = q.x.abs() < 0.035 && (0.52..0.68).contains(&p.y);
+            let body = q.x.abs() < 0.18 && (0.42..0.78).contains(&p.y);
+            let foot = (0.78..0.96).contains(&p.y) && q.x.abs() < (0.96 - p.y);
+            (body || foot).then_some(if slit { dark * 0.5 } else { light * (1.0 - q.x.abs()) })
+        }),
+        _ => None,
+    }
+}
+
+/// A pointed roof from its tip down.
+fn tip_at(p: Vec2, [y0, y1]: [f32; 2], half: f32, tiles: Vec3) -> Option<Vec3> {
+    let t = (p.y - y0) / (y1 - y0);
+    let seam = (t * 6.0 + 0.4 * (p.x - 0.5).abs()).fract() < 0.16;
+    let inside = (0.0..1.0).contains(&t) && (p.x - 0.5).abs() < half * t.powf(1.2);
+    inside.then_some(tiles * if seam { 0.65 } else { 1.0 })
+}
+
+fn tower_at([light, dark, accent, tiles]: Scheme, p: Vec2) -> Option<Vec3> {
+    let x = (p.x - 0.5).abs();
+    if let Some(c) = tip_at(p, [0.03, 0.42], 0.3, tiles) {
+        return Some(c);
+    }
+    match () {
+        _ if x < 0.08 && p.y > 0.72 + x * 0.6 && p.y < 0.95 => Some(accent),
+        _ if x < 0.05 && (0.5..0.62).contains(&p.y) => Some(dark),
+        _ => (x < 0.2 && (0.42..0.95).contains(&p.y)).then_some(light * (1.05 - x)),
+    }
+}
+
+/// Switch between straight and round parts: a square or a circle.
+fn form_at(round: bool, p: Vec2) -> Option<Vec3> {
+    let q = (p - 0.5).abs();
+    let d = if round { q.length() } else { q.max_element() };
+    (0.24..0.33).contains(&d).then_some(Vec3::new(0.92, 0.94, 0.96))
+}
+
+/// Switch of the colours: wall and roof of the present ones.
+fn colors_at(white: bool, p: Vec2) -> Option<Vec3> {
+    let [light, _, _, tiles] = SCHEMES[white as usize];
+    let q = p - 0.5;
+    (q.length() < 0.34).then_some(if q.x + q.y < 0.0 { light } else { tiles })
 }
 
 /// Distance to a line piece, and the signed distance to its line (for shading).

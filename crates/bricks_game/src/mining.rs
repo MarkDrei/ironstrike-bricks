@@ -7,7 +7,7 @@ use bevy::light::NotShadowCaster;
 use bevy::prelude::*;
 use bevy::window::{CursorOptions, PrimaryWindow};
 use bricks_world::noise::hash2;
-use bricks_world::parts::{Kind, Look, cell_distance};
+use bricks_world::parts::{Look, cell_distance};
 use bricks_world::physics::raycast;
 use bricks_world::sound::{Sound, Stuff};
 use bricks_world::story::Deed;
@@ -269,14 +269,14 @@ fn mine(
         let (o, d) = (o.to_array(), d.to_array());
         let part = blocks.0.parts().hit(o, d, REACH)?;
         let behind = hit.and_then(|(cell, _)| cell_distance(cell, o, d)).is_none_or(|far| part.far < far);
-        let mut p = Look { eye: o, dir: d, ground: None }.point(part.far);
+        let mut p = Look { eye: o, dir: d, ground: None, paint: 0 }.point(part.far);
         p[part.side.0] += 0.05 * part.side.1 as f32;
         behind.then_some((part, p.map(|v| v.floor() as i32)))
     });
     if let Some((part, free)) = part {
         (state.working, state.target, state.seconds) = (false, None, 0.0);
         *highlight.1 = Visibility::Hidden;
-        if used && part.part.kind == Kind::Door {
+        if used && part.part.kind.is_door() {
             if let Some(door) = blocks.0.parts_mut().0.get_mut(&part.slot) {
                 door.open = !door.open;
             }

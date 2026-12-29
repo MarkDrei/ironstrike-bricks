@@ -450,7 +450,7 @@ fn kinds(g: &Game, kind: Kind) -> usize {
 fn builds_with_the_hammer_and_opens_the_door() {
     let mut g = building_site("");
     g.tap(0.5, 0.6);
-    assert_eq!((kinds(&g, Kind::Floor), g.count("planks")), (1, 97), "a tap lays a floor");
+    assert_eq!((kinds(&g, Kind::Floor), g.count("planks")), (1, 95), "a tap lays a floor");
     // A held finger pulls up a whole house without turning the view.
     g.press("part9");
     g.tap(0.5, 0.6);
@@ -463,7 +463,7 @@ fn builds_with_the_hammer_and_opens_the_door() {
     g.touch(TouchPhase::Ended, 0.6, 0.55);
     g.steps(1);
     let rest = g.count("planks");
-    assert!(kinds(&g, Kind::Floor) >= 4 && kinds(&g, Kind::Door) == 1 && rest < 70, "{rest} left");
+    assert!(kinds(&g, Kind::Floor) >= 4 && kinds(&g, Kind::Door) == 1 && rest < 45, "{rest} left");
     assert_eq!(g.get::<Player>().yaw, yaw);
     assert_eq!(g.get::<Mining>().broken, 0);
     // To the door, open it with the empty hand and go in.
@@ -489,14 +489,63 @@ fn builds_with_the_hammer_and_opens_the_door() {
 }
 
 #[test]
+fn towers_are_pulled_up_and_carry_torches() {
+    let mut g = building_site("");
+    g.command("give planks 400");
+    g.press("part10");
+    g.press("part11");
+    g.press("part8");
+    g.touch(TouchPhase::Started, 0.5, 0.6);
+    g.steps(12);
+    // The finger goes up: three storeys.
+    g.touch(TouchPhase::Moved, 0.5, 0.1);
+    g.touch(TouchPhase::Ended, 0.5, 0.1);
+    g.steps(1);
+    assert_eq!((kinds(&g, Kind::Cone), kinds(&g, Kind::RoundDoor)), (4, 1));
+    let storeys = kinds(&g, Kind::Spiral) + 1;
+    assert!(storeys >= 3, "{storeys}");
+    assert!(g.get::<Blocks>().0.parts().0.values().all(|p| p.paint == 1));
+    // A torch in the hand goes onto the wall.
+    g.command("give torch 5");
+    let slot = g.get::<Bag>().items.slots.iter().position(|s| s.is_some_and(|(i, _)| i.id() == "torch"));
+    let slot = slot.unwrap();
+    g.press(&format!("bar{slot}"));
+    // In front of a piece of wall beside the door, looking at it.
+    let parts = &g.get::<Blocks>().0.parts().0;
+    let door = parts.iter().find(|(_, p)| p.kind == Kind::RoundDoor).map(|(s, p)| (s.at, p.turn)).unwrap();
+    let [x, y, z] = bricks_world::round::centre(door.0, door.1);
+    let angle = ((door.1 + 1) as f32 * 90.0 + 45.0).to_radians();
+    let mut player = g.app.world_mut().resource_mut::<Player>();
+    player.body.pos = [x as f32 + 4.0 * angle.cos(), y as f32, z as f32 - 4.0 * angle.sin()];
+    (player.yaw, player.pitch) = (angle + std::f32::consts::FRAC_PI_2, 0.0);
+    g.steps(2);
+    let placed = g.get::<Mining>().placed;
+    g.tap(0.5, 0.45);
+    g.steps(1);
+    assert_eq!((g.get::<Mining>().placed, g.count("torch")), (placed + 1, 4));
+}
+
+#[test]
+fn the_showcase_can_be_visited() {
+    let mut g = Game::new("");
+    g.command("bauten");
+    assert_eq!(g.world(), bricks_world::showcase::SHOWCASE);
+    g.steps(60);
+    let feet = g.feet();
+    assert!(feet.y >= 3.0 && kinds(&g, Kind::Turret) > 5, "{feet}");
+    g.command("respawn");
+    assert_eq!((g.world(), kinds(&g, Kind::Turret)), (0, 0));
+}
+
+#[test]
 fn boards_run_out_and_buildings_are_saved() {
     let query = "save&seed=4712";
     let mut g = building_site(query);
     g.press("part8");
-    g.app.world_mut().resource_mut::<Bag>().items.remove(bricks_world::Item::Block(Block::Planks), 90);
+    g.app.world_mut().resource_mut::<Bag>().items.remove(bricks_world::Item::Block(Block::Planks), 81);
     g.tap(0.5, 0.6);
     g.steps(1);
-    assert_eq!((kinds(&g, Kind::Floor), g.count("planks")), (4, 1), "only as far as they last");
+    assert_eq!((kinds(&g, Kind::Floor), g.count("planks")), (4, 2), "only as far as they last");
     g.command("give planks 99");
     g.tap(0.5, 0.6);
     g.steps(40);

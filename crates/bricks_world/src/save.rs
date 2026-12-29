@@ -6,6 +6,7 @@ use std::collections::{BTreeMap, HashMap};
 use std::fmt::Write;
 use std::str::FromStr;
 
+use crate::showcase::SHOWCASE;
 use crate::skills::SKILLS;
 use crate::store::ChunkEdits;
 use crate::{Block, ChunkPos, Inventory, Item, Needs, Parts, Skills, Story};
@@ -72,10 +73,11 @@ impl Save {
         for ((_, id, ..), practice) in SKILLS.iter().zip(self.skills.0) {
             let _ = writeln!(out, "skill {id} {practice}");
         }
-        for (world, parts) in &self.buildings {
+        // The showcase is built again on every visit.
+        for (world, parts) in self.buildings.iter().filter(|(w, _)| **w != SHOWCASE) {
             parts.write(*world, &mut out);
         }
-        for (world, chunks) in edits {
+        for (world, chunks) in edits.iter().filter(|(w, _)| **w != SHOWCASE) {
             for (p, blocks) in chunks {
                 let _ = write!(out, "edits {world} {} {} {} ", p.x, p.y, p.z);
                 for (&i, &b) in blocks {
@@ -164,7 +166,7 @@ mod tests {
         inventory.add(Item::Boat, 2);
         inventory.add(Item::Block(Block::Wood), 120);
         let slot = Slot { at: [-2, 5, 7], layer: Layer::EdgeZ };
-        let part = Part { kind: Kind::Door, turn: 0, open: true };
+        let part = Part { kind: Kind::Door, turn: 0, open: true, paint: 1 };
         let save = Save {
             inventory,
             needs: Needs { life: 80.0, food: 42.5, unease: 7.0, ..Needs::default() },

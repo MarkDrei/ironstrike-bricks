@@ -7,6 +7,7 @@ use bevy::window::{CursorOptions, PrimaryWindow};
 use bricks_world::Story;
 use bricks_world::console::{Command, Input, choose, complete, help, options, parse};
 use bricks_world::creatures::{Creature, STRONG_WORLD};
+use bricks_world::showcase;
 
 use crate::beasts::BeastParts;
 use crate::boat::Ship;
@@ -207,6 +208,12 @@ fn run(
         Ok(Command::Respawn) => {
             travel.go_home();
             ("Zurück am Anfang".into(), true)
+        }
+        Ok(Command::Showcase) => {
+            let ([x, z], yaw) = showcase::ENTRANCE;
+            travel.go(showcase::SHOWCASE, [x, z], None);
+            (travel.player.yaw, travel.player.pitch) = (yaw, 0.05);
+            ("Ausstellung, zurück mit /respawn".into(), true)
         }
         Ok(Command::Teleport(x, y, z)) => {
             let number = world.generator.world;

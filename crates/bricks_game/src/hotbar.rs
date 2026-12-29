@@ -118,7 +118,8 @@ fn select(
     if scroll.delta.y != 0.0 {
         // With the hammer it chooses the part to build.
         let hammer = bar.held(&bag) == Some(Item::Hammer);
-        let (at, n) = if hammer { (&mut building.chosen, CHOICES.len()) } else { (&mut bar.selected, BAR) };
+        let (at, n) =
+            if hammer { (&mut building.chosen, CHOICES[0].len()) } else { (&mut bar.selected, BAR) };
         *at = (*at + if scroll.delta.y < 0.0 { 1 } else { n - 1 }) % n;
     }
     let now: [Stack; BAR] = std::array::from_fn(|i| bag.items.slots[i]);

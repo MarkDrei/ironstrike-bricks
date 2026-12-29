@@ -11,6 +11,7 @@ use bevy::mesh::{Indices, PrimitiveTopology};
 use bevy::platform::time::Instant;
 use bevy::prelude::*;
 use bricks_world::noise::hash2;
+use bricks_world::parts::Kind;
 use bricks_world::{Block, Body, CHUNK_SIZE, ChunkPos, Generator, MeshData, World, mesh_chunk};
 
 use crate::config::Settings;
@@ -109,8 +110,10 @@ impl Plugin for WorldPlugin {
         let mut world = World::new(Generator::new(save.seed, save.world));
         world.edits = edits;
         world.buildings = save.buildings.clone();
+        // Builds the showcase if the player was there.
+        world.enter(save.world);
         if save.story.is_none() {
-            world.furnish(bricks_world::story::house(&home));
+            world.furnish(0, bricks_world::story::house(&home));
         }
         app.init_resource::<WorldProgress>()
             .insert_resource(Blocks(world))
@@ -261,19 +264,29 @@ fn model_place(world: &World, [x, y, z]: [i32; 3], block: Block) -> Transform {
         Block::Torch => {
             let cube =
                 |[dx, dy, dz]: [i32; 3]| world.block(x + dx, y + dy, z + dz).is_some_and(|b| b.is_solid());
-            // Without ground below it leans out from a wall.
-            let held = |d: [i32; 3]| {
-                let p = [x as f32 + 0.5, y as f32 + 0.5, z as f32 + 0.5];
-                cube(d) || world.parts().hit(p, d.map(|v| v as f32), 0.6).is_some()
-            };
-            let wall = [[1, 0, 0], [-1, 0, 0], [0, 0, 1], [0, 0, -1]].into_iter().find(|&d| held(d));
-            match wall {
-                Some(d) if !held([0, -1, 0]) => {
-                    let d = IVec3::from(d).as_vec3();
-                    Transform::from_translation(middle + d * 0.46 + Vec3::Y * 0.2)
+            let p = [x as f32 + 0.5, y as f32 + 0.5, z as f32 + 0.5];
+            let part = |d: Vec3| world.parts().hit(p, d.to_array(), 0.95).map(|h| (h.far, d));
+            if cube([0, -1, 0]) || part(Vec3::NEG_Y).is_some_and(|(far, _)| far < 0.6) {
+                return Transform::from_translation(middle);
+            }
+            // Without ground below it leans out from a wall: of blocks, or of boards, also round.
+            let blocks = [[1, 0, 0], [-1, 0, 0], [0, 0, 1], [0, 0, -1]].into_iter().filter(|&d| cube(d));
+            let blocks = blocks.map(|d| (0.5, IVec3::from(d).as_vec3()));
+            let around =
+                (0..8).map(|i| Quat::from_rotation_y(i as f32 * std::f32::consts::FRAC_PI_4) * Vec3::X);
+            match blocks.chain(around.filter_map(part)).min_by(|a, b| a.0.total_cmp(&b.0)) {
+                Some((far, d)) => {
+                    // Under the eaves it hangs lower, out of the roof.
+                    let above = [p[0], p[1] + 1.0, p[2]];
+                    let roof = world
+                        .parts()
+                        .hit(above, d.to_array(), 1.3)
+                        .is_some_and(|h| h.part.kind == Kind::Roof);
+                    let up = if roof { -0.35 } else { 0.2 };
+                    Transform::from_translation(middle + d * (far - 0.04) + Vec3::Y * up)
                         .with_rotation(Quat::from_axis_angle(d.cross(Vec3::Y), 0.45))
                 }
-                _ => Transform::from_translation(middle),
+                None => Transform::from_translation(middle),
             }
         }
         Block::BedHead => {

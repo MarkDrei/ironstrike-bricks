@@ -3,6 +3,7 @@
 
 use crate::noise::{fbm2, hash2, hash64, value2, value3};
 use crate::river::Rivers;
+use crate::showcase::SHOWCASE;
 use crate::{Block, CHUNK_SIZE, Chunk, ChunkPos};
 
 /// Chunk layers that exist: y from -64 (bedrock) to 159 (build limit).
@@ -198,6 +199,9 @@ impl Generator {
     }
 
     pub fn column(&self, x: i32, z: i32) -> Column {
+        if self.world == SHOWCASE {
+            return Column { height: crate::showcase::GROUND - 1, biome: Biome::Forest, shore: 99.0 };
+        }
         let (fx, fz) = (x as f32, z as f32);
         let shore = self.shore(x, z);
         if shore < 0.0 {
@@ -326,6 +330,9 @@ impl Generator {
                 }
                 let x = cx * TREE_CELL + (r(0x72) * TREE_CELL as f32) as i32;
                 let z = cz * TREE_CELL + (r(0x73) * TREE_CELL as f32) as i32;
+                if self.world == SHOWCASE && crate::showcase::is_lawn(x, z) {
+                    continue;
+                }
                 let c = self.column(x, z);
                 let kind = match c.biome {
                     Biome::Forest if r(0x74) < 0.8 => TreeKind::Oak,

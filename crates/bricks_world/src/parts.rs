@@ -32,18 +32,37 @@ pub enum Kind {
     Roof,
     /// Closes the roof of a house with an odd number of cells.
     Ridge,
+    /// Quarters of a tower, see `round.rs`.
+    RoundFloor,
+    RoundWall,
+    RoundWindow,
+    RoundDoor,
+    /// Battlements, straight or round.
+    Crenel,
+    Spiral,
+    Cone,
+    /// A slim tower on a corner of the grid; it gets its pointed roof by itself.
+    Turret,
 }
 
 /// Every kind with the word used in saves, its name, and how many boards it takes.
-pub const KINDS: [(Kind, &str, &str, u32); 8] = [
-    (Kind::Floor, "floor", "Boden", 2),
-    (Kind::Wall, "wall", "Wand", 3),
-    (Kind::Window, "window", "Fenster", 3),
-    (Kind::Door, "door", "Tür", 3),
-    (Kind::Railing, "railing", "Geländer", 1),
-    (Kind::Stairs, "stairs", "Treppe", 4),
-    (Kind::Roof, "roof", "Dach", 2),
-    (Kind::Ridge, "ridge", "First", 2),
+pub const KINDS: [(Kind, &str, &str, u32); 16] = [
+    (Kind::Floor, "floor", "Boden", 4),
+    (Kind::Wall, "wall", "Wand", 6),
+    (Kind::Window, "window", "Fenster", 6),
+    (Kind::Door, "door", "Tür", 6),
+    (Kind::Railing, "railing", "Geländer", 2),
+    (Kind::Stairs, "stairs", "Treppe", 8),
+    (Kind::Roof, "roof", "Dach", 4),
+    (Kind::Ridge, "ridge", "First", 4),
+    (Kind::RoundFloor, "round_floor", "Runder Boden", 4),
+    (Kind::RoundWall, "round_wall", "Runde Wand", 8),
+    (Kind::RoundWindow, "round_window", "Rundes Fenster", 8),
+    (Kind::RoundDoor, "round_door", "Runde Tür", 8),
+    (Kind::Crenel, "crenel", "Zinnen", 4),
+    (Kind::Spiral, "spiral", "Wendeltreppe", 12),
+    (Kind::Cone, "cone", "Turmspitze", 6),
+    (Kind::Turret, "turret", "Ecktürmchen", 12),
 ];
 
 impl Kind {
@@ -67,13 +86,22 @@ impl Kind {
         KINDS.iter().find(|(_, i, ..)| *i == id).map(|(k, ..)| *k)
     }
 
-    fn is_edge(self) -> bool {
-        matches!(self, Kind::Wall | Kind::Window | Kind::Door | Kind::Railing)
+    /// Straight and up to the next storey, so something can stand on it.
+    pub fn is_wall(self) -> bool {
+        matches!(self, Kind::Wall | Kind::Window | Kind::Door)
     }
 
-    /// Reaches up to the next storey, so something can stand on it.
-    pub fn is_wall(self) -> bool {
-        self.is_edge() && self != Kind::Railing
+    pub fn is_round_wall(self) -> bool {
+        matches!(self, Kind::RoundWall | Kind::RoundWindow | Kind::RoundDoor)
+    }
+
+    /// Bends around a corner of its cell.
+    pub fn is_round(self) -> bool {
+        self.is_round_wall() || matches!(self, Kind::RoundFloor | Kind::Crenel)
+    }
+
+    pub fn is_door(self) -> bool {
+        matches!(self, Kind::Door | Kind::RoundDoor)
     }
 }
 
@@ -87,9 +115,20 @@ pub enum Layer {
     EdgeZ,
     Room,
     Top,
+    /// Bent wall inside the cell.
+    Arc,
+    /// Around the low corner of the cell.
+    Corner,
 }
 
-const LAYERS: [Layer; 5] = [Layer::Flat, Layer::EdgeX, Layer::EdgeZ, Layer::Room, Layer::Top];
+impl Layer {
+    fn is_edge(self) -> bool {
+        matches!(self, Layer::EdgeX | Layer::EdgeZ)
+    }
+}
+
+const LAYERS: [Layer; 7] =
+    [Layer::Flat, Layer::EdgeX, Layer::EdgeZ, Layer::Room, Layer::Top, Layer::Arc, Layer::Corner];
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct Slot {
@@ -105,6 +144,8 @@ pub struct Part {
     pub turn: u8,
     /// Doors only.
     pub open: bool,
+    /// Colours: 0 = wood, 1 = white with blue roofs.
+    pub paint: u8,
 }
 
 /// Directions of the turns, (x, z).
@@ -118,7 +159,7 @@ pub struct Aabb {
 }
 
 impl Aabb {
-    fn new(a: [f32; 3], b: [f32; 3]) -> Self {
+    pub(crate) fn new(a: [f32; 3], b: [f32; 3]) -> Self {
         Self { min: std::array::from_fn(|i| a[i].min(b[i])), max: std::array::from_fn(|i| a[i].max(b[i])) }
     }
 
@@ -158,6 +199,8 @@ pub struct Look {
     pub eye: [f32; 3],
     pub dir: [f32; 3],
     pub ground: Option<f32>,
+    /// Colours of new parts.
+    pub paint: u8,
 }
 
 impl Look {
@@ -166,7 +209,7 @@ impl Look {
     }
 
     /// Where the ray crosses a height.
-    fn crossing(&self, y: f32) -> Option<f32> {
+    pub(crate) fn crossing(&self, y: f32) -> Option<f32> {
         let t = (y - self.eye[1]) / self.dir[1];
         (t > 0.0 && t < REACH * 2.0).then_some(t)
     }
@@ -198,20 +241,37 @@ pub enum Choice {
     WholeRoof,
     /// Floor, walls, door, windows and roof at once.
     House,
+    /// The same for a round tower.
+    Tower,
     Remove,
 }
 
-pub const CHOICES: [Choice; 10] = [
-    Choice::Part(Kind::Floor),
-    Choice::Part(Kind::Wall),
-    Choice::Part(Kind::Window),
-    Choice::Part(Kind::Door),
-    Choice::Part(Kind::Railing),
-    Choice::Part(Kind::Stairs),
-    Choice::Part(Kind::Roof),
-    Choice::WholeRoof,
-    Choice::House,
-    Choice::Remove,
+/// The straight and the round set.
+pub const CHOICES: [[Choice; 10]; 2] = [
+    [
+        Choice::Part(Kind::Floor),
+        Choice::Part(Kind::Wall),
+        Choice::Part(Kind::Window),
+        Choice::Part(Kind::Door),
+        Choice::Part(Kind::Railing),
+        Choice::Part(Kind::Stairs),
+        Choice::Part(Kind::Roof),
+        Choice::WholeRoof,
+        Choice::House,
+        Choice::Remove,
+    ],
+    [
+        Choice::Part(Kind::RoundFloor),
+        Choice::Part(Kind::RoundWall),
+        Choice::Part(Kind::RoundWindow),
+        Choice::Part(Kind::RoundDoor),
+        Choice::Part(Kind::Crenel),
+        Choice::Part(Kind::Spiral),
+        Choice::Part(Kind::Cone),
+        Choice::Part(Kind::Turret),
+        Choice::Tower,
+        Choice::Remove,
+    ],
 ];
 
 impl Choice {
@@ -220,6 +280,7 @@ impl Choice {
             Choice::Part(kind) => kind.name(),
             Choice::WholeRoof => "Ganzes Dach",
             Choice::House => "Haus aufziehen",
+            Choice::Tower => "Turm aufziehen",
             Choice::Remove => "Abreißen",
         }
     }
@@ -243,8 +304,8 @@ pub struct Parts(pub BTreeMap<Slot, Part>);
 
 pub static NOTHING: Parts = Parts(BTreeMap::new());
 
-fn part(kind: Kind) -> Part {
-    Part { kind, turn: 0, open: false }
+pub(crate) fn part(kind: Kind) -> Part {
+    Part { kind, turn: 0, open: false, paint: 0 }
 }
 
 fn moved(at: [i32; 3], turn: u8, steps: i32) -> [i32; 3] {
@@ -263,7 +324,7 @@ fn edge([x, y, z]: [i32; 3], side: u8) -> Slot {
 }
 
 /// A box in a cell: `right`, `up` and `ahead` as seen when looking in the direction of the turn.
-fn turned(at: [i32; 3], turn: u8, right: [f32; 2], up: [f32; 2], ahead: [f32; 2]) -> Aabb {
+pub(crate) fn turned(at: [i32; 3], turn: u8, right: [f32; 2], up: [f32; 2], ahead: [f32; 2]) -> Aabb {
     let [dx, dz] = DIRS[turn as usize % 4].map(|v| v as f32);
     let place = |r: f32, y: f32, a: f32| {
         let (r, a) = (r - 1.0, a - 1.0);
@@ -287,6 +348,7 @@ pub fn boxes(slot: Slot, part: Part) -> Vec<Aabb> {
         Kind::Floor => vec![Aabb::new([x, y - DECK, z], [x + 2.0, y + DECK, z + 2.0])],
         Kind::Wall | Kind::Window => vec![along(0.0, 2.0, 0.0, 3.0, 0.1)],
         Kind::Railing => vec![along(0.0, 2.0, 0.0, 1.1, 0.06)],
+        Kind::Crenel if slot.layer.is_edge() => vec![along(0.0, 2.0, 0.0, 1.1, 0.1)],
         Kind::Door => {
             let [a, b, high] = DOOR;
             let mut all =
@@ -315,6 +377,7 @@ pub fn boxes(slot: Slot, part: Part) -> Vec<Aabb> {
                 turned(slot.at, part.turn, [0.0, 2.0], [low, low + 0.25], [a, a + 0.25])
             })
             .collect(),
+        _ => crate::round::boxes(slot, part),
     }
 }
 
@@ -343,11 +406,19 @@ impl Parts {
         self.0.get(&Slot { at, layer })
     }
 
-    /// Parts around a point; the map is sorted by x.
-    fn near(&self, [x, ..]: [f32; 3], reach: f32) -> impl Iterator<Item = (Slot, Part)> + '_ {
+    /// Parts beside a point at any height; the map is sorted by x.
+    fn beside(&self, [x, _, z]: [f32; 3], reach: f32) -> impl Iterator<Item = (Slot, Part)> + '_ {
         let slot = |x: f32| Slot { at: [x.floor() as i32, i32::MIN, i32::MIN], layer: Layer::Flat };
         // Stairs reach two cells far.
-        self.0.range(slot(x - reach - 4.0)..slot(x + reach + 5.0)).map(|(&s, &p)| (s, p))
+        let wide = move |s: &Slot| (s.at[2] as f32 - z).abs() < reach + 5.0;
+        let line = self.0.range(slot(x - reach - 4.0)..slot(x + reach + 5.0));
+        line.map(|(&s, &p)| (s, p)).filter(move |(s, _)| wide(s))
+    }
+
+    /// Parts around a point.
+    fn near(&self, p: [f32; 3], reach: f32) -> impl Iterator<Item = (Slot, Part)> + '_ {
+        // Pointed roofs are the highest parts.
+        self.beside(p, reach).filter(move |(s, _)| (s.at[1] as f32 - p[1]).abs() < reach + 5.5)
     }
 
     /// Every solid box that touches the space around a point.
@@ -374,14 +445,9 @@ impl Parts {
     /// Ends of roofs that stand on a wall.
     fn gables_near(&self, p: [f32; 3], reach: f32) -> Vec<Gable> {
         self.near(p, reach)
-            .filter(|(s, _)| s.layer == Layer::Top)
+            .filter(|(_, p)| matches!(p.kind, Kind::Roof | Kind::Ridge))
             .flat_map(|(s, p)| self.ends(s, p))
             .collect()
-    }
-
-    pub fn gables(&self) -> Vec<Gable> {
-        let tops = self.0.iter().filter(|(s, _)| s.layer == Layer::Top);
-        tops.flat_map(|(&s, &p)| self.ends(s, p)).collect()
     }
 
     pub fn ends(&self, slot: Slot, part: Part) -> Vec<Gable> {
@@ -440,45 +506,22 @@ impl Parts {
             None => ground.map(|_| self.cell(point)),
         };
         let spot = |at, layer, part| Some(Spot { slot: Slot { at, layer }, part, point });
-        match kind {
-            Kind::Floor => {
-                // Next to a floor, or on walls: also where nothing is below.
-                let free = |(t, at): &(f32, [i32; 3])| {
-                    let held = |side| {
-                        let below = [at[0], at[1] - STOREY, at[2]];
-                        self.get(moved(*at, side, 1), Layer::Flat).is_some()
-                            || self.0.get(&edge(below, side)).is_some_and(|p| p.kind.is_wall())
-                    };
-                    *t <= first + 0.2 && self.get(*at, Layer::Flat).is_none() && (0..4).any(held)
-                };
-                let base = self.grid(point);
-                let levels = base.into_iter().flat_map(|[_, y, _]| (-3..6).map(move |k| y + k * STOREY));
-                let planes = levels.filter_map(|y| {
-                    let t = look.crossing(y as f32)?;
-                    Some((t, self.cell(look.point(t)))).filter(|(_, at)| at[1] == y)
-                });
-                let held = planes.filter(free).min_by(|a, b| a.0.total_cmp(&b.0)).map(|(_, at)| at);
-                let at = held.or_else(|| cell().filter(|&at| self.get(at, Layer::Flat).is_none()))?;
-                (!self.is_stairwell(at)).then_some(())?;
-                spot(at, Layer::Flat, part(kind))
+        let mut found = match kind {
+            Kind::Floor => spot(self.floor_cell(look, first, point, cell())?, Layer::Flat, part(kind)),
+            Kind::RoundFloor => {
+                self.round_spot(kind, look, hit, self.floor_cell(look, first, point, cell()), point)
+            }
+            Kind::Crenel if hit.is_some_and(|h| h.slot.layer.is_edge()) => {
+                self.edge_spot(kind, look, hit, None, point)
+            }
+            // On a straight floor they stand at its edge.
+            Kind::Crenel
+                if cell().and_then(|at| self.get(at, Layer::Flat)).is_some_and(|p| p.kind == Kind::Floor) =>
+            {
+                self.edge_spot(kind, look, None, cell(), point)
             }
             Kind::Wall | Kind::Window | Kind::Door | Kind::Railing => {
-                if let Some(h) = hit.filter(|h| h.part.kind.is_edge()) {
-                    // Another kind takes its place, the same one goes on top.
-                    if h.part.kind != kind {
-                        return Some(Spot { slot: h.slot, part: part(kind), point });
-                    }
-                    let [x, y, z] = h.slot.at;
-                    let above = Slot { at: [x, y + STOREY, z], layer: h.slot.layer };
-                    let free = kind.is_wall() && !self.0.contains_key(&above);
-                    return free.then_some(Spot { slot: above, part: part(kind), point });
-                }
-                let at = cell()?;
-                let (dx, dz) = (point[0] - at[0] as f32, point[2] - at[2] as f32);
-                let sides = [dz, dx, 2.0 - dz, 2.0 - dx];
-                let side = (0..4).min_by(|&a, &b| sides[a].total_cmp(&sides[b]))? as u8;
-                let slot = edge(at, side);
-                (self.0.get(&slot) != Some(&part(kind))).then_some(Spot { slot, part: part(kind), point })
+                self.edge_spot(kind, look, hit, cell(), point)
             }
             Kind::Stairs => {
                 let at = cell()?;
@@ -492,22 +535,84 @@ impl Parts {
                 part,
                 point,
             }),
+            _ => self.round_spot(kind, look, hit, cell(), point),
+        }?;
+        found.part.paint = look.paint;
+        Some(found)
+    }
+
+    /// The place for a floor: next to another one or on walls, also where nothing is below.
+    fn floor_cell(
+        &self,
+        look: &Look,
+        first: f32,
+        point: [f32; 3],
+        cell: Option<[i32; 3]>,
+    ) -> Option<[i32; 3]> {
+        let free = |(t, at): &(f32, [i32; 3])| {
+            let below = [at[0], at[1] - STOREY, at[2]];
+            let held = |side| {
+                self.get(moved(*at, side, 1), Layer::Flat).is_some()
+                    || self.0.get(&edge(below, side)).is_some_and(|p| p.kind.is_wall())
+            };
+            let on_tower = self.get(below, Layer::Arc).is_some_and(|p| p.kind.is_round_wall());
+            *t <= first + 0.2 && self.get(*at, Layer::Flat).is_none() && (on_tower || (0..4).any(held))
+        };
+        let base = self.grid(point);
+        let levels = base.into_iter().flat_map(|[_, y, _]| (-3..6).map(move |k| y + k * STOREY));
+        let planes = levels.filter_map(|y| {
+            let t = look.crossing(y as f32)?;
+            Some((t, self.cell(look.point(t)))).filter(|(_, at)| at[1] == y)
+        });
+        let held = planes.filter(free).min_by(|a, b| a.0.total_cmp(&b.0)).map(|(_, at)| at);
+        let at = held.or_else(|| cell.filter(|&at| self.get(at, Layer::Flat).is_none()))?;
+        (!self.is_stairwell(at)).then_some(at)
+    }
+
+    /// The place for a part on an edge.
+    fn edge_spot(
+        &self,
+        kind: Kind,
+        look: &Look,
+        hit: Option<Hit>,
+        cell: Option<[i32; 3]>,
+        point: [f32; 3],
+    ) -> Option<Spot> {
+        let new = Part { paint: look.paint, ..part(kind) };
+        if let Some(h) = hit.filter(|h| h.slot.layer.is_edge()) {
+            // Another kind or colour takes its place, the same one goes on top.
+            let crown = kind == Kind::Crenel && h.part.kind.is_wall();
+            if !crown && (h.part.kind, h.part.paint) != (kind, look.paint) {
+                return Some(Spot { slot: h.slot, part: new, point });
+            }
+            let [x, y, z] = h.slot.at;
+            let above = Slot { at: [x, y + STOREY, z], layer: h.slot.layer };
+            let free = h.part.kind.is_wall() && !self.0.contains_key(&above);
+            return free.then_some(Spot { slot: above, part: new, point });
         }
+        let at = cell?;
+        let (dx, dz) = (point[0] - at[0] as f32, point[2] - at[2] as f32);
+        let sides = [dz, dx, 2.0 - dz, 2.0 - dx];
+        let side = (0..4).min_by(|&a, &b| sides[a].total_cmp(&sides[b]))? as u8;
+        let slot = edge(at, side);
+        (self.0.get(&slot) != Some(&new)).then_some(Spot { slot, part: new, point })
     }
 
     /// Where building or taking away begins with this choice.
     pub fn start(&self, choice: Choice, look: &Look) -> Option<Spot> {
         let hit = self.hit(look.eye, look.dir, REACH).filter(|h| look.ground.is_none_or(|g| h.far < g));
         let hit = hit.map(|h| Spot { slot: h.slot, part: h.part, point: look.point(h.far) });
-        match choice {
+        // Also on a floor, to go on with a house when the boards ran out.
+        let on = |kind| hit.filter(|h| h.part.kind == kind).or_else(|| self.spot(kind, look));
+        let mut spot = match choice {
+            Choice::Remove => return hit,
             Choice::Part(kind) => self.spot(kind, look),
-            Choice::Remove => hit,
             Choice::WholeRoof => hit.filter(|h| h.part.kind.is_wall()),
-            // Also on a floor, to go on with a house when the boards ran out.
-            Choice::House => {
-                hit.filter(|h| h.slot.layer == Layer::Flat).or_else(|| self.spot(Kind::Floor, look))
-            }
-        }
+            Choice::House => on(Kind::Floor),
+            Choice::Tower => on(Kind::RoundFloor),
+        }?;
+        spot.part.paint = look.paint;
+        Some(spot)
     }
 
     fn roof_spot(&self, look: &Look, hit: Option<Hit>, first: f32) -> Option<([i32; 3], Part)> {
@@ -556,14 +661,31 @@ impl Parts {
     }
 
     /// Stairs stand in this cell, in one of its two halves.
-    fn has_stairs(&self, at: [i32; 3]) -> bool {
-        self.get(at, Layer::Room).is_some()
-            || (0..4).any(|turn| self.get(moved(at, turn, -1), Layer::Room).is_some_and(|p| p.turn == turn))
+    pub(crate) fn has_stairs(&self, at: [i32; 3]) -> bool {
+        let straight = |turn| {
+            let foot = self.get(moved(at, turn, -1), Layer::Room);
+            foot.is_some_and(|p| p.kind == Kind::Stairs && p.turn == turn)
+        };
+        self.get(at, Layer::Room).is_some() || (0..4).any(straight) || self.winds_through(at)
+    }
+
+    /// Winding stairs take this cell, not counting the one where they begin.
+    fn winds_through(&self, [x, y, z]: [i32; 3]) -> bool {
+        let around =
+            [-CELL, 0, CELL].into_iter().flat_map(|dx| [-CELL, 0, CELL].map(|dz| [x + dx, y, z + dz]));
+        around.filter_map(|at| Some((at, self.get(at, Layer::Room).filter(|p| p.kind == Kind::Spiral)?))).any(
+            |(at, p)| {
+                let mut open = crate::round::stairwell(Slot { at, layer: Layer::Room }, p.turn);
+                open.any(|cell| cell == [x, y + STOREY, z])
+            },
+        )
     }
 
     /// Stairs come up through this place of a floor.
-    fn is_stairwell(&self, [x, y, z]: [i32; 3]) -> bool {
-        self.has_stairs([x, y - STOREY, z])
+    pub(crate) fn is_stairwell(&self, [x, y, z]: [i32; 3]) -> bool {
+        let below = [x, y - STOREY, z];
+        // The quarter where winding stairs begin stays closed.
+        self.has_stairs(below) && self.get(below, Layer::Room).is_none_or(|p| p.kind != Kind::Spiral)
     }
 
     /// Everything that is built by pointing at `from` and pulling to where the player looks now.
@@ -581,7 +703,7 @@ impl Parts {
                 })
                 .filter(|(s, _)| !self.is_stairwell(s.at))
                 .collect(),
-            Choice::Part(kind) if kind.is_edge() && kind != Kind::Door => {
+            Choice::Part(kind) if from.slot.layer.is_edge() && kind != Kind::Door => {
                 let (dx, dz) = ((to[0] - from.point[0]).abs(), (to[2] - from.point[2]).abs());
                 // Pulling around the corner of the first cell turns the wall.
                 let round =
@@ -607,11 +729,16 @@ impl Parts {
                 };
                 cells.into_iter().map(|at| (Slot { at, layer: Layer::Top }, from.part)).collect()
             }
+            Choice::Part(kind) if matches!(kind, Kind::Cone | Kind::Crenel) || kind.is_round() => {
+                self.round_plan(false, from, look)
+            }
             Choice::Part(_) => vec![(from.slot, from.part)],
             Choice::WholeRoof => self.roof_over(from.slot),
             Choice::House => house([x0, y, z0], [x1, z1], look.eye),
+            Choice::Tower => self.round_plan(true, from, look),
             Choice::Remove => Vec::new(),
         };
+        list.iter_mut().for_each(|(_, p)| p.paint = from.part.paint);
         list.retain(|(slot, part)| self.0.get(slot) != Some(part));
         list
     }
@@ -658,15 +785,21 @@ impl Parts {
     pub fn cost(&self, list: &[(Slot, Part)]) -> i32 {
         let old = |s: &Slot| self.0.get(s).map_or(0, |p| p.kind.cost() as i32);
         list.iter().map(|(s, p)| p.kind.cost() as i32 - old(s)).sum::<i32>()
-            - self.opened(list).len() as i32 * 2
+            - self.opened(list).iter().map(old).sum::<i32>()
     }
 
     /// Floors that make room for stairs.
     fn opened(&self, list: &[(Slot, Part)]) -> Vec<Slot> {
-        let stairs = list.iter().filter(|(_, p)| p.kind == Kind::Stairs);
-        let cells = stairs.flat_map(|(s, p)| [s.at, moved(s.at, p.turn, 1)]);
-        cells
-            .map(|[x, y, z]| Slot { at: [x, y + STOREY, z], layer: Layer::Flat })
+        let above = |(s, p): &(Slot, Part)| match p.kind {
+            Kind::Stairs => {
+                [s.at, moved(s.at, p.turn, 1)].map(|[x, y, z]| [x, y + STOREY, z]).into_iter().collect()
+            }
+            Kind::Spiral => crate::round::stairwell(*s, p.turn).collect(),
+            _ => Vec::new(),
+        };
+        list.iter()
+            .flat_map(above)
+            .map(|at| Slot { at, layer: Layer::Flat })
             .filter(|s| self.0.contains_key(s))
             .collect()
     }
@@ -681,14 +814,18 @@ impl Parts {
     /// Whether a floor or roof is above the head of somebody here.
     pub fn covers(&self, [x, y, z]: [f32; 3]) -> bool {
         let above = |b: Aabb| b.overlaps([x, y + 1.5, z], [x, y + 30.0, z]);
-        self.near([x, y, z], 1.0).any(|(s, p)| boxes(s, p).into_iter().any(above))
+        self.beside([x, y, z], 1.0).any(|(s, p)| boxes(s, p).into_iter().any(above))
     }
 
     pub fn write(&self, world: i32, out: &mut String) {
         for (s, p) in &self.0 {
             let ([x, y, z], layer) = (s.at, s.layer as usize);
-            *out +=
-                &format!("part {world} {x} {y} {z} {layer} {} {} {}\n", p.kind.id(), p.turn, p.open as u8);
+            *out += &format!(
+                "part {world} {x} {y} {z} {layer} {} {} {}\n",
+                p.kind.id(),
+                p.turn,
+                p.open as u8 + 2 * p.paint
+            );
         }
     }
 
@@ -697,7 +834,12 @@ impl Parts {
         let words: [&str; 8] = line.split(' ').collect::<Vec<_>>().try_into().ok()?;
         let n = |i: usize| words[i].parse::<i32>().ok();
         let slot = Slot { at: [n(1)?, n(2)?, n(3)?], layer: *LAYERS.get(n(4)? as usize)? };
-        let part = Part { kind: Kind::from_id(words[5])?, turn: n(6)? as u8 % 4, open: n(7)? != 0 };
+        let part = Part {
+            kind: Kind::from_id(words[5])?,
+            turn: n(6)? as u8 % 4,
+            open: n(7)? % 2 == 1,
+            paint: (n(7)? / 2) as u8,
+        };
         Some((n(0)?, slot, part))
     }
 }
@@ -714,7 +856,7 @@ fn toward([x, _, z]: [f32; 3]) -> u8 {
 }
 
 /// A gable roof over a rectangle, its ridge along the longer side.
-fn roof([(x0, x1), (z0, z1)]: [(i32, i32); 2], y: i32) -> Vec<(Slot, Part)> {
+pub(crate) fn roof([(x0, x1), (z0, z1)]: [(i32, i32); 2], y: i32) -> Vec<(Slot, Part)> {
     let (nx, nz) = ((x1 - x0) / CELL, (z1 - z0) / CELL);
     let along_x = nx >= nz;
     let (length, n) = if along_x { (nx, nz) } else { (nz, nx) };
@@ -741,7 +883,7 @@ fn roof([(x0, x1), (z0, z1)]: [(i32, i32); 2], y: i32) -> Vec<(Slot, Part)> {
 }
 
 /// A simple house over the cells between two corners, the door towards the viewer.
-fn house([x0, y, z0]: [i32; 3], [x1, z1]: [i32; 2], eye: [f32; 3]) -> Vec<(Slot, Part)> {
+pub(crate) fn house([x0, y, z0]: [i32; 3], [x1, z1]: [i32; 2], eye: [f32; 3]) -> Vec<(Slot, Part)> {
     // At least two cells each way, away from the first corner.
     let span = |a: i32, b: i32| {
         let b = if a == b { a + CELL } else { b };
@@ -793,7 +935,7 @@ mod tests {
         let d: [f32; 3] = std::array::from_fn(|i| at[i] - eye[i]);
         let len = d.iter().map(|v| v * v).sum::<f32>().sqrt();
         let dir = d.map(|v| v / len);
-        Look { eye, dir, ground: (dir[1] < 0.0).then(|| -eye[1] / dir[1]) }
+        Look { eye, dir, ground: (dir[1] < 0.0).then(|| -eye[1] / dir[1]), paint: 0 }
     }
 
     const EYE: [f32; 3] = [1.0, 1.6, 6.0];
@@ -863,7 +1005,7 @@ mod tests {
         assert_eq!([Kind::Floor, Kind::Door, Kind::Roof, Kind::Ridge].map(count), [6, 1, 6, 0]);
         assert_eq!(count(Kind::Wall) + count(Kind::Window), 9);
         assert_eq!(parts.get([2, 0, 4], Layer::EdgeX).unwrap().kind, Kind::Door);
-        assert_eq!(parts.gables().len(), 4);
+        assert_eq!(parts.gables_near([3.0; 3], 9.0).len(), 4);
         // The same roof comes from the walls alone; with three cells it needs a ridge.
         let mut bare = parts.clone();
         bare.0.retain(|s, _| s.layer != Layer::Top);

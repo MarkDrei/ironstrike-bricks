@@ -2,6 +2,7 @@
 //! Ironstrike Bricks: Bevy shell around the engine-free `bricks_world` crate.
 
 mod beasts;
+mod boards;
 mod boat;
 mod building;
 mod config;

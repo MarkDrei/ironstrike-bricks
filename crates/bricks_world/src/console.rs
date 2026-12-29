@@ -28,6 +28,8 @@ pub enum Command {
     Teleport(f32, Option<f32>, f32),
     /// Go to a parallel world, same place.
     World(i32),
+    /// Go to the world with finished buildings.
+    Showcase,
     /// Speak a text.
     Voice(&'static str),
 }
@@ -63,6 +65,7 @@ fn choices(words: &[&str]) -> Vec<Choice> {
             ("new", "neues Spiel, auch mit Seed: /new 42 (ersetzt den Spielstand)"),
             ("teleport", "zu einem Ort: X Z oder X Y Z"),
             ("world", "in eine andere Welt, 0 = Heimat"),
+            ("bauten", "Ausstellung fertiger Häuser und Türme, zurück mit /respawn"),
             ("voice", "Sprachaufnahme abspielen"),
         ],
         ["spawn"] => &[
@@ -171,6 +174,7 @@ pub fn parse(line: &str) -> Result<Command, String> {
             Err(_) => Err(format!("{seed}: ganze Zahl ab 0 erwartet")),
         },
         ["respawn"] => Ok(Command::Respawn),
+        ["bauten"] => Ok(Command::Showcase),
         ["teleport", x, z] => Ok(Command::Teleport(place(x)?, None, place(z)?)),
         ["teleport", x, y, z] => {
             Ok(Command::Teleport(place(x)?, Some(place(y)?.clamp(-60.0, 200.0)), place(z)?))
@@ -237,7 +241,7 @@ mod tests {
     fn options_follow_the_typing() {
         assert_eq!(
             words("/"),
-            ["help", "spawn", "set", "give", "respawn", "new", "teleport", "world", "voice"]
+            ["help", "spawn", "set", "give", "respawn", "new", "teleport", "world", "bauten", "voice"]
         );
         assert_eq!(words("/s"), ["spawn", "set"]);
         assert_eq!(words("/spawn "), ["boat", "fire", "toad", "crawler", "crab", "shade", "golem"]);

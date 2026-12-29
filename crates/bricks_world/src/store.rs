@@ -3,6 +3,7 @@ use std::collections::{BTreeMap, HashMap, VecDeque};
 use crate::generate::{BEDROCK_Y, MAX_LAYER, MIN_LAYER};
 use crate::parts::{NOTHING, Parts};
 use crate::save::Edits;
+use crate::showcase::SHOWCASE;
 use crate::{Block, CHUNK_SIZE, Chunk, ChunkPos, Generator};
 
 /// Changed blocks of one chunk: local index (see [`Chunk`]) to block.
@@ -42,11 +43,16 @@ impl World {
         self.generator = Generator::new(self.generator.seed, world);
         self.chunks.clear();
         self.columns.clear();
+        if world == SHOWCASE && !self.buildings.contains_key(&world) {
+            let (parts, blocks) = crate::showcase::build();
+            self.buildings.insert(world, parts);
+            self.furnish(world, blocks);
+        }
     }
 
-    /// Put a building into the home world, as if somebody had built it.
-    pub fn furnish(&mut self, blocks: impl IntoIterator<Item = ([i32; 3], Block)>) {
-        let edits = self.edits.entry(0).or_default();
+    /// Put blocks into a world, as if somebody had built there.
+    pub fn furnish(&mut self, world: i32, blocks: impl IntoIterator<Item = ([i32; 3], Block)>) {
+        let edits = self.edits.entry(world).or_default();
         for ([x, y, z], block) in blocks {
             let (pos, [lx, ly, lz]) = Self::split(x, y, z);
             edits.entry(pos).or_default().insert(Chunk::index(lx, ly, lz) as u16, block);
