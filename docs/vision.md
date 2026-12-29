@@ -109,6 +109,7 @@ noch nicht entschieden.
 | Überleben | Hunger, Beeren, Unbehagen (nur Anzeige), Bett | Wirkung des Unbehagens, warme Kleidung, mehr Essen |
 | Speichern | automatisch, je Seed ein Spielstand | Neue Welt im Menü (bisher Befehl `/new`) |
 | Biome | Steppe, Wald, Berge, Schneeland, Sandmeer; in fernen Welten Eisfeld und Aschenland | Inhalt, Hürden |
+| Tiere | zwölf freundliche Arten je nach Biom, grasen, streifen umher, scheue laufen weg | Laute, Zutrauen, Nutzen |
 | Bewohner | nichts | Raumerkennung, Figuren, Wünsche |
 | Welt | endlos | |
 | Wasser und Flüsse | Flussnetz, Seen, Schwimmen, Strömung fürs Boot | |

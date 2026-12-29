@@ -24,8 +24,9 @@ struct Skin {
     @location(6) state: vec2<f32>,
     @location(7) @interpolate(flat) instance: u32,
     @location(8) facing: vec3<f32>,
-    // How much skin, cloth, hair and wood; the rest is hide, bark, shell or stone.
+    // How much skin, cloth, hair and wood; the rest is hide, bark, shell or stone (and fur).
     @location(9) kind: vec4<f32>,
+    @location(10) fur: f32,
 }
 
 @vertex
@@ -45,6 +46,7 @@ fn vertex(in: Vertex) -> Skin {
     out.instance = in.instance_index;
     out.facing = v.normal;
     out.kind = vec4<f32>(vec4(1u, 2u, 3u, 4u) == vec4(v.joint_indices.z));
+    out.fur = f32(v.joint_indices.z == 5u);
     return out;
 }
 
@@ -105,7 +107,7 @@ fn weave(p: vec3<f32>, facing: vec3<f32>, pixel: vec3<f32>) -> vec4<f32> {
 fn relief(in: Skin, pixel: vec3<f32>, tint: ptr<function, f32>) -> vec4<f32> {
     let p = in.body;
     var sum = vec4(0.0);
-    let hide = 1.0 - dot(in.kind, vec4(1.0));
+    let hide = 1.0 - dot(in.kind, vec4(1.0)) - in.fur;
     if hide > 0.01 {
         let a = waves(p, vec3(28.0), pixel);
         let b = waves(p, vec3(61.0), pixel);
@@ -138,6 +140,17 @@ fn relief(in: Skin, pixel: vec3<f32>, tint: ptr<function, f32>) -> vec4<f32> {
         let b = waves(p, vec3(420.0, 14.0, 420.0), pixel);
         sum += in.kind.w * (0.0035 * a + 0.001 * b);
         *tint += in.kind.w * (0.6 * a.w + 0.4 * b.w);
+    }
+    if in.fur > 0.01 {
+        // Hairs lie towards the tail, in tufts, and hang down a little.
+        let q = vec3(p.x, p.y + 0.35 * p.z, p.z);
+        let a = waves(q, vec3(75.0, 75.0, 24.0), pixel);
+        let b = waves(q, vec3(230.0, 230.0, 42.0), pixel);
+        let c = waves(q, vec3(600.0, 600.0, 90.0), pixel);
+        var hairs = 0.0035 * a + 0.0016 * b + 0.0006 * c;
+        hairs.z += 0.35 * hairs.y;
+        sum += in.fur * hairs;
+        *tint += in.fur * (0.25 * a.w + 0.4 * b.w + 0.35 * c.w);
     }
     return sum;
 }
@@ -187,6 +200,8 @@ fn fragment(in: Skin, @builtin(front_facing) is_front: bool) -> FragmentOutput {
     pbr.specular_occlusion = open;
     // A little light on the outline separates dark bodies from the night.
     let rim = pow(saturate(1.0 - abs(dot(pbr.N, pbr.V))), 3.0) * open;
+    // Light shines through the tips of the hairs.
+    pbr.material.base_color = vec4(min(skin * (1.0 + 0.9 * in.fur * rim), vec3(0.95)), 1.0);
     let edge = smoothstep(gone * 1.05 + 0.1, gone * 1.05, burn) * step(0.001, gone);
     let glow = in.color.rgb * light * (1.0 + 5.0 * flash) + vec3(0.06, 0.06, 0.1) * rim + vec3(3.0, 1.5, 0.5) * edge;
     pbr.material.emissive = vec4(glow, pbr.material.emissive.a);

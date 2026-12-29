@@ -7,6 +7,7 @@ mod boat;
 mod building;
 mod config;
 mod console;
+mod critters;
 mod ferryman;
 mod fire;
 mod gfx;
@@ -86,7 +87,7 @@ fn game(settings: Settings, engine: impl PluginGroup) -> App {
             inventory::InventoryPlugin,
             hand::HandPlugin,
             needs::NeedsPlugin,
-            beasts::BeastsPlugin,
+            (beasts::BeastsPlugin, critters::CrittersPlugin),
             quests::QuestsPlugin,
             guide::GuidePlugin,
             sound::SoundPlugin,

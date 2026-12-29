@@ -128,6 +128,7 @@ features and keep its status table current; brainstorm open points with the user
 - Negative worlds: gloomy light (`sky.rs`), biomes Gloomwood and Mire, creatures (`bricks_world::creatures`, game side
   `beasts.rs`): toad in the mire, root crawler in the woods, skull crab near water, shade at night and afraid of fire
   light, golem from world -2. From world -3 stronger versions full of light (`STRONG_WORLD`). Worlds >= 0 stay peaceful.
+- In world -1 all of them come only at night and are gone in the morning (user decision 2026-12-29, `creatures::awake`).
 - Calm for working (user wish 2026-12-29): `Habitat` settles every 24 m square once a day, never within 25 m of the
   player (all notice the player only within 7-11 m); where one was beaten it stays quiet for a day.
 - Models: distance functions in `crates/bricks_world/examples/creatures` (no slimes and nothing low-poly: user wish), made with
@@ -143,6 +144,16 @@ features and keep its status table current; brainstorm open points with the user
   At 0 life the player wakes at the start in world 0 and keeps everything (user decision). Creatures ignore flyers.
 - Access is open for now via `/world -1` and the boat; `/spawn toad|crawler|crab|shade|golem` for testing (strong ones in world -3 and below).
 - Story texts and voice scripts: `docs/story.md` (draft); the TextToSpeech session makes the recordings.
+
+## Animals
+- User wish 2026-12-29: friendly, cute animals in all worlds, mostly >= 0 (few below). Twelve kinds, behaviour in
+  `bricks_world::animals` (`group`: who lives where), game side `critters.rs`; nobody can hit them, monsters ignore them.
+- They graze and stroll about their place, look at the player from 7 m, and shy ones run: the faster the player, the
+  sooner (never from someone who stands still); a herd runs together. Hedgehog and penguin trust everyone. Water is ground
+  for `Species::swims`, the others never enter it. At most 14 at once, settled with the same `Habitat` as the creatures.
+- Models: `examples/creatures/animals.rs` (surface kind FUR), all with the same twelve bones, so `joints_of` moves them all;
+  each also has a coarse form (`*_far.bin`, a ninth of the triangles) from 12 m, large ones from 20 m (`COARSE`).
+  `/spawn stag|doe|fawn|reindeer|hare|snow_hare|fox|fennec|hedgehog|squirrel|duck|penguin`.
 
 ## Story
 - `bricks_world::story`: letters in bottles (texts are read from `docs/story.md`), each teaches recipes and sets a task
