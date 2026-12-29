@@ -168,7 +168,6 @@ features and keep its status table current; brainstorm open points with the user
 - `gfx.rs`, menu button or G: resolution, shadows, anti-aliasing, bloom, view distance, textures. Level 0 of every row is the
   best, the default, and never reduced for weak devices (user decision 2026-12-28). Test mode ignores the
   saved choice, so screenshots and videos always show full graphics; `gfx=221120` overrides, `menu` opens it.
-- Pixel 7 at full graphics near the fires: ~15 FPS (user, 2026-12-28).
 - Overlay look (user wish 2026-12-28: modern, cool): everything uses `style.rs` (fonts, colours, `panel`, `pill`,
   `corner` buttons). Symbols, touch controls, parchment and wax seal are drawn by `style.wesl` (`Icon`); no text on
   touch buttons. Alpha blends in linear space: light fields need tiny alphas. Fonts in `crates/bricks_game/fonts` (OFL):
@@ -176,10 +175,14 @@ features and keep its status table current; brainstorm open points with the user
 - The choice is kept in localStorage (web) or `gfx.txt` next to the exe (Windows).
 
 ## Performance (user wish 2026-12-29: much weaker devices, without giving up any quality)
+- Reasons, numbers, what did not help and open ends: `docs/performance.md`. Read it before larger work on graphics.
+- Pixel 7 with all effects at 75 % resolution: ~30 FPS near the castle, 16 in front of it with a fire in view (user,
+  2026-12-29; content with it). New features must not lose this again: run `bench` before and after anything that adds
+  models, lights or passes.
+- Lights with shadows are the most expensive thing to add, then many copies of a finely built model. Count before optimising.
 - `capture.cjs bench <web> --query ...` counts draws and corners per render pass and the processor time per frame. The
   counts are exact; the software renderer's time only shows the direction. Compare old and new pictures after every change.
 - Before / after (seed 731, start, day): 9.96 -> 1.39 million corners, 882 -> 320 draws; at night by the fires 11.3 -> 1.64.
-  Real speed is only known from the user's devices.
 - `shadows.rs`: shadow maps stay valid for some frames and are drawn in turns; maps of the sun surround the camera, so
   turning the head costs nothing. A light that casts shadows may only move when `Turns::is_due`. The ground casts its shadow with a
   merged mesh on a layer of its own (`ONLY_SHADOW`), so lights with shadows need `casts_all()`.
