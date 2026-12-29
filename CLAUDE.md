@@ -158,9 +158,13 @@ features and keep its status table current; brainstorm open points with the user
 ## Story
 - `bricks_world::story`: letters in bottles (texts are read from `docs/story.md`), each teaches recipes and sets a task
   (`Deed`); recipes in no letter are known from the start. The writer's half-ruined house stands south of the start; it is
-  put into the edits of a new game (`World::furnish`). `quests.rs`: bottle, letter, list of tasks (J). The writer is
+  put into the edits of a new game (`World::furnish`). `quests.rs`: bottle, letter, log book (J, book button). The writer is
   Fiete Kiesel (user decision).
-- `guide.rs` shows the way without disturbing (user wish): compass, pillar of light at the place, a swarm of lights that
+- Quests are unobtrusive offers (user decision 2026-12-29, open world): nothing is on the screen unless the player makes a
+  quest active in the log book (`Story::active`, at most one); only the very first starts active. New ones only give a short line
+  and a dot on the button. `Story::quests` lists open and done ones. Quests besides the story go into `story::SIDES` (append
+  only, never needed to go on, optional reward); the list is still empty. The book is drawn in `style.wesl` (`book`).
+- `guide.rs` shows the way to the active quest without disturbing (user wish): mark with the distance, pillar of light at the place, a swarm of lights that
   flies ahead every 8 s, but not while the player already walks there. Option "Wegweiser" turns it down.
 - Ferryman (`ferryman.rs`, `story::TALKS`): from dusk to dawn, near the place of the house, in every world but the
   showcase, once the player has rowed after letter 5; the quest leads to him at home. Friendly and colourful with warm
@@ -236,7 +240,7 @@ features and keep its status table current; brainstorm open points with the user
 - Item pictures are painted at start in `icons.rs`.
 
 ## Testability
-- `capture.cjs shot --do 'give wood 9;KeyI;tap 450 300'` runs commands, keys, taps before the picture;
+- `capture.cjs shot --do 'give wood 9;KeyI;wait 2;tap 450 300;tap close'` runs commands, keys, taps (place or button name) first;
   `e2e <web> --only e2eVoice` plays single parts. `window.__bricksUi` has the positions of named buttons.
 - Drawing without a GPU takes most of the time, so test pages start with the 3D view off (`window.__bricksBlind`).
   Pictures fast-forward without drawing and draw only the end; every e2e part draws a few frames at its end and

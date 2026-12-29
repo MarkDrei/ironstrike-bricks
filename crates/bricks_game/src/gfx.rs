@@ -22,7 +22,7 @@ const ROWS: [(&str, &[&str]); 9] = [
     ("Texturen", &["an", "aus"]),
     ("Musik", &["an", "leise", "aus"]),
     ("Klang", &["an", "leise", "aus"]),
-    ("Wegweiser", &["Licht und Kompass", "nur Kompass", "aus"]),
+    ("Wegweiser", &["Licht und Richtung", "nur Richtung", "aus"]),
 ];
 const SCALES: [f32; 3] = [1.0, 0.75, 0.5];
 

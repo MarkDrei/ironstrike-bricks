@@ -27,6 +27,35 @@ pub struct Letter {
     goal: fn(Deed) -> bool,
 }
 
+impl Letter {
+    /// The title without the day it was written.
+    pub fn name(&self) -> &'static str {
+        self.title.rsplit(": ").next().unwrap_or(self.title)
+    }
+}
+
+/// Something that may be done besides the story, for a small reward. Never needed to go on.
+pub struct Side {
+    pub title: &'static str,
+    pub text: &'static str,
+    /// Offered after this many letters.
+    from: usize,
+    goal: fn(Deed) -> bool,
+    pub reward: Option<(Item, u32)>,
+}
+
+/// Only append: saved games know them by their number.
+#[cfg(not(test))]
+pub const SIDES: &[Side] = &[];
+#[cfg(test)]
+pub const SIDES: &[Side] = &[Side {
+    title: "Ein Licht mehr",
+    text: "Stell noch eine Fackel auf.",
+    from: 1,
+    goal: |d| d == Deed::Built(Block::Torch),
+    reward: Some((Item::Block(Block::Planks), 3)),
+}];
+
 const fn tool(t: Tool, m: Material) -> Item {
     Item::Tool(t, m)
 }
@@ -96,7 +125,7 @@ pub fn text(id: &str) -> String {
 }
 
 /// How far the player is in the story.
-#[derive(Clone, Copy, Debug, Default, PartialEq)]
+#[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Story {
     /// Letters found so far.
     pub found: usize,
@@ -106,6 +135,16 @@ pub struct Story {
     pub visited: bool,
     /// How often the ferryman spoke.
     pub talks: u32,
+    /// One bit per entry of `SIDES` that was done.
+    pub sides: u32,
+    /// The quest the player is shown the way to. Only the very first starts active.
+    pub active: Option<Goal>,
+}
+
+impl Default for Story {
+    fn default() -> Self {
+        Self { found: 0, done: 0, visited: false, talks: 0, sides: 0, active: Some(Goal::Bottle) }
+    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -114,16 +153,51 @@ pub enum Goal {
     Ferryman,
     House,
     /// The task of a letter.
-    Task,
+    Task(usize),
+    /// Number in `SIDES`.
+    Side(usize),
 }
 
-/// Something to do, with the place where it is, if there is one.
+impl Goal {
+    pub fn id(self) -> String {
+        match self {
+            Self::Bottle => "bottle".into(),
+            Self::Ferryman => "ferryman".into(),
+            Self::House => "house".into(),
+            Self::Task(n) => format!("task{n}"),
+            Self::Side(n) => format!("side{n}"),
+        }
+    }
+
+    pub fn from_id(id: &str) -> Option<Self> {
+        let number = |key| id.strip_prefix(key).and_then(|n| n.parse().ok());
+        match id {
+            "bottle" => Some(Self::Bottle),
+            "ferryman" => Some(Self::Ferryman),
+            "house" => Some(Self::House),
+            _ => number("task").map(Self::Task).or(number("side").map(Self::Side)),
+        }
+    }
+}
+
+/// An entry of the log book, with the place where it is, if there is one.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Quest {
     pub goal: Goal,
     pub title: String,
+    pub text: String,
     /// x and z in the home world.
     pub place: Option<[f32; 2]>,
+    pub done: bool,
+    /// Number of the letter it belongs to.
+    pub letter: Option<usize>,
+}
+
+impl Quest {
+    /// Not part of the story.
+    pub fn is_side(&self) -> bool {
+        matches!(self.goal, Goal::Side(_))
+    }
 }
 
 impl Story {
@@ -141,6 +215,18 @@ impl Story {
         open && !self.task_open()
     }
 
+    /// The same for the quests besides the story: those that this finished.
+    pub fn side_deed(&mut self, deed: Deed) -> Vec<&'static Side> {
+        let mut finished = Vec::new();
+        for (i, side) in SIDES.iter().enumerate() {
+            if self.found >= side.from && self.sides & 1 << i == 0 && (side.goal)(deed) {
+                self.sides |= 1 << i;
+                finished.push(side);
+            }
+        }
+        finished
+    }
+
     /// The task of the last letter found is still to be done.
     fn task_open(&self) -> bool {
         self.found > 0 && self.done & 1 << (self.found - 1) == 0
@@ -156,34 +242,42 @@ impl Story {
         LETTERS.iter().position(|l| l.teaches.contains(&recipe.result)).is_none_or(|i| i < self.found)
     }
 
-    /// What there is to do now, the most important first.
+    /// The log book: everything that is known by now, done or not.
     pub fn quests(&self, generator: &Generator) -> Vec<Quest> {
         let mut all = Vec::new();
+        let mut add = |goal, title: &str, text: String, place, done, letter| {
+            all.push(Quest { goal, title: title.into(), text, place, done, letter });
+        };
+        for (i, letter) in LETTERS.iter().enumerate().take(self.found) {
+            let done = self.done & 1 << i != 0;
+            add(Goal::Task(i), letter.name(), format!("{}.", letter.task), None, done, Some(i));
+        }
         if let Some(n) = self.bottle() {
-            let title =
-                if n == 0 { "Sieh nach, was da am Ufer glitzert" } else { "Finde die nächste Flaschenpost" };
-            let place = Some(bottle_place(generator, n));
-            all.push(Quest { goal: Goal::Bottle, title: title.into(), place });
-        }
-        if self.ferryman() && (self.talks as usize) < TALKS.len() {
-            let title = if self.talks == 0 {
-                "Triff in der Dämmerung den Fährmann"
+            let (title, text) = if n == 0 {
+                ("Etwas glitzert", "Am Ufer glitzert etwas im Wasser. Sieh nach, was da treibt.")
             } else {
-                "Hör dem Fährmann weiter zu"
+                ("Die nächste Flaschenpost", "Weiter flussabwärts glitzert wieder etwas am Ufer.")
             };
-            let place = Some(ferryman_place(generator));
-            all.push(Quest { goal: Goal::Ferryman, title: title.into(), place });
+            let place = Some(bottle_place(generator, n));
+            add(Goal::Bottle, title, text.into(), place, false, None);
         }
-        if self.task_open() {
-            all.push(Quest { goal: Goal::Task, title: LETTERS[self.found - 1].task.into(), place: None });
-        }
-        if self.found >= 4 && !self.visited {
+        if self.found >= 4 {
             let [x, _, z] = house_place(generator);
-            all.push(Quest {
-                goal: Goal::House,
-                title: "Besuche das Haus flussabwärts".into(),
-                place: Some([x as f32 + 3.5, z as f32 + 3.0]),
-            });
+            let text = "Fiete schreibt von einem Haus, dessen Dach er zweimal gebaut hat. Das Bett soll noch stehen.";
+            let place = Some([x as f32 + 3.5, z as f32 + 3.0]);
+            add(Goal::House, "Das Haus flussabwärts", text.into(), place, self.visited, Some(3));
+        }
+        if self.ferryman() {
+            let text = if self.talks == 0 {
+                "In der Dämmerung wartet jemand auf dem Fluss, nahe bei Fietes Haus."
+            } else {
+                "Er kennt Fiete. Hör ihm weiter zu, von der Dämmerung bis zum Morgen."
+            };
+            let done = self.talks as usize >= TALKS.len();
+            add(Goal::Ferryman, "Der Fährmann", text.into(), Some(ferryman_place(generator)), done, None);
+        }
+        for (i, side) in SIDES.iter().enumerate().filter(|(_, s)| self.found >= s.from) {
+            add(Goal::Side(i), side.title, side.text.into(), None, self.sides & 1 << i != 0, None);
         }
         all
     }
@@ -292,7 +386,9 @@ mod tests {
         let g = Generator::new(1234, 0);
         let mut s = Story::default();
         let known = |s: &Story| RECIPES.iter().filter(|r| s.knows(r)).count();
-        assert_eq!((s.bottle(), known(&s)), (Some(0), 3));
+        let open =
+            |s: &Story| s.quests(&g).into_iter().filter(|q| !q.done && !q.is_side()).collect::<Vec<_>>();
+        assert_eq!((s.bottle(), known(&s), s.active), (Some(0), 3, Some(Goal::Bottle)));
         // Done too early still counts.
         assert!(!s.deed(Deed::Built(Block::Torch)));
         let deeds = [
@@ -306,22 +402,46 @@ mod tests {
         for (i, deed) in deeds.into_iter().enumerate() {
             // The ferryman comes after rowing, next to the last bottle.
             assert_eq!(s.ferryman(), i == 5);
-            assert_eq!(s.quests(&g).iter().any(|q| q.goal == Goal::Ferryman), i == 5);
+            assert_eq!(open(&s).iter().any(|q| q.goal == Goal::Ferryman), i == 5);
             if i == 5 {
                 s.talks = 4;
             }
             assert_eq!(s.bottle(), Some(i));
-            assert!(s.quests(&g)[0].place.is_some());
+            assert!(open(&s)[0].place.is_some());
             s.found += 1;
             if i != 2 {
                 assert_eq!(s.bottle(), None);
-                assert_eq!(s.quests(&g)[0].title, LETTERS[i].task);
+                assert_eq!(open(&s)[0].goal, Goal::Task(i));
                 assert!(s.deed(deed) && !s.deed(deed));
             }
         }
         assert_eq!((s.bottle(), known(&s)), (None, RECIPES.len()));
         s.visited = true;
-        assert!(s.quests(&g).is_empty());
+        assert!(open(&s).is_empty());
+        // Everything stays in the log book: six tasks, the house, the ferryman.
+        assert_eq!(s.quests(&g).iter().filter(|q| q.done && !q.is_side()).count(), 8);
+    }
+
+    #[test]
+    fn side_quests_wait_and_are_done_once() {
+        let g = Generator::new(1234, 0);
+        let mut s = Story::default();
+        let side = |s: &Story| s.quests(&g).into_iter().find(Quest::is_side).map(|q| q.done);
+        let torch = Deed::Built(Block::Torch);
+        assert!(s.side_deed(torch).is_empty() && side(&s).is_none(), "not offered yet");
+        s.found = 1;
+        assert_eq!(side(&s), Some(false));
+        assert_eq!(s.side_deed(torch)[0].reward, Some((Item::Block(Block::Planks), 3)));
+        assert!(s.side_deed(torch).is_empty() && side(&s) == Some(true));
+        assert!(!s.deed(torch), "the story does not care");
+    }
+
+    #[test]
+    fn goals_are_saved_by_name() {
+        for goal in [Goal::Bottle, Goal::Ferryman, Goal::House, Goal::Task(3), Goal::Side(12)] {
+            assert_eq!(Goal::from_id(&goal.id()), Some(goal));
+        }
+        assert_eq!(Goal::from_id("-"), None);
     }
 
     #[test]

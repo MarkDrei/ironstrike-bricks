@@ -118,6 +118,12 @@ fn symbol(kind: i32, p: vec2<f32>) -> f32 {
         }
         // Moon.
         case 14 { return max(length(p) - 0.52, 0.44 - length(p - vec2(0.26, -0.18))); }
+        // Open book.
+        case 16 {
+            let page = abs(slab(m - vec2(0.27, 0.02 + 0.1 * m.x), vec2(0.27, 0.36), 0.05)) - 0.045;
+            let lines = seg(m, vec2(0.17, -0.1), vec2(0.38, -0.08)) - 0.035;
+            return min(page, min(lines, seg(m, vec2(0.17, 0.12), vec2(0.38, 0.14)) - 0.035));
+        }
         // Tick.
         default { return min(seg(p, vec2(-0.3, 0.02), vec2(-0.08, 0.25)), seg(p, vec2(-0.08, 0.25), vec2(0.34, -0.24))) - 0.07; }
     }
@@ -259,10 +265,76 @@ fn parchment(uv: vec2<f32>, size: vec2<f32>) -> vec4<f32> {
     return out;
 }
 
+// Height of old parchment: cockled in large waves, with soft wrinkles and pores.
+fn hide(p: vec2<f32>) -> f32 {
+    let bent = p + 14.0 * vec2(clouds(p * 0.02), clouds(p * 0.02 + 40.0));
+    let wrinkles = abs(noise(bent * vec2(0.035, 0.06)) - 0.5) * 2.6 + abs(noise(bent * vec2(0.11, 0.08) + 9.0) - 0.5) * 1.1;
+    return clouds(p * 0.012) * 6.0 + wrinkles + noise(p * 0.45) * 0.3 + noise(p * 1.1) * 0.16;
+}
+
+// The log book: two pages of parchment on a leather cover.
+fn book(uv: vec2<f32>, size: vec2<f32>) -> vec4<f32> {
+    let k = size.x / 820.0;
+    let s = size / k;
+    let p = uv * s;
+    let middle = s * 0.5;
+    // Shadow and leather.
+    var out = over(vec4(0.0), vec3(0.0), 0.55 * smoothstep(14.0, -6.0, slab(p - middle, middle - 12.0, 14.0)));
+    let cover = slab(p - middle, middle - 8.0, 10.0);
+    var leather = vec3(0.30, 0.16, 0.085) * (0.75 + 0.5 * clouds(p * 0.09));
+    leather *= 1.0 + 0.35 * smoothstep(-5.0, -2.0, cover);
+    out = over(out, linear(leather), smoothstep(0.7, -0.7, cover));
+
+    // Worn edges, different on every side, with a few nicks.
+    let rim = min(p, s - p);
+    let along = select(vec2(p.x * 0.05, select(3.0, 11.0, p.y < middle.y)), vec2(p.y * 0.05, select(23.0, 17.0, p.x < middle.x)), rim.x < rim.y);
+    let ragged = 15.0 + 3.5 * clouds(along) + 1.6 * noise(along * 9.0) + 9.0 * pow(noise(along * 1.3 + 5.0), 7.0);
+    let depth = min(rim.x, rim.y) - ragged;
+    // The sheets below look out at the sides.
+    let sheets = rim.x - 10.5;
+    let edges = vec3(0.72, 0.6, 0.41) * (0.72 + 0.28 * sin(p.x * 3.6));
+    out = over(out, linear(edges), smoothstep(-0.5, 0.5, min(sheets, rim.y - 15.0)));
+
+    let relief = hide(p) - hide(p + vec2(1.6, 1.6));
+    let spots = clouds(p * 0.012 + 4.0);
+    var c = mix(vec3(0.91, 0.81, 0.61), vec3(0.77, 0.61, 0.38), smoothstep(0.28, 0.78, spots));
+    c *= 1.0 + clamp(relief * 0.17, -0.16, 0.14);
+    // Blotches where the skin was thicker.
+    c *= 0.94 + 0.12 * smoothstep(0.35, 0.65, clouds(p * 0.035 + 12.0));
+    c *= 0.98 + 0.04 * hash(floor(p * 1.4));
+    // Fine veins of the skin and dark specks.
+    let vein = abs(clouds(p * vec2(0.02, 0.028) + 31.0) - 0.5);
+    c *= 1.0 - 0.09 * smoothstep(0.018, 0.0, vein);
+    c *= 1.0 - 0.3 * smoothstep(0.93, 0.98, noise(p * 0.33 + 50.0));
+    // The ring of a cup, and damp in one corner.
+    let ring = length(p - vec2(s.x * 0.9, s.y * 0.66)) - 31.0 - 2.0 * noise(p * 0.08);
+    c *= 1.0 - 0.13 * exp(-ring * ring * 0.16) * noise(p * 0.05 + 2.0) * 1.5;
+    let damp = length((p - vec2(s.x * 0.04, s.y * 0.95)) * vec2(1.0, 1.3)) - 95.0 - 40.0 * clouds(p * 0.025);
+    c *= 1.0 - 0.07 * smoothstep(3.0, -3.0, damp) - 0.12 * exp(-damp * damp * 0.05);
+    let worn = exp(-max(depth, 0.0) / (8.0 + 20.0 * noise(p * 0.03)));
+    c = mix(c, vec3(0.36, 0.21, 0.1), 0.75 * worn);
+    // Both pages bend down into the fold.
+    let fold = abs(p.x - middle.x);
+    c *= 1.0 - 0.62 * exp(-fold / 13.0) - 0.16 * exp(-fold / 46.0) + 0.07 * exp(-(fold - 70.0) * (fold - 70.0) / 900.0);
+    out = over(out, linear(max(c, vec3(0.0))), smoothstep(-0.7, 0.7, depth));
+
+    if look.state == 1.0 {
+        // A ribbon hangs over the right page.
+        let q = p - vec2(s.x - 74.0, 0.0);
+        let end = 74.0 - 11.0 * (1.0 - abs(q.x) / 12.0);
+        let ribbon = max(max(abs(q.x) - 12.0, 5.0 - q.y), q.y - end);
+        out = over(out, vec3(0.03, 0.01, 0.0), 0.35 * smoothstep(5.0, -2.0, max(ribbon, abs(q.x - 2.0) - 12.0)));
+        let weave = 0.86 + 0.1 * sin(q.x * 2.6) + 0.12 * noise(q * vec2(0.3, 0.12)) - 0.25 * exp(-pow((q.y - 16.0) * 0.2, 2.0));
+        out = over(out, linear(vec3(0.66, 0.13, 0.09) * weave), smoothstep(0.6, -0.6, ribbon));
+    }
+    return out;
+}
+
 @fragment
 fn fragment(in: UiVertexOutput) -> @location(0) vec4<f32> {
     let kind = i32(look.kind);
     if kind == 30 { return parchment(in.uv, in.size); }
+    if kind == 32 { return book(in.uv, in.size); }
     let p = (in.uv - 0.5) * in.size;
     let r = min(in.size.x, in.size.y) * 0.5;
     if kind == 20 { return stick(p, r); }

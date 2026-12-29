@@ -40,10 +40,13 @@ pub enum Icon {
     Heart = 12,
     Berry = 13,
     Moon = 14,
+    Log = 16,
     Stick = 20,
     Knob = 21,
     Parchment = 30,
     Wax = 31,
+    /// The open log book; "pressed" with the ribbon of the active quest.
+    Book = 32,
 }
 
 #[derive(Asset, AsBindGroup, TypePath, Clone, PartialEq)]
@@ -151,7 +154,9 @@ impl Plugin for StylePlugin {
             drawings.insert((icon, pressed), all.add(Drawing { look }));
         };
         use Icon::*;
-        for icon in [Up, Down, Fly, Walk, Boat, Leave, WorldDown, WorldUp, Bag, Console, Pause, Options] {
+        for icon in
+            [Up, Down, Fly, Walk, Boat, Leave, WorldDown, WorldUp, Bag, Console, Pause, Options, Log, Book]
+        {
             draw(icon, false, 0.0, ACCENT);
             draw(icon, true, 1.0, ACCENT);
         }

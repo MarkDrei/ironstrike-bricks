@@ -10,6 +10,7 @@ use crate::residents::{PEOPLE, Resident};
 use crate::showcase::SHOWCASE;
 use crate::skills::SKILLS;
 use crate::store::ChunkEdits;
+use crate::story::Goal;
 use crate::{Block, ChunkPos, Inventory, Item, Needs, Parts, Skills, Story};
 
 /// Changes per parallel world and chunk.
@@ -66,6 +67,8 @@ impl Save {
         if let Some(s) = &self.story {
             let _ = writeln!(out, "story {} {} {}", s.found, s.done, s.visited as u32);
             let _ = writeln!(out, "talks {}", s.talks);
+            let _ = writeln!(out, "sides {}", s.sides);
+            let _ = writeln!(out, "active {}", s.active.map_or("-".into(), |g| g.id()));
         }
         for (i, slot) in self.inventory.slots.iter().enumerate() {
             if let Some((item, n)) = slot {
@@ -118,9 +121,12 @@ impl Save {
                 "story" => {
                     let [found, done, visited] = numbers::<u32, 3>(rest)?;
                     let found = (found as usize).min(crate::story::LETTERS.len());
-                    save.story = Some(Story { found, done, visited: visited != 0, talks: 0 });
+                    save.story =
+                        Some(Story { found, done, visited: visited != 0, active: None, ..Story::default() });
                 }
                 "talks" => save.story.get_or_insert_default().talks = rest.parse().ok()?,
+                "sides" => save.story.get_or_insert_default().sides = rest.parse().ok()?,
+                "active" => save.story.get_or_insert_default().active = Goal::from_id(rest),
                 "item" => {
                     let [slot, id, n] = rest.split(' ').collect::<Vec<_>>().try_into().ok()?;
                     let slot = save.inventory.slots.get_mut(slot.parse::<usize>().ok()?)?;
@@ -188,7 +194,14 @@ mod tests {
             needs: Needs { life: 80.0, food: 42.5, unease: 7.0, ..Needs::default() },
             skills: Skills([1.5, 0.0, 77.25, 1e4, 0.0, 3.0, 0.5]),
             seed: u64::MAX - 5,
-            story: Some(Story { found: 3, done: 5, visited: true, talks: 2 }),
+            story: Some(Story {
+                found: 3,
+                done: 5,
+                visited: true,
+                talks: 2,
+                sides: 1,
+                active: Some(Goal::House),
+            }),
             world: -2,
             player: Some([1.5, -0.25, 100_000.1, 0.6, -0.15]),
             hours: Some(13.37),
