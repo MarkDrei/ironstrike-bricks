@@ -167,8 +167,9 @@ fn tell(
         for side in tale.story.side_deed(deed) {
             news.push(format!("Geschafft: {}.", side.title));
             if let Some((item, n)) = side.reward {
-                bag.items.add(item, n);
-                news.push(format!("Dafür gibt es {n} x {}.", item.name()));
+                let fits = bag.items.add(item, n) == 0;
+                let words = if fits { "Dafür gibt es" } else { "Deine Tasche ist voll für" };
+                news.push(format!("{words} {n} x {}.", item.name()));
             }
         }
     }

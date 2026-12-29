@@ -501,7 +501,7 @@ fn letters_are_found_read_and_teach() {
         g.tip(KeyCode::KeyE);
         n
     };
-    assert_eq!(known(&mut g), 3, "only planks, sticks and the hammer");
+    assert_eq!(known(&mut g), 2, "only planks and sticks");
     let [x, z] = g.get::<Tale>().quest().and_then(|q| q.place).expect("the bottle at the bank");
     g.command(&format!("teleport {x} {z}"));
     g.steps(3);
@@ -510,7 +510,7 @@ fn letters_are_found_read_and_teach() {
     g.press("close");
     g.steps(1);
     assert!(!g.get::<Tale>().open() && g.get::<Voice>().0 == Some(None), "silent when closed");
-    assert_eq!(known(&mut g), 4, "and the workbench");
+    assert_eq!(known(&mut g), 3, "and the workbench");
     g.command("respawn");
     g.command("give workbench 1");
     g.steps(5);
@@ -522,7 +522,7 @@ fn letters_are_found_read_and_teach() {
     g.press("quests");
     g.steps(2);
     let names: Vec<_> = g.buttons().into_iter().map(|(n, _)| n).filter(|n| n.starts_with("quest:")).collect();
-    assert_eq!(names.len(), 2, "one open, one done: {names:?}");
+    assert_eq!(names.len(), 3, "the bottle, Bolko, one done: {names:?}");
     g.press("follow");
     g.steps(2);
     assert_eq!(g.get::<Tale>().story.active, Some(Goal::Bottle));
@@ -733,6 +733,11 @@ fn bolko_makes_tools_of_granite() {
     let mut g = building_site("");
     furnished(&mut g, &[(2, 0, Block::Workbench), (3, 1, Block::Torch)]);
     g.press("bar4");
+    g.command("set story 1");
+    let hammers = g.count("hammer");
+    assert_eq!(talk(&mut g), bricks_world::story::SIDES[0].said);
+    g.steps(1);
+    assert_eq!((g.count("hammer"), g.get::<Tale>().story.sides), (hammers + 1, 1));
     assert_eq!(talk(&mut g), Who::Bolko.person().asks);
     g.command("give granite 10");
     g.command("give stick 4");

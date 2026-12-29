@@ -175,6 +175,12 @@ impl Save {
                 _ => {}
             }
         }
+        // From the time when everybody knew how to make a hammer. Without any part there is no door
+        // either (new games start with that of the writer's house), so nobody could move in to teach it.
+        let old = save.buildings.is_empty() || save.inventory.count(Item::Hammer) > 0;
+        if let Some(story) = save.story.as_mut().filter(|_| old) {
+            story.sides |= 1;
+        }
         Some((save, edits))
     }
 
@@ -280,5 +286,24 @@ mod tests {
         assert_eq!(Save::read(""), None);
         assert_eq!(Save::read("something else"), None);
         assert_eq!(Save::read(&text[..text.len() - 2]), None);
+    }
+
+    #[test]
+    fn old_saves_know_how_to_make_a_hammer() {
+        let door = crate::parts::part(Kind::Door);
+        let slot = Slot { at: [0, 1, 0], layer: Layer::EdgeX };
+        let sides = |parts: &[(Slot, Part)], item: Option<Item>| {
+            let mut save = Save { story: Some(Story::default()), ..Save::default() };
+            if !parts.is_empty() {
+                save.buildings.insert(0, Parts(parts.iter().copied().collect()));
+            }
+            if let Some(i) = item {
+                save.inventory.add(i, 1);
+            }
+            Save::read(&save.write(&Edits::new())).unwrap().0.story.unwrap().sides
+        };
+        assert_eq!(sides(&[(slot, door)], None), 0, "a new game");
+        assert_eq!(sides(&[(slot, door)], Some(Item::Hammer)), 1);
+        assert_eq!(sides(&[], None), 1, "no door to begin with");
     }
 }

@@ -3,6 +3,7 @@
 
 use crate::items::{Material, Recipe, Tool};
 use crate::parts::{Kind, Layer, Part, Slot, part};
+use crate::residents::Who;
 use crate::{Block, Generator, Item};
 
 const TEXTS: &str = include_str!("../../../docs/story.md");
@@ -16,6 +17,8 @@ pub enum Deed {
     Rowed,
     /// Entered this parallel world.
     Entered(i32),
+    /// Talked to this resident.
+    Met(Who),
 }
 
 pub struct Letter {
@@ -43,18 +46,22 @@ pub struct Side {
     from: usize,
     goal: fn(Deed) -> bool,
     pub reward: Option<(Item, u32)>,
+    teaches: &'static [Item],
+    /// Words of the resident who is met for it.
+    pub said: &'static str,
 }
 
 /// Only append: saved games know them by their number.
-#[cfg(not(test))]
-pub const SIDES: &[Side] = &[];
-#[cfg(test)]
 pub const SIDES: &[Side] = &[Side {
-    title: "Ein Licht mehr",
-    text: "Stell noch eine Fackel auf.",
+    title: "Bolkos Hammer",
+    text: "Bolko, ein Tüftler, baut Häuser aus fertigen Teilen. Er zieht ein, wo Bett, Licht und Werkbank \
+           stehen. Flussabwärts gibt es ein altes Haus, dem fehlt nur ein Stück Dach und Wand.",
     from: 1,
-    goal: |d| d == Deed::Built(Block::Torch),
-    reward: Some((Item::Block(Block::Planks), 3)),
+    goal: |d| d == Deed::Met(Who::Bolko),
+    reward: Some((Item::Hammer, 1)),
+    teaches: &[Item::Hammer],
+    said: "Du baust Block für Block? Wie niedlich! Hier, mein Bauhammer. Mit dem setzt du ganze Wände, \
+           Türen und Dächer. Die Zeichnung liegt bei, falls du ihn verlierst. Ich verliere ihn dauernd.",
 }];
 
 const fn tool(t: Tool, m: Material) -> Item {
@@ -238,8 +245,11 @@ impl Story {
         self.found >= 5 && self.done & 1 << 4 != 0
     }
 
-    /// Recipes are learnt from letters; those in no letter are known from the start.
+    /// Recipes are learnt from letters and residents; all others are known from the start.
     pub fn knows(&self, recipe: &Recipe) -> bool {
+        if let Some(i) = SIDES.iter().position(|s| s.teaches.contains(&recipe.result)) {
+            return self.sides & 1 << i != 0;
+        }
         LETTERS.iter().position(|l| l.teaches.contains(&recipe.result)).is_none_or(|i| i < self.found)
     }
 
@@ -397,7 +407,7 @@ mod tests {
         let known = |s: &Story| RECIPES.iter().filter(|r| s.knows(r)).count();
         let open =
             |s: &Story| s.quests(&g).into_iter().filter(|q| !q.done && !q.is_side()).collect::<Vec<_>>();
-        assert_eq!((s.bottle(), known(&s), s.active), (Some(0), 3, Some(Goal::Bottle)));
+        assert_eq!((s.bottle(), known(&s), s.active), (Some(0), 2, Some(Goal::Bottle)));
         // Done too early still counts.
         assert!(!s.deed(Deed::Built(Block::Torch)));
         let deeds = [
@@ -424,7 +434,9 @@ mod tests {
                 assert!(s.deed(deed) && !s.deed(deed));
             }
         }
-        assert_eq!((s.bottle(), known(&s)), (None, RECIPES.len()));
+        assert_eq!((s.bottle(), known(&s)), (None, RECIPES.len() - 1), "all but the hammer");
+        s.side_deed(Deed::Met(Who::Bolko));
+        assert_eq!(known(&s), RECIPES.len());
         s.visited = true;
         assert!(open(&s).is_empty());
         // Everything stays in the log book: six tasks, the house, the ferryman.
@@ -436,13 +448,13 @@ mod tests {
         let g = Generator::new(1234, 0);
         let mut s = Story::default();
         let side = |s: &Story| s.quests(&g).into_iter().find(Quest::is_side).map(|q| q.done);
-        let torch = Deed::Built(Block::Torch);
-        assert!(s.side_deed(torch).is_empty() && side(&s).is_none(), "not offered yet");
+        let met = Deed::Met(Who::Bolko);
+        assert!(s.side_deed(met).is_empty() && side(&s).is_none(), "not offered yet");
         s.found = 1;
         assert_eq!(side(&s), Some(false));
-        assert_eq!(s.side_deed(torch)[0].reward, Some((Item::Block(Block::Planks), 3)));
-        assert!(s.side_deed(torch).is_empty() && side(&s) == Some(true));
-        assert!(!s.deed(torch), "the story does not care");
+        assert_eq!(s.side_deed(met)[0].reward, Some((Item::Hammer, 1)));
+        assert!(s.side_deed(met).is_empty() && side(&s) == Some(true));
+        assert!(!s.deed(met), "the story does not care");
     }
 
     #[test]
