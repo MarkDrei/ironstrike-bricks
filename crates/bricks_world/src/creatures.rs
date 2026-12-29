@@ -1,25 +1,34 @@
 //! Creatures of the worlds below home. The worlds above stay peaceful (user decision 2026-12-28).
 
+use std::collections::HashMap;
+
+use crate::generate::Biome;
 use crate::noise::hash2;
 use crate::physics::{Body, MoveInput};
 use crate::{Block, Item};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum Kind {
-    /// Hops around, harmless enough for the first fight.
-    Slime,
+    /// Hops through the mire.
+    Toad,
+    /// Roots that walk, in the woods.
+    Crawler,
+    /// Lives in a skull near water.
+    Crab,
     /// Glides through the night and shuns light.
     Shade,
-    /// Slow and strong, from the second world down.
+    /// Slow and heavy, from the second world down.
     Golem,
 }
 
 pub struct Traits {
     pub name: &'static str,
+    /// Name of the stronger version, full of light.
+    pub strong_name: &'static str,
     pub life: f32,
     pub damage: f32,
     speed: f32,
-    /// Notices the player within this many metres.
+    /// Notices the player within this many metres; always far less than `NEAREST`.
     sight: f32,
     /// Half width and height for being hit.
     pub half: f32,
@@ -28,76 +37,181 @@ pub struct Traits {
 }
 
 impl Kind {
-    pub const ALL: [Kind; 3] = [Kind::Slime, Kind::Shade, Kind::Golem];
+    pub const ALL: [Kind; 5] = [Kind::Toad, Kind::Crawler, Kind::Crab, Kind::Shade, Kind::Golem];
 
     pub fn traits(self) -> Traits {
         match self {
-            Kind::Slime => Traits {
-                name: "Schleim",
+            Kind::Toad => Traits {
+                name: "Moorkröte",
+                strong_name: "Leuchtkröte",
                 life: 30.0,
                 damage: 7.0,
                 speed: 3.0,
+                sight: 8.0,
+                half: 0.5,
+                height: 0.85,
+                drop: Some((Item::Tallow, 1)),
+            },
+            Kind::Crawler => Traits {
+                name: "Wurzelkriecher",
+                strong_name: "Glutwurzel",
+                life: 26.0,
+                damage: 6.0,
+                speed: 3.2,
                 sight: 9.0,
-                half: 0.45,
-                height: 0.75,
-                drop: Some((Item::Slime, 1)),
+                half: 0.55,
+                height: 0.95,
+                drop: Some((Item::Stick, 2)),
+            },
+            Kind::Crab => Traits {
+                name: "Schädelkrabbe",
+                strong_name: "Kristallkrabbe",
+                life: 38.0,
+                damage: 8.0,
+                speed: 2.4,
+                sight: 7.0,
+                half: 0.6,
+                height: 0.85,
+                drop: Some((Item::Tallow, 1)),
             },
             Kind::Shade => Traits {
                 name: "Schatten",
+                strong_name: "Hirschgeist",
                 life: 45.0,
                 damage: 12.0,
                 speed: 3.4,
-                sight: 16.0,
+                sight: 11.0,
                 half: 0.4,
-                height: 1.8,
+                height: 1.9,
                 drop: None,
             },
             Kind::Golem => Traits {
                 name: "Steinling",
+                strong_name: "Kristallsteinling",
                 life: 110.0,
                 damage: 22.0,
                 speed: 1.9,
-                sight: 12.0,
-                half: 0.6,
-                height: 1.9,
+                sight: 8.0,
+                half: 0.65,
+                height: 1.95,
                 drop: Some((Item::Block(Block::Granite), 3)),
             },
         }
     }
 }
 
-/// Which creature appears in this world, if any; `r` is random (0..1).
-pub fn pick(world: i32, night: bool, r: f32) -> Option<Kind> {
-    match world {
-        0.. => None,
-        ..=-2 if r > 0.75 => Some(Kind::Golem),
-        _ if night && r > 0.4 => Some(Kind::Shade),
-        _ => Some(Kind::Slime),
+/// Which creature lives in this place, if any; `shore` is the distance to the water, `r` random (0..1).
+/// `night` asks for those that only come in the dark.
+pub fn pick(world: i32, night: bool, biome: Biome, shore: f32, r: f32) -> Option<Kind> {
+    match biome {
+        _ if world >= 0 => None,
+        _ if night => Some(Kind::Shade),
+        _ if world <= -2 && r > 0.75 => Some(Kind::Golem),
+        _ if shore < 12.0 => Some(Kind::Crab),
+        Biome::Mire => Some(Kind::Toad),
+        _ => Some(Kind::Crawler),
     }
 }
 
-/// How many may be around the player at once.
-pub fn limit(world: i32, night: bool) -> usize {
-    match world {
-        0.. => 0,
-        _ => 3 + 3 * night as usize + (-world - 1).min(4) as usize,
+/// Stronger versions begin in this world and get more common below it (user decision 2026-12-29).
+pub const STRONG_WORLD: i32 = -3;
+
+pub fn is_strong(world: i32, r: f32) -> bool {
+    r < 0.5 + 0.25 * (STRONG_WORLD - world) as f32 && world <= STRONG_WORLD
+}
+
+/// The land is settled in squares of this size.
+const CELL: f32 = 24.0;
+/// Nobody appears closer to the player than this.
+pub const NEAREST: f32 = 25.0;
+/// Squares are settled when their middle is within this distance.
+const FURTHEST: f32 = 66.0;
+/// After this time (one day) a square may be settled again.
+const QUIET_SECONDS: f32 = 600.0;
+
+/// A square of land, and whether it is about its night creatures.
+pub type Home = ([i32; 2], bool);
+
+/// Remembers which squares had their creatures, so that a cleared place stays quiet to work in.
+#[derive(Default)]
+pub struct Habitat {
+    quiet_until: HashMap<Home, f32>,
+}
+
+impl Habitat {
+    /// Squares around the player that get creatures now; everyone of them only once a day.
+    pub fn due(&mut self, [x, z]: [f32; 2], now: f32, night: bool) -> Vec<Home> {
+        let reach = (FURTHEST / CELL).ceil() as i32;
+        let [cx, cz] = [x, z].map(|v| (v / CELL).floor() as i32);
+        let mut due = vec![];
+        for cell in (-reach..=reach).flat_map(|i| (-reach..=reach).map(move |j| [cx + i, cz + j])) {
+            let [mx, mz] = cell.map(|c| (c as f32 + 0.5) * CELL);
+            let far = (mx - x).hypot(mz - z);
+            for home in [(cell, false), (cell, true)] {
+                let quiet = self.quiet_until.get(&home).is_some_and(|&until| now < until);
+                if far > FURTHEST || quiet || (home.1 && !night) {
+                    continue;
+                }
+                self.quiet_until.insert(home, now + QUIET_SECONDS);
+                // Squares around the player stay empty instead.
+                if far > NEAREST + CELL * 0.71 {
+                    due.push(home);
+                }
+            }
+        }
+        due
     }
+
+    /// A place in the square, from two random numbers (0..1).
+    pub fn place(([i, j], _): Home, r: [f32; 2]) -> [f32; 2] {
+        [(i as f32 + r[0]) * CELL, (j as f32 + r[1]) * CELL]
+    }
+
+    /// The creature went out of sight unbeaten (or the land was not loaded yet): it can come again.
+    pub fn free(&mut self, home: Home) {
+        self.quiet_until.remove(&home);
+    }
+
+    /// Someone was beaten here: quiet for a day, all around.
+    pub fn beaten(&mut self, [x, z]: [f32; 2], now: f32) {
+        let [cx, cz] = [x, z].map(|v| (v / CELL).floor() as i32);
+        for cell in (-1..=1).flat_map(|i| (-1..=1).map(move |j| [cx + i, cz + j])) {
+            for night in [false, true] {
+                self.quiet_until.insert((cell, night), now + QUIET_SECONDS);
+            }
+        }
+    }
+}
+
+/// How likely a square has a creature.
+pub fn density(world: i32) -> f32 {
+    0.28 + 0.05 * (-world - 1).clamp(0, 4) as f32
 }
 
 const ATTACK_REACH: f32 = 1.5;
-const ATTACK_SECONDS: f32 = 1.4;
+/// It still hits someone who is this far away when the attack lands.
+const HIT_REACH: f32 = 1.9;
+const ATTACK_SECONDS: f32 = 1.6;
+/// An attack is seen coming for this long.
+pub const WINDUP_SECONDS: f32 = 0.45;
+/// Until the body is back at rest.
+const SWING_SECONDS: f32 = 0.9;
 const STAGGER_SECONDS: f32 = 0.3;
 const HOP_SECONDS: f32 = 1.1;
 
 #[derive(Clone, Debug)]
 pub struct Creature {
     pub kind: Kind,
+    /// The version full of light.
+    pub strong: bool,
     pub body: Body,
     pub yaw: f32,
     pub life: f32,
     pub max_life: f32,
     /// Seconds until the next attack.
     rest: f32,
+    /// Seconds since an attack began.
+    pub attack: Option<f32>,
     /// Pushed back by a hit for this long.
     pub stagger: f32,
     push: [f32; 2],
@@ -107,22 +221,35 @@ pub struct Creature {
 }
 
 impl Creature {
-    pub fn new(kind: Kind, pos: [f32; 3], world: i32, seed: u64) -> Self {
+    pub fn new(kind: Kind, strong: bool, pos: [f32; 3], world: i32, seed: u64) -> Self {
         // Deeper worlds have tougher creatures.
-        let life = kind.traits().life * (1.0 + 0.3 * (-world - 1).max(0) as f32);
+        let deep = 1.0 + 0.3 * (-world - 1).max(0) as f32;
+        let life = kind.traits().life * deep * if strong { 1.6 } else { 1.0 };
         Self {
             kind,
+            strong,
             body: Body::new(pos),
             yaw: 0.0,
             life,
             max_life: life,
             rest: 0.8,
+            attack: None,
             stagger: 0.0,
             push: [0.0; 2],
             age: 0.0,
             hop: 0.0,
             seed,
         }
+    }
+
+    pub fn name(&self) -> &'static str {
+        let t = self.kind.traits();
+        if self.strong { t.strong_name } else { t.name }
+    }
+
+    /// What is left of it, twice as much from a strong one.
+    pub fn drop(&self) -> Option<(Item, u32)> {
+        self.kind.traits().drop.map(|(item, n)| (item, n * (1 + self.strong as u32)))
     }
 
     /// Move for `dt` seconds. `prey` are the player's feet if they can be hunted, `lit` tells whether
@@ -153,9 +280,10 @@ impl Creature {
             }
             Some([dx, _, dz]) => [dx, dz],
             None => {
-                // Stroll, with a new direction every few seconds.
-                let turn = hash2(self.seed, (self.age / 3.0) as i32, 0) * 6.3;
-                speed *= 0.35;
+                // Stroll, with a new direction every few seconds, and stand around in between.
+                let part = (self.age / 3.0) as i32;
+                let turn = hash2(self.seed, part, 0) * 6.3;
+                speed *= if hash2(self.seed, part, 1) < 0.5 { 0.0 } else { 0.35 };
                 [turn.sin(), turn.cos()]
             }
         };
@@ -168,11 +296,15 @@ impl Creature {
             self.yaw = (-dx).atan2(-dz);
         }
         let mut jump = self.body.blocked;
-        if self.kind == Kind::Slime {
+        // It stops to strike, which leaves a moment to step back.
+        if self.attack.is_some_and(|t| t < WINDUP_SECONDS) {
+            wish = [0.0; 2];
+        }
+        if self.kind == Kind::Toad {
             // Only moves by hopping.
             self.hop += dt;
             if self.body.on_ground {
-                jump = self.hop > HOP_SECONDS;
+                jump = self.hop > HOP_SECONDS && wish != [0.0; 2];
                 wish = if jump { wish } else { [0.0; 2] };
             }
             if jump {
@@ -184,10 +316,18 @@ impl Creature {
         }
         self.body.step(MoveInput { wish, jump, water_depth, dive: false }, dt, solid);
 
-        let near = seen.is_some_and(|d| d[0].hypot(d[2]) < ATTACK_REACH && d[1].abs() < 1.7);
-        if near && !afraid && self.rest == 0.0 && self.stagger == 0.0 {
+        let within = |reach: f32| seen.is_some_and(|d| d[0].hypot(d[2]) < reach && d[1].abs() < 1.7);
+        if afraid || self.stagger > 0.0 {
+            self.attack = None;
+        } else if let Some(since) = self.attack {
+            let now = since + dt;
+            self.attack = (now < SWING_SECONDS).then_some(now);
+            if since < WINDUP_SECONDS && now >= WINDUP_SECONDS && within(HIT_REACH) {
+                return t.damage * if self.strong { 1.5 } else { 1.0 };
+            }
+        } else if within(ATTACK_REACH) && self.rest == 0.0 {
             self.rest = ATTACK_SECONDS;
-            return t.damage;
+            self.attack = Some(0.0);
         }
         0.0
     }
@@ -208,7 +348,9 @@ impl Creature {
     pub fn hit_by(&self, origin: [f32; 3], dir: [f32; 3]) -> Option<f32> {
         let t = self.kind.traits();
         let [x, y, z] = self.body.pos;
-        let (low, high) = ([x - t.half, y, z - t.half], [x + t.half, y + t.height, z + t.half]);
+        // Generous, so that low ones are not missed all the time.
+        let (half, top) = (t.half + 0.25, y + t.height + 0.25);
+        let (low, high) = ([x - half, y, z - half], [x + half, top, z + half]);
         let (mut near, mut far) = (0.0f32, f32::MAX);
         for a in 0..3 {
             // Division by zero gives infinities, which compare correctly.
@@ -233,20 +375,46 @@ mod tests {
     }
 
     #[test]
-    fn worlds_above_are_peaceful() {
+    fn worlds_above_are_peaceful_and_every_place_has_its_own() {
         for r in [0.0, 0.5, 0.99] {
-            assert!(pick(0, true, r).is_none() && pick(3, true, r).is_none());
-            assert_eq!(pick(-1, false, r), Some(Kind::Slime));
+            assert!(pick(0, true, Biome::Mire, 50.0, r).is_none() && !is_strong(-2, r) && is_strong(-5, r));
+            assert_eq!(pick(-1, false, Biome::Mire, 50.0, r), Some(Kind::Toad));
+            assert_eq!(pick(-1, false, Biome::Gloomwood, 50.0, r), Some(Kind::Crawler));
+            assert_eq!(pick(-1, false, Biome::Mire, 5.0, r), Some(Kind::Crab));
+            assert_eq!(pick(-1, true, Biome::Mire, 5.0, r), Some(Kind::Shade));
         }
-        assert_eq!(limit(1, true), 0);
-        assert!(limit(-1, false) < limit(-1, true) && limit(-1, true) < limit(-3, true));
-        assert_eq!(pick(-2, false, 0.9), Some(Kind::Golem));
+        assert_eq!(pick(-2, false, Biome::Mire, 50.0, 0.9), Some(Kind::Golem));
+        assert!(is_strong(-3, 0.4) && !is_strong(-3, 0.6));
+    }
+
+    #[test]
+    fn creatures_appear_out_of_sight_and_cleared_land_stays_quiet() {
+        assert!(Kind::ALL.iter().all(|k| k.traits().sight * 2.0 < NEAREST));
+        let mut land = Habitat::default();
+        let me = [100.0, -40.0];
+        let first = land.due(me, 0.0, false);
+        assert!(first.len() > 5);
+        for (home, r) in first.iter().flat_map(|&h| [0.0, 0.5, 0.999].map(|r| (h, r))) {
+            let [x, z] = Habitat::place(home, [r, 0.999 - r]);
+            assert!((x - me[0]).hypot(z - me[1]) >= NEAREST);
+        }
+        // Working here for most of a day: nobody new, also when walking about a little.
+        assert!((1..590).all(|s| land.due(me, s as f32, false).is_empty()));
+        // Shades still come at dusk, but not where someone was beaten.
+        let [x, z] = Habitat::place(first[0], [0.5; 2]);
+        land.beaten([x, z], 300.0);
+        let dusk = land.due(me, 310.0, true);
+        assert!(!dusk.is_empty() && dusk.iter().all(|h| h.1 && h.0 != first[0].0));
+        // One that was left behind is there again.
+        land.free(first[1]);
+        assert_eq!(land.due(me, 320.0, false), [first[1]]);
+        assert!(!land.due(me, 1000.0, false).is_empty());
     }
 
     #[test]
     fn hunters_come_close_and_hit_again_and_again() {
         for kind in Kind::ALL {
-            let mut c = Creature::new(kind, [0.0, 0.0, 0.0], -1, 1);
+            let mut c = Creature::new(kind, false, [0.0, 0.0, 0.0], -1, 1);
             let done = walk(&mut c, Some([6.0, 0.0, 0.0]), false, 9.0);
             assert!((c.body.pos[0] - 6.0).abs() < 1.6, "{kind:?} at {:?}", c.body.pos);
             assert!(done >= 2.0 * kind.traits().damage, "{kind:?} did {done}");
@@ -255,33 +423,44 @@ mod tests {
 
     #[test]
     fn far_away_or_without_prey_nothing_happens() {
-        let mut c = Creature::new(Kind::Golem, [0.0; 3], -2, 3);
+        let mut c = Creature::new(Kind::Golem, false, [0.0; 3], -2, 3);
         assert_eq!(walk(&mut c, Some([60.0, 0.0, 0.0]), false, 5.0), 0.0);
         assert_eq!(walk(&mut c, None, false, 5.0), 0.0);
     }
 
     #[test]
     fn shades_shun_the_light() {
-        let mut c = Creature::new(Kind::Shade, [2.0, 0.0, 0.0], -1, 1);
+        let mut c = Creature::new(Kind::Shade, false, [2.0, 0.0, 0.0], -1, 1);
         assert_eq!(walk(&mut c, Some([0.0; 3]), true, 3.0), 0.0);
         assert!(c.body.pos[0] > 8.0);
     }
 
     #[test]
+    fn attacks_are_seen_coming_and_can_be_dodged() {
+        let mut c = Creature::new(Kind::Crab, false, [0.0; 3], -1, 1);
+        let near = Some([1.2, 0.0, 0.0]);
+        while c.attack.is_none() {
+            assert_eq!(c.step(0.05, near, false, 0.0, &floor), 0.0);
+        }
+        assert_eq!(walk(&mut c, near, false, 0.3), 0.0, "still winding up");
+        assert_eq!(walk(&mut c, Some([4.0, 0.0, 0.0]), false, 0.4), 0.0, "stepped back");
+    }
+
+    #[test]
     fn a_hit_pushes_back_and_enough_hits_kill() {
-        let mut c = Creature::new(Kind::Slime, [2.0, 0.0, 0.0], -1, 1);
+        let mut c = Creature::new(Kind::Toad, false, [2.0, 0.0, 0.0], -1, 1);
         assert!(!c.hurt(10.0, [0.0; 3]));
         c.step(0.1, Some([0.0; 3]), false, 0.0, &floor);
         assert!(c.body.pos[0] > 2.3);
         assert!(!c.hurt(10.0, [0.0; 3]) && c.hurt(10.0, [0.0; 3]));
-        assert!(Creature::new(Kind::Slime, [0.0; 3], -4, 1).life > c.max_life);
+        assert!(Creature::new(Kind::Toad, true, [0.0; 3], -1, 1).life > c.max_life);
     }
 
     #[test]
     fn rays_find_the_body() {
-        let c = Creature::new(Kind::Golem, [5.0, 0.0, 0.0], -2, 1);
+        let c = Creature::new(Kind::Golem, false, [5.0, 0.0, 0.0], -2, 1);
         let d = c.hit_by([0.0, 1.6, 0.0], [1.0, 0.0, 0.0]).unwrap();
-        assert!((d - 4.4).abs() < 1e-3);
+        assert!((d - 4.1).abs() < 1e-3);
         assert!(c.hit_by([0.0, 1.6, 0.0], [-1.0, 0.0, 0.0]).is_none());
         assert!(c.hit_by([0.0, 2.5, 0.0], [1.0, 0.0, 0.0]).is_none());
     }

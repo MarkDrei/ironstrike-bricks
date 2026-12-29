@@ -2,10 +2,17 @@
 //! when the player dies. Their behaviour is in `bricks_world::creatures`, fighting in `mining.rs`.
 
 use std::collections::HashMap;
+use std::f32::consts::PI;
 
+use bevy::asset::{RenderAssetUsages, embedded_asset};
 use bevy::light::NotShadowCaster;
+use bevy::mesh::skinning::{SkinnedMesh, SkinnedMeshInverseBindposes};
+use bevy::mesh::{Indices, MeshTag, PrimitiveTopology, VertexAttributeValues};
+use bevy::pbr::{ExtendedMaterial, MaterialExtension};
 use bevy::prelude::*;
-use bricks_world::creatures::{Creature, Kind, limit, pick};
+use bevy::render::render_resource::AsBindGroup;
+use bevy::shader::ShaderRef;
+use bricks_world::creatures::{Creature, Habitat, Home, Kind, WINDUP_SECONDS, density, is_strong, pick};
 use bricks_world::noise::hash2;
 use bricks_world::sound::Sound;
 
@@ -13,47 +20,136 @@ use crate::console::Console;
 use crate::fire::Flicker;
 use crate::needs::Condition;
 use crate::player::Mode;
-use crate::shapes::{self, Wood};
 use crate::sky::{DayTime, sun_direction};
 use crate::sound::Sounds;
 use crate::testhook::SimClock;
 use crate::voice::Voice;
 use crate::world::{Blocks, Travel};
 
-/// One tries to appear this often.
-const SPAWN_SECONDS: f32 = 1.5;
-/// Creatures appear at this distance, never in the light of a fire.
-const NEAREST: f32 = 14.0;
-const FURTHEST: f32 = 28.0;
-const FORGET: f32 = 55.0;
+/// The land around the player is looked at this often.
+const SETTLE_SECONDS: f32 = 1.5;
+/// Never more than this at once.
+const MOST: usize = 12;
+/// Creatures further away are forgotten; they come back with their land.
+const FORGET: f32 = 80.0;
 const LIGHT_REACH: f32 = 9.0;
-const FADE_SECONDS: f32 = 0.5;
+const FADE_SECONDS: f32 = 0.8;
+const FLASH_SECONDS: f32 = 0.2;
+const CHIP_SECONDS: f32 = 0.6;
 
+/// A creature, and the square of land it belongs to.
 #[derive(Component)]
-pub struct Beast(pub Creature);
+pub struct Beast(pub Creature, pub Option<Home>);
 
-/// Defeated: shrinks away.
+/// How the body moves right now.
+#[derive(Component, Default)]
+pub struct Motion {
+    /// 1 right after a hit, fades fast.
+    pub flash: f32,
+    yaw: f32,
+    /// Of the steps.
+    phase: f32,
+    /// 0 = stands, 1 = walks at full speed.
+    walk: f32,
+    air: f32,
+}
+
+/// Which land had its creatures already.
+#[derive(Resource, Default)]
+pub struct Land(pub Habitat);
+
+/// Defeated: dissolves.
 #[derive(Component)]
 pub struct Fading(pub f32);
 
+/// A splinter that flies off after a hit.
+#[derive(Component)]
+struct Chip {
+    speed: Vec3,
+    age: f32,
+}
+
+/// Skin with the colours of the vertices (`beasts.wesl`).
+#[derive(Asset, AsBindGroup, TypePath, Clone, Default)]
+struct Skin {}
+
+impl MaterialExtension for Skin {
+    fn vertex_shader() -> ShaderRef {
+        "embedded://bricks_game/beasts.wesl".into()
+    }
+
+    fn fragment_shader() -> ShaderRef {
+        "embedded://bricks_game/beasts.wesl".into()
+    }
+}
+
+type SkinMaterial = ExtendedMaterial<StandardMaterial, Skin>;
+
+struct Model {
+    mesh: Handle<Mesh>,
+    /// Parent and place of every joint.
+    joints: Vec<(Option<usize>, Vec3)>,
+    bindposes: Handle<SkinnedMeshInverseBindposes>,
+    chips: Handle<StandardMaterial>,
+}
+
 #[derive(Resource)]
 pub struct BeastParts {
-    bodies: HashMap<Kind, (Mesh3d, MeshMaterial3d<StandardMaterial>)>,
-    eyes: HashMap<Kind, (Mesh3d, MeshMaterial3d<StandardMaterial>)>,
+    models: HashMap<(Kind, bool), Model>,
+    skin: Handle<SkinMaterial>,
+    chip: Handle<Mesh>,
 }
 
 impl BeastParts {
-    pub fn spawn(&self, commands: &mut Commands, creature: Creature) {
-        let kind = creature.kind;
-        commands
+    pub fn spawn(&self, commands: &mut Commands, creature: Creature, home: Option<Home>) {
+        let model = &self.models[&(creature.kind, creature.strong)];
+        let strong = creature.strong;
+        let root = commands
             .spawn((
-                self.bodies[&kind].clone(),
+                Mesh3d(model.mesh.clone()),
+                MeshMaterial3d(self.skin.clone()),
+                MeshTag::default(),
                 Transform::from_translation(creature.body.pos.into()),
-                Beast(creature),
+                Motion { yaw: creature.yaw, ..default() },
+                Beast(creature, home),
             ))
-            .with_children(|b| {
-                b.spawn((self.eyes[&kind].clone(), NotShadowCaster));
-            });
+            .id();
+        if strong {
+            commands.spawn((
+                PointLight {
+                    color: Color::srgb(0.35, 0.95, 1.0),
+                    intensity: 45_000.0,
+                    range: 8.0,
+                    radius: 0.2,
+                    ..default()
+                },
+                Transform::from_xyz(0.0, 1.0, -0.9),
+                ChildOf(root),
+            ));
+        }
+        let mut joints: Vec<Entity> = vec![];
+        for &(parent, at) in &model.joints {
+            let (above, origin) = parent.map_or((root, Vec3::ZERO), |p| (joints[p], model.joints[p].1));
+            joints.push(commands.spawn((Transform::from_translation(at - origin), ChildOf(above))).id());
+        }
+        commands.entity(root).insert(SkinnedMesh { inverse_bindposes: model.bindposes.clone(), joints });
+    }
+
+    /// Splinters fly away from a hit.
+    pub fn burst(&self, commands: &mut Commands, creature: &Creature, at: Vec3, count: usize) {
+        let material = &self.models[&(creature.kind, creature.strong)].chips;
+        for i in 0..count as i32 {
+            let r = |salt: u64| hash2(salt, i, (at.x * 977.0) as i32 ^ (at.z * 991.0) as i32) - 0.5;
+            commands.spawn((
+                Mesh3d(self.chip.clone()),
+                MeshMaterial3d(material.clone()),
+                Transform::from_translation(at + Vec3::new(r(1), r(2), r(3)) * 0.3)
+                    .with_rotation(Quat::from_euler(EulerRot::XYZ, r(4) * 6.0, r(5) * 6.0, 0.0))
+                    .with_scale(Vec3::splat(1.0 + r(6))),
+                Chip { speed: Vec3::new(r(7) * 6.0, 2.5 + r(8) * 4.0, r(9) * 6.0), age: 0.0 },
+                NotShadowCaster,
+            ));
+        }
     }
 }
 
@@ -61,40 +157,83 @@ pub struct BeastsPlugin;
 
 impl Plugin for BeastsPlugin {
     fn build(&self, app: &mut App) {
-        app.add_systems(Startup, setup)
-            .add_systems(Update, (appear, live.after(crate::player::move_player), pose, fade).chain());
+        embedded_asset!(app, "beasts.wesl");
+        app.init_resource::<Land>()
+            .add_plugins(MaterialPlugin::<SkinMaterial>::default())
+            .add_systems(Startup, setup)
+            .add_systems(Update, (appear, live.after(crate::player::move_player), pose, fade, fly).chain());
     }
+}
+
+/// A file made by `cargo run --release -p bricks_world --example creatures`.
+fn read(file: &[u8]) -> (Mesh, Vec<(Option<usize>, Vec3)>) {
+    let word = |i: usize| [file[i], file[i + 1], file[i + 2], file[i + 3]];
+    let [points, corners, bones] = [0, 4, 8].map(|i| u32::from_le_bytes(word(i)) as usize);
+    let joints = (0..bones).map(|b| {
+        let [parent, x, y, z] = [0, 4, 8, 12].map(|i| f32::from_le_bytes(word(12 + b * 16 + i)));
+        ((parent >= 0.0).then_some(parent as usize), Vec3::new(x, y, z))
+    });
+    let (skin, triangles) = file[12 + bones * 16..].split_at(points * 20);
+    let short = |b: &[u8]| i16::from_le_bytes([b[0], b[1]]) as f32 / 8192.0;
+    let part = |b: u8| b as f32 / 255.0;
+    let square = |b: u8| part(b) * part(b);
+    let all = || skin.as_chunks::<20>().0.iter();
+    let mut mesh = Mesh::new(PrimitiveTopology::TriangleList, RenderAssetUsages::default());
+    let positions: Vec<_> = all().map(|v| [short(v), short(&v[2..]), short(&v[4..])]).collect();
+    mesh.insert_attribute(Mesh::ATTRIBUTE_POSITION, positions);
+    let normals: Vec<_> = all().map(|v| [v[6], v[7], v[8]].map(|b| b as i8 as f32 / 127.0)).collect();
+    mesh.insert_attribute(Mesh::ATTRIBUTE_NORMAL, normals);
+    let colors: Vec<_> = all().map(|v| [square(v[9]), square(v[10]), square(v[11]), part(v[15])]).collect();
+    mesh.insert_attribute(Mesh::ATTRIBUTE_COLOR, colors);
+    let light: Vec<_> = all().map(|v| [square(v[12]) * 6.0, part(v[13])]).collect();
+    mesh.insert_attribute(Mesh::ATTRIBUTE_UV_0, light);
+    let open: Vec<_> = all().map(|v| [part(v[14]), part(v[16]) * 3.0]).collect();
+    mesh.insert_attribute(Mesh::ATTRIBUTE_UV_1, open);
+    let moved: Vec<_> = all().map(|v| [v[17] as u16, v[18] as u16, 0, 0]).collect();
+    mesh.insert_attribute(Mesh::ATTRIBUTE_JOINT_INDEX, VertexAttributeValues::Uint16x4(moved));
+    let weights: Vec<_> = all().map(|v| [part(v[19]), 1.0 - part(v[19]), 0.0, 0.0]).collect();
+    mesh.insert_attribute(Mesh::ATTRIBUTE_JOINT_WEIGHT, weights);
+    let indices = triangles.as_chunks::<2>().0.iter().map(|&b| u16::from_le_bytes(b));
+    mesh.insert_indices(Indices::U16(indices.take(corners).collect()));
+    (mesh, joints.collect())
 }
 
 fn setup(
     mut commands: Commands,
-    wood: Res<Wood>,
     mut meshes: ResMut<Assets<Mesh>>,
+    mut bindposes: ResMut<Assets<SkinnedMeshInverseBindposes>>,
+    mut skins: ResMut<Assets<SkinMaterial>>,
     mut materials: ResMut<Assets<StandardMaterial>>,
 ) {
-    let jelly = materials.add(StandardMaterial {
-        base_color: Color::srgba(1.0, 1.0, 1.0, 0.82),
-        alpha_mode: AlphaMode::Blend,
-        perceptual_roughness: 0.15,
-        reflectance: 0.6,
-        ..default()
+    macro_rules! file {
+        ($name:literal) => {
+            &include_bytes!(concat!("../creatures/", $name, ".bin"))[..]
+        };
+    }
+    let dust = LinearRgba::BLACK;
+    let cyan = LinearRgba::rgb(0.2, 2.2, 2.8);
+    let files = [
+        (Kind::Toad, false, file!("toad_a"), Color::srgb(0.35, 0.36, 0.2), dust),
+        (Kind::Crawler, false, file!("crawler_a"), Color::srgb(0.32, 0.23, 0.16), dust),
+        (Kind::Crab, false, file!("crab_a"), Color::srgb(0.72, 0.67, 0.54), dust),
+        (Kind::Shade, false, file!("shade_a"), Color::srgb(0.16, 0.14, 0.21), dust),
+        (Kind::Golem, false, file!("golem_a"), Color::srgb(0.42, 0.4, 0.41), dust),
+        (Kind::Toad, true, file!("toad_c"), Color::BLACK, cyan),
+        (Kind::Crawler, true, file!("crawler_c"), Color::BLACK, LinearRgba::rgb(0.2, 2.6, 1.9)),
+        (Kind::Crab, true, file!("crab_c"), Color::BLACK, cyan),
+        (Kind::Shade, true, file!("shade_c"), Color::BLACK, LinearRgba::rgb(0.2, 2.6, 2.1)),
+        (Kind::Golem, true, file!("golem_c"), Color::BLACK, cyan),
+    ];
+    let models = files.into_iter().map(|(kind, strong, file, base_color, emissive)| {
+        let (mesh, joints) = read(file);
+        let inverse: Vec<Mat4> = joints.iter().map(|&(_, at)| Mat4::from_translation(-at)).collect();
+        let chips = materials.add(StandardMaterial { base_color, emissive, ..default() });
+        ((kind, strong), Model { mesh: meshes.add(mesh), joints, bindposes: bindposes.add(inverse), chips })
     });
-    let mut glow =
-        |r, g, b| materials.add(StandardMaterial { emissive: LinearRgba::rgb(r, g, b), ..default() });
-    let eyes = [
-        (Kind::Slime, glow(0.02, 0.02, 0.02), shapes::eyes(0.42, 0.33, 0.13, 0.055)),
-        (Kind::Shade, glow(9.0, 1.2, 1.6), shapes::eyes(1.52, 0.2, 0.08, 0.035)),
-        (Kind::Golem, glow(8.0, 3.6, 0.6), shapes::eyes(1.55, 0.27, 0.11, 0.05)),
-    ];
-    let bodies = [
-        (Kind::Slime, jelly, shapes::slime()),
-        (Kind::Shade, wood.0.clone(), shapes::shade()),
-        (Kind::Golem, wood.0.clone(), shapes::golem()),
-    ];
-    let mut part = |(kind, material, mesh)| (kind, (Mesh3d(meshes.add(mesh)), MeshMaterial3d(material)));
     commands.insert_resource(BeastParts {
-        bodies: bodies.into_iter().map(&mut part).collect(),
-        eyes: eyes.into_iter().map(&mut part).collect(),
+        models: models.collect(),
+        skin: skins.add(SkinMaterial::default()),
+        chip: meshes.add(Cuboid::from_length(0.07)),
     });
 }
 
@@ -103,6 +242,7 @@ fn lit(at: Vec3, lights: &Query<(&GlobalTransform, &InheritedVisibility), With<F
     lights.iter().any(|(tf, visible)| visible.get() && tf.translation().distance(at) < LIGHT_REACH)
 }
 
+/// Settles the land around the player, far enough away that nobody notices the player at once.
 fn appear(
     mut commands: Commands,
     parts: Res<BeastParts>,
@@ -110,10 +250,10 @@ fn appear(
     day: Res<DayTime>,
     blocks: Res<Blocks>,
     player: Res<crate::player::Player>,
+    mut land: ResMut<Land>,
     beasts: Query<(Entity, &Beast)>,
     lights: Query<(&GlobalTransform, &InheritedVisibility), With<Flicker>>,
     mut wait: Local<f32>,
-    mut tries: Local<i32>,
     mut home: Local<Option<i32>>,
 ) {
     let world = &blocks.0;
@@ -123,32 +263,50 @@ fn appear(
         for (e, _) in &beasts {
             commands.entity(e).despawn();
         }
+        *land = Land::default();
         return;
     }
     let me = Vec3::from(player.body.pos);
-    for (e, b) in &beasts {
-        if me.distance(b.0.body.pos.into()) > FORGET {
+    let night = sun_direction(day.hours).y < 0.0;
+    for (e, Beast(c, home)) in &beasts {
+        if me.distance(c.body.pos.into()) > FORGET {
             commands.entity(e).despawn();
+            if let Some(home) = home {
+                land.0.free(*home);
+            }
+        } else if c.kind == Kind::Shade && home.is_some() && !night {
+            commands.entity(e).remove::<Beast>().insert((Fading(0.0), NotShadowCaster));
         }
     }
     *wait += clock.dt;
-    let night = sun_direction(day.hours).y < 0.0;
-    if *wait < SPAWN_SECONDS || beasts.iter().len() >= limit(number, night) || player.mode == Mode::Fly {
+    if *wait < SETTLE_SECONDS || number >= 0 || player.mode == Mode::Fly {
         return;
     }
     *wait = 0.0;
-    *tries += 1;
-    let r = |salt: u64| hash2(world.generator.seed ^ salt, *tries, clock.steps as i32);
-    let (angle, far) = (r(1) * 6.3, NEAREST + r(2) * (FURTHEST - NEAREST));
-    let (x, z) = ((me.x + angle.sin() * far).floor() as i32, (me.z + angle.cos() * far).floor() as i32);
-    let y = world.generator.height(x, z) + 1;
-    let at = Vec3::new(x as f32 + 0.5, y as f32, z as f32 + 0.5);
-    let free = (0..2).all(|up| world.block(x, y + up, z).is_some_and(|b| !b.is_solid()));
-    if y < 0 || !free || lit(at, &lights) {
-        return;
-    }
-    if let Some(kind) = pick(number, night, r(3)) {
-        parts.spawn(&mut commands, Creature::new(kind, at.to_array(), number, *tries as u64));
+    let mut count = beasts.iter().len();
+    for home in land.0.due([me.x, me.z], clock.seconds, night) {
+        let r =
+            |salt: u64| hash2(world.generator.seed ^ salt, home.0[0] * 7919 + home.0[1], clock.steps as i32);
+        let [x, z] = Habitat::place(home, [r(1), r(2)]).map(|v| v.floor() as i32);
+        let column = world.generator.column(x, z);
+        let y = column.height + 1;
+        let Some(ground) = world.block(x, y, z) else {
+            // Not built yet.
+            land.0.free(home);
+            continue;
+        };
+        let at = Vec3::new(x as f32 + 0.5, y as f32, z as f32 + 0.5);
+        let free = !ground.is_solid() && world.block(x, y + 1, z).is_some_and(|b| !b.is_solid());
+        let settled = beasts.iter().any(|(_, b)| b.1 == Some(home));
+        if y < 0 || !free || settled || count >= MOST || r(3) > density(number) || lit(at, &lights) {
+            continue;
+        }
+        if let Some(kind) = pick(number, night && home.1, column.biome, column.shore, r(4)) {
+            let strong = is_strong(number, r(5));
+            let creature = Creature::new(kind, strong, at.to_array(), number, clock.steps ^ count as u64);
+            parts.spawn(&mut commands, creature, Some(home));
+            count += 1;
+        }
     }
 }
 
@@ -177,7 +335,7 @@ fn live(
         let blocks = &travel.blocks;
         let stood = c.body.on_ground;
         damage += c.step(clock.dt, prey, lit, depth, &|x, y, z| blocks.solid(x, y, z));
-        if c.kind == Kind::Slime && stood && c.body.vel[1] > 3.0 {
+        if c.kind == Kind::Toad && stood && c.body.vel[1] > 3.0 {
             let far = Vec3::from(c.body.pos).distance(travel.player.body.pos.into());
             sounds.play_as(Sound::Hop, (1.0 - far / 18.0).max(0.0), 1.0);
         }
@@ -193,27 +351,128 @@ fn live(
     }
 }
 
-fn pose(clock: Res<SimClock>, mut beasts: Query<(&Beast, &mut Transform)>) {
-    let t = clock.seconds;
-    for (Beast(c), mut tf) in &mut beasts {
-        tf.translation = c.body.pos.into();
-        tf.rotation = tf.rotation.slerp(Quat::from_rotation_y(c.yaw), (clock.dt * 8.0).min(1.0));
-        // A hit squeezes the body for a moment.
-        let hurt = c.stagger * 1.2;
-        tf.scale = match c.kind {
-            // Long while flying up, flat after landing.
-            Kind::Slime => {
-                let stretch = (c.body.vel[1] * 0.04).clamp(-0.2, 0.3) + (t * 3.0).sin() * 0.04 - hurt;
-                Vec3::new(1.0 - stretch * 0.5, 1.0 + stretch, 1.0 - stretch * 0.5)
+/// 0..1..0: rising until `top`, falling until `end`.
+fn peak(t: f32, start: f32, top: f32, end: f32) -> f32 {
+    let u = if t < top { (t - start) / (top - start) } else { (end - t) / (end - top) }.clamp(0.0, 1.0);
+    u * u * (3.0 - 2.0 * u)
+}
+
+fn pose(
+    clock: Res<SimClock>,
+    mut beasts: Query<(&Beast, &mut Motion, &mut MeshTag, &mut Transform, &SkinnedMesh)>,
+    mut joints: Query<&mut Transform, Without<Beast>>,
+) {
+    let dt = clock.dt;
+    for (Beast(c, _), mut m, mut tag, mut tf, skin) in &mut beasts {
+        let t = clock.seconds + c.body.pos[1].fract() + c.max_life;
+        let ease = |speed: f32| 1.0 - (-dt * speed).exp();
+        let pace = c.body.vel[0].hypot(c.body.vel[2]);
+        m.walk += ((pace / 1.5).min(1.0) - m.walk) * ease(8.0);
+        m.air += ((!c.body.on_ground) as u8 as f32 - m.air) * ease(14.0);
+        m.phase += dt * pace * if c.kind == Kind::Golem { 2.6 } else { 5.0 };
+        m.flash = (m.flash - dt / FLASH_SECONDS).max(0.0);
+        tag.set_if_neq(MeshTag::new((m.flash * 255.0) as u32));
+        // The shorter way round.
+        m.yaw += ((c.yaw - m.yaw + PI).rem_euclid(2.0 * PI) - PI) * ease(8.0);
+
+        let hit = WINDUP_SECONDS;
+        let since = c.attack.unwrap_or(9.0);
+        let raise = peak(since, 0.0, hit * 0.75, hit);
+        let slam = peak(since, hit * 0.75, hit, hit + 0.4);
+        let hurt = c.stagger * 1.5;
+        let (step, walk, air) = (m.phase, m.walk, m.air);
+        let (swing, breath) = (step.sin() * walk, (t * 1.9).sin());
+        let rx = Quat::from_rotation_x;
+        let ry = Quat::from_rotation_y;
+        let rz = Quat::from_rotation_z;
+        // +x lifts what points forward and swings forward what hangs down.
+        let mut lean = hurt * 0.5;
+        let mut up = 0.0;
+        let turn: Vec<Quat> = match c.kind {
+            Kind::Golem => {
+                up = (step * 2.0).cos().abs() * 0.05 * walk;
+                let arm = |s: f32| rx(s * swing * 0.4 + 2.3 * raise + 0.6 * slam) * rz(s * 0.03 * breath);
+                let fore = |s: f32| rx(0.12 + 0.15 * walk * s * step.sin() + 0.5 * raise);
+                let leg = |s: f32| rx(-s * swing * 0.5);
+                let foot = |s: f32| rx(-(s * step.cos()).max(0.0) * 0.6 * walk);
+                vec![
+                    rx(0.18 * raise - 0.3 * slam) * rz(swing * 0.06),
+                    rx(0.05 * breath - 0.2 * slam) * ry((t * 0.6).sin() * 0.2 * (1.0 - walk)),
+                    arm(1.0),
+                    arm(-1.0),
+                    fore(1.0),
+                    fore(-1.0),
+                    leg(1.0),
+                    leg(-1.0),
+                    foot(1.0),
+                    foot(-1.0),
+                ]
             }
-            _ => Vec3::new(1.0 + hurt * 0.3, 1.0 - hurt * 0.3, 1.0 + hurt * 0.3),
+            Kind::Shade => {
+                up = 0.1 + 0.07 * (t * 2.3).sin();
+                lean -= 0.12 * walk;
+                let arm = |s: f32| {
+                    rx(0.07 * (t * 1.3 + s).sin() + 0.95 * raise - 0.45 * slam) * rz(s * 0.25 * raise)
+                };
+                let fore = |s: f32| rx(0.1 * (t * 1.7 + s * 2.0).sin() + 0.4 * raise);
+                vec![
+                    rz(0.03 * (t * 1.1).sin()),
+                    rx(0.05 * breath - 0.15 * slam) * rz(0.09 * (t * 0.8).sin()),
+                    arm(1.0),
+                    arm(-1.0),
+                    fore(1.0),
+                    fore(-1.0),
+                    rx(-0.22 * walk + 0.06 * (t * 1.7).sin()) * rz(0.05 * (t * 1.4).cos()),
+                    rx(-0.25 * walk + 0.11 * (t * 1.7 - 0.9).sin()) * rz(0.09 * (t * 1.4 - 0.9).cos()),
+                ]
+            }
+            Kind::Toad => {
+                // Nose up while rising, down while falling.
+                lean += air * (c.body.vel[1] * 0.07).clamp(-0.35, 0.35) + 0.2 * raise - 0.15 * slam;
+                let croak = (t * 5.0).sin().max(0.0) * 0.06 * (1.0 - air);
+                let front = rx(0.7 * air + 0.3 * raise);
+                let (thigh, foot) = (rx(-0.9 * air), rx(-0.8 * air));
+                let head = rx(0.5 * raise + 0.02 * breath);
+                vec![Quat::IDENTITY, head, rx(-0.4 * raise - croak), front, front, thigh, thigh, foot, foot]
+            }
+            Kind::Crawler | Kind::Crab => {
+                up = 0.02 * breath + 0.02 * (step * 2.0).sin() * walk;
+                let crab = c.kind == Kind::Crab;
+                let mut turn = vec![Quat::IDENTITY];
+                if crab {
+                    // Both claws go up and snap together.
+                    turn.extend([1.0, -1.0].map(|s| {
+                        rx(0.9 * raise + 0.06 * (t * 2.1 + s).sin()) * ry(s * (0.55 * slam - 0.25 * raise))
+                    }));
+                } else {
+                    lean += 0.3 * raise - 0.2 * slam;
+                }
+                // Three legs are always on the ground.
+                let legs = (0..6).map(|i| {
+                    let (row, s) = (i / 2, 1.0 - 2.0 * (i % 2) as f32);
+                    let phase = step + ((row + i % 2) % 2) as f32 * PI;
+                    let mut lift =
+                        phase.cos().max(0.0) * 0.4 * walk + 0.02 * (t * 1.3 + i as f32 * 2.0).sin();
+                    if !crab && row == 0 {
+                        lift += 0.8 * raise - 0.2 * slam;
+                    }
+                    (s * phase.sin() * 0.3 * walk, s * (lift + 0.2 * air))
+                });
+                turn.extend(legs.clone().map(|(way, lift)| ry(way) * rz(lift)));
+                turn.extend(legs.map(|(_, lift)| rz(-lift * 0.5)));
+                turn
+            }
         };
-        match c.kind {
-            Kind::Shade => tf.translation.y += 0.12 + 0.08 * (t * 2.3 + c.body.pos[0]).sin(),
-            Kind::Golem if c.body.vel[0].hypot(c.body.vel[2]) > 0.1 => {
-                tf.rotation *= Quat::from_rotation_z((t * 6.0).sin() * 0.06);
+        tf.translation = Vec3::from(c.body.pos) + Vec3::Y * up;
+        // Lunges at the player when it strikes.
+        tf.translation += ry(m.yaw) * Vec3::NEG_Z * (0.35 * slam - 0.12 * raise);
+        tf.rotation = ry(m.yaw) * rx(lean);
+        // A hit squeezes the body for a moment.
+        tf.scale = Vec3::new(1.0 + hurt * 0.2, 1.0 - hurt * 0.25, 1.0 + hurt * 0.2);
+        for (joint, rotation) in skin.joints.iter().zip(turn) {
+            if let Ok(mut joint) = joints.get_mut(*joint) {
+                joint.rotation = rotation;
             }
-            _ => {}
         }
     }
 }
@@ -221,14 +480,27 @@ fn pose(clock: Res<SimClock>, mut beasts: Query<(&Beast, &mut Transform)>) {
 fn fade(
     mut commands: Commands,
     clock: Res<SimClock>,
-    mut fading: Query<(Entity, &mut Fading, &mut Transform)>,
+    mut fading: Query<(Entity, &mut Fading, &mut MeshTag)>,
 ) {
-    for (e, mut f, mut tf) in &mut fading {
+    for (e, mut f, mut tag) in &mut fading {
         f.0 += clock.dt;
         if f.0 >= FADE_SECONDS {
             commands.entity(e).despawn();
         }
-        let left = (1.0 - f.0 / FADE_SECONDS).max(0.01);
-        tf.scale = Vec3::new(2.0 - left, left, 2.0 - left);
+        let flash = (1.0 - f.0 / FLASH_SECONDS).max(0.0) * 255.0;
+        let gone = (f.0 / FADE_SECONDS).min(1.0) * 255.0;
+        tag.value = flash as u32 + ((gone as u32) << 8);
+    }
+}
+
+fn fly(mut commands: Commands, clock: Res<SimClock>, mut chips: Query<(Entity, &mut Chip, &mut Transform)>) {
+    for (e, mut chip, mut tf) in &mut chips {
+        chip.age += clock.dt;
+        if chip.age >= CHIP_SECONDS {
+            commands.entity(e).despawn();
+        }
+        chip.speed.y -= 14.0 * clock.dt;
+        tf.translation += chip.speed * clock.dt;
+        tf.scale *= 1.0 - 2.0 * clock.dt;
     }
 }

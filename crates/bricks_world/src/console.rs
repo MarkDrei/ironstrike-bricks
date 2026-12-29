@@ -68,7 +68,9 @@ fn choices(words: &[&str]) -> Vec<Choice> {
         ["spawn"] => &[
             ("boat", "Boot auf das Wasser vor dir"),
             ("fire", "Lagerfeuer vor dir"),
-            ("slime", "Schleim"),
+            ("toad", "Moorkröte"),
+            ("crawler", "Wurzelkriecher"),
+            ("crab", "Schädelkrabbe"),
             ("shade", "Schatten"),
             ("golem", "Steinling"),
         ],
@@ -155,7 +157,9 @@ pub fn parse(line: &str) -> Result<Command, String> {
         ["help"] => Ok(Command::Help),
         ["spawn", "boat"] => Ok(Command::SpawnBoat),
         ["spawn", "fire"] => Ok(Command::SpawnFire),
-        ["spawn", "slime"] => Ok(Command::SpawnCreature(Kind::Slime)),
+        ["spawn", "toad"] => Ok(Command::SpawnCreature(Kind::Toad)),
+        ["spawn", "crawler"] => Ok(Command::SpawnCreature(Kind::Crawler)),
+        ["spawn", "crab"] => Ok(Command::SpawnCreature(Kind::Crab)),
         ["spawn", "shade"] => Ok(Command::SpawnCreature(Kind::Shade)),
         ["spawn", "golem"] => Ok(Command::SpawnCreature(Kind::Golem)),
         ["set", "mining", v] => number(v, 1e6).map(Command::Mining),
@@ -236,7 +240,7 @@ mod tests {
             ["help", "spawn", "set", "give", "respawn", "new", "teleport", "world", "voice"]
         );
         assert_eq!(words("/s"), ["spawn", "set"]);
-        assert_eq!(words("/spawn "), ["boat", "fire", "slime", "shade", "golem"]);
+        assert_eq!(words("/spawn "), ["boat", "fire", "toad", "crawler", "crab", "shade", "golem"]);
         assert_eq!(words("/spawn f"), ["fire"]);
         assert!(words("/spawn x").is_empty() && words("/spawn boat ").is_empty());
     }

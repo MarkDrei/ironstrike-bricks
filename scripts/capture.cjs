@@ -183,6 +183,20 @@ const grab = (page, count) => page.evaluate((count) => new Promise((ok) => {
   });
 }), count);
 
+// --do 'give wood 9;KeyI;tap 450 300': console commands, keys, taps, 'hold mouse' and
+// 'wait <steps>' before the picture or video.
+async function act(page) {
+  for (const step of (opt.do || '').split(';').filter(Boolean)) {
+    if (/^[A-Z]/.test(step)) {
+      await page.keyboard.press(step, { delay: 50 });
+      await run(page, 1);
+    } else if (step.startsWith('wait ')) await run(page, Number(step.slice(5)));
+    else if (step === 'hold mouse') await page.mouse.down();
+    else if (step.startsWith('tap ')) await (await tapper(page))(...step.split(' ').slice(1).map(Number));
+    else await command(page, step);
+  }
+}
+
 // Letters and dreams are really spoken; ends in the gloomy world with a creature to draw.
 async function e2eVoice(page) {
   let s = await run(page, 2);
@@ -314,16 +328,7 @@ const heard = async (page, id) => {
       await Promise.all([worker(), worker(), worker()]);
     } else if (mode === 'shot') {
       const page = await open(opt.query || '');
-      // --do 'give wood 9;KeyI;tap 450 300': console commands, keys, taps and
-      // 'wait <steps>' before the picture.
-      for (const step of (opt.do || '').split(';').filter(Boolean)) {
-        if (/^[A-Z]/.test(step)) {
-          await page.keyboard.press(step, { delay: 50 });
-          await run(page, 1);
-        } else if (step.startsWith('wait ')) await run(page, Number(step.slice(5)));
-        else if (step.startsWith('tap ')) await (await tapper(page))(...step.split(' ').slice(1).map(Number));
-        else await command(page, step);
-      }
+      await act(page);
       if (opt.at > 1) await run(page, opt.at - 1);
       await show(page);
       const images = await grab(page, 1);
@@ -335,6 +340,7 @@ const heard = async (page, id) => {
       const frames = [];
       const render = async (n) => {
         const page = await open(cuts[n]);
+        await act(page);
         await show(page);
         frames[n] = await grab(page, perCut);
         await page.close();

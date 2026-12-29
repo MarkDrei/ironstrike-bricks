@@ -78,7 +78,7 @@ fn color_at(item: Item, p: Vec2) -> Option<Vec3> {
             .into_iter()
             .find_map(|(x, y)| ball(p, Vec2::new(x, y), 0.17, BERRY))
             .or_else(|| ball(p, Vec2::new(0.72, 0.3), 0.12, LEAF)),
-        Item::Slime => ball(p, Vec2::new(0.5, 0.56), 0.33, Vec3::new(0.4, 0.8, 0.4)),
+        Item::Tallow => ball(p, Vec2::new(0.5, 0.56), 0.33, Vec3::new(0.86, 0.78, 0.55)),
         Item::Stick => {
             let (d, side) = bar(p, Vec2::new(0.26, 0.82), Vec2::new(0.74, 0.18));
             (d < 0.045).then(|| WOOD * (1.0 + side * 6.0))

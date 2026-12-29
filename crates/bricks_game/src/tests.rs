@@ -342,6 +342,23 @@ fn fights_and_wakes_from_a_bad_dream() {
 }
 
 #[test]
+fn creatures_keep_their_distance_at_first() {
+    let mut g = Game::new("world=-1&time=10&gfx=221120");
+    let me = g.feet();
+    let mut nearest = f32::MAX;
+    for _ in 0..600 {
+        g.steps(1);
+        let world = g.app.world_mut();
+        for Beast(c, _) in world.query::<&Beast>().iter(world) {
+            nearest = nearest.min(me.distance(c.body.pos.into()));
+        }
+    }
+    assert!(g.beasts() >= 2, "{} around", g.beasts());
+    assert!((15.0..70.0).contains(&nearest), "{nearest} m away");
+    assert_eq!(g.get::<Condition>().needs.life, 100.0);
+}
+
+#[test]
 fn swims_rows_and_changes_worlds() {
     // The middle of a river, the same in all parallel worlds.
     let mut g = Game::new("cam=251,3,228,0,0");

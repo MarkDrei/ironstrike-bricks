@@ -114,7 +114,7 @@ noch nicht entschieden.
 | Schiffe | ein Ruderboot, an der Werkbank baubar, Strömung | weitere Typen, Fracht |
 | Parallele Welten | Wechsel im Boot, zum Testen sofort möglich, beliebig viele Welten | Freischalten, Mitnahme-Regeln |
 | Klang | Effekte, Fluss, Wind, Vögel, Grillen, Feuer, ruhige Musik | Stimmen |
-| Welten unten | Dämmerwald, Moor, drei Gegner, Schwerter, Leben, böser Traum | Zugang, Geschichte, mehr Gegner und Beute |
+| Welten unten | Dämmerwald, Moor, fünf Gegner je nach Gebiet, ab Welt -3 stärkere Leuchtversionen, Schwerter, Leben, böser Traum | Zugang, Geschichte, mehr Gegner und Beute |
 | Geschichte | sechs Briefe als Flaschenpost, vorgelesen, mit Rezepten, Aufgaben, Marker, altes Haus; Fährmann in der Dämmerung | Fortsetzung, weitere Bewohner |
 | Druck durch Klima | nichts | Temperatur, Ausrüstung |
 | Fliegen | immer möglich, zum Testen | Kreativmodus davon trennen |

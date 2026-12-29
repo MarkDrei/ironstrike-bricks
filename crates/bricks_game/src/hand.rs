@@ -8,7 +8,7 @@ use bricks_world::items::{ITEMS, Material as Stuff, Tool};
 
 use crate::hotbar::Hotbar;
 use crate::inventory::Bag;
-use crate::mining::Mining;
+use crate::mining::{BLOW_LANDS, BLOW_SECONDS, Mining};
 use crate::player::MainCamera;
 use crate::shapes::{self, Wood};
 use crate::testhook::SimClock;
@@ -76,7 +76,17 @@ fn hold(
         }
     }
     // Slow back, fast forward.
-    let s = (*swing * *swing * std::f32::consts::TAU).sin();
+    let mut s = (*swing * *swing * std::f32::consts::TAU).sin();
+    // A blow is furthest forward in the moment it lands.
+    let t = mining.swing;
+    if t < BLOW_SECONDS {
+        *swing = 0.0;
+        s = if t < BLOW_LANDS {
+            -0.6 + 1.8 * (t / BLOW_LANDS).powi(2)
+        } else {
+            1.2 * (1.0 - (t - BLOW_LANDS) / (BLOW_SECONDS - BLOW_LANDS))
+        };
+    }
     tf.translation = Vec3::new(0.34, -0.36, -0.62) + Vec3::new(-0.05, -0.03, -0.1) * s.max(0.0);
     tf.rotation = Quat::from_euler(EulerRot::YXZ, 0.35, -0.35 - 0.75 * s, 0.12);
 }

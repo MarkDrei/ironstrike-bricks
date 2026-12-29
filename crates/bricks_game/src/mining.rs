@@ -6,13 +6,14 @@ use bevy::ecs::system::SystemParam;
 use bevy::light::NotShadowCaster;
 use bevy::prelude::*;
 use bevy::window::{CursorOptions, PrimaryWindow};
+use bricks_world::creatures::Kind;
 use bricks_world::noise::hash2;
 use bricks_world::physics::raycast;
-use bricks_world::sound::Sound;
+use bricks_world::sound::{Sound, Stuff};
 use bricks_world::story::Deed;
 use bricks_world::{Block, Item, Skill, World};
 
-use crate::beasts::{Beast, Fading};
+use crate::beasts::{Beast, BeastParts, Fading, Land, Motion};
 use crate::boat::Ship;
 use crate::config::Settings;
 use crate::console::Console;
@@ -32,7 +33,10 @@ pub const REACH: f32 = 5.0;
 const POP_SECONDS: f32 = 0.35;
 /// Creatures are hit from this far away, this often.
 const BLOW_REACH: f32 = 3.2;
-const BLOW_SECONDS: f32 = 0.45;
+pub const BLOW_SECONDS: f32 = 0.45;
+/// From the begin of a swing until it lands.
+pub const BLOW_LANDS: f32 = 0.13;
+const MARK_SECONDS: f32 = 0.22;
 
 #[derive(Resource)]
 pub struct Mining {
@@ -43,8 +47,16 @@ pub struct Mining {
     /// Blocks broken so far (reported to the tests).
     pub broken: u32,
     pub placed: u32,
-    /// Working on a block or fighting right now.
+    /// Working on a block right now.
     pub working: bool,
+    /// Seconds since the last blow at a creature or into the air began.
+    pub swing: f32,
+    /// The blow that is about to land: at whom, seen from where to where.
+    blow: Option<(Option<Entity>, Vec3)>,
+    /// A creature can be hit right now.
+    in_reach: bool,
+    /// The last hit: seconds left to show it, where on the screen, and whether it was deadly.
+    mark: (f32, Option<Vec2>, bool),
     /// Seconds until the next blow, or the next sound of digging.
     rest: f32,
 }
@@ -63,13 +75,27 @@ struct Hands<'w, 's> {
     condition: ResMut<'w, Condition>,
     ferryman: ResMut<'w, Ferryman>,
     day: ResMut<'w, DayTime>,
-    beasts: Query<'w, 's, (Entity, &'static mut Beast)>,
+    beasts: Query<'w, 's, (Entity, &'static mut Beast, &'static mut Motion)>,
+    parts: Res<'w, BeastParts>,
+    land: ResMut<'w, Land>,
     cursor: Single<'w, 's, &'static mut CursorOptions, With<PrimaryWindow>>,
 }
 
 impl Default for Mining {
     fn default() -> Self {
-        Self { factor: 1.0, target: None, seconds: 0.0, broken: 0, placed: 0, working: false, rest: 0.0 }
+        Self {
+            factor: 1.0,
+            target: None,
+            seconds: 0.0,
+            broken: 0,
+            placed: 0,
+            working: false,
+            swing: 9.0,
+            blow: None,
+            in_reach: false,
+            mark: (0.0, None, false),
+            rest: 0.0,
+        }
     }
 }
 
@@ -78,6 +104,10 @@ struct Highlight;
 
 #[derive(Component)]
 struct Crosshair;
+
+/// Shows for a moment that a blow has hit.
+#[derive(Component)]
+struct HitMark;
 
 /// A broken block hopping up and shrinking away.
 #[derive(Component)]
@@ -89,7 +119,7 @@ impl Plugin for MiningPlugin {
     fn build(&self, app: &mut App) {
         app.init_resource::<Mining>()
             .add_systems(Startup, spawn)
-            .add_systems(Update, (mine.after(crate::player::move_player), pop));
+            .add_systems(Update, (mine.after(crate::player::move_player), marks, pop).chain());
     }
 }
 
@@ -124,6 +154,14 @@ fn spawn(
         },
         Visibility::Hidden,
         Crosshair,
+    ));
+    commands.spawn((
+        Text::new("×"),
+        TextFont::from_font_size(46.0),
+        TextColor(Color::WHITE),
+        Node { position_type: PositionType::Absolute, ..default() },
+        Visibility::Hidden,
+        HitMark,
     ));
 }
 
@@ -171,20 +209,37 @@ fn mine(
     // A creature in reach comes before the blocks behind it.
     state.rest = (state.rest - clock.dt).max(0.0);
     let foe = ray.and_then(|(o, d)| {
-        let (o, d) = (o.to_array(), d.to_array());
-        let near = hands.beasts.iter().filter_map(|(e, b)| Some((b.0.hit_by(o, d)?, e)));
+        let (start, dir) = (o.to_array(), d.to_array());
+        let near = hands.beasts.iter().filter_map(|(e, b, _)| Some((b.0.hit_by(start, dir)?, e)));
         let (far, e) = near.min_by(|a, b| a.0.total_cmp(&b.0))?;
-        let clear = raycast(o, d, far, |x, y, z| blocks.solid(x, y, z)).is_none();
-        (far < BLOW_REACH && clear).then_some(e)
+        let clear = raycast(start, dir, far, |x, y, z| blocks.solid(x, y, z)).is_none();
+        (far < BLOW_REACH && clear).then_some((e, o + d * far))
     });
-    if let Some(foe) = foe {
-        let c = &hands.controls;
-        state.working = c.mine || c.hold_at.is_some() || c.tap_at.is_some();
+    state.in_reach = foe.is_some();
+    state.swing += clock.dt;
+    if state.swing >= BLOW_LANDS
+        && let Some((aimed, at)) = state.blow.take()
+        && let Some((foe, at)) = foe.or(aimed.map(|e| (e, at)))
+        && let Some(last) = strike(&mut commands, &mut hands, foe, at, clock.seconds)
+    {
+        state.mark = (MARK_SECONDS, state.mark.1, last);
+    }
+    let finger = hands.controls.hold_at.or(hands.controls.tap_at);
+    let blow = |state: &mut Mining, sounds: &mut Sounds| {
+        if state.rest == 0.0 {
+            state.rest = BLOW_SECONDS;
+            state.swing = 0.0;
+            state.blow = Some((foe.map(|f| f.0), foe.map_or(Vec3::ZERO, |f| f.1)));
+            state.mark.1 = finger;
+            sounds.play_as(Sound::Swish, 0.8, 0.9 + 0.2 * (clock.seconds * 7.7).fract());
+        }
+    };
+    if foe.is_some() {
+        state.working = false;
         state.seconds = 0.0;
         *highlight.1 = Visibility::Hidden;
-        if state.working && state.rest == 0.0 {
-            state.rest = BLOW_SECONDS;
-            strike(&mut commands, &mut hands, foe);
+        if hands.controls.mine || finger.is_some() {
+            blow(&mut state, &mut hands.sounds);
         }
         return;
     }
@@ -196,6 +251,9 @@ fn mine(
     let target = hit.map(|(block, _)| block);
     let mining = hands.controls.mine || hands.controls.hold_at.is_some();
     state.working = mining && target.is_some();
+    if mining && target.is_none() {
+        blow(&mut state, &mut hands.sounds);
+    }
 
     if used {
         use_item(&mut hands, hit, &mut blocks.0, &mut terrain, &mut state);
@@ -264,25 +322,61 @@ fn mine(
     }
 }
 
-/// One blow with whatever is in the hand.
-fn strike(commands: &mut Commands, hands: &mut Hands, foe: Entity) {
-    let Hands { beasts, bag, hotbar, player, console, condition, sounds, .. } = hands;
-    sounds.play(Sound::Blow);
-    let Ok((e, mut beast)) = beasts.get_mut(foe) else { return };
+/// One blow with whatever is in the hand lands; tells whether it was the last one, or None if the
+/// creature got away.
+fn strike(commands: &mut Commands, hands: &mut Hands, foe: Entity, at: Vec3, now: f32) -> Option<bool> {
+    let Hands { beasts, bag, hotbar, player, console, condition, sounds, parts, land, .. } = hands;
+    let (e, mut beast, mut motion) = beasts.get_mut(foe).ok()?;
+    let c = &mut beast.0;
     let held = bag.items.slots[hotbar.selected].map(|(item, _)| item);
     let damage = Item::damage(held) * bag.skills.factor(Skill::Fighting) * condition.needs.strength();
-    let last = beast.0.hurt(damage, player.body.pos);
+    let last = c.hurt(damage, player.body.pos);
+    motion.flash = 1.0;
+    sounds.play(Sound::Blow);
+    // What it is made of can be heard.
+    let (sound, volume, speed) = match c.kind {
+        Kind::Toad => (Sound::Splash, 0.35, 1.7),
+        Kind::Crawler => (Sound::Break(Stuff::Wood), 0.7, 1.3),
+        Kind::Crab => (Sound::Break(Stuff::Stone), 0.6, 1.7),
+        Kind::Shade => (Sound::Break(Stuff::Snow), 0.7, 0.7),
+        Kind::Golem => (Sound::Break(Stuff::Stone), 0.8, 0.9),
+    };
+    sounds.play_as(sound, volume, speed);
+    parts.burst(commands, c, at, if last { 24 } else { 9 });
     bag.practise(Skill::Fighting, damage / 8.0, console);
     if last {
         sounds.play(Sound::Defeat);
-        commands.entity(e).remove::<Beast>().insert(Fading(0.0));
-        let traits = beast.0.kind.traits();
-        let mut message = format!("{} besiegt", traits.name);
-        if let Some((item, n)) = traits.drop {
+        land.0.beaten([c.body.pos[0], c.body.pos[2]], now);
+        commands.entity(e).remove::<Beast>().insert((Fading(0.0), NotShadowCaster));
+        let mut message = format!("{} besiegt", c.name());
+        if let Some((item, n)) = c.drop() {
             bag.items.add(item, n);
             message += &format!(", {n}x {}", item.name());
         }
         console.say(message);
+    }
+    Some(last)
+}
+
+/// The crosshair turns red when a creature is in reach, and a cross flashes up for every hit.
+fn marks(
+    clock: Res<crate::testhook::SimClock>,
+    window: Single<&Window, With<PrimaryWindow>>,
+    mut state: ResMut<Mining>,
+    mut crosshair: Single<&mut TextColor, With<Crosshair>>,
+    mark: Single<(&mut TextColor, &mut Node, &mut Visibility), (With<HitMark>, Without<Crosshair>)>,
+) {
+    let near = if state.in_reach { Color::srgb(1.0, 0.3, 0.2) } else { Color::srgba(1.0, 1.0, 1.0, 0.8) };
+    crosshair.set_if_neq(TextColor(near));
+    let (mut color, mut node, mut visible) = mark.into_inner();
+    let (left, at, last) = state.mark;
+    visible.set_if_neq(if left > 0.0 { Visibility::Inherited } else { Visibility::Hidden });
+    if left > 0.0 {
+        let at = at.unwrap_or(window.size() / 2.0);
+        (node.left, node.top) = (Val::Px(at.x - 13.0), Val::Px(at.y - 30.0));
+        let c = if last { Color::srgb(1.0, 0.25, 0.15) } else { Color::WHITE };
+        color.0 = c.with_alpha((left / MARK_SECONDS).min(1.0));
+        state.mark.0 -= clock.dt;
     }
 }
 

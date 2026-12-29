@@ -23,10 +23,11 @@ pub enum Item {
     Tool(Tool, Material),
     Boat,
     Berries,
-    Slime,
+    /// Fat of creatures, burns well.
+    Tallow,
 }
 
-use Item::{Berries, Boat, Slime, Stick};
+use Item::{Berries, Boat, Stick, Tallow};
 use Material as M;
 use Tool as T;
 
@@ -45,7 +46,7 @@ pub const ITEMS: [(Item, &str, &str); 37] = [
     (Item::Tool(T::Sword, M::Wood), "wood_sword", "Holzschwert"),
     (Item::Tool(T::Sword, M::Stone), "stone_sword", "Steinschwert"),
     (Boat, "boat", "Ruderboot"),
-    (Slime, "slime", "Schleimklumpen"),
+    (Tallow, "tallow", "Talgklumpen"),
     (Item::Block(Block::GloomGrass), "gloom_grass", "Dämmergras"),
     (Item::Block(Block::GloomLeaves), "gloom_leaves", "Dämmerlaub"),
     (Item::Block(Block::Mud), "mud", "Schlamm"),
@@ -157,8 +158,7 @@ pub const RECIPES: [Recipe; 16] = [
     bench(Item::Tool(T::Axe, M::Stone), &[(STONE, 3), (Stick, 2)]),
     bench(Item::Tool(T::Sword, M::Wood), &[(PLANKS, 2), (Stick, 1)]),
     bench(Item::Tool(T::Sword, M::Stone), &[(STONE, 2), (Stick, 1)]),
-    // Slime burns well.
-    hand(Item::Block(Block::Torch), 6, &[(Slime, 1), (Stick, 2)]),
+    hand(Item::Block(Block::Torch), 6, &[(Tallow, 1), (Stick, 2)]),
     bench(Boat, &[(PLANKS, 16), (Stick, 4)]),
 ];
 

@@ -29,6 +29,8 @@ pub enum Sound {
     Click,
     Splash,
     Row,
+    /// Every swing of the hand, also into the air.
+    Swish,
     Blow,
     Hurt,
     Defeat,
@@ -55,7 +57,7 @@ pub enum Sound {
 use Sound::*;
 
 impl Sound {
-    pub const ALL: [Sound; 37] = [
+    pub const ALL: [Sound; 38] = [
         Step(Stuff::Grass),
         Step(Stuff::Sand),
         Step(Stuff::Snow),
@@ -93,6 +95,7 @@ impl Sound {
         Crickets,
         Fire,
         Gloom,
+        Swish,
     ];
     pub const LOOPS: [Sound; 5] = [River, Wind, Crickets, Fire, Gloom];
 
@@ -294,6 +297,13 @@ pub fn render(sound: Sound) -> Vec<f32> {
             0.4,
             samples(0.8, |t| {
                 a.pass(n.next(), 500.0 + 500.0 * (t * 4.0).sin(), 0.8) * (t / 0.8 * PI).sin().powi(2)
+            }),
+        ),
+        Swish => (
+            0.4,
+            samples(0.2, |t| {
+                let u = t / 0.2;
+                a.pass(n.next(), 600.0 + 1900.0 * (u * PI).sin(), 0.5) * (u * PI).sin().powi(2)
             }),
         ),
         Blow => {

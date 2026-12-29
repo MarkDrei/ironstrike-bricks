@@ -98,11 +98,19 @@ features and keep its status table current; brainstorm open points with the user
   `cargo run --release -p bricks_world --example seeds -- 20000`. Tests keep seed 1234.
 
 ## Worlds below home
-- Negative worlds: gloomy light (`sky.rs`), biomes Gloomwood and Mire, creatures (`bricks_world::creatures`: slime by
-  day, shade at night and afraid of fire light, golem from world -2; game side `beasts.rs`). Worlds >= 0 stay peaceful.
-- Fighting is in `mining.rs` (`strike`): a creature in reach comes before blocks. Sword recipes, skill "Kampf".
+- Negative worlds: gloomy light (`sky.rs`), biomes Gloomwood and Mire, creatures (`bricks_world::creatures`, game side
+  `beasts.rs`): toad in the mire, root crawler in the woods, skull crab near water, shade at night and afraid of fire
+  light, golem from world -2. From world -3 stronger versions full of light (`STRONG_WORLD`). Worlds >= 0 stay peaceful.
+- Calm for working (user wish 2026-12-29): `Habitat` settles every 24 m square once a day, never within 25 m of the
+  player (all notice the player only within 7-11 m); where one was beaten it stays quiet for a day.
+- Models: distance functions in `crates/bricks_world/examples/creatures` (no slimes and nothing low-poly: user wish), made with
+  `cargo run --release -p bricks_world --example creatures [-- name]` into `crates/bricks_game/creatures/*.bin`
+  (18,000 triangles each, with bones; about 2 MB of the download together). Skin and hit flash: `beasts.wesl`.
+- Fighting is in `mining.rs` (`strike`): a creature in reach comes before blocks. Every swing is heard, also a miss, and lands
+  0.13 s later; hits flash, throw splinters and show a cross; the crosshair is red when one is in reach. Attacks of
+  creatures wind up for 0.45 s and can be dodged. Sword recipes, skill "Kampf".
   At 0 life the player wakes at the start in world 0 and keeps everything (user decision). Creatures ignore flyers.
-- Access is open for now via `/world -1` and the boat; `/spawn slime|shade|golem` for testing.
+- Access is open for now via `/world -1` and the boat; `/spawn toad|crawler|crab|shade|golem` for testing (strong ones in world -3 and below).
 - Story texts and voice scripts: `docs/story.md` (draft); the TextToSpeech session makes the recordings.
 
 ## Story

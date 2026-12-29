@@ -6,7 +6,7 @@ use bevy::prelude::*;
 use bevy::window::{CursorOptions, PrimaryWindow};
 use bricks_world::Story;
 use bricks_world::console::{Command, Input, choose, complete, help, options, parse};
-use bricks_world::creatures::Creature;
+use bricks_world::creatures::{Creature, STRONG_WORLD};
 
 use crate::beasts::BeastParts;
 use crate::boat::Ship;
@@ -229,8 +229,11 @@ fn run(
             let ahead = [x - player.yaw.sin() * 4.0, z - player.yaw.cos() * 4.0];
             let y = player.body.pos[1] + 0.5;
             let at = world.landing(ahead, 3.0).unwrap_or([ahead[0], y, ahead[1]]);
-            beasts.spawn(&mut commands, Creature::new(kind, at, world.generator.world, 1));
-            (format!("{} erscheint", kind.traits().name), true)
+            let number = world.generator.world;
+            let creature = Creature::new(kind, number <= STRONG_WORLD, at, number, 1);
+            let message = format!("{} erscheint", creature.name());
+            beasts.spawn(&mut commands, creature, None);
+            (message, true)
         }
         Ok(Command::Give(item, n)) => {
             let left = bag.items.add(item, n);
