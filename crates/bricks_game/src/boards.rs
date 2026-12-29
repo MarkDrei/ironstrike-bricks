@@ -6,6 +6,7 @@ use std::collections::BTreeSet;
 use bevy::prelude::*;
 use bricks_world::noise::hash2;
 use bricks_world::parts::{CELL, FOOT, Gable, Kind, Layer, Part, STEPS, STOREY, Slot};
+use bricks_world::round::TURRET;
 use bricks_world::{Parts, World, round};
 
 use crate::shapes::{DARK_WOOD, LIGHT_WOOD, Shape};
@@ -41,8 +42,11 @@ pub fn add_posts(posts: &mut BTreeSet<(u8, [i32; 4])>, world: &World, slot: Slot
     let [x, y, z] = slot.at;
     if part.kind.is_wall() {
         let end = if slot.layer == Layer::EdgeX { [x + CELL, z] } else { [x, z + CELL] };
+        // A slim tower takes the place of a post.
         for [x, z] in [[x, z], end] {
-            posts.insert((part.paint, [x, y, z, y + STOREY]));
+            if world.parts().get([x, y, z], Layer::Corner).is_none() {
+                posts.insert((part.paint, [x, y, z, y + STOREY]));
+            }
         }
     }
     if !matches!(part.kind, Kind::Floor | Kind::RoundFloor) {
@@ -68,6 +72,17 @@ pub fn add_posts(posts: &mut BTreeSet<(u8, [i32; 4])>, world: &World, slot: Slot
     }
 }
 
+/// Posts of two storeys meet at the beam between them.
+pub fn draw_posts(s: &mut Shape, posts: &BTreeSet<(u8, [i32; 4])>) {
+    for &(paint, [x, y, z, top]) in posts {
+        let below = posts.iter().any(|&(_, [bx, _, bz, end])| [bx, bz, end] == [x, z, y]);
+        let foot = y as f32 + if below { 0.085 } else { -0.05 };
+        s.color = COLORS[paint as usize].frame;
+        let [x, z] = [x, z].map(|v| v as f32);
+        beam(s, Vec3::new(x, foot, z), Vec3::new(x, top as f32 + 0.085, z), 0.22);
+    }
+}
+
 /// Origin at the near left corner of a cell, -z leads to where the turn points.
 fn facing(at: [i32; 3], turn: u8) -> Transform {
     Transform::from_translation(IVec3::from(at).as_vec3() + Vec3::new(1.0, 0.0, 1.0))
@@ -82,16 +97,22 @@ pub fn add_part(s: &mut Shape, world: &World, parts: &Parts, slot: Slot, part: P
     match part.kind {
         Kind::Floor => s.add(&floor(c), Transform::from_translation(at)),
         _ if matches!(slot.layer, Layer::EdgeX | Layer::EdgeZ) => {
+            // The models begin at the other end in half of the directions.
+            let mut cut = parts.cuts(slot, part);
+            if (slot.layer == Layer::EdgeX) == parts.looks_low(slot) {
+                cut.reverse();
+            }
             let mut model = match part.kind {
-                Kind::Wall => wall(None, c),
-                Kind::Window => window(c),
-                Kind::Door => door(part.open, c),
-                Kind::Crenel => crenel(c),
-                _ => railing(c),
+                Kind::Wall => wall(None, cut, c),
+                Kind::Window => window(cut, c),
+                Kind::Door => door(part.open, cut, c),
+                Kind::Crenel => crenel(cut, c),
+                _ => railing(cut, c),
             };
             if part.kind.is_wall() {
                 model.color = c.frame;
-                beam(&mut model, Vec3::new(-0.1, H, 0.0), Vec3::new(W + 0.1, H, 0.0), 0.2);
+                // Every top lies at its own height, so nothing flickers where they meet.
+                beam(&mut model, Vec3::new(0.0, H - 0.01, 0.0), Vec3::new(W, H - 0.01, 0.0), 0.2);
             }
             // The models look to +z.
             let turn = match (slot.layer, parts.looks_low(slot)) {
@@ -139,17 +160,20 @@ pub fn add_part(s: &mut Shape, world: &World, parts: &Parts, slot: Slot, part: P
                 || floors.iter().all(|(dx, dz)| parts.get([x - dx, y, z - dz], Layer::Flat).is_some())
                 || y <= ground;
             let top = !parts.0.contains_key(&up(STOREY));
-            s.add(&turret(!stands, top, c), Transform::from_translation(at));
+            let closed = parts.turret_open(slot.at).map(|open| !open);
+            let above = parts.turret_open(up(STOREY).at).map(|open| !open);
+            s.add(&turret(closed, !stands, top.then_some(above), c), Transform::from_translation(at));
         }
         _ => {
+            let cut = parts.cuts(slot, part);
             let model = match part.kind {
-                Kind::RoundFloor => round_floor(c),
-                Kind::RoundWall => round_wall(None, c),
-                Kind::RoundWindow => round_window(c),
-                Kind::RoundDoor => round_door(part.open, c),
+                Kind::RoundFloor => round_floor(R, c),
+                Kind::RoundWall => round_wall(None, cut, c),
+                Kind::RoundWindow => round_window(cut, c),
+                Kind::RoundDoor => round_door(part.open, cut, c),
                 Kind::Spiral => spiral(c),
                 Kind::Cone => cone(2.4, round::CONE, 90.0, part.turn == 0, c),
-                _ => round_crenel(c),
+                _ => round_crenel(cut, c),
             };
             s.add(&model, facing(slot.at, part.turn));
         }
@@ -158,17 +182,24 @@ pub fn add_part(s: &mut Shape, world: &World, parts: &Parts, slot: Slot, part: P
 
 /// A board from one point to another; `face` is the direction its broad side looks to.
 fn board(s: &mut Shape, from: Vec3, to: Vec3, width: f32, thick: f32, face: Vec3) {
-    let along = (to - from).normalize();
-    let face = (face - along * face.dot(along)).normalize();
-    let (color, place) = (s.color, s.place);
+    let color = s.color;
     // Every board is a bit lighter or darker than the next.
     let r =
         hash2(7, (from.x * 97.0 + from.z * 31.0) as i32, (from.y * 89.0 + to.x * 13.0 + to.z * 5.0) as i32);
     s.color = Color::from(color.to_linear() * (0.8 + 0.4 * r)).with_alpha(1.0);
+    slab(s, from, to, width, thick, face);
+    s.color = color;
+}
+
+/// The same in exactly the current colour. Behind all boards lies one, so there are no gaps.
+fn slab(s: &mut Shape, from: Vec3, to: Vec3, width: f32, thick: f32, face: Vec3) {
+    let along = (to - from).normalize();
+    let face = (face - along * face.dot(along)).normalize();
+    let place = s.place;
     let turn = Quat::from_mat3(&Mat3::from_cols(along.cross(face), along, face));
     s.place = place * Transform::from_translation((from + to) / 2.0).with_rotation(turn);
     s.plank(Vec3::new(width, from.distance(to), thick));
-    (s.color, s.place) = (color, place);
+    s.place = place;
 }
 
 pub fn beam(s: &mut Shape, from: Vec3, to: Vec3, size: f32) {
@@ -179,15 +210,20 @@ pub fn beam(s: &mut Shape, from: Vec3, to: Vec3, size: f32) {
 const W: f32 = CELL as f32;
 const H: f32 = STOREY as f32;
 
-/// Overlapping boards along x, looking to +z, with an opening (x, y from .. to).
-fn wall(open: Option<[f32; 4]>, c: &Colors) -> Shape {
+/// Overlapping boards along x, looking to +z, with an opening (x, y from .. to). `cut` is missing at
+/// both ends.
+fn wall(open: Option<[f32; 4]>, cut: [f32; 2], c: &Colors) -> Shape {
+    let clip = |a: f32, b: f32| Some((a.max(cut[0]), b.min(W - cut[1]))).filter(|(a, b)| b - a > 0.01);
     let mut s = Shape::new();
     s.color = c.wall;
     for i in 0..15 {
         let y = 0.1 + 0.2 * i as f32;
         let tilt = Vec3::new(0.0, 0.16, 1.0);
-        let mut row =
-            |a: f32, b: f32| board(&mut s, Vec3::new(a, y, 0.0), Vec3::new(b, y, 0.0), 0.225, 0.04, tilt);
+        let mut row = |a: f32, b: f32| {
+            if let Some((a, b)) = clip(a, b) {
+                board(&mut s, Vec3::new(a, y, 0.0), Vec3::new(b, y, 0.0), 0.225, 0.04, tilt);
+            }
+        };
         match open {
             Some([x0, x1, y0, y1]) if y > y0 && y < y1 => {
                 row(0.0, x0);
@@ -196,12 +232,13 @@ fn wall(open: Option<[f32; 4]>, c: &Colors) -> Shape {
             _ => row(0.0, W),
         }
     }
-    // A closed layer on the inside, or light shines through the gaps.
+    // Smooth and closed on the inside.
     let mut close = |[x0, x1]: [f32; 2], [y0, y1]: [f32; 2]| {
-        let (x, y0) = ((x0 + x1) / 2.0, y0.max(0.0));
-        if y1 > y0 {
-            let (from, to) = (Vec3::new(x, y0, -0.05), Vec3::new(x, y1, -0.05));
-            board(&mut s, from, to, x1 - x0, 0.03, Vec3::Z);
+        if let Some((x0, x1)) = clip(x0, x1) {
+            let (x, y0) = ((x0 + x1) / 2.0, y0.max(0.0));
+            if y1 > y0 {
+                slab(&mut s, Vec3::new(x, y0, -0.03), Vec3::new(x, y1, -0.03), x1 - x0, 0.06, Vec3::Z);
+            }
         }
     };
     match open {
@@ -214,6 +251,10 @@ fn wall(open: Option<[f32; 4]>, c: &Colors) -> Shape {
         None => close([0.0, W], [0.0, H]),
     }
     s.color = c.frame;
+    // Posts beside the way into a slim tower.
+    for (_, x) in [(cut[0], cut[0]), (cut[1], W - cut[1])].into_iter().filter(|(cut, _)| *cut > 0.0) {
+        beam(&mut s, Vec3::new(x, 0.0, 0.0), Vec3::new(x, H - 0.05, 0.0), 0.16);
+    }
     if let Some([x0, x1, y0, y1]) = open {
         for x in [x0, x1] {
             board(&mut s, Vec3::new(x, y0, 0.02), Vec3::new(x, y1 + 0.05, 0.02), 0.1, 0.12, Vec3::Z);
@@ -223,9 +264,9 @@ fn wall(open: Option<[f32; 4]>, c: &Colors) -> Shape {
     s
 }
 
-fn window(c: &Colors) -> Shape {
+fn window(cut: [f32; 2], c: &Colors) -> Shape {
     let [x0, x1, y0, y1] = [0.55, 1.45, 1.0, 2.0];
-    let mut s = wall(Some([x0, x1, y0, y1]), c);
+    let mut s = wall(Some([x0, x1, y0, y1]), cut, c);
     s.color = c.frame;
     board(&mut s, Vec3::new(x0 - 0.15, y0, 0.05), Vec3::new(x1 + 0.15, y0, 0.05), 0.2, 0.06, Vec3::Y);
     beam(&mut s, Vec3::new(1.0, y0, 0.0), Vec3::new(1.0, y1, 0.0), 0.045);
@@ -245,14 +286,14 @@ fn window(c: &Colors) -> Shape {
     s
 }
 
-fn door(open: bool, c: &Colors) -> Shape {
+fn door(open: bool, cut: [f32; 2], c: &Colors) -> Shape {
     let [x0, x1, y1] = bricks_world::parts::DOOR;
-    let mut s = wall(Some([x0, x1, -1.0, y1]), c);
+    let mut s = wall(Some([x0, x1, -1.0, y1]), cut, c);
     let mut leaf = Shape::new();
     leaf.color = c.accent;
     for i in 0..5 {
         let x = 0.09 + 0.18 * i as f32;
-        board(&mut leaf, Vec3::new(x, 0.12, 0.0), Vec3::new(x, y1 - 0.08, 0.0), 0.175, 0.04, Vec3::Z);
+        board(&mut leaf, Vec3::new(x, 0.12, 0.0), Vec3::new(x, y1 - 0.05, 0.0), 0.18, 0.04, Vec3::Z);
     }
     leaf.color = c.frame;
     for y in [0.35, 1.8] {
@@ -271,28 +312,30 @@ fn floor(c: &Colors) -> Shape {
     let top = bricks_world::parts::DECK - 0.025;
     for i in 0..10 {
         let z = 0.1 + 0.2 * i as f32;
-        board(&mut s, Vec3::new(0.0, top, z), Vec3::new(W, top, z), 0.19, 0.05, Vec3::Y);
+        board(&mut s, Vec3::new(0.0, top, z), Vec3::new(W, top, z), 0.2, 0.05, Vec3::Y);
     }
+    let y = top - 0.03;
+    slab(&mut s, Vec3::new(0.0, y, W / 2.0), Vec3::new(W, y, W / 2.0), W, 0.05, Vec3::Y);
     s.color = c.frame;
     for x in [0.1, W / 2.0, W - 0.1] {
-        beam(&mut s, Vec3::new(x, top - 0.085, 0.0), Vec3::new(x, top - 0.085, W), 0.12);
+        beam(&mut s, Vec3::new(x, top - 0.09, 0.0), Vec3::new(x, top - 0.09, W), 0.12);
     }
     s
 }
 
-fn railing(c: &Colors) -> Shape {
+fn railing([a, b]: [f32; 2], c: &Colors) -> Shape {
+    let b = W - b;
     let mut s = Shape::new();
     s.color = c.frame;
-    for x in [0.05, W - 0.05] {
+    for x in [a + 0.05, b - 0.05] {
         beam(&mut s, Vec3::new(x, 0.0, 0.0), Vec3::new(x, 1.1, 0.0), 0.11);
     }
     s.color = c.wall;
-    board(&mut s, Vec3::new(0.0, 1.07, 0.0), Vec3::new(W, 1.07, 0.0), 0.16, 0.05, Vec3::Y);
-    for i in 1..8 {
-        let x = W * i as f32 / 8.0;
+    board(&mut s, Vec3::new(a, 1.07, 0.0), Vec3::new(b, 1.07, 0.0), 0.16, 0.05, Vec3::Y);
+    for x in (1..8).map(|i| W * i as f32 / 8.0).filter(|x| *x > a && *x < b) {
         board(&mut s, Vec3::new(x, 0.15, 0.0), Vec3::new(x, 1.05, 0.0), 0.09, 0.03, Vec3::Z);
     }
-    board(&mut s, Vec3::new(0.0, 0.2, 0.0), Vec3::new(W, 0.2, 0.0), 0.08, 0.05, Vec3::Z);
+    board(&mut s, Vec3::new(a, 0.2, 0.0), Vec3::new(b, 0.2, 0.0), 0.08, 0.05, Vec3::Z);
     s
 }
 
@@ -336,7 +379,7 @@ fn slope(run: f32, eaves: bool, ends: [bool; 2], closed: bool, c: &Colors) -> Sh
     }
     // A closed layer below, or the sun shines through the gaps.
     let x = Vec3::X * (x0 + x1) / 2.0 + out * 0.03;
-    board(&mut s, x + Vec3::new(0.0, -low, low), x + Vec3::new(0.0, run, -run), x1 - x0, 0.02, out);
+    slab(&mut s, x + Vec3::new(0.0, -low, low), x + Vec3::new(0.0, run, -run), x1 - x0, 0.04, out);
     // Short boards like shingles, each row over the one below.
     let rows = ((run + low) / 0.19).ceil() as i32;
     let step = (run + low) / rows as f32;
@@ -349,7 +392,7 @@ fn slope(run: f32, eaves: bool, ends: [bool; 2], closed: bool, c: &Colors) -> Sh
             s.color = Color::from(c.roof.to_linear() * (0.75 + 0.5 * r)).with_alpha(1.0);
             let from = Vec3::new(x, t - 0.05 * r, -t + 0.05 * r) + out * 0.09;
             let to = Vec3::new(x, t + 0.25, -t - 0.25) + out * 0.055;
-            board(&mut s, from, to, 0.24, 0.03, out);
+            board(&mut s, from, to, 0.25, 0.03, out);
         }
     }
     s
@@ -363,6 +406,12 @@ fn gable(g: &Gable, c: &Colors) -> Shape {
     let (x, out) = if right { (W, 1.0) } else { (0.0, -1.0) };
     let ridge = g.part.kind == Kind::Ridge;
     let top = if ridge { W / 2.0 } else { W };
+    // Closed on the inside, up to the slope.
+    s.surface(3, 2, |i, j| {
+        let y = [-g.below as f32, 0.0, top - 0.01][i];
+        let a = y.max(0.0);
+        Vec3::new(x - out * 0.05, y, -[a, if ridge { W - a } else { W }][j])
+    });
     for i in 0..((g.below as f32 + top) / 0.2).round() as i32 {
         let y = 0.1 + 0.2 * i as f32 - g.below as f32;
         let a = (y - 0.05).max(0.0);
@@ -373,16 +422,18 @@ fn gable(g: &Gable, c: &Colors) -> Shape {
 }
 
 /// Battlements along x.
-fn crenel(c: &Colors) -> Shape {
+fn crenel(cut: [f32; 2], c: &Colors) -> Shape {
     let mut s = Shape::new();
     s.color = c.wall;
     for i in 0..8 {
         let x = 0.125 + 0.25 * i as f32;
         let top = if i % 4 < 2 { 1.1 } else { 0.65 };
-        board(&mut s, Vec3::new(x, 0.0, 0.0), Vec3::new(x, top, 0.0), 0.255, 0.16, Vec3::Z);
+        if x > cut[0] && x < W - cut[1] {
+            board(&mut s, Vec3::new(x, 0.0, 0.0), Vec3::new(x, top, 0.0), 0.25, 0.16, Vec3::Z);
+        }
     }
     s.color = c.frame;
-    beam(&mut s, Vec3::new(0.0, 0.06, 0.0), Vec3::new(W, 0.06, 0.0), 0.24);
+    beam(&mut s, Vec3::new(cut[0], 0.06, 0.0), Vec3::new(W - cut[1], 0.06, 0.0), 0.24);
     s
 }
 
@@ -401,7 +452,7 @@ fn hoop(s: &mut Shape, [from, to]: [f32; 2], r: f32, y: f32, size: f32) {
     let n = ((to - from) / 15.0).round().max(1.0);
     for i in 0..n as i32 {
         let at = |i: i32| polar(from + (to - from) * i as f32 / n, r, y);
-        beam(s, at(i), at(i + 1), size);
+        slab(s, at(i), at(i + 1), size, size, Vec3::Y);
     }
 }
 
@@ -413,7 +464,7 @@ fn stave(s: &mut Shape, deg: f32, r: f32, [y0, y1]: [f32; 2], width: f32) {
 
 /// A closed layer inside the upright boards, against light in the gaps.
 fn lining(s: &mut Shape, [from, to]: [f32; 2], r: f32, [y0, y1]: [f32; 2]) {
-    if y1 > y0 {
+    if y1 > y0 && to > from {
         let n = ((to - from) / 7.5).round().max(1.0) as usize;
         s.surface(2, n + 1, |i, j| {
             polar(from + (to - from) * j as f32 / n as f32, r, if i == 0 { y0 } else { y1 })
@@ -429,13 +480,16 @@ fn arch_top(([a, b], _, [low, high]): Arch, deg: f32) -> f32 {
     low + (high - low) * (1.0 - off)
 }
 
-fn round_wall(open: Option<Arch>, c: &Colors) -> Shape {
+fn round_wall(open: Option<Arch>, cut: [f32; 2], c: &Colors) -> Shape {
     let mut s = Shape::new();
     s.color = c.wall;
     let step = 90.0 / STAVES as f32;
     let width = R * step.to_radians() + 0.02;
     for i in 0..STAVES {
         let deg = (i as f32 + 0.5) * step;
+        if deg < cut[0] || deg > 90.0 - cut[1] {
+            continue;
+        }
         match open {
             Some(arch @ ([a, b], y0, _)) if deg > a && deg < b => {
                 stave(&mut s, deg, R, [0.0, y0], width);
@@ -445,17 +499,21 @@ fn round_wall(open: Option<Arch>, c: &Colors) -> Shape {
         }
     }
     let inner = R - 0.06;
+    let (from, to) = (cut[0], 90.0 - cut[1]);
     match open {
         Some(([a, b], y0, [_, high])) => {
-            lining(&mut s, [0.0, a], inner, [0.0, H]);
-            lining(&mut s, [b, 90.0], inner, [0.0, H]);
+            lining(&mut s, [from, a], inner, [0.0, H]);
+            lining(&mut s, [b, to], inner, [0.0, H]);
             lining(&mut s, [a, b], inner, [0.0, y0]);
             lining(&mut s, [a, b], inner, [high, H]);
         }
-        None => lining(&mut s, [0.0, 90.0], inner, [0.0, H]),
+        None => lining(&mut s, [from, to], inner, [0.0, H]),
     }
     s.color = c.frame;
-    hoop(&mut s, [0.0, 90.0], R + 0.02, H, 0.17);
+    for (_, deg) in [(cut[0], from), (cut[1], to)].into_iter().filter(|(cut, _)| *cut > 0.0) {
+        beam(&mut s, polar(deg, R - 0.02, 0.0), polar(deg, R - 0.02, H - 0.05), 0.16);
+    }
+    hoop(&mut s, [0.0, 90.0], R + 0.02, H - 0.005, 0.17);
     if let Some(arch @ ([a, b], y0, [low, _])) = open {
         for d in [a, b] {
             board(&mut s, polar(d, R + 0.02, y0), polar(d, R + 0.02, low), 0.1, 0.14, polar(d, 1.0, 0.0));
@@ -469,9 +527,9 @@ fn round_wall(open: Option<Arch>, c: &Colors) -> Shape {
     s
 }
 
-fn round_window(c: &Colors) -> Shape {
+fn round_window(cut: [f32; 2], c: &Colors) -> Shape {
     let arch @ ([a, b], y0, [low, _]) = ([30.0, 60.0], 0.95, [1.85, 2.3]);
-    let mut s = round_wall(Some(arch), c);
+    let mut s = round_wall(Some(arch), cut, c);
     s.color = c.frame;
     let out = polar(45.0, 1.0, 0.0);
     board(&mut s, polar(a - 3.0, R + 0.03, y0), polar(b + 3.0, R + 0.03, y0), 0.22, 0.06, Vec3::Y);
@@ -482,9 +540,9 @@ fn round_window(c: &Colors) -> Shape {
     s
 }
 
-fn round_door(open: bool, c: &Colors) -> Shape {
+fn round_door(open: bool, cut: [f32; 2], c: &Colors) -> Shape {
     let arch @ ([a, b], ..) = ([22.5, 67.5], 0.0, [1.7, round::DOOR_HEIGHT + 0.05]);
-    let mut s = round_wall(Some(arch), c);
+    let mut s = round_wall(Some(arch), cut, c);
     s.color = c.accent;
     let step = 7.5;
     for i in 0..6 {
@@ -496,7 +554,7 @@ fn round_door(open: bool, c: &Colors) -> Shape {
             let p = |y: f32| polar(hinge, R - 0.18 - 0.26 * k as f32, y);
             board(&mut s, p(0.12), p(top), 0.255, 0.05, polar(hinge + 90.0, 1.0, 0.0));
         } else {
-            stave(&mut s, deg, R - 0.02, [0.12, top], 0.255);
+            stave(&mut s, deg, R - 0.02, [0.12, top], 0.27);
         }
     }
     if !open {
@@ -508,31 +566,40 @@ fn round_door(open: bool, c: &Colors) -> Shape {
     s
 }
 
-fn round_crenel(c: &Colors) -> Shape {
+fn round_crenel(cut: [f32; 2], c: &Colors) -> Shape {
     let mut s = Shape::new();
     s.color = c.wall;
     let step = 90.0 / STAVES as f32;
     for i in 0..STAVES {
         let top = if i % 4 < 2 { 1.1 } else { 0.65 };
         let deg = (i as f32 + 0.5) * step;
-        board(&mut s, polar(deg, R, 0.0), polar(deg, R, top), 0.29, 0.16, polar(deg, 1.0, 0.0));
+        if deg > cut[0] && deg < 90.0 - cut[1] {
+            board(&mut s, polar(deg, R, 0.0), polar(deg, R, top), 0.29, 0.16, polar(deg, 1.0, 0.0));
+        }
     }
     s.color = c.frame;
-    hoop(&mut s, [0.0, 90.0], R + 0.04, 0.06, 0.24);
+    hoop(&mut s, [cut[0], 90.0 - cut[1]], R + 0.04, 0.06, 0.24);
     s
 }
 
-fn round_floor(c: &Colors) -> Shape {
+/// A quarter of a disc.
+fn round_floor(r: f32, c: &Colors) -> Shape {
     let mut s = Shape::new();
     let top = bricks_world::parts::DECK - 0.025;
-    for i in 0..10 {
+    for i in 0..(r / 0.2) as i32 {
         let z = 0.1 + 0.2 * i as f32;
-        let end = (R * R - z * z).sqrt();
-        board(&mut s, Vec3::new(0.0, top, -z), Vec3::new(end, top, -z), 0.19, 0.05, Vec3::Y);
+        // The boards end before the wall, the layer below reaches it.
+        let end = (r * r - (z + 0.1) * (z + 0.1)).max(0.0).sqrt();
+        if end > 0.05 {
+            board(&mut s, Vec3::new(0.0, top, -z), Vec3::new(end, top, -z), 0.2, 0.05, Vec3::Y);
+        }
+    }
+    for y in [top, top - 0.055] {
+        s.surface(2, 13, |i, j| polar(j as f32 * 7.5, (r - 0.01) * i as f32, y));
     }
     s.color = c.frame;
-    hoop(&mut s, [0.0, 90.0], R - 0.05, top - 0.085, 0.12);
-    beam(&mut s, Vec3::new(0.0, top - 0.085, 0.0), Vec3::new(R, top - 0.085, 0.0), 0.12);
+    hoop(&mut s, [0.0, 90.0], r - 0.05, top - 0.085, 0.12);
+    beam(&mut s, Vec3::new(0.0, top - 0.085, 0.0), Vec3::new(r, top - 0.085, 0.0), 0.12);
     s
 }
 
@@ -563,9 +630,10 @@ fn cone(r: f32, high: f32, degrees: f32, tip: bool, c: &Colors) -> Shape {
     let line = |t: f32| (r * (1.0 - t).powf(1.2) + 0.03, high * t - 0.25);
     // Closed below the shingles.
     s.color = Color::from(c.roof.to_linear() * 0.45).with_alpha(1.0);
-    s.surface(9, (degrees / 11.25) as usize + 1, |i, j| {
+    let n = (degrees / 11.25).ceil() as usize;
+    s.surface(9, n + 1, |i, j| {
         let (r, y) = line(i as f32 / 8.0);
-        polar(j as f32 * 11.25, r - 0.03, y)
+        polar(j as f32 * degrees / n as f32, r - 0.03, y)
     });
     let rows = (high * 3.4) as i32;
     for i in 0..rows {
@@ -599,35 +667,168 @@ fn cone(r: f32, high: f32, degrees: f32, tip: bool, c: &Colors) -> Shape {
     s
 }
 
-/// A slim round tower around the origin; it grows out of the wall or stands on something.
-fn turret(hangs: bool, top: bool, c: &Colors) -> Shape {
+/// A slim round tower around the origin; it grows out of the wall or stands on something. Only the
+/// closed slices are drawn; `roof` tells which slices of its pointed roof are not in a room above.
+fn turret(closed: [bool; TURRET], hangs: bool, roof: Option<[bool; TURRET]>, c: &Colors) -> Shape {
     let mut s = Shape::new();
-    s.color = c.wall;
-    for i in 0..20 {
-        stave(&mut s, 18.0 * i as f32, 1.0, [0.0, H], 0.335);
-    }
-    lining(&mut s, [0.0, 360.0], 0.94, [0.0, H]);
-    for k in 0..4 {
-        let deg = 45.0 + 90.0 * k as f32;
-        s.color = c.frame;
-        let at = |r: f32, y: f32| polar(deg, r, y);
-        board(&mut s, at(1.02, 0.9), at(1.02, 2.05), 0.4, 0.05, at(1.0, 0.0));
-        s.color = Color::srgb(0.06, 0.08, 0.13);
-        board(&mut s, at(1.05, 1.0), at(1.05, 1.95), 0.22, 0.04, at(1.0, 0.0));
-    }
-    s.color = c.frame;
-    hoop(&mut s, [0.0, 360.0], 1.02, H, 0.14);
-    if hangs {
-        hoop(&mut s, [0.0, 360.0], 1.02, 0.0, 0.16);
+    let step = 360.0 / TURRET as f32;
+    let slices = || (0..TURRET).filter(|i| closed[*i]).map(|i| (i, i as f32 * step));
+    for (_, from) in slices() {
         s.color = c.wall;
-        for i in 0..16 {
-            let deg = 22.5 * i as f32;
+        stave(&mut s, from + step / 2.0, 1.0, [0.0, H], 0.29);
+        lining(&mut s, [from, from + step], 0.94, [0.0, H]);
+        s.color = c.frame;
+        hoop(&mut s, [from, from + step], 1.02, H - 0.005, 0.14);
+        if hangs {
+            hoop(&mut s, [from, from + step], 1.02, 0.0, 0.16);
+            s.color = c.wall;
+            let deg = from + step / 2.0;
             let (a, b) = (polar(deg, 0.98, 0.0), polar(deg, 0.06, -1.5));
-            board(&mut s, a, b, 0.39, 0.05, polar(deg, 1.0, -0.6));
+            board(&mut s, a, b, 0.29, 0.05, polar(deg, 1.0, -0.6));
         }
     }
-    if top {
-        s.add(&cone(1.3, 3.2, 360.0, true, c), Transform::from_xyz(0.0, H, 0.0));
+    for k in 0..4 {
+        let (i, deg) = (k * TURRET / 4 + TURRET / 8, 45.0 + 90.0 * k as f32);
+        if !(closed[i - 1] && closed[i]) {
+            continue;
+        }
+        // Slits that look the same from both sides.
+        for (r, out) in [(1.02, 1.0), (0.93, -1.0)] {
+            let at = |r: f32, y: f32| polar(deg, r, y);
+            s.color = c.frame;
+            board(&mut s, at(r, 0.9), at(r, 2.05), 0.4, 0.05, at(1.0, 0.0));
+            s.color = Color::srgb(0.06, 0.08, 0.13);
+            board(&mut s, at(r + out * 0.03, 1.0), at(r + out * 0.03, 1.95), 0.22, 0.04, at(1.0, 0.0));
+        }
+        if closed.contains(&false) {
+            let turn = Quat::from_rotation_y((90.0 * k as f32).to_radians());
+            s.add(&round_floor(0.97, c), Transform::from_rotation(turn));
+        }
+    }
+    if let Some(roof) = roof {
+        // The closed slices are neighbours; begin with the first after an open one.
+        let first = (0..TURRET).find(|&i| roof[i] && !roof[(i + TURRET - 1) % TURRET]).unwrap_or(0);
+        let degrees = roof.iter().filter(|c| **c).count() as f32 * step;
+        let turn = Quat::from_rotation_y((first as f32 * step).to_radians());
+        s.add(&cone(1.3, 3.2, degrees, true, c), Transform::from_xyz(0.0, H, 0.0).with_rotation(turn));
     }
     s
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use bricks_world::Generator;
+    use bricks_world::parts::{Choice, Look};
+
+    /// Two surfaces this close to each other would flicker.
+    const SAME: f32 = 0.0015;
+
+    /// All that is met along a ray: how far away, the colour and the direction of the surface.
+    fn hits(s: &Shape, from: Vec3, dir: Vec3) -> Vec<(f32, [f32; 4], Vec3)> {
+        let mut all: Vec<_> = s
+            .triangles()
+            .filter_map(|([a, b, c], color)| {
+                let (e1, e2) = (b - a, c - a);
+                let p = dir.cross(e2);
+                let det = e1.dot(p);
+                // Almost along the surface it cannot be seen.
+                if det.abs() < 0.05 * e1.cross(e2).length() {
+                    return None;
+                }
+                let t = from - a;
+                let (u, q) = (t.dot(p) / det, t.cross(e1));
+                let v = dir.dot(q) / det;
+                let far = e2.dot(q) / det;
+                (u >= 0.0 && v >= 0.0 && u + v <= 1.0 && far > 0.0).then_some((
+                    far,
+                    color,
+                    e1.cross(e2).normalize(),
+                ))
+            })
+            .collect();
+        all.sort_by(|a, b| a.0.total_cmp(&b.0));
+        all
+    }
+
+    /// Nobody can look through walls, floors and roofs, and no two boards lie in the same place.
+    #[test]
+    fn buildings_have_no_gaps_and_do_not_flicker() {
+        let eye = [3.0, 1.6, 12.0];
+        let look = |to: [f32; 3]| {
+            let d = Vec3::from(to) - Vec3::from(eye);
+            let dir = d.normalize().to_array();
+            Look { eye, dir, ground: (dir[1] < 0.0).then(|| d.length()), paint: 0 }
+        };
+        let build = |choice, a, b| {
+            let mut parts = Parts::default();
+            let from = parts.start(choice, &look(a)).unwrap();
+            parts.build(&parts.plan(choice, &from, &look(b)));
+            for p in parts.0.values_mut() {
+                p.kind = match p.kind {
+                    Kind::Window | Kind::Door => Kind::Wall,
+                    Kind::RoundWindow | Kind::RoundDoor => Kind::RoundWall,
+                    k => k,
+                };
+            }
+            parts
+        };
+        let house = build(Choice::House, [1.0, 0.0, 8.0], [5.0, 0.0, 4.0]);
+        let mut bay = house.clone();
+        let low = |f: fn(&[i32; 3]) -> i32| house.0.keys().map(|s| f(&s.at)).min().unwrap();
+        let corner = [low(|a| a[0]), low(|a| a[1]), low(|a| a[2])];
+        let slim = Part { kind: Kind::Turret, turn: 0, open: false, paint: 0 };
+        for dz in [0, 2] {
+            let at = [corner[0], corner[1], corner[2] + dz];
+            bay.build(&[(Slot { at, layer: Layer::Corner }, slim)]);
+        }
+        let tower = build(Choice::Tower, [3.0, 0.0, 7.0], [3.0, 0.0, 7.0]);
+        let mut wrong = String::new();
+        for (name, parts) in [("house", house), ("bay", bay), ("tower", tower)] {
+            let mut world = World::new(Generator::new(1, bricks_world::showcase::SHOWCASE));
+            *world.parts_mut() = parts.clone();
+            let mut s = Shape::new();
+            let mut posts = BTreeSet::new();
+            for (&slot, &part) in &parts.0 {
+                add_part(&mut s, &world, &parts, slot, part);
+                add_posts(&mut posts, &world, slot, part);
+            }
+            draw_posts(&mut s, &posts);
+            // Rays from the middle of the rooms, there and back.
+            let cells: Vec<_> = parts.0.keys().filter(|k| k.layer == Layer::Flat).map(|k| k.at).collect();
+            let (mut gaps, mut flicker) = (Vec::new(), Vec::new());
+            for i in 0..1500 {
+                let r = |k: i32| hash2(k as u64, i, 5);
+                let at = cells[i as usize % cells.len()];
+                let from = Vec3::from(at.map(|v| v as f32)) + Vec3::new(1.0, 0.7 + 1.5 * r(1), 1.0);
+                let (yaw, y) = (r(2) * 6.283, r(3) * 2.0 - 1.0);
+                let dir = Vec3::new(yaw.cos() * (1.0 - y * y).sqrt(), y, yaw.sin() * (1.0 - y * y).sqrt());
+                if hits(&s, from, dir).is_empty() {
+                    gaps.push((from, dir));
+                }
+                for (from, dir) in [(from, dir), (from + dir * 30.0, -dir)] {
+                    let seen = hits(&s, from, dir);
+                    if let [(a, one, n), (b, two, m), ..] = seen[..]
+                        && n.dot(m).abs() > 0.999
+                        && (from + dir * a).y > 0.05
+                        && b - a < SAME
+                        && (0..3).any(|k| (one[k] - two[k]).abs() > 0.01)
+                    {
+                        flicker.push(from + dir * a);
+                    }
+                }
+            }
+            if !gaps.is_empty() || !flicker.is_empty() {
+                let some = |n: usize| n.min(6);
+                wrong += &format!(
+                    "{name}: {} gaps {:?}, {} flicker {:?}\n",
+                    gaps.len(),
+                    &gaps[..some(gaps.len())],
+                    flicker.len(),
+                    &flicker[..some(flicker.len())]
+                );
+            }
+        }
+        assert!(wrong.is_empty(), "{wrong}");
+    }
 }

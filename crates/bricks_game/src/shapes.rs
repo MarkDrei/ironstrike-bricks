@@ -201,6 +201,14 @@ impl Shape {
         self.indices.extend(other.indices.iter().map(|i| i + first));
     }
 
+    /// Corners and colour of every triangle.
+    #[cfg(test)]
+    pub fn triangles(&self) -> impl Iterator<Item = ([Vec3; 3], [f32; 4])> + '_ {
+        self.indices
+            .chunks(3)
+            .map(|t| ([0, 1, 2].map(|k| self.positions[t[k] as usize].into()), self.colors[t[0] as usize]))
+    }
+
     pub fn is_empty(&self) -> bool {
         self.indices.is_empty()
     }

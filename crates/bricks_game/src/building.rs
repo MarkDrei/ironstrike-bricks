@@ -12,7 +12,7 @@ use bricks_world::physics::raycast;
 use bricks_world::sound::Sound;
 use bricks_world::{Block, Item, Parts, World};
 
-use crate::boards::{COLORS, add_part, add_posts, beam};
+use crate::boards::{add_part, add_posts, draw_posts};
 use crate::config::Settings;
 use crate::console::Console;
 use crate::hotbar::Hotbar;
@@ -346,11 +346,7 @@ fn draw(
             add_part(&mut shape, world, parts, slot, part);
             add_posts(&mut posts, world, slot, part);
         }
-        for (paint, [x, y, z, top]) in posts {
-            shape.color = COLORS[paint as usize].frame;
-            let [x, z] = [x, z].map(|v| v as f32);
-            beam(&mut shape, Vec3::new(x, y as f32 - 0.05, z), Vec3::new(x, top as f32, z), 0.2);
-        }
+        draw_posts(&mut shape, &posts);
         let origin = Vec3::new((t[0] * TILE) as f32, 0.0, (t[1] * TILE) as f32);
         let mut local = Shape::new();
         local.add(&shape, Transform::from_translation(-origin));
