@@ -307,14 +307,14 @@ fn pages(
     *shown = now;
 }
 
-/// The letter unrolls when it is opened.
+/// The letter unrolls when it is opened, while the game stands still.
 #[derive(Component)]
 struct Unroll(f32);
 
-fn unroll(clock: Res<SimClock>, mut letters: Query<(&mut Unroll, &mut UiTransform)>) {
+fn unroll(time: Res<Time<Real>>, mut letters: Query<(&mut Unroll, &mut UiTransform)>) {
     for (mut open, mut tf) in &mut letters {
         if open.0 < 1.0 {
-            open.0 = (open.0 + clock.dt / 0.35).min(1.0);
+            open.0 = (open.0 + time.delta_secs() / 0.35).min(1.0);
             tf.scale = Vec2::new(1.0, 1.0 - 0.85 * (1.0 - open.0).powi(3));
         }
     }

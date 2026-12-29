@@ -46,6 +46,7 @@ fn advance_clock(
     mut clock: ResMut<SimClock>,
     settings: Res<Settings>,
     pause: Res<crate::pause::Pause>,
+    (bag, tale, gfx): (Res<crate::inventory::Bag>, Res<crate::quests::Tale>, Res<crate::gfx::Graphics>),
     mut time: ResMut<Time>,
 ) {
     clock.frame += 1;
@@ -53,9 +54,11 @@ fn advance_clock(
         clock.dt = 0.0;
         return;
     }
+    // The game stands still behind a menu, but goes on being drawn.
+    let going = if bag.open || tale.open() || gfx.open { 0.0 } else { 1.0 };
     if !settings.test {
         // Clamp long hitches (tab switch, loading) so physics never takes a huge step.
-        clock.dt = time.delta_secs().min(0.05);
+        clock.dt = time.delta_secs().min(0.05) * going;
         clock.seconds += clock.dt;
         return;
     }
@@ -64,8 +67,8 @@ fn advance_clock(
     if want > clock.steps {
         clock.steps += 1;
         clock.step_frame = clock.frame;
-        clock.seconds = clock.steps as f32 * TEST_STEP_SECONDS;
-        clock.dt = TEST_STEP_SECONDS;
+        clock.dt = TEST_STEP_SECONDS * going;
+        clock.seconds += clock.dt;
     }
     // The shaders take their time from here.
     *time = Time::default();

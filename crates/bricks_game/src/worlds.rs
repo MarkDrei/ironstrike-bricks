@@ -69,8 +69,9 @@ fn spawn(mut commands: Commands) {
         BackgroundColor(Color::srgba(0.02, 0.03, 0.05, 0.6)),
         GlobalZIndex(9),
         Visibility::Hidden,
-        // Taps next to the list must not end the pause.
+        // Next to the list; that must not end the pause as well.
         Clickable,
+        Action::Close,
         Root,
     ));
 }
@@ -203,7 +204,7 @@ fn draw(
         ..default()
     };
     root.with_children(|root| {
-        root.spawn(panel(sheet)).with_children(|p| {
+        root.spawn((panel(sheet), Clickable)).with_children(|p| {
             if let Some((slot, name)) = &worlds.typing {
                 let title =
                     if slot.is_some() { "Welt umbenennen" } else { "Wie soll die neue Welt heißen?" };

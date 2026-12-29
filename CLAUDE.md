@@ -57,13 +57,14 @@ features and keep its status table current; brainstorm open points with the user
 - Walk mode (collision, gravity) and fly mode (free, no collision), switchable.
 - PC: WASD, mouse look (click captures the mouse), Space jump/up, Shift down, Ctrl fast, F fly.
 - Boat (`boat.rs` in both crates): one boat, created with `/spawn boat`, boarded within 5 m with B / "Boot", rows
-  10 m/s, current runs south; first-person, look stays free. In the boat on natural water Q / E or
+  10 m/s, current runs south; first-person, look stays free. In the boat on natural water Y / X (keys Z / X on US keyboards) or
   "Welt -/+" change the parallel world at the same position, unless something solid was built there. Unlocking
   and carry limits are not built yet. Fog closes and opens while the new world loads (`sky.rs`, `sight`).
 - Swimming: floats by itself, Shift / Down dives, jump against a bank climbs out.
 - Building (`hotbar.rs`, `mining.rs`): the bar is the first row of the bag; PC right click, 1-9 or wheel;
   phone short tap (< 0.25 s, still), tap a slot. Never inside the player's own body.
-- Player menu (`inventory.rs`): I, Tab, button "Tasche" or using a workbench; skills, bag, crafting side by side.
+- Menus (bag, log book, letters, options) stop the game clock, and a tap beside them closes them (user wish 2026-12-29).
+- Player menu (`inventory.rs`): E (also I, Tab), button "Tasche" or using a workbench; skills, bag, crafting side by side.
   Items, recipes and the bag live in `bricks_world::items`; mined blocks go into the bag, a full bag stops mining.
 - Needs (`bricks_world::needs`, game side `needs.rs`): food (empty after ~2.5 days, below 15 slower) and unease
   (night, no light within 9 m, no roof, cold). Unease has no effect yet (user decision). Bed: from 19:00, skips to 6:30.
