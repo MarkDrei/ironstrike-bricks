@@ -424,7 +424,7 @@ impl Parts {
     /// Every solid box that touches the space around a point.
     pub fn boxes_near(&self, p: [f32; 3], reach: f32) -> Vec<Aabb> {
         let (min, max) = (p.map(|v| v - reach), p.map(|v| v + reach));
-        let mut all: Vec<Aabb> = self.near(p, reach).flat_map(|(s, p)| boxes(s, p)).collect();
+        let mut all: Vec<Aabb> = self.near(p, reach).flat_map(|(s, p)| self.shape(s, p)).collect();
         all.extend(self.gables_near(p, reach).iter().flat_map(|g| g.boxes()));
         all.retain(|b| b.overlaps(min, max));
         all
@@ -433,7 +433,7 @@ impl Parts {
     pub fn hit(&self, eye: [f32; 3], dir: [f32; 3], reach: f32) -> Option<Hit> {
         let mut best: Option<Hit> = None;
         for (slot, part) in self.near(eye, reach) {
-            for (far, axis) in boxes(slot, part).iter().filter_map(|b| b.hit(eye, dir)) {
+            for (far, axis) in self.shape(slot, part).iter().filter_map(|b| b.hit(eye, dir)) {
                 if far < best.map_or(reach, |b| b.far) {
                     best = Some(Hit { far, slot, part, side: (axis, if dir[axis] > 0.0 { -1 } else { 1 }) });
                 }
@@ -462,11 +462,20 @@ impl Parts {
         [(part.turn + 1) % 4, (part.turn + 3) % 4].into_iter().filter(open).filter_map(stands).collect()
     }
 
-    /// Side to which a wall looks out: where no floor is. Undecided walls look to high x or z.
+    /// How surely a cell is indoors: 2 with a floor or stairs, 1 with only something above.
+    pub(crate) fn indoors(&self, at: [i32; 3]) -> u8 {
+        let up = [at[0], at[1] + STOREY, at[2]];
+        if self.get(at, Layer::Flat).is_some() || self.has_stairs(at) || self.is_stairwell(at) {
+            2
+        } else {
+            [Layer::Flat, Layer::Top].iter().any(|&l| self.get(up, l).is_some()) as u8
+        }
+    }
+
+    /// Side to which a wall looks out: away from the room. Undecided walls look to high x or z.
     pub fn looks_low(&self, slot: Slot) -> bool {
         let side = if slot.layer == Layer::EdgeX { 0 } else { 1 };
-        let floor = |at| self.get(at, Layer::Flat).is_some() || self.get(at, Layer::Room).is_some();
-        floor(slot.at) && !floor(moved(slot.at, side, 1))
+        self.indoors(slot.at) > self.indoors(moved(slot.at, side, 1))
     }
 
     /// The grid at a place: offset of the cells and level of the ground floor, from the closest part.
@@ -814,7 +823,7 @@ impl Parts {
     /// Whether a floor or roof is above the head of somebody here.
     pub fn covers(&self, [x, y, z]: [f32; 3]) -> bool {
         let above = |b: Aabb| b.overlaps([x, y + 1.5, z], [x, y + 30.0, z]);
-        self.beside([x, y, z], 1.0).any(|(s, p)| boxes(s, p).into_iter().any(above))
+        self.beside([x, y, z], 1.0).any(|(s, p)| self.shape(s, p).into_iter().any(above))
     }
 
     pub fn write(&self, world: i32, out: &mut String) {

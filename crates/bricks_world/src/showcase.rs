@@ -126,6 +126,8 @@ fn villa(s: &mut Site, blocks: &mut Blocks) {
     for x in [24, 30] {
         s.put([x, up, -2], Layer::EdgeZ, Kind::Railing, 0);
     }
+    // Up along the back wall, where no window is.
+    s.put([26, G, -8], Layer::EdgeX, Kind::Wall, 0);
     s.put([26, G, -8], Layer::Room, Kind::Stairs, 3);
     for x in [26, 28] {
         s.put([x, up, -6], Layer::EdgeX, Kind::Railing, 0);
@@ -137,37 +139,52 @@ fn villa(s: &mut Site, blocks: &mut Blocks) {
 
 /// White walls, blue pointed roofs: a keep with towers of many heights behind a court.
 fn castle(s: &mut Site, blocks: &mut Blocks) {
-    let (x, z) = ([72, 84], [-26, -16]);
     let top = G + 3 * STOREY;
-    for level in 0..3 {
+    for level in 0..4 {
         let y = G + level * STOREY;
-        s.floor(x, z, y);
-        s.around(x, z, y, |i| if i % 2 == 0 { Kind::Window } else { Kind::Wall });
+        s.floor([72, 84], [-26, -16], y);
+        // The corners belong to the towers. In front are doors and slim towers instead of windows.
+        let pick = |i: usize| if i % 2 == 0 { Kind::Window } else { Kind::Wall };
+        let kind = |k| if level == 3 { Kind::Crenel } else { k };
+        for (i, x) in (74..82).step_by(2).enumerate() {
+            let front = if level == 0 && (76..80).contains(&x) { Kind::Door } else { Kind::Wall };
+            s.put([x, y, -26], Layer::EdgeX, kind(pick(i)), 0);
+            s.put([x, y, -16], Layer::EdgeX, kind(front), 0);
+        }
+        for (i, z) in (-24..-18).step_by(2).enumerate() {
+            [72, 84].into_iter().for_each(|x| s.put([x, y, z], Layer::EdgeZ, kind(pick(i)), 0));
+        }
     }
-    s.floor(x, z, top);
-    s.around(x, z, top, |_| Kind::Crenel);
-    s.put([76, G, -16], Layer::EdgeX, Kind::Door, 0);
-    s.put([78, G, -16], Layer::EdgeX, Kind::Door, 0);
-    // Up through all storeys to the roof.
-    for (level, at, turn) in [(0, [74, G, -22], 3), (1, [80, G, -20], 1), (2, [72, G, -20], 3)] {
-        s.put([at[0], G + level * STOREY, at[2]], Layer::Room, Kind::Stairs, turn);
+    // Stairs to and fro in the middle of the room, one above the other, with railings around the holes.
+    for (level, x, z, turn) in [(0, 74, -22, 0), (1, 76, -24, 2), (2, 74, -22, 0)] {
+        let y = G + level * STOREY;
+        s.put([x, y, z], Layer::Room, Kind::Stairs, turn);
+        let up = y + STOREY;
+        s.put([x, up, if turn == 0 { -20 } else { -24 }], Layer::EdgeX, Kind::Railing, 0);
+        for z in [-24, -22] {
+            s.put([if turn == 0 { 74 } else { 78 }, up, z], Layer::EdgeZ, Kind::Railing, 0);
+            if up == top {
+                s.put([76, up, z], Layer::EdgeZ, Kind::Railing, 0);
+            }
+        }
     }
-    // Towers at the corners; the quarter inside the keep is left out.
-    let corners = [([72, -16], 4, 3), ([84, -16], 4, 2), ([72, -26], 6, 0), ([84, -26], 5, 1)];
-    for ([cx, cz], storeys, front) in corners {
-        let inside = |s: &Slot| {
-            (72..84).contains(&s.at[0])
-                && (-26..-16).contains(&s.at[2])
-                && s.at[1] <= top
-                && s.layer != Layer::Top
-        };
-        let mut list = tower([cx, G, cz], storeys, front);
-        list.retain(|(slot, p)| !inside(slot) && p.kind != Kind::Spiral);
-        // No doors to nowhere.
-        list.iter_mut()
-            .filter(|(_, p)| p.kind == Kind::RoundDoor)
-            .for_each(|(_, p)| p.kind = Kind::RoundWall);
+    // Towers at the corners are open to the keep and to its roof; above that stairs lead on.
+    let corners = [([72, -16], 4, 0), ([84, -16], 4, 1), ([72, -26], 6, 3), ([84, -26], 5, 2)];
+    for ([cx, cz], storeys, inner) in corners {
+        let open =
+            |s: &Slot| s.at[1] <= top && [s.at[0], s.at[2]] == [0, 2].map(|a| quarter([cx, G, cz], inner)[a]);
+        let mut list = tower([cx, G, cz], storeys, inner);
+        list.retain(|(slot, p)| if p.kind == Kind::Spiral { slot.at[1] >= top } else { !open(slot) });
+        for (slot, p) in list.iter_mut().filter(|(slot, _)| slot.at[1] < top && slot.layer == Layer::Arc) {
+            let level = (slot.at[1] - G) / STOREY;
+            p.kind = if (p.turn as i32 + level) % 2 == 0 { Kind::RoundWindow } else { Kind::RoundWall };
+        }
         s.all(list);
+        for turn in (0..4).filter(|t| *t != inner) {
+            for y in [G + STOREY, G + 2 * STOREY, top] {
+                s.put(quarter([cx, y, cz], turn), Layer::Flat, Kind::RoundFloor, turn);
+            }
+        }
     }
     // The highest tower stands on the roof, with slim ones on its walls.
     let mut list = tower([78, top, -22], 5, 3);
@@ -177,26 +194,28 @@ fn castle(s: &mut Site, blocks: &mut Blocks) {
         (from..from + n).for_each(|k| s.put([x, top + k * STOREY, z], Layer::Corner, Kind::Turret, 0));
     }
     for x in [76, 80] {
-        (1..3).for_each(|k| s.put([x, G + k * STOREY, -16], Layer::Corner, Kind::Turret, 0));
-        s.put([x, top, -16], Layer::Corner, Kind::Turret, 0);
+        (1..4).for_each(|k| s.put([x, G + k * STOREY, -16], Layer::Corner, Kind::Turret, 0));
     }
-    // Court with a wall and a gate between two towers.
+    // Court with a wall from the keep to two towers, their doors inside, and a gate between slim ones.
     let (left, right, front) = (68, 88, 0);
-    for z in (-14..front).step_by(2) {
-        for x in [left, right] {
-            s.put([x, G, z], Layer::EdgeZ, Kind::Wall, 0);
-            s.put([x, G + STOREY, z], Layer::EdgeZ, Kind::Crenel, 0);
-        }
+    let mut wall = |at: [i32; 3], layer| {
+        s.put(at, layer, Kind::Wall, 0);
+        s.put([at[0], at[1] + STOREY, at[2]], layer, Kind::Crenel, 0);
+    };
+    for z in (-16..front - 2).step_by(2) {
+        [left, right].into_iter().for_each(|x| wall([x, G, z], Layer::EdgeZ));
     }
-    for x in (left..right).step_by(2) {
-        if !(76..80).contains(&x) {
-            s.put([x, G, front], Layer::EdgeX, Kind::Wall, 0);
-        }
+    for x in [left, right - 2] {
+        wall([x, G, -16], Layer::EdgeX);
+    }
+    for x in (left + 2..right - 2).step_by(2).filter(|x| !(76..80).contains(x)) {
+        wall([x, G, front], Layer::EdgeX);
+    }
+    for x in [76, 78] {
         s.put([x, G + STOREY, front], Layer::EdgeX, Kind::Crenel, 0);
     }
-    for x in [left, right] {
-        s.all(tower([x, G, front], 3, if x == left { 1 } else { 0 }));
-    }
+    s.all(tower([left, G, front], 3, 0));
+    s.all(tower([right, G, front], 3, 1));
     for x in [76, 80] {
         (0..3).for_each(|k| s.put([x, G + k * STOREY, front], Layer::Corner, Kind::Turret, 0));
     }
@@ -207,9 +226,12 @@ fn castle(s: &mut Site, blocks: &mut Blocks) {
             [80, G + 2, 1],
             [75, G + 2, -16],
             [80, G + 2, -16],
-            [77, G + 1, -25],
-            [73, G + 4, -20],
-            [82, G + 7, -20],
+            [77, G + 2, -26],
+            [83, G + 2, -21],
+            [72, G + 5, -21],
+            [83, G + 5, -21],
+            [72, G + 8, -21],
+            [83, G + 8, -21],
             [68, G + 2, -6],
             [87, G + 2, -6],
         ],
@@ -219,6 +241,8 @@ fn castle(s: &mut Site, blocks: &mut Blocks) {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::physics::Body;
+    use crate::round::tests::{climb, step};
     use crate::{Generator, World};
 
     #[test]
@@ -236,6 +260,92 @@ mod tests {
         assert_eq!(world.block(5, GROUND, 5), Some(Block::Air));
         let save = crate::save::Save { buildings: world.buildings.clone(), ..Default::default() };
         assert!(!save.write(&world.edits).contains("part "));
+    }
+
+    /// Straight to these places (x, z), one after the other.
+    fn walk(parts: &Parts, b: &mut Body, way: &[[f32; 2]]) {
+        for to in way {
+            let left = |b: &Body| [to[0] - b.pos[0], to[1] - b.pos[2]];
+            for _ in 0..60 * 8 {
+                let [x, z] = left(b);
+                let far = x.hypot(z);
+                if far > 0.1 {
+                    step(parts, b, [x, z].map(|v| v / far * 3.0));
+                }
+            }
+            let [x, z] = left(b);
+            assert!(x.hypot(z) < 0.2, "stuck at {:?} on the way to {to:?}", b.pos);
+        }
+    }
+
+    #[test]
+    fn a_visitor_gets_onto_the_highest_towers() {
+        let (mut parts, _) = build();
+        // The test ground is at 0.
+        parts.0 = parts
+            .0
+            .into_iter()
+            .map(|(s, p)| (Slot { at: [s.at[0], s.at[1] - G, s.at[2]], ..s }, p))
+            .collect();
+        let mut b = Body::new([78.0, 0.0, 4.0]);
+        let way = [[78.0, -13.0], [77.0, -14.5], [77.0, -17.5], [75.0, -19.0], [75.0, -25.0]];
+        walk(&parts, &mut b, &way);
+        assert!((3.0..3.3).contains(&b.pos[1]), "{:?}", b.pos);
+        // The slim towers in front are part of the room, and so are those at the corners.
+        walk(
+            &parts,
+            &mut b,
+            &[[73.0, -25.0], [71.0, -27.0], [73.0, -25.0], [73.0, -19.0], [76.0, -17.0], [76.0, -15.6]],
+        );
+        walk(&parts, &mut b, &[[76.0, -17.0], [73.0, -19.0], [73.0, -25.0], [77.0, -25.0], [77.0, -19.0]]);
+        walk(&parts, &mut b, &[[75.0, -19.0], [75.0, -25.0], [73.0, -25.0]]);
+        assert!((9.0..9.3).contains(&b.pos[1]), "on the roof: {:?}", b.pos);
+        climb(&parts, &mut b.clone(), [72.0, -26.0], 15.0);
+        walk(&parts, &mut b, &[[73.0, -19.0], [80.3, -19.0], [80.3, -19.7], [79.0, -21.0]]);
+        climb(&parts, &mut b, [78.0, -22.0], 21.0);
+    }
+
+    #[test]
+    fn windows_are_free_and_shutters_outside() {
+        let (parts, _) = build();
+        let steps: Vec<_> =
+            parts.0.iter().filter(|(_, p)| matches!(p.kind, Kind::Stairs | Kind::Spiral)).collect();
+        let steps: Vec<_> = steps.into_iter().flat_map(|(s, p)| parts.shape(*s, *p)).collect();
+        let mut seen = 0;
+        for (s, p) in &parts.0 {
+            let [x, y, z] = s.at.map(|v| v as f32);
+            // The middle of the window and the way into the room.
+            let (at, into) = match (p.kind, s.layer) {
+                (Kind::RoundWindow, _) => {
+                    let [cx, _, cz] = crate::round::centre(s.at, p.turn).map(|v| v as f32);
+                    let a = (p.turn as f32 * 90.0 + 45.0).to_radians();
+                    ([cx + 2.0 * a.cos(), cz - 2.0 * a.sin()], [-a.cos(), a.sin()])
+                }
+                (Kind::Window, layer) => {
+                    let side = if parts.looks_low(*s) { 1.0 } else { -1.0 };
+                    let (at, into) = if layer == Layer::EdgeX {
+                        ([x + 1.0, z], [0.0, side])
+                    } else {
+                        ([x, z + 1.0], [side, 0.0])
+                    };
+                    let cell = |k: f32| [0, 1].map(|i| ((at[i] + into[i] * k) as i32).div_euclid(2) * 2);
+                    let [[ix, iz], [ox, oz]] = [cell(1.0), cell(-1.0)];
+                    let room = |x, z| parts.indoors([x, s.at[1], z]);
+                    let porch = s.layer == Layer::EdgeX && [-2, 0].contains(&s.at[2]);
+                    assert!(room(ix, iz) == 2, "no room behind {s:?}");
+                    assert!(room(ox, oz) < 2 || porch, "shutters inside at {s:?}");
+                    (at, into)
+                }
+                _ => continue,
+            };
+            seen += 1;
+            for far in [0.2, 0.4, 0.6] {
+                let q = [at[0] + into[0] * far, y, at[1] + into[1] * far];
+                let (min, max) = ([q[0] - 0.2, y + 0.95, q[2] - 0.2], [q[0] + 0.2, y + 2.0, q[2] + 0.2]);
+                assert!(!steps.iter().any(|b| b.overlaps(min, max)), "stairs behind {s:?}");
+            }
+        }
+        assert!(seen > 40, "{seen}");
     }
 
     /// Nothing is hidden twice in the same place: floors never lie in a stairwell.

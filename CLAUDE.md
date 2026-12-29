@@ -89,6 +89,10 @@ features and keep its status table current; brainstorm open points with the user
 - Showcase (`showcase.rs`, world 5000, `/bauten`): finished buildings from a hut to a castle, for looking, pictures
   (`--query 'world=5000&view=player&fly&cam=...'`) and tests. Never saved, built again on every visit. New kinds of
   parts must be shown there (a test checks it).
+- Slim corner turrets are open to the room and cut the walls there (`Parts::turret_open`, `cuts`; user wish), closed when
+  they stand free. What a part blocks between its neighbours: `Parts::shape`, not `boxes`. No windows behind stairs.
+- User wish: no gaps between boards and no flicker. Behind all boards lies a closed layer (`slab`, `lining`), and tops never
+  share a height; the ray test in `boards.rs` checks both, a test in `showcase.rs` walks up to the highest tower.
 - `Body::step_among` collides with parts and walks up steps of 0.4 m; anything else that asks for "solid" sees blocks only.
 - Pictures: `capture.cjs shot --save <file>` starts from a saved game, `--do 'pull x y x y'` keeps the finger down.
 
