@@ -20,7 +20,7 @@ noch nicht entschieden.
 - [M] Figuren (2026-12-29): kindgerecht, positiv, detailliert. Gewählt ist der Stil „Trickfilm“: schlanke Figuren mit großem, ausdrucksvollem Kopf und bunter Kleidung. Auch der Fährmann ist so gebaut.
 - [V] Jeder Bewohner bringt eine Fähigkeit statt eines Ladens, z. B. Steinmetz (neue Blockformen),
   Gärtnerin (Pflanzen wachsen, Setzlinge), Laternenmacher (neue Lichtquellen), Kartograf (zeigt Orte).
-- [M] Wohnraum-Erkennung ist gebaut, für Bretter, Blöcke, Mischungen und Höhlen: geschlossen, Tür nach draußen, 12 m², ein Bett je Bewohner, Licht.
+- [M] Wohnraum-Erkennung ist gebaut, für Bretter, Blöcke, Mischungen und Höhlen: geschlossen, Tür oder Durchgang (1 x 2 Blöcke, auf Bodenhöhe) nach draußen, 12 m², ein Bett je Bewohner, Licht.
 - [V] Wohnraum-Regel: geschlossener Raum, Tür, Licht, Mindestgröße. Dazu je Bewohner ein Wunsch
   (Material, Aussicht, Höhe, Nähe zu Wasser).
 - [M] Eine einzige Siedlung oder mehrere Heimaten: beides geht. Wer mehrere hat, muss gegebenenfalls reisen.

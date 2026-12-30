@@ -92,6 +92,8 @@ impl World {
         }
 
         let is = |[x, y, z]: Cell, block| self.block(x, y, z) == Some(block);
+        // Every way in, one metre above its floor.
+        let mut doors: Vec<Cell> = home.doorways.iter().map(|&[x, y, z]| [x, y + 1, z]).collect();
         let mut place = Place {
             workbench: home.cells.iter().any(|&c| is(c, Block::Workbench)),
             floor,
@@ -108,19 +110,22 @@ impl World {
                 all.iter().map(|b| (b.min[a] + b.max[a]) / 2.0).sum::<f32>() / all.len().max(1) as f32
             };
             let [px, py, pz] = [mean(0).floor() as i32, slot.at[1] + 1, mean(2).floor() as i32];
-            let around = |r: i32| (-r..=r).flat_map(move |dx| (-r..=r).map(move |dz| [px + dx, py, pz + dz]));
-            if !around(1).any(|c| home.cells.contains(&c)) {
+            let mut around = (-1..=1).flat_map(|dx| (-1..=1).map(move |dz| [px + dx, py, pz + dz]));
+            if !around.any(|c| home.cells.contains(&c)) {
                 continue;
             }
             place.windows |= window;
             if part.kind.is_door() {
-                place.entrance_lit |= around(3)
-                    .flat_map(|[x, y, z]| (-1..=2).map(move |up| [x, y + up, z]))
-                    .any(|c| (is(c, Block::Torch) || is(c, Block::Glowcap)) && !home.cells.contains(&c));
-                let far = |c: &Cell| (c[0] - px).pow(2) + (c[2] - pz).pow(2);
-                let closest = place.floor.keys().copied().chain(place.entry).min_by_key(far);
-                place.entry = closest;
+                doors.push([px, py, pz]);
             }
+        }
+        for [px, py, pz] in doors {
+            place.entrance_lit |= (-3..=3)
+                .flat_map(|dx| (-3..=3).map(move |dz| [px + dx, pz + dz]))
+                .flat_map(|[x, z]| (-1..=2).map(move |up| [x, py + up, z]))
+                .any(|c| (is(c, Block::Torch) || is(c, Block::Glowcap)) && !home.cells.contains(&c));
+            let far = |c: &Cell| (c[0] - px).pow(2) + (c[2] - pz).pow(2);
+            place.entry = place.floor.keys().copied().chain(place.entry).min_by_key(far);
         }
         place.home = home;
         Some(place)
@@ -391,6 +396,23 @@ mod tests {
             place.floor.values().all(|(h, ways)| *h > G as f32 && *h < G as f32 + 0.2 && !ways.is_empty())
         );
         assert_eq!(place.entry.unwrap()[2], 3, "beside the door");
+        assert_eq!(comes(&w, &[]), Some(Who::Marla));
+    }
+
+    #[test]
+    fn a_doorway_is_an_entrance_too() {
+        let mut w = hut();
+        // Stones instead of the front wall, with a hole of 1 x 2 blocks.
+        w.parts_mut().0.retain(|s, _| (s.at[1], s.at[2], s.layer) != (G, 4, crate::parts::Layer::EdgeX));
+        assert!(!w.place(BED).unwrap().home.is_closed());
+        for (x, y) in (0..4).flat_map(|x| (G..G + 3).map(move |y| (x, y))) {
+            w.set(x, y, 4, if x == 1 && y < G + 2 { Block::Air } else { Block::Stone });
+        }
+        let place = w.place(BED).unwrap();
+        assert!(place.home.is_livable(), "{}", place.home.text());
+        assert_eq!((place.entry, place.entrance_lit), (Some([1, G, 4]), false));
+        w.set(3, G + 1, 5, Block::Torch);
+        assert!(w.place(BED).unwrap().entrance_lit);
         assert_eq!(comes(&w, &[]), Some(Who::Marla));
     }
 

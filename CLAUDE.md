@@ -98,7 +98,8 @@ features and keep its status table current; brainstorm open points with the user
   share a height; the ray test in `boards.rs` checks both, a test in `showcase.rs` walks up to the highest tower.
 - Homes (`rooms.rs`, `World::home`): any closed room counts, of blocks, rock (caves), board parts or a mixture (user decision
   2026-12-29). The search fills cubic metres; blocks and parts stop it, doors and stairs connect rooms. Livable: way out
-  through a door part (2 m wide free on both sides), 12 m². A hole of one block with a frame is a window, not a missing
+  through a door part (2 m wide free on both sides) or a framed doorway of 1 x 2 blocks at floor level (`is_doorway`, user
+  wish 2026-12-30), 12 m². A hole of one block with a frame is a window, not a missing
   wall (user wish 2026-12-29); a bed per resident, a light. The hammer shows what is missing
   (`Building::home`). Examples in the showcase: stone house, stones with boards above, cave.
 - `Body::step_among` collides with parts and walks up steps of 0.4 m; anything else that asks for "solid" sees blocks only.
@@ -186,8 +187,8 @@ features and keep its status table current; brainstorm open points with the user
 ## Story
 - `bricks_world::story`: letters in bottles (texts are read from `docs/story.md`), each teaches recipes and sets a task
   (`Deed`); recipes in no letter are known from the start. The writer's half-ruined house stands south of the start; it is
-  put into the edits of a new game (`World::furnish`) with a door part (`house_door`): with its roof repaired it is a valid home,
-  so the first resident can come before the player has a hammer. `quests.rs`: bottle, letter, log book (J, book button). The writer is
+  put into the edits of a new game (`World::furnish`), without a door but with a doorway (user wish 2026-12-30): with its roof repaired it is a valid home.
+  The first home may just as well be built of blocks anywhere; no hammer is needed for it. `quests.rs`: bottle, letter, log book (J, book button). The writer is
   Fiete Kiesel (user decision).
 - Quests are unobtrusive offers (user decision 2026-12-29, open world): nothing is on the screen unless the player makes a
   quest active in the log book (`Story::active`, at most one); only the very first starts active. New ones only give a short line

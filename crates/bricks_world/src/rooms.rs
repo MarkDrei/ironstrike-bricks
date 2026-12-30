@@ -40,7 +40,7 @@ impl Lack {
             Lack::Wall => "Wand",
             Lack::Floor => "Boden",
             Lack::Roof => "Dach",
-            Lack::Door => "Tür nach draußen",
+            Lack::Door => "Tür oder Durchgang nach draußen",
             Lack::Space => "Platz",
             Lack::Bed => "Bett",
             Lack::Light => "Licht",
@@ -57,6 +57,8 @@ pub struct Home {
     pub area: f32,
     pub beds: usize,
     pub lights: usize,
+    /// Where one steps outside through a doorway without a door.
+    pub doorways: BTreeSet<Cell>,
     pub lacks: BTreeSet<Lack>,
 }
 
@@ -98,6 +100,8 @@ struct Room {
     cells: HashSet<Cell>,
     /// Doors, and the free cells behind them.
     doors: BTreeMap<Slot, BTreeSet<Cell>>,
+    /// The free cells behind doorways without a door.
+    doorways: BTreeSet<Cell>,
     /// Cells above and below that stairs lead to.
     stairs: BTreeSet<Cell>,
     lacks: BTreeSet<Lack>,
@@ -211,6 +215,30 @@ impl<'a> Plan<'a> {
             && [1, 2 - axis].into_iter().all(|a| self.is_shut(cell, a, 1) && self.is_shut(cell, a, -1))
     }
 
+    /// A hole of 1 x 2 blocks with a frame all around, its lower edge on the floor beneath (user wish: as good
+    /// as a door). Asked for either of its cells.
+    fn is_doorway(&self, cell: Cell, axis: usize) -> bool {
+        let low = if self.is_shut(cell, 1, -1) { cell } else { to(cell, 1, -1) };
+        let high = to(low, 1, 1);
+        let free = |[x, y, z]: Cell| self.world.block(x, y, z).is_some_and(|b| b != Block::Water);
+        axis != 1
+            && self.is_shut(low, 1, -1)
+            && self.is_shut(high, 1, 1)
+            && !self.is_shut(low, 1, 1)
+            && [low, high].into_iter().all(|c| {
+                free(c) && !self.is_full(c) && self.is_shut(c, 2 - axis, 1) && self.is_shut(c, 2 - axis, -1)
+            })
+    }
+
+    /// Whether a step leads out of a doorway, coming from a floor of the same height.
+    fn leaves_doorway(&self, cell: Cell, axis: usize, by: i32) -> bool {
+        self.is_doorway(cell, axis) && {
+            let low = if self.is_shut(cell, 1, -1) { cell } else { to(cell, 1, -1) };
+            let before = to(low, axis, -by);
+            !self.is_shut(low, axis, -by) && self.is_shut(before, 1, -1)
+        }
+    }
+
     /// Anything above, however high the room is.
     fn is_covered(&mut self, cell: Cell) -> bool {
         if let Some(&known) = self.covered.get(&cell) {
@@ -232,9 +260,10 @@ impl<'a> Plan<'a> {
     fn is_walled(&self, ground: Cell) -> bool {
         let eye = to(ground, 1, 1);
         [(0, 1), (0, -1), (2, 1), (2, -1)].into_iter().all(|(axis, by)| {
-            (0..YARD)
-                .map(|k| to(eye, axis, k * by))
-                .any(|cell| self.is_shut(cell, axis, by) || self.is_window(to(cell, axis, by), axis))
+            (0..YARD).map(|k| to(eye, axis, k * by)).any(|cell| {
+                let next = to(cell, axis, by);
+                self.is_shut(cell, axis, by) || self.is_window(next, axis) || self.is_doorway(next, axis)
+            })
         })
     }
 
@@ -272,6 +301,7 @@ impl<'a> Plan<'a> {
                 match self.side(cell, axis, by) {
                     Some(Side::Shut) => {}
                     None if self.is_window(next, axis) => {}
+                    None if self.leaves_doorway(cell, axis, by) => _ = room.doorways.insert(next),
                     Some(Side::Door(slot)) => _ = room.doors.entry(slot).or_default().insert(next),
                     Some(Side::Stairs) => _ = room.stairs.insert(next),
                     None => {
@@ -298,7 +328,7 @@ impl<'a> Plan<'a> {
             let mut doors = Vec::new();
             let mut todo = vec![first];
             while let Some(room) = todo.pop() {
-                for &cell in room.doors.values().flatten().chain(&room.stairs) {
+                for &cell in room.doors.values().flatten().chain(&room.stairs).chain(&room.doorways) {
                     if !seen.contains(&cell) {
                         let next = self.room(cell);
                         seen.extend(&next.cells);
@@ -309,13 +339,19 @@ impl<'a> Plan<'a> {
                     }
                 }
                 doors.extend(room.doors);
+                home.doorways.extend(room.doorways);
             }
             // The opening is in the middle, so both metres behind it must be free.
             let leads_out = |(slot, behind): &(Slot, BTreeSet<Cell>)| {
                 let free = |y| behind.iter().filter(|c| c[1] == y && !home.cells.contains(*c)).count() > 1;
                 free(slot.at[1]) && free(slot.at[1] + 1)
             };
-            if !doors.iter().any(leads_out) {
+            let leads_out = doors.iter().any(leads_out);
+            // Room for a whole person behind it.
+            let behind = std::mem::take(&mut home.doorways);
+            let free = |c: &Cell| behind.contains(c) && !home.cells.contains(c);
+            home.doorways = behind.iter().filter(|c| free(c) && free(&to(**c, 1, 1))).copied().collect();
+            if !leads_out && home.doorways.is_empty() {
                 home.lacks.insert(Lack::Door);
             }
         }
@@ -552,6 +588,45 @@ mod tests {
     }
 
     #[test]
+    fn a_doorway_of_two_blocks_is_a_door() {
+        // Stones all around, one way out of 1 x 2 blocks.
+        let (mut w, g) = (world(Vec::new()), GROUND);
+        fill(&mut w, [-1, g, -1], [5, g + 4, 5], Block::Stone);
+        fill(&mut w, [0, g, 0], [4, g + 3, 4], Block::Air);
+        assert_eq!(lacks(&w), [Lack::Door, Lack::Bed, Lack::Light]);
+        fill(&mut w, [1, g, 4], [2, g + 2, 5], Block::Air);
+        assert_eq!(lacks(&w), [Lack::Bed, Lack::Light]);
+        // The same from the place in the doorway, and nothing from outside.
+        let home = w.home(FEET, &[]).unwrap();
+        assert_eq!(home.doorways.iter().collect::<Vec<_>>(), [&[1, g, 5]]);
+        assert_eq!(w.home([1.5, g as f32 + 0.1, 4.5], &[]).unwrap().cells, home.cells);
+        assert_eq!(w.home([1.5, g as f32 + 0.1, 6.5], &[]), None);
+        // Blocked right behind it.
+        w.set(1, g + 1, 5, Block::Stone);
+        assert_eq!(lacks(&w), [Lack::Door, Lack::Bed, Lack::Light]);
+        w.set(1, g + 1, 5, Block::Air);
+        // Wider, higher or above the floor it is a hole in the wall.
+        for (from, to) in [([2, g, 4], [3, g + 2, 5]), ([1, g + 2, 4], [2, g + 3, 5])] {
+            fill(&mut w, from, to, Block::Air);
+            assert_eq!(lacks(&w), [Lack::Wall]);
+            fill(&mut w, from, to, Block::Stone);
+        }
+        w.set(1, g, 4, Block::Stone);
+        w.set(1, g + 2, 4, Block::Air);
+        assert_eq!(lacks(&w), [Lack::Wall]);
+        w.set(1, g, 4, Block::Air);
+        w.set(1, g + 2, 4, Block::Stone);
+        // Inside, it leads to the next room; a long passage is fine too.
+        fill(&mut w, [-1, g, 5], [5, g + 4, 12], Block::Stone);
+        fill(&mut w, [1, g, 5], [2, g + 2, 7], Block::Air);
+        fill(&mut w, [0, g, 7], [4, g + 3, 11], Block::Air);
+        assert_eq!(lacks(&w), [Lack::Door, Lack::Bed, Lack::Light]);
+        fill(&mut w, [2, g, 11], [3, g + 2, 12], Block::Air);
+        let home = w.home(FEET, &[]).unwrap();
+        assert_eq!((home.area, home.lacks.contains(&Lack::Door)), (36.0, false));
+    }
+
+    #[test]
     fn boards_and_blocks_mix() {
         // One wall of the hut is replaced by stones.
         let mut w = world(hut());
@@ -594,7 +669,6 @@ mod tests {
             let g = Generator::new(seed, 0);
             let mut w = World::new(g);
             w.furnish(0, crate::story::house(&g));
-            w.parts_mut().build(&[crate::story::house_door(&g)]);
             let [x, y, z] = crate::story::house_place(&g);
             for (cx, cz) in (-1..2).flat_map(|a| (-1..2).map(move |b| (a, b))) {
                 w.load([x.div_euclid(32) + cx, z.div_euclid(32) + cz]);
@@ -615,7 +689,7 @@ mod tests {
             _ = w.set(x + 1, y + 1, z + 1, Block::Workbench);
             let place = w.place(bed).expect("a way to the bed");
             assert_eq!(newcomer(0, bed, &place, &[]), Some(Who::Bolko), "seed {seed}");
-            assert_eq!(home.text(), "Zuhause: 32 m², 1 Bett, 1 Licht, bewohnbar", "seed {seed}");
+            assert_eq!(home.text(), "Zuhause: 31 m², 1 Bett, 1 Licht, bewohnbar", "seed {seed}");
         }
     }
 

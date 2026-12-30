@@ -136,8 +136,6 @@ impl Plugin for WorldPlugin {
         world.enter(save.world);
         if save.story.is_none() {
             world.furnish(0, bricks_world::story::house(&home));
-            let door = bricks_world::story::house_door(&home);
-            world.buildings.entry(0).or_default().build(&[door]);
         }
         app.init_resource::<WorldProgress>()
             .insert_resource(Blocks(world))
