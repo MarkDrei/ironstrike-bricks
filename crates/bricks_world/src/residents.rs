@@ -340,14 +340,14 @@ pub const PEOPLE: [Person; 6] = [
             "Du warst woanders. Nimm riecht das. ... Gibt es bei dir ein Haus mit viel Licht? Vier Lichter. Dann hat \
              die Dunkelheit keinen Platz zum Sitzen.",
         ],
-        again: "Nimm wartet. Nimm kann das gut.",
+        again: "Nimm wartet auf ein helles Haus. Nimm kann das gut.",
         party: "So viele Stimmen. Und keine davon ist eine Fackel.",
         needs: "Nimm sucht ein helles Haus: Wände, Dach, eine Tür oder einen Durchgang, ein Bett und vier Lichter. \
                 Wo es steht, ist egal.",
         hello: "... hell. Hier ist es hell. Darf Nimm bleiben?",
         wish: Wish::Window,
         asks: "Nimm hat den Himmel noch nie gesehen. Ein Fenster wäre schön. Ein kleines. Zum Schauen.",
-        thanks: "Oh. Er hört ja gar nicht auf. ... Danke. Nimm erzählt dir jetzt, was unten ist.",
+        thanks: "Ein Fenster. Und dahinter der Himmel. Er hört ja gar nicht auf. ... Danke. Nimm erzählt dir jetzt, was unten ist.",
         reward: (Item::Block(Block::Glowcap), 4),
         talk: [
             &[
@@ -374,14 +374,14 @@ pub const PEOPLE: [Person; 6] = [
             "Jemand hier baut Häuser, habe ich gehört. Ich brauche nur Bett, Licht und eine Werkbank. Dafür bekommst \
              du meinen Hammer. Sobald ich ihn finde.",
         ],
-        again: "Bett, Licht, Werkbank. Ich habe es mir aufgeschrieben. Auf der Hand. Von jemand anderem.",
+        again: "Ein Haus mit Bett, Licht und Werkbank. Ich habe es mir aufgeschrieben. Auf der Hand. Von jemand anderem.",
         party: "Ich habe etwas für das Fest gebaut! Es ist noch im Test. Geh lieber einen Schritt zurück.",
         needs: "Bolko sucht ein Haus mit Bett, Licht und Werkbank. Wo es steht, ist egal. Dafür verspricht er seinen \
                 Bauhammer, mit dem man ganze Wände setzt.",
         hello: "Eine Werkbank! Und ein Bett daneben! Ich nehme es. Wo war ich? Egal, ich fange neu an.",
         wish: Wish::Bring(&[(GRANITE, 6), (Item::Stick, 4)]),
         asks: "Ich baue etwas Großes. Was, sehe ich dann. Bring mir 6 Granit und 4 Stöcke, ja?",
-        thanks: "Gestern hielt ich das noch für unmöglich! Eine Spitzhacke aus Granit. Ich wollte einen Löffel.",
+        thanks: "Dein Granit ist verbaut! Es ist eine Spitzhacke geworden. Ich wollte einen Löffel.",
         reward: (Item::Tool(T::Pickaxe, M::Granite), 1),
         talk: [
             &[
@@ -412,14 +412,14 @@ pub const PEOPLE: [Person; 6] = [
             "Ich suche was Festes. Vier Wände, Dach, ein Loch zum Rausgehen, Bett und Licht. Wo, ist mir egal. \
              Hauptsache, es schwimmt nicht.",
         ],
-        again: "Und? Steht schon was? Ich frage nicht aus Ungeduld. Doch, eigentlich schon.",
+        again: "Und? Steht schon ein Haus für mich? Ich frage nicht aus Ungeduld. Doch, eigentlich schon.",
         party: "Musik, Feuer, trockene Füße. Sag dem Meer, es ist nicht eingeladen.",
         needs: "Marla sucht ein Zuhause: Wände, Dach, eine Tür oder einen Durchgang von zwei Blöcken Höhe, 12 m² Platz, \
                 ein Bett und ein Licht. Wo es steht, ist egal.",
         hello: "Dach, Bett, Licht. Drei mehr als auf meinem letzten Schiff. Ich bleibe.",
         wish: Wish::EntranceTorch,
         asks: "Häng mir eine Fackel draußen neben den Eingang. Ich bin nachts schon gegen genug Türen gelaufen.",
-        thanks: "Na also. Jetzt finde ich heim. Hier, das Boot kam heute an Land. Fast ohne Löcher.",
+        thanks: "Eine Fackel am Eingang! Jetzt finde ich auch nachts heim. Hier, das Boot kam heute an Land. Fast ohne Löcher.",
         reward: (Item::Boat, 1),
         talk: [
             &[

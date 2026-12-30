@@ -1,9 +1,10 @@
 # Geschichte: Texte und Sprachskripte
 
-Entwurf von Claude (2026-12-28), vom Nutzer noch nicht abgenommen. Jeder Text wird im Spiel gezeigt und vorgelesen.
+Texte von Claude, vom Nutzer am 2026-12-30 angenommen (ohne alle einzeln gelesen zu haben). Jeder Text wird im Spiel gezeigt und vorgelesen.
 Das Spiel liest die Zeilen mit `>` direkt aus dieser Datei; Änderungen hier ändern also die Briefe.
 Die Kennung ist zugleich der Dateiname der Aufnahme: `assets/voice/<kennung>.ogg` (Ogg Vorbis, mono).
-Der Schreiber heißt Fiete Kiesel (Entscheidung des Nutzers); der Name kommt bisher in keinem gesprochenen Text vor.
+Der Schreiber heißt Fiete Kiesel (Entscheidung des Nutzers); der Fährmann und der Erzähler nennen ihn so.
+Jeder Text steht für sich: Er nennt, worum es geht, denn zwischen zwei Aufgaben können Wochen liegen (Nutzer, 2026-12-30; danach überarbeitet).
 
 ## Sprecher
 - **schreiber**: Bootsbauer, Mitte 50, norddeutsche Färbung. Warm, redselig, stur, ein bisschen eitel; nimmt sich
@@ -35,10 +36,10 @@ Regie: betont lässig; man hört, dass er Angst hatte. Rezept: Fackel.
 
 ### brief_4
 Regie: stolz, dann kleinlaut, am Schluss zufrieden und leise. Rezept: Bett.
-> Tag neun. Ich habe ein Haus gebaut! Tag zehn. Ich habe das Dach noch einmal gebaut. Tag elf. Jetzt hält es.
-> Ein Bett steht auch drin, aus sechs Brettern und einem Arm voll Laub. Wer darin liegt, macht die Augen zu,
-> und schon ist Morgen. Das ist der beste Trick, den ich kenne.
-> Du findest das Haus flussabwärts. Wenn die Tür klemmt: Das ist keine Absicht. Das ist Handarbeit.
+> Tag neun. Ich habe ein Haus gebaut! Tag zehn. Ich habe das Dach noch einmal gebaut. Tag elf. Jetzt hält es. Ein
+> Bett steht auch drin, aus sechs Brettern und einem Arm voll Laub. Wer darin liegt, macht die Augen zu, und schon
+> ist Morgen. Das ist der beste Trick, den ich kenne. Du findest das Haus flussabwärts. Eine Tür hat es noch
+> nicht. Das ist keine Absicht. Das ist Frischluft.
 
 ### brief_5
 Regie: verliebt in sein Boot, feierlich. Rezept: Ruderboot.
@@ -56,17 +57,16 @@ Regie: zum ersten Mal ernst, staunend, fast geflüstert; der letzte Satz wieder 
 
 ### brief_7
 Regie: gut gelaunt, erleichtert; „Trude wird rot“ verschmitzt, der letzte Satz trocken.
-> Wenn du das liest, hat jemand meine Rechnung bezahlt. Danke! Trude wird rot, und das will bei einem Boot was
-> heißen.
-> Die Spur ist gut: Oben am Ufer hat jemand Apfelkuchen gebacken. Mit zu viel Zimt. So backt nur ein Mensch auf
-> allen Welten.
-> Mein Lager steht vier Welten weiter oben, gleich am Wasser. Der Kessel ist noch da. Bitte nicht am Griff anfassen.
+> Wenn du das liest, hat jemand meine drei Fahrten beim Fährmann bezahlt. Danke! Trude, mein Boot, wird rot, und
+> das will bei einem Boot was heißen. Ich suche ja immer noch jemanden, und die Spur ist gut: Oben am Ufer hat
+> jemand Apfelkuchen gebacken. Mit zu viel Zimt. So backt nur ein Mensch auf allen Welten. Mein Lager steht vier
+> Welten weiter oben, gleich am Wasser. Der Kessel ist noch da. Bitte nicht am Griff anfassen.
 
 ### brief_8
 Regie: beginnt ertappt, wird dann weich; der letzte Absatz ruhig und voller Hoffnung.
-> Zwei Becher, ja. Man muss ja vorbereitet sein. Einen für mich, einen für sie.
-> Und falls sie vor mir hier ist: Das mit dem Bootsnamen erkläre ich selbst. Bitte nichts verraten.
-> Ich fahre weiter, bis der Fluss zu Ende ist. Da wollte sie immer hin.
+> Du hast mein Lager gefunden. Und ja, da stehen zwei Becher. Man muss ja vorbereitet sein. Einen für mich, einen
+> für die Frau, die ich suche. Falls sie vor mir hier ist: Warum mein Boot Trude heißt, erkläre ich ihr selbst.
+> Bitte nichts verraten. Ich fahre weiter, bis der Fluss zu Ende ist. Da wollte sie immer hin.
 
 ## Fährmann (Sprecher: faehrmann)
 
@@ -76,36 +76,38 @@ Regie: erste Begegnung in der Dämmerung.
 
 ### faehrmann_2
 Regie: auf die Frage nach dem Schreiber; trocken, eine Spur belustigt.
-> Der mit den Briefen? Ja. Den kenne ich. ... Er hat noch nicht bezahlt.
+> Du suchst den, der Briefe in Flaschen steckt? Ja. Fiete kenne ich. ... Er hat seine Fahrten bei mir noch nicht
+> bezahlt.
 
 ### faehrmann_3
 Regie: erklärt den Weltwechsel, ruhig und einfach.
-> Der Fluss ist überall derselbe. Nur die Ufer wechseln. Halte dich in der Mitte, dann trägt er dich hinüber.
+> Der Fluss ist in allen Welten derselbe. Nur die Ufer wechseln. Halte dein Boot in der Mitte, dann trägt er dich
+> in eine andere Welt.
 
 ### faehrmann_licht
 Regie: beugt sich hinüber und zündet etwas an; „So.“ leise und zufrieden.
-> Nur ohne Licht findet der Fluss dich nicht. ... Halt deine Laterne her. So. Eine ruhige Flamme. Sie reicht für eine
-> Welt hinauf.
+> Ohne Licht am Boot findet der Fluss dich nicht. ... Halt deine Bootslaterne her. So. Eine ruhige Flamme. Mit ihr
+> kommst du eine Welt hinauf.
 
 ### faehrmann_4
 Regie: Warnung vor den Welten unten, ohne Drohung.
-> Flussauf und flussab kannst du fahren, wie du willst. Aber es gibt auch ein Darunter. Dort schreibt niemand
-> lustige Briefe.
+> Flussauf und flussab kannst du fahren, wie du willst. Aber es gibt auch Welten unter dieser hier. Dort schreibt
+> niemand lustige Briefe.
 
 ### faehrmann_5
 Regie: trocken, ohne Vorwurf; vor dem letzten Satz eine Pause.
-> Du fragst immer noch nach ihm. ... Er schuldet mir drei Fahrten. „Ich zahle auf dem Rückweg“, hat er gesagt. Es
-> gab keinen Rückweg.
+> Du fragst immer noch nach Fiete, dem mit den Briefen. ... Er schuldet mir drei Fahrten. „Ich zahle auf dem
+> Rückweg“, hat er gesagt. Es gab keinen Rückweg.
 
 ### faehrmann_6
 Regie: ruhig; der letzte Satz leise, fast verlegen.
-> Geld nützt mir nichts. Bring mir drei Glutblumen. Sie wachsen weiter oben, wo der Sommer nicht aufhört. ... Ich habe
-> seit sehr langer Zeit kalte Hände.
+> Fiete schuldet mir noch drei Fahrten. Geld nützt mir nichts. Bring mir dafür drei Glutblumen. Sie wachsen zwei
+> und drei Welten weiter oben, wo der Sommer nicht aufhört. ... Ich habe seit sehr langer Zeit kalte Hände.
 
 ### faehrmann_7
 Regie: „Warm.“ wie ein Aufatmen, danach fast heiter; „Zweimal nicht.“ mit einem kleinen Lächeln.
-> Warm. ... Dann sind wir quitt, er und ich. Das hier hat er als Pfand dagelassen. Ich habe es nicht gelesen. ...
-> Zweimal nicht.
+> Drei Glutblumen. ... Warm. ... Damit sind Fietes drei Fahrten bezahlt. Diesen Brief hat er als Pfand dagelassen.
+> Ich habe ihn nicht gelesen. ... Zweimal nicht.
 
 ## Erzähler (Sprecher: erzaehler)
 Vom Nutzer am 2026-12-30 gewünscht: kurze Texte an festen Punkten, die erzählen, was man gerade erlebt hat. Jeder kommt einmal,
@@ -120,8 +122,8 @@ Regie: 30 Sekunden nach dem Start. Gemütlich; am Ende neugierig machen. Danach 
 
 ### erzaehler_fiete
 Regie: bei Fietes Haus. Nachdenklich, nicht traurig.
-> Hier hat er also gewohnt, der mit den Briefen. Weggelaufen ist er nicht. Er ist aufgebrochen. Das ist ein Unterschied,
-> auch wenn das Haus danach genauso leer ist.
+> Hier hat er also gewohnt: Fiete, der mit den Briefen in den Flaschen. Weggelaufen ist er nicht. Er ist
+> aufgebrochen. Das ist ein Unterschied, auch wenn das Haus danach genauso leer ist.
 
 ### erzaehler_zuhause
 Regie: sobald es ein bewohnbares Haus gibt. Zufrieden.
@@ -135,22 +137,23 @@ Regie: wenn der erste Bewohner eingezogen ist. Warm.
 
 ### erzaehler_welten
 Regie: beim ersten Mal in einer Welt über der Heimat. Staunend, leise.
-> Derselbe Fluss, dieselbe Biegung. Nur das Ufer hat sich umgezogen. Dein Zuhause liegt genau hier und ist trotzdem eine
-> ganze Welt entfernt.
+> Du bist in einer anderen Welt. Derselbe Fluss, dieselbe Biegung. Nur das Ufer hat sich umgezogen. Dein Zuhause
+> liegt genau hier und ist trotzdem eine ganze Welt entfernt.
 
 ### erzaehler_unten
 Regie: beim ersten Mal in einer Welt unter der Heimat. Gedämpft, ernst, ohne Drohung.
-> Hier unten ist es still. Nicht die gute Stille, die nach Feierabend. Die andere. Bleib beim Licht, und merk dir den Weg
-> zum Boot.
+> Du bist jetzt unter deiner Welt, und hier ist es still. Nicht die gute Stille, die nach Feierabend. Die andere.
+> Bleib beim Licht, und merk dir den Weg zum Boot.
 
 ### erzaehler_alle
 Regie: wenn Marla, Bolko und Nimm ein Zuhause haben. Vorfreude.
-> Drei Betten, drei Lichter, drei Leute, die nirgends hingehörten. Bis jetzt. Geh heute Abend ruhig mal ans Feuer. Es
-> klingt, als würde dort jemand Bänke rücken.
+> Marla, Bolko und Nimm haben ein Zuhause. Drei Betten, drei Lichter, drei Leute, die nirgends hingehörten. Bis
+> jetzt. Geh heute Abend ruhig mal ans Feuer. Es klingt, als würde dort jemand Bänke rücken.
 
 ### erzaehler_lager
 Regie: nach dem Brief in Fietes Lager. Ruhig; der letzte Satz mit einem Lächeln.
-> Zwei Becher an einem Feuer, das noch brennt. Weit kann er nicht sein. Das denkt man auf diesem Fluss allerdings öfter.
+> Das ist also Fietes Lager. Zwei Becher an einem Feuer, das noch brennt. Weit kann er nicht sein. Das denkt man
+> auf diesem Fluss allerdings öfter.
 
 ## Ideen, noch nicht gebaut
 - **Dunkle Seite:** In den Welten unten ist derselbe Fährmann ein anderer. Er redet, als hätte *der Spieler* noch
