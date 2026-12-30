@@ -365,26 +365,97 @@ pub fn boat() -> Mesh {
     }
     s.tube(&curve(18, |t| {
         let bend = (t - 0.45).max(0.0) / 0.55;
-        (Vec3::new(0.0, 0.7 + 0.95 * t - 0.25 * bend * bend, -2.1 + 0.42 * bend.powf(1.5)), 0.022 - 0.006 * t)
+        (Vec3::new(0.0, 0.7 + 1.24 * t - 0.25 * bend * bend, -2.1 + 0.42 * bend.powf(1.5)), 0.022 - 0.006 * t)
     }));
     s.place = Transform::from_translation(LANTERN);
-    s.tube(&[(Vec3::Y * 0.12, 0.11), (Vec3::Y * 0.15, 0.09), (Vec3::Y * 0.2, 0.03), (Vec3::Y * 0.24, 0.015)]);
-    s.tube(&[(Vec3::Y * -0.15, 0.07), (Vec3::Y * -0.12, 0.1)]);
+    // Foot, corner posts and a roof with a chimney.
+    let [w, h] = LANTERN_GLASS;
+    for (y, wide) in [(-h / 2.0 - 0.02, w + 0.05), (h / 2.0 + 0.015, w + 0.06)] {
+        s.rounded_box(Vec3::Y * y, Vec3::new(wide, 0.035, wide), 0.012);
+    }
+    for [x, z] in [[-1.0, -1.0], [-1.0, 1.0], [1.0, -1.0], [1.0, 1.0]] {
+        let at = Vec3::new(x, 0.0, z) * (w / 2.0 + 0.004);
+        s.tube(&[(at - Vec3::Y * h / 2.0, 0.012), (at + Vec3::Y * h / 2.0, 0.012)]);
+    }
+    s.tube(&[-0.01, 0.03, 0.07, 0.075, 0.115, 0.13].map(|y| {
+        let r = if y < 0.071 { 0.15 - 1.5 * y } else { 0.05 - 0.2 * (y - 0.075) };
+        (Vec3::Y * (h / 2.0 + 0.035 + y), r)
+    }));
     s.build()
 }
 
 /// Centre of the lantern glass of the boat.
-pub const LANTERN: Vec3 = Vec3::new(0.0, 1.18, -1.68);
+pub const LANTERN: Vec3 = Vec3::new(0.0, 1.33, -1.68);
+/// Its width and height.
+const LANTERN_GLASS: [f32; 2] = [0.25, 0.44];
 
-/// The glowing, pear-shaped lantern glass.
+/// The glowing glass, with flat sides for the numerals.
 pub fn lantern_glass() -> Mesh {
     let mut s = Shape::new();
     s.color = Color::WHITE;
     s.grain = false;
-    s.tube(&curve(10, |t| {
-        let a = t * PI;
-        (Vec3::Y * (t * 0.24 - 0.12), 0.06 + 0.045 * a.sin() - 0.012 * t)
-    }));
+    let [w, h] = LANTERN_GLASS;
+    s.rounded_box(Vec3::ZERO, Vec3::new(w, h, w), 0.02);
+    s.build()
+}
+
+/// Strokes of a numeral of height 1 that starts at x = 0, and its width.
+fn strokes(sign: char) -> (Vec<Vec<Vec2>>, f32) {
+    let line = |points: &[[f32; 2]]| points.iter().map(|p| Vec2::from(*p)).collect::<Vec<_>>();
+    let arc = |x: f32, a: f32, b: f32, w: f32| {
+        (0..=14)
+            .map(|i| {
+                let (sin, cos) = (a + (b - a) * i as f32 / 14.0).sin_cos();
+                Vec2::new(x + w * cos, 0.5 + 0.5 * sin)
+            })
+            .collect::<Vec<_>>()
+    };
+    match sign {
+        'I' => (vec![line(&[[0.1, 0.0], [0.1, 1.0]])], 0.2),
+        'V' => (vec![line(&[[0.0, 1.0], [0.32, 0.0], [0.64, 1.0]])], 0.64),
+        'X' => (vec![line(&[[0.0, 0.0], [0.62, 1.0]]), line(&[[0.0, 1.0], [0.62, 0.0]])], 0.62),
+        'L' => (vec![line(&[[0.0, 1.0], [0.0, 0.0], [0.48, 0.0]])], 0.48),
+        'C' => (vec![arc(0.45, 0.8, TAU - 0.8, 0.45)], 0.76),
+        'D' => (vec![arc(0.0, -FRAC_PI_2, FRAC_PI_2, 0.6), line(&[[0.0, 0.0], [0.0, 1.0]])], 0.6),
+        'M' => (vec![line(&[[0.0, 0.0], [0.1, 1.0], [0.42, 0.1], [0.74, 1.0], [0.84, 0.0]])], 0.84),
+        // Without end: a lying eight.
+        _ => {
+            let eight = (0..=40).map(|i| {
+                let a = i as f32 / 40.0 * TAU;
+                Vec2::new(0.65 + 0.6 * a.sin(), 0.5 + 0.36 * (2.0 * a).sin())
+            });
+            (vec![eight.collect()], 1.3)
+        }
+    }
+}
+
+/// Numerals on the front and back of the lantern glass: (text, centre on the glass, height).
+pub fn numerals(all: &[(String, Vec2, f32)]) -> Mesh {
+    const GAP: f32 = 0.26;
+    let mut s = Shape::new();
+    s.color = Color::WHITE;
+    s.grain = false;
+    let [w, _] = LANTERN_GLASS;
+    for (text, at, height) in all {
+        let width = text.chars().map(|c| strokes(c).1 + GAP).sum::<f32>() - GAP;
+        // Long ones get smaller to stay on their part of the glass.
+        let room = (w / 2.0 - 0.02 - at.x.abs()) * 2.0;
+        let size = height.min(room / width);
+        for face in [0.0, PI] {
+            let flat = Transform::from_translation(at.extend(w / 2.0)).with_scale(Vec3::new(1.0, 1.0, 0.25));
+            s.place = Transform::from_rotation(Quat::from_rotation_y(face)) * flat;
+            let mut x = -width / 2.0;
+            for c in text.chars() {
+                let (lines, wide) = strokes(c);
+                for line in lines {
+                    let points =
+                        line.iter().map(|p| (((*p + Vec2::new(x, -0.5)) * size).extend(0.0), size * 0.085));
+                    s.tube(&points.collect::<Vec<_>>());
+                }
+                x += wide + GAP;
+            }
+        }
+    }
     s.build()
 }
 

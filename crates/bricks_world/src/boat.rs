@@ -71,6 +71,43 @@ impl Boat {
     }
 }
 
+/// Roman numerals; nothing for 0, a sign without end for worlds without number.
+pub fn roman(n: u32) -> String {
+    const SIGNS: [(u32, &str); 13] = [
+        (1000, "M"),
+        (900, "CM"),
+        (500, "D"),
+        (400, "CD"),
+        (100, "C"),
+        (90, "XC"),
+        (50, "L"),
+        (40, "XL"),
+        (10, "X"),
+        (9, "IX"),
+        (5, "V"),
+        (4, "IV"),
+        (1, "I"),
+    ];
+    if n > 3999 {
+        return "∞".into();
+    }
+    let (mut rest, mut all) = (n, String::new());
+    for (value, sign) in SIGNS {
+        while rest >= value {
+            rest -= value;
+            all += sign;
+        }
+    }
+    all
+}
+
+/// What is engraved in the glass of the lantern: (below home, the number of this world or how far the boat gets, numerals).
+/// Home is empty, and worlds below have another colour instead of a minus.
+pub fn engraving(world: i32, reach: [i32; 2]) -> Vec<(bool, bool, String)> {
+    let all = [(true, world), (false, reach[0]), (false, reach[1])];
+    all.into_iter().filter(|(_, n)| *n != 0).map(|(big, n)| (n < 0, big, roman(n.unsigned_abs()))).collect()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -78,6 +115,15 @@ mod tests {
     /// A straight river, 20 m wide, running north to south.
     fn river(x: i32, _: i32) -> bool {
         (0..20).contains(&x)
+    }
+
+    #[test]
+    fn the_lantern_shows_worlds_in_roman_numerals() {
+        assert_eq!([1, 4, 9, 14, 48, 1999].map(roman), ["I", "IV", "IX", "XIV", "XLVIII", "MCMXCIX"]);
+        assert_eq!(engraving(0, [0, 0]), []);
+        assert_eq!(engraving(2, [0, 3]), [(false, true, "II".into()), (false, false, "III".into())]);
+        let below = [(true, true, "I".into()), (true, false, "∞".into()), (false, false, "I".into())];
+        assert_eq!(engraving(-1, [i32::MIN, 1]), below);
     }
 
     #[test]

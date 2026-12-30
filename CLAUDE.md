@@ -223,7 +223,8 @@ features and keep its status table current; brainstorm open points with the user
 - River lantern (user decision 2026-12-30): the light of the boat opens the worlds (`Story::reach`, `crosses`; follows from talks and
   sides, nothing extra saved): calm flame from the ferryman (`faehrmann_licht`): +1; clear glass from Bolko for 6 quartz (`Block::Quartz`, banks
   of world 1 only): +2, +3; ember flame once the debt is paid: all above; blue light from Nimm, living in a home: all below. Homewards always
-  works, too far closes the fog (`Ship::lost`). `/world` ignores it. Its colour shows the stage (`boat.rs`).
+  works, too far closes the fog (`Ship::lost`). `/world` ignores it. Its colour shows the stage (`boat.rs`), roman
+  numerals in the glass the world (nothing at home, red below) and smaller how far it gets (`bricks_world::boat::engraving`; ∞ = no end).
 - `/set story 6` gives all recipes for testing, 7 the way to the camp. Voices: `voice.rs`, `Voice::say(<id>)` plays `assets/voice/<id>.ogg`
   (made by the TextToSpeech session; loudness follows "Klang"); letters are read aloud while open, `/voice <id>` for all.
 

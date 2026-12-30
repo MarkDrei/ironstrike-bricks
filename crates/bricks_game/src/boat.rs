@@ -2,6 +2,7 @@
 
 use bevy::light::NotShadowCaster;
 use bevy::prelude::*;
+use bricks_world::boat::engraving;
 use bricks_world::{Boat, Skill, World};
 
 use crate::console::Console;
@@ -48,6 +49,11 @@ struct Hull;
 struct Lantern;
 #[derive(Component)]
 struct Glass;
+/// The numerals in the glass, in the colour for worlds below home or for the others.
+#[derive(Component)]
+struct Numerals {
+    below: bool,
+}
 
 impl Ship {
     /// Put the boat on the water in front of the player.
@@ -78,7 +84,11 @@ impl Plugin for BoatPlugin {
         let boat = boat.map(|[x, z, yaw]| Boat { pos: [x, z], yaw, speed: 0.0 });
         app.insert_resource(Ship { boat, ..default() }).add_systems(Startup, spawn).add_systems(
             Update,
-            (sail.after(crate::touch::read_touches).before(crate::player::move_player), show.after(sail)),
+            (
+                sail.after(crate::touch::read_touches).before(crate::player::move_player),
+                show.after(sail),
+                engrave.after(sail),
+            ),
         );
     }
 }
@@ -89,7 +99,11 @@ fn spawn(
     mut meshes: ResMut<Assets<Mesh>>,
     mut materials: ResMut<Assets<StandardMaterial>>,
 ) {
-    let glass = materials.add(StandardMaterial { base_color: Color::BLACK, ..default() });
+    let glass = materials.add(StandardMaterial {
+        base_color: Color::srgb(0.3, 0.32, 0.36),
+        cull_mode: None,
+        ..default()
+    });
     let hull = (Mesh3d(meshes.add(shapes::boat())), MeshMaterial3d(wood.0.clone()));
     commands.spawn((hull, Transform::default(), Visibility::Hidden, Hull)).with_children(|hull| {
         hull.spawn((
@@ -99,6 +113,19 @@ fn spawn(
             NotShadowCaster,
             Glass,
         ));
+        for (below, color) in [(false, Color::BLACK), (true, Color::linear_rgb(0.75, 0.0, 0.0))] {
+            // Bars have their front inside, like all shapes made for wood.
+            let ink = StandardMaterial { base_color: color, unlit: true, cull_mode: None, ..default() };
+            let ink = materials.add(ink);
+            hull.spawn((
+                Mesh3d::default(),
+                MeshMaterial3d(ink),
+                Transform::from_translation(shapes::LANTERN),
+                Visibility::Hidden,
+                NotShadowCaster,
+                Numerals { below },
+            ));
+        }
         let oar = meshes.add(shapes::oar());
         for side in [-1.0, 1.0] {
             hull.spawn((
@@ -110,7 +137,7 @@ fn spawn(
         }
         hull.spawn((
             PointLight { color: Color::srgb(1.0, 0.7, 0.35), range: 22.0, radius: 0.1, ..default() },
-            Transform::from_translation(shapes::LANTERN - Vec3::Y * 0.25),
+            Transform::from_translation(shapes::LANTERN - Vec3::Y * 0.36),
             Lantern,
         ));
     });
@@ -187,6 +214,43 @@ fn sail(
         }
         world.enter(number + go);
         terrain.clear(&mut commands);
+    }
+}
+
+/// The lantern shows the world, and below that how far its light reaches.
+fn engrave(
+    blocks: Res<Blocks>,
+    tale: Res<Tale>,
+    mut meshes: ResMut<Assets<Mesh>>,
+    mut numerals: Query<(&Numerals, &mut Mesh3d, &mut Visibility)>,
+    mut shown: Local<Option<(i32, [i32; 2])>>,
+) {
+    let now = (blocks.0.generator.world, tale.story.reach());
+    if shown.replace(now) == Some(now) {
+        return;
+    }
+    let all = engraving(now.0, now.1);
+    let both = all.iter().filter(|(_, big, _)| !big).count() == 2;
+    for (n, mut mesh, mut visible) in &mut numerals {
+        let mine = all.iter().filter(|(below, ..)| *below == n.below);
+        let signs: Vec<_> = mine
+            .map(|(below, big, text)| {
+                let side = if !both {
+                    0.0
+                } else if *below {
+                    -0.058
+                } else {
+                    0.058
+                };
+                let (at, height) =
+                    if *big { (Vec2::new(0.0, 0.06), 0.19) } else { (Vec2::new(side, -0.14), 0.09) };
+                (text.clone(), at, height)
+            })
+            .collect();
+        visible.set_if_neq(if signs.is_empty() { Visibility::Hidden } else { Visibility::Inherited });
+        if !signs.is_empty() {
+            mesh.0 = meshes.add(shapes::numerals(&signs));
+        }
     }
 }
 

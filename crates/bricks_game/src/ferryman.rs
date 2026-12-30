@@ -110,7 +110,7 @@ fn spawn(
                 ));
                 hull.spawn((
                     PointLight { color, intensity: 160_000.0, range: 22.0, radius: 0.1, ..default() },
-                    Transform::from_translation(shapes::LANTERN - Vec3::Y * 0.25),
+                    Transform::from_translation(shapes::LANTERN - Vec3::Y * 0.36),
                 ));
             });
     }
