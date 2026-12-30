@@ -208,7 +208,9 @@ pub fn tell(
                     | Goal::Siblings
                     | Goal::Seal(_)
                     | Goal::Gate
-                    | Goal::Mine => {}
+                    | Goal::Mine
+                    | Goal::Lamp
+                    | Goal::Cave => {}
                 }
             }
         }

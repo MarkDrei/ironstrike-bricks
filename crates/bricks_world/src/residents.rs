@@ -160,6 +160,8 @@ pub enum Who {
     Nimm,
     /// The first of Nimm's siblings, found in the mine (`ruins.rs`).
     Lumm,
+    /// The second, in the painted cave.
+    Fenn,
 }
 
 /// What a resident asks for once living there.
@@ -201,7 +203,7 @@ const PLANKS: Item = Item::Block(Block::Planks);
 const GRANITE: Item = Item::Block(Block::Granite);
 
 /// The most demanding first: who moves in depends on what is in the house.
-pub const PEOPLE: [Person; 4] = [
+pub const PEOPLE: [Person; 5] = [
     Person {
         who: Who::Lumm,
         id: "lumm",
@@ -238,6 +240,45 @@ pub const PEOPLE: [Person; 4] = [
             ((Item::Block(Block::Stone), 12), (Item::Block(Block::Ashlar), 12)),
             ((Item::Block(Block::Slate), 8), (Item::Block(Block::Darkstone), 8)),
             ((Item::Block(Block::Sandstone), 10), (Item::Block(Block::Sunstone), 10)),
+        ],
+        gift: None,
+    },
+    Person {
+        who: Who::Fenn,
+        id: "fenn",
+        name: "Fenn",
+        seeks: [
+            "So viel Weiß. Da passt noch viel drauf. Ich bin Fenn. Danke, dass du meine Bilder gelesen hast. Ilk ist weitergegangen, \
+             immer dem Summen nach. Ich war zu langsam. Ich musste noch etwas fertig malen.",
+            "Lumm wohnt bei Nimm? Unter einem Himmel? Ich habe nur noch Schwarz und Blau, für einen Himmel reicht das nicht. Baust \
+             du mir dort ein Haus mit Bett und Licht? Ich warte hier und male das Feuer.",
+        ],
+        again: "Das Feuer hält nie still. Es ist mein schwierigstes Modell. Sobald ein Bett frei ist, komme ich.",
+        party: "Bleibt alle so stehen! Nein, nicht so. So wie eben.",
+        needs: "Fenn wartet am Feuer vor der gemalten Höhle in Welt -3 und möchte zu Nimm und Lumm: ein Haus mit Bett und Licht unter \
+                einem Himmelsbaum, unterhalb der Heimat.",
+        hello: "Diese Wände! Alle leer! Ich verspreche nichts.",
+        wish: Wish::Bring(&[(Item::Berries, 6), (Item::Block(Block::Glowcap), 3)]),
+        asks: "Mir fehlt Farbe. 6 Beeren für Rot und 3 Leuchtpilze für alles, was leuchten soll. Bringst du mir welche?",
+        thanks: "Das ist das schönste Rot, das ich je fast gegessen hätte. Hier, die Steine habe ich angemalt. Es hält ewig. Ich \
+                 habe es an Lumms Stiefeln ausprobiert.",
+        reward: (Item::Block(Block::Redstone), 16),
+        talk: [
+            &[
+                "In der Höhle war es dunkel. Da habe ich mir Türen gemalt. Man fühlt sich gleich weniger eingesperrt.",
+                "Zähl immer die Hände. Vier heißt: Hier sind wir richtig.",
+            ],
+            &[
+                "Lumm sagt, ich male Lumm zu klein. Ich male nur, was ich sehe.",
+                "Früher habe ich gemalt, wenn ich Angst hatte. Jetzt male ich trotzdem. Merkwürdig.",
+                "Ganz hinten in der Höhle ist ein Hammer in einem Stern. Den habe ich nicht erfunden. Den habe ich gesehen.",
+                "Der Himmel hat jeden Abend eine andere Farbe. Wer soll denn da fertig werden?",
+            ],
+        ],
+        trades: &[
+            ((Item::Block(Block::Ashlar), 10), (Item::Block(Block::Redstone), 10)),
+            ((Item::Block(Block::Stone), 10), (Item::Block(Block::Mossstone), 10)),
+            ((Item::Berries, 4), (Item::Block(Block::Glowcap), 2)),
         ],
         gift: None,
     },
@@ -357,6 +398,9 @@ impl Who {
     /// Those who come to the fire at home.
     pub const ALL: [Who; 3] = [Who::Marla, Who::Bolko, Who::Nimm];
 
+    /// Of Nimm, lost in the worlds below, in the order they are found.
+    pub const SIBLINGS: [Who; 2] = [Who::Lumm, Who::Fenn];
+
     pub fn bit(self) -> u32 {
         1 << self as u32
     }
@@ -381,7 +425,7 @@ impl Who {
             Who::Bolko => place.workbench,
             Who::Nimm => place.home.lights >= 4,
             // Also has to be below home, see `newcomer`.
-            Who::Lumm => place.peaceful,
+            Who::Lumm | Who::Fenn => place.peaceful,
         }
     }
 }
@@ -407,7 +451,7 @@ pub fn newcomer(world: i32, bed: Cell, place: &Place, residents: &[Resident], me
     let taken = residents.iter().any(|r| !r.away && (r.world, r.bed) == (world, bed));
     let fits = !taken && place.home.is_livable() && place.peaceful;
     let mut all = PEOPLE.iter().map(|p| p.who);
-    let below = |w: Who| w != Who::Lumm || world < 0;
+    let below = |w: Who| !Who::SIBLINGS.contains(&w) || world < 0;
     all.find(|&w| {
         fits && below(w) && w.is_homeless(residents) && w.is_known(residents, met) && w.likes(place)
     })
@@ -431,7 +475,7 @@ pub fn guest(night: u32, story: &Story, residents: &[Resident]) -> Option<Who> {
             Who::Marla => true,
             Who::Bolko => story.housed,
             Who::Nimm => story.travelled(),
-            Who::Lumm => false,
+            Who::Lumm | Who::Fenn => false,
         };
         w.is_homeless(residents) && (free || w.is_known(residents, story.met))
     };
@@ -515,8 +559,10 @@ mod tests {
     }
 
     #[test]
-    fn lumm_only_lives_below_home_and_is_no_guest_there() {
+    fn siblings_only_live_below_home_and_are_no_guests_there() {
         let place = hut().place(BED).unwrap();
+        assert_eq!(newcomer(-1, BED, &place, &[], Who::Fenn.bit()), Some(Who::Fenn));
+        assert_eq!(newcomer(0, BED, &place, &[], Who::Fenn.bit()), None);
         let met = Who::Lumm.bit();
         assert_eq!(newcomer(0, BED, &place, &[], met), None);
         assert_eq!(newcomer(-1, BED, &place, &[], met), Some(Who::Lumm));

@@ -1037,8 +1037,83 @@ fn lumm_follows_the_light_out_of_the_mine() {
     }
     go(&mut g, [0, 1, 11]);
     g.steps(400);
-    assert!(g.get::<Tale>().story.is_lumm_free());
+    assert!(g.get::<Tale>().story.is_free(Who::Lumm));
     assert!(lumm(&mut g).unwrap().1, "at the fire");
+}
+
+#[test]
+fn fenn_comes_out_once_the_pictures_are_painted_again() {
+    let mut g = Game::new("seed=731&world=-3&time=10");
+    let [ox, oy, oz] = Site::Cave.place(731);
+    // Stands there and looks along x or z.
+    let go = |g: &mut Game, [x, y, z]: [i32; 3], yaw: f32| {
+        let at = [ox + x, oy + y, oz + z].map(|v| v as f32 + 0.5);
+        g.command(&format!("teleport {} {} {}", at[0], at[1] - 0.45, at[2]));
+        g.steps(8);
+        let mut player = g.app.world_mut().resource_mut::<Player>();
+        (player.yaw, player.pitch) = (yaw, 0.0);
+        g.steps(2);
+        g.tap(0.5, 0.5);
+        g.steps(3);
+    };
+    let fenn = |g: &mut Game| {
+        let world = g.app.world_mut();
+        let mut all = world.query::<(&Neighbour, &Transform)>();
+        let found = all.iter(world).find(|(n, _)| n.who == Who::Fenn);
+        found.map(|(n, tf)| (tf.translation, n.seat.is_some()))
+    };
+    let talk = |g: &mut Game| {
+        g.app.world_mut().resource_mut::<Chat>().greet(Who::Fenn, &mut Default::default());
+        g.steps(3);
+        g.get::<Chat>().line.clone()
+    };
+    let west = std::f32::consts::FRAC_PI_2;
+    go(&mut g, [0, 1, 20], 0.0);
+    g.steps(60);
+    // A door with three hands is paint, the one with four opens.
+    let is_open = |g: &Game, z: i32| g.get::<Blocks>().0.block(ox - 9, oy - 12, oz + z) == Some(Block::Air);
+    go(&mut g, [-7, -13, -28], west);
+    assert!(!is_open(&g, -28));
+    go(&mut g, [-7, -13, -37], west);
+    assert!(is_open(&g, -37));
+    go(&mut g, [-30, -13, -37], west);
+    g.steps(40);
+    let (at, _) = fenn(&mut g).expect("Fenn is in the cave");
+    assert!(at.distance(g.feet()) < 4.0, "{at}");
+    assert!(talk(&mut g).contains("Leuchtpilz") && !g.get::<Tale>().story.led);
+    g.press("bye");
+    g.steps(3);
+    // Without colour nothing happens, then one mushroom for each.
+    go(&mut g, [-15, -13, -38], 0.0);
+    assert_eq!(g.get::<Tale>().story.painted, 0);
+    g.command("give glowcap 3");
+    for (i, (x, z, yaw)) in [(-15, -38, 0.0), (-19, -36, 2.0 * west), (-23, -38, 0.0)].into_iter().enumerate()
+    {
+        go(&mut g, [x, -13, z], yaw);
+        assert_eq!((g.get::<Tale>().story.painted, g.count("glowcap")), ((2 << i) - 1, 2 - i as u32));
+    }
+    go(&mut g, [-30, -13, -37], west);
+    talk(&mut g);
+    assert!(g.get::<Tale>().story.led);
+    g.press("bye");
+    g.steps(3);
+    // Comes along without any light, and sits down at the fire outside.
+    for x in -29..=-16 {
+        go(&mut g, [x, -13, -37], -west);
+    }
+    g.steps(60);
+    assert!(fenn(&mut g).unwrap().0.distance(at) > 5.0);
+    let world = g.app.world_mut();
+    let mut all = world.query::<(&mut Neighbour, &mut Transform)>();
+    for (mut n, mut tf) in all.iter_mut(world).filter(|(n, _)| n.who == Who::Fenn) {
+        tf.translation = Vec3::new(ox as f32 + 0.5, oy as f32 + 1.0, oz as f32 + 8.5);
+        n.post = Some(tf.translation);
+    }
+    // Both at once, or Fenn is left behind.
+    let outside = [ox as f32 + 0.5, oy as f32 + 1.0, oz as f32 + 11.5];
+    g.app.world_mut().resource_mut::<Player>().body.pos = outside;
+    g.steps(60);
+    assert!(g.get::<Tale>().story.is_free(Who::Fenn) && fenn(&mut g).unwrap().1);
 }
 
 #[test]

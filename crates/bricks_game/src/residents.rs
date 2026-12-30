@@ -10,7 +10,7 @@ use bricks_world::noise::hash2;
 use bricks_world::parts::Aabb;
 use bricks_world::residents::{Place, Resident, Who, feet, newcomer, returns, trade};
 use bricks_world::showcase::SHOWCASE;
-use bricks_world::story::{Deed, GLASS_ASKED, QUARTZ, RESCUE};
+use bricks_world::story::{Deed, GLASS_ASKED, HEARTS, HEARTS_ASKED, HIDING, QUARTZ, RESCUE};
 use bricks_world::{Block, Item};
 
 use crate::beasts::{Rig, SkinMaterial};
@@ -125,7 +125,9 @@ impl Neighbour {
     /// How far along a ray this one is.
     pub fn hit_by(&self, at: Vec3, origin: Vec3, dir: Vec3) -> Option<f32> {
         let half = Vec3::new(0.35, 0.0, 0.35);
-        let high = at + half + Vec3::Y * if matches!(self.who, Who::Nimm | Who::Lumm) { 1.45 } else { 1.9 };
+        let high = at
+            + half
+            + Vec3::Y * if matches!(self.who, Who::Nimm | Who::Lumm | Who::Fenn) { 1.45 } else { 1.9 };
         Some(Aabb::new((at - half).into(), high.into()).hit(origin.into(), dir.into())?.0)
     }
 }
@@ -215,6 +217,7 @@ fn setup(
         (Who::Bolko, files!("bolko")),
         (Who::Nimm, files!("nimm")),
         (Who::Lumm, files!("lumm")),
+        (Who::Fenn, files!("fenn")),
     ];
     let rigs = files.map(|(who, f)| (who, f.map(|f| Rig::new(f, &mut meshes, &mut bindposes))));
     commands.insert_resource(Bodies(rigs.into(), skins.add(SkinMaterial::default())));
@@ -452,6 +455,7 @@ fn talk(
     mut console: ResMut<Console>,
     mut chat: ResMut<Chat>,
     evening: Res<Evening>,
+    blocks: Res<Blocks>,
     mut shown: Local<Option<View>>,
 ) {
     let (root, mut visible) = root.into_inner();
@@ -515,6 +519,15 @@ fn talk(
                     tale.deeds.push(made);
                     side.map_or(String::new(), |s| s.said.into())
                 }
+            } else if r.who == Who::Lumm && r.happy && tale.story.wants_hearts() {
+                if bag.items.count(HEARTS.0) < HEARTS.1 {
+                    HEARTS_ASKED.into()
+                } else {
+                    bag.items.remove(HEARTS.0, HEARTS.1);
+                    let side = { tale.story }.side_deed(Deed::Lamp).pop();
+                    tale.deeds.push(Deed::Lamp);
+                    side.map_or(String::new(), |s| s.said.into())
+                }
             } else if r.fulfil(n.place.as_ref(), &mut bag.items) {
                 console.say(format!("Bekommen: {}", things(person.reward)));
                 person.thanks.into()
@@ -554,9 +567,13 @@ fn talk(
             }
             _ => {}
         }
-    } else if n.post.is_some() && !tale.story.is_lumm_free() {
-        // In the mine.
-        if fresh {
+    } else if n.post.is_some() && !tale.story.is_free(n.who) {
+        // In the mine or the cave.
+        if fresh && n.who == Who::Fenn {
+            let bright = blocks.0.remembers(tale.story.painted);
+            chat.line = HIDING[1 + bright as usize].into();
+            tale.story.led = bright;
+        } else if fresh {
             chat.line = RESCUE[1 + tale.story.led as usize].into();
             tale.story.led = true;
         }
@@ -564,7 +581,7 @@ fn talk(
         let bit = n.who.bit();
         let known = tale.story.met & bit != 0;
         let lines = match () {
-            _ if evening.party && n.who != Who::Lumm => vec![person.party],
+            _ if evening.party && !Who::SIBLINGS.contains(&n.who) => vec![person.party],
             _ if known => vec![person.again, person.seeks[1]],
             _ => person.seeks.to_vec(),
         };

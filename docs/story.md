@@ -219,6 +219,10 @@ Die meisten Hauptkapitel findet man als vollständige Flaschenpost; Bruchstücke
   einem verlassenen Bergwerk hinter einem Einsturz fest und klopft: Pfeile auf Steinen führen hin, der Spieler gräbt sich durch und stellt
   Fackeln auf, nur im Licht geht Lumm mit hinaus. Danach wartet Lumm am Feuer davor, bis unter einem Himmelsbaum ein Bett frei ist.
   Lumm geht immer vor, redet viel und tut mutig. Fenn malt (Spuren für später), Ilk summt; beide sind noch tiefer.
+- Fenn (Nutzer, 2026-12-30: Vorschlag A „Die gemalte Höhle“): Lumm setzt die eigene Stirnlampe in die Bootslaterne (3 Steinherzen von
+  Steinlingen), das öffnet Welt -3. Leuchtende Bilder zeigen von Landmarke zu Landmarke den Weg zu einer Höhle im Eis. Von fünf gemalten
+  Türen ist nur die mit vier Händen echt. Fenn kommt erst heraus, wenn drei verblasste Bilder mit Leuchtpilzen nachgemalt sind. Das Bild
+  vom Hammer im Stern führt danach zum Sternhammer (beschlossen, noch nicht gebaut). Ilk ist noch tiefer.
 - Bogen: flüstert am Anfang, spricht am Ende frei. Das Unbehagen könnte das widerspiegeln.
 
 ## Nach dem Tod

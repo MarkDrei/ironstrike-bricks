@@ -5,7 +5,7 @@ use crate::beach;
 use crate::camp::{CAMP_WORLD, camp_place};
 use crate::items::{Material, Recipe, Tool};
 use crate::residents::{PEOPLE, Who};
-use crate::ruins::Site;
+use crate::ruins::{self, Site};
 use crate::{Block, Generator, Item};
 
 const TEXTS: &str = include_str!("../../../docs/story.md");
@@ -31,8 +31,10 @@ pub enum Deed {
     Seals,
     /// Took a light from the flame behind the gate.
     Flame,
-    /// Led Lumm out of the mine.
-    Freed,
+    /// Led one of Nimm's siblings to the open.
+    Freed(Who),
+    /// Brought Lumm what the light for world -3 needs.
+    Lamp,
 }
 
 /// How a letter gets to the player.
@@ -145,7 +147,27 @@ pub const SIDES: &[Side] = &[
         title: "Klopfen im Berg",
         text: "",
         from: 0,
-        goal: |d| d == Deed::Freed,
+        goal: |d| d == Deed::Freed(Who::Lumm),
+        reward: None,
+        teaches: &[],
+        said: "",
+    },
+    Side {
+        title: "Lumms Stirnlampe",
+        text: "",
+        from: 0,
+        goal: |d| d == Deed::Lamp,
+        reward: None,
+        teaches: &[],
+        said: "Drei Herzen, ein Kristall, und klick! Hier, meine Stirnlampe gehört jetzt in deine Bootslaterne. Sie bringt dich \
+               in Welt -3. Ich brauche sie nicht mehr. Hier ist ja Himmel. Such nach Bildern am Fluss. Fenn kann keine leere \
+               Wand sehen.",
+    },
+    Side {
+        title: "Die gemalte Höhle",
+        text: "",
+        from: 0,
+        goal: |d| d == Deed::Freed(Who::Fenn),
         reward: None,
         teaches: &[],
         said: "",
@@ -158,6 +180,26 @@ const SKY: usize = 3;
 const SEALS: usize = 4;
 const FLAME: usize = 5;
 const LUMM: usize = 6;
+const LAMP: usize = 7;
+const FENN: usize = 8;
+/// What Lumm needs for the light, and how Lumm asks for it.
+pub const HEARTS: (Item, u32) = (Item::StoneHeart, 3);
+pub const HEARTS_ASKED: &str = "Fenn ist noch tiefer, und so weit reicht deine dunkle Flamme nicht. Aber meine Stirnlampe schafft das, \
+                                wenn sie stärker wird. Bring mir 3 Steinherzen! Steinlinge haben welche, in Welt -2. Freiwillig \
+                                geben sie die nicht her.";
+/// Fenn in the cave: when the player comes close, asks for colour, and once the pictures are bright.
+pub const HIDING: [&str; 3] = [
+    "Pst! Bist du echt oder habe ich dich gemalt?",
+    "Ich bin Fenn. Dort draußen in der Galerie sind meine drei Bilder verblasst, und ohne sie traue ich mich nicht hinaus. Malst \
+     du sie nach? Mit einem Leuchtpilz geht das ganz leicht: einfach auf das Bild tupfen.",
+    "Alle drei leuchten! Und die Wände auch! Dann gehen wir. Du vorne, ich gleich hinter dir.",
+];
+/// Said when a memory is bright again, in their order.
+pub const MEMORIES: [&str; 3] = [
+    "Das Bild leuchtet wieder: vier Kinder in einem Boot, unter einem Himmel voller Sterne.",
+    "Das Bild leuchtet wieder: Ilk singt, Lumm zeigt nach vorn, und Nimm hält sich die Ohren zu.",
+    "Das Bild leuchtet wieder: ein Haus mit vier Fenstern. In jedem ist Licht.",
+];
 /// Lumm in the mine: through the rubble, when found, on the way out, and when it gets too dark or the player is too far away.
 pub const RESCUE: [&str; 4] = [
     "Hallo? Hallo! Hier! Ich bin nicht der Berg! Kannst du graben?",
@@ -336,8 +378,12 @@ pub struct Story {
     pub told: u32,
     /// One bit per seal that was found, in the order of `Site::ALL`.
     pub seals: u32,
-    /// Lumm comes along through the mine. Not saved: then it begins again where Lumm was stuck.
+    /// One bit per memory in the cave that the player painted again.
+    pub painted: u32,
+    /// Lumm or Fenn comes along. Not saved: then it begins again where they were found.
     pub led: bool,
+    /// The last picture on the way to the cave that was seen: from there it goes on. Not saved.
+    pub trail: Option<[i32; 2]>,
     /// The quest the player is shown the way to.
     pub active: Option<Goal>,
 }
@@ -368,6 +414,9 @@ pub enum Goal {
     Gate,
     /// Lumm knocks in there.
     Mine,
+    /// Something for Lumm's lamp, and where it leads: Fenn's pictures.
+    Lamp,
+    Cave,
 }
 
 impl Goal {
@@ -387,6 +436,8 @@ impl Goal {
             Self::Seal(n) => format!("seal{n}"),
             Self::Gate => "gate".into(),
             Self::Mine => "mine".into(),
+            Self::Lamp => "lamp".into(),
+            Self::Cave => "cave".into(),
         }
     }
 
@@ -403,6 +454,8 @@ impl Goal {
             "siblings" => Some(Self::Siblings),
             "gate" => Some(Self::Gate),
             "mine" => Some(Self::Mine),
+            "lamp" => Some(Self::Lamp),
+            "cave" => Some(Self::Cave),
             _ => {
                 let guest = PEOPLE.iter().find(|p| p.id == id).map(|p| Self::Guest(p.who));
                 let task = LETTERS.iter().position(|l| l.id == id).map(Self::Task);
@@ -446,7 +499,8 @@ impl Quest {
     pub fn chapter(&self) -> &'static str {
         CHAPTERS[match self.goal {
             Goal::Side(_) => 3,
-            Goal::Siblings | Goal::Seal(_) | Goal::Gate | Goal::Mine | Goal::Guest(Who::Lumm) => 2,
+            Goal::Siblings | Goal::Seal(_) | Goal::Gate | Goal::Mine | Goal::Lamp | Goal::Cave => 2,
+            Goal::Guest(who) if Who::SIBLINGS.contains(&who) => 2,
             Goal::Guest(_) | Goal::Fireside | Goal::Sky => 1,
             _ => 0,
         }]
@@ -559,6 +613,7 @@ impl Story {
             _ => self.is_lit() as i32,
         };
         let low = match () {
+            _ if self.sides & 1 << LAMP != 0 => -3,
             _ if self.sides & 1 << FLAME != 0 => -2,
             _ => -((self.sides >> BLUE & 1) as i32),
         };
@@ -572,7 +627,8 @@ impl Story {
             return Ok(());
         }
         Err(match () {
-            _ if to < -2 => "So tief reicht auch die dunkle Flamme nicht. Darunter ist es noch dunkler.",
+            _ if to < -3 => "So tief reicht auch Lumms Stirnlampe nicht. Darunter ist es noch dunkler.",
+            _ if to < -2 => "So tief reicht die dunkle Flamme nicht. Lumm versteht etwas von Lampen.",
             _ if to < 0 && low < 0 => {
                 "So tief reicht das blaue Licht nicht. Nimm weiß vielleicht, wohin die Geschwister gegangen sind."
             }
@@ -604,9 +660,14 @@ impl Story {
         self.below && self.sides & 1 << SEALS == 0
     }
 
-    /// Lumm was led out of the mine.
-    pub fn is_lumm_free(&self) -> bool {
-        self.sides & 1 << LUMM != 0
+    /// This one of Nimm's siblings was led to the open.
+    pub fn is_free(&self, who: Who) -> bool {
+        self.sides & 1 << if who == Who::Fenn { FENN } else { LUMM } != 0
+    }
+
+    /// Lumm lives below and thinks of Fenn.
+    pub fn wants_hearts(&self) -> bool {
+        self.moved & Who::Lumm.bit() != 0 && self.sides & 1 << LAMP == 0
     }
 
     /// What was found next to this seal.
@@ -717,7 +778,7 @@ impl Story {
             );
             add(Goal::Debt, "Drei Glutblumen", text, None, self.talks == TALKS.len(), None);
         }
-        for who in Who::ALL.into_iter().chain([Who::Lumm]).filter(|w| self.met & w.bit() != 0) {
+        for who in Who::ALL.into_iter().chain(Who::SIBLINGS).filter(|w| self.met & w.bit() != 0) {
             let person = who.person();
             let title = format!("Ein Zuhause für {}", person.name);
             add(Goal::Guest(who), &title, person.needs.into(), None, self.moved & who.bit() != 0, None);
@@ -741,11 +802,11 @@ impl Story {
             let text = format!(
                 "Lumm, Fenn und Ilk sind mit Nimm vor den Himmelsfressern geflohen und irgendwo unten verloren gegangen. \
                  Gefunden: {} von 3.{}",
-                self.is_lumm_free() as u32,
-                if self.is_lumm_free() {
-                    " Fenn und Ilk sind noch tiefer unten. Fortsetzung folgt."
-                } else {
-                    ""
+                Who::SIBLINGS.iter().filter(|w| self.is_free(**w)).count(),
+                match () {
+                    _ if self.is_free(Who::Fenn) => " Ilk ist noch tiefer unten. Fortsetzung folgt.",
+                    _ if self.is_free(Who::Lumm) => " Fenn und Ilk sind noch tiefer unten.",
+                    _ => "",
                 }
             );
             add(Goal::Siblings, "Lumm, Fenn und Ilk", text, None, false, None);
@@ -797,7 +858,20 @@ impl Story {
                         wer dort festsitzt. Nimm viele Fackeln mit, Steinlinge gehen dort um.";
             let [x, _, z] = Site::Mine.place(generator.seed);
             let place = Some([x as f32 + 0.5, z as f32 + 3.5]);
-            add(Goal::Mine, "Klopfen im Berg", text.into(), place, self.is_lumm_free(), None);
+            add(Goal::Mine, "Klopfen im Berg", text.into(), place, self.is_free(Who::Lumm), None);
+        }
+        if self.moved & Who::Lumm.bit() != 0 || self.sides & 1 << LAMP != 0 {
+            let text = "Lumm will die eigene Stirnlampe in deine Bootslaterne setzen, damit du in Welt -3 kommst. Dafür braucht Lumm \
+                        3 Steinherzen. Steinlinge tragen sie, es gibt sie ab Welt -2, zum Beispiel im Bergwerk. Jeden Tag kommen \
+                        neue.";
+            add(Goal::Lamp, "Lumms Stirnlampe", text.into(), None, self.sides & 1 << LAMP != 0, None);
+        }
+        if self.sides & 1 << LAMP != 0 {
+            let text = "In Welt -3 hat Fenn leuchtende Bilder gemalt. Jedes zeigt, wohin es als Nächstes geht, das erste steht am \
+                        Ufer. Am Ende liegt eine Höhle im Eis. Dort ist nicht jede Tür eine Tür: Zähl die Hände.";
+            let [x, z] = self.trail.unwrap_or_else(|| ruins::bank(generator));
+            let place = Some([x as f32 + 0.5, z as f32 + 0.5]);
+            add(Goal::Cave, "Die gemalte Höhle", text.into(), place, self.is_free(Who::Fenn), None);
         }
         if self.fire_lacks != 0 {
             let text = format!(
@@ -820,6 +894,7 @@ impl Story {
             quest.world = match quest.goal {
                 Goal::Seal(_) | Goal::Gate => Site::Gate.world(),
                 Goal::Mine => Site::Mine.world(),
+                Goal::Cave => Site::Cave.world(),
                 _ => quest.world,
             };
         }
@@ -1160,7 +1235,7 @@ mod tests {
         s.side_deed(Deed::Flame);
         // Then on to Lumm, and to a home for Lumm.
         assert_eq!(quests(&s)[4..], [(Goal::Gate, true, true), (Goal::Mine, false, true)]);
-        s.side_deed(Deed::Freed);
+        s.side_deed(Deed::Freed(Who::Lumm));
         s.met |= Who::Lumm.bit();
         let all = s.quests(&g);
         let find = |goal| all.iter().find(|q| q.goal == goal).unwrap();
@@ -1172,6 +1247,18 @@ mod tests {
             assert_eq!(Goal::from_id(&goal.id()), Some(goal));
         }
         assert_eq!(Goal::from_id("seal3"), None);
+        // Lumm, once at home, makes the light for Fenn's world.
+        assert!(!s.wants_hearts() && s.crosses(-2, -3).is_err());
+        s.moved |= Who::Lumm.bit();
+        assert!(s.wants_hearts() && quests(&s).contains(&(Goal::Lamp, false, false)));
+        s.side_deed(Deed::Lamp);
+        assert!(!s.wants_hearts() && s.reach()[0] == -3 && s.crosses(-3, -4).is_err());
+        s.trail = Some([40, 50]);
+        let cave = s.quests(&g).into_iter().find(|q| q.goal == Goal::Cave).unwrap();
+        assert_eq!((cave.world, cave.place, cave.done), (-3, Some([40.5, 50.5]), false));
+        s.side_deed(Deed::Freed(Who::Fenn));
+        assert!(s.is_free(Who::Fenn) && quests(&s).contains(&(Goal::Cave, true, true)));
+        assert!([Goal::Lamp, Goal::Cave].iter().all(|g| Goal::from_id(&g.id()) == Some(*g)));
     }
 
     #[test]

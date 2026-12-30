@@ -10,9 +10,9 @@ use bricks_world::noise::hash2;
 use bricks_world::parts::{Look, cell_distance};
 use bricks_world::physics::raycast;
 use bricks_world::residents::feet;
-use bricks_world::ruins::{SEALS, Site};
+use bricks_world::ruins::{HANDS, Picture, SEALS, Site};
 use bricks_world::sound::{Sound, Stuff};
-use bricks_world::story::Deed;
+use bricks_world::story::{Deed, MEMORIES};
 use bricks_world::{Block, Generator, Item, Skill, World};
 
 use crate::beasts::{Beast, BeastParts, Fading, Land, Motion};
@@ -493,6 +493,38 @@ fn marks(
     }
 }
 
+/// What Fenn painted: a door opens or is only paint, faded pictures want colour. False: nothing to do here.
+fn look_at_picture(hands: &mut Hands, at: [i32; 3], world: &mut World, terrain: &mut Terrain) -> bool {
+    let Some(canvas) = world.picture(at) else { return false };
+    match canvas.picture {
+        Picture::Door(HANDS) => {
+            hands.sounds.play_as(Sound::Break(Stuff::Stone), 0.9, 0.6);
+            hands.sounds.play(Sound::LevelUp);
+            world.open_door(canvas.cell).into_iter().for_each(|c| terrain.changed(c));
+        }
+        Picture::Door(_) => {
+            hands.sounds.play(Sound::Step(Stuff::Stone));
+            hands.console.say("Nur gemalt. Wie viele Hände müssten es sein?".into());
+        }
+        Picture::Memory(i) if hands.tale.story.painted & 1 << i == 0 => {
+            const COLOUR: Item = Item::Block(Block::Glowcap);
+            if hands.bag.items.count(COLOUR) == 0 {
+                hands
+                    .console
+                    .say("Das Bild ist verblasst. Mit einem Leuchtpilz könntest du es nachmalen".into());
+            } else {
+                hands.bag.items.remove(COLOUR, 1);
+                hands.tale.story.painted |= 1 << i;
+                hands.sounds.play(Sound::Pick);
+                hands.sounds.play(Sound::Craft);
+                hands.console.say(MEMORIES[i].into());
+            }
+        }
+        _ => return false,
+    }
+    true
+}
+
 /// Right click or tap: use what is there (workbench, berries, bed), otherwise what is in the hand.
 fn use_item(
     hands: &mut Hands,
@@ -502,6 +534,9 @@ fn use_item(
     state: &mut Mining,
 ) {
     if let Some((at @ [x, y, z], _)) = hit {
+        if look_at_picture(hands, at, world, terrain) {
+            return;
+        }
         match world.block(x, y, z) {
             Some(Block::Workbench) => return hands.bag.set_open(true, &mut hands.cursor),
             Some(Block::BerryBush) => {

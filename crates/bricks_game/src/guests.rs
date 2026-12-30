@@ -192,7 +192,7 @@ pub fn evening(
     let is_there = |n: &Neighbour, (who, seat): (Who, [i32; 3])| {
         home && n.who == who && n.seat == Some(now.seat(&bodies, who, seat))
     };
-    for (e, n) in present.iter().filter(|(_, n)| n.seat.is_some() && n.who != Who::Lumm) {
+    for (e, n) in present.iter().filter(|(_, n)| n.seat.is_some() && !Who::SIBLINGS.contains(&n.who)) {
         if now.again || !seats.iter().any(|s| is_there(n, *s)) {
             commands.entity(e).despawn();
         }

@@ -124,6 +124,15 @@ fn color_at(item: Item, p: Vec2) -> Option<Vec3> {
                 (d < thick).then(|| DARK * (1.25 + side * 6.0))
             })
         }
+        Item::StoneHeart => {
+            // Two humps and a tip, with a crack that glows.
+            let q = Vec2::new((p.x - 0.5).abs(), p.y - 0.42);
+            let inside =
+                (q - Vec2::new(0.15, -0.08)).length() < 0.19 || q.y > -0.05 && q.x * 1.25 + q.y < 0.4;
+            let crack = (p.x - 0.5 - 0.06 * (p.y * 22.0).sin()).abs() < 0.03 && p.y > 0.35 && p.y < 0.7;
+            let stone = Vec3::new(0.5, 0.52, 0.58) * (1.15 - 0.6 * p.y);
+            inside.then_some(if crack { Vec3::new(0.35, 1.0, 0.9) } else { stone })
+        }
         Item::BogPearl => ball(p, Vec2::splat(0.5), 0.3, Vec3::new(0.55, 0.78, 0.66)),
     }
 }

@@ -193,7 +193,11 @@ features and keep its status table current; brainstorm open points with the user
 - Nimm's siblings Lumm, Fenn and Ilk (names approved) are told of from the blue light on and are found one by one in ever deeper worlds. Looks chosen by the user
   (`people.rs`, `sibling`): scout with a crystal lamp, painter, furs. Built: Lumm in the mine of world -2 (`Site::Mine`, game side `lumm.rs`): knocks behind the
   rubble, follows the steps of the player only where a fire is within 9 m (`Story::led`, not saved: begins again in the mine), waits at the fire outside, moves in
-  below home under a sky tree. Trades dressed stones. Signs on boulders (`Ruin::signs`) lead there; rails and wagon are only drawn (`Decor`).
+  below home under a sky tree. Trades dressed stones. Then Lumm's lamp (3 `StoneHeart` of golems, `Goal::Lamp`) opens world -3, where Fenn hides in the painted
+  cave (`Site::Cave`, user decision 2026-12-30): pictures (`Picture`, drawn as glowing strokes in `paint.rs`) in front of landmarks show the next one
+  (`Story::trail`, not saved), of five painted doors only the one with four hands opens (`World::open_door`), three faded pictures are painted again with
+  glowcaps (`Story::painted`, saved; one whose wall is gone does not count). Fenn follows without light. The hammer in the star there points to the star hammer (not built).
+  Signs on boulders (`Ruin::signs`) lead there; rails and wagon are only drawn (`Decor`).
 - Models: distance functions in `crates/bricks_world/examples/creatures` (no slimes and nothing low-poly: user wish), made with
   `cargo run --release -p bricks_world --example creatures [-- name]` into `crates/bricks_game/creatures/*.bin`
   (18,000 triangles each, with bones; about 2 MB of the download together). Skin and hit flash: `beasts.wesl`.

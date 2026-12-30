@@ -8,14 +8,17 @@ use std::sync::Mutex;
 use crate::creatures::Kind;
 use crate::generate::{Biome, Generator};
 use crate::noise::hash2;
+use crate::residents::Who;
 use crate::store::ChunkEdits;
 use crate::{Block, Chunk, ChunkPos, World};
 use Block::*;
 
-/// All but the mine stand in this world.
+/// All but the mine and the cave stand in this world.
 pub const RUINS_WORLD: i32 = -1;
 /// Here Lumm waits in the mine.
 pub const MINE_WORLD: i32 = -2;
+/// And here Fenn hides in the painted cave.
+pub const CAVE_WORLD: i32 = -3;
 /// Nothing of it is closer to the middle of the world than this, the gate even further away.
 const FAR: [f32; 2] = [300.0, 500.0];
 
@@ -26,6 +29,7 @@ pub enum Site {
     Temple,
     Gate,
     Mine,
+    Cave,
 }
 
 /// Drawn on a boulder that shows the way.
@@ -37,12 +41,59 @@ pub enum Sign {
     Hands,
 }
 
+/// What Fenn painted.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Picture {
+    /// The landmark to go to next (number in `Ruin::landmark`, one more is the cave), and how far to the side it lies.
+    Way(usize, f32),
+    /// A door with this many hands. Only one is real.
+    Door(usize),
+    /// Faded; the player paints them again (bits in `Story::painted`).
+    Memory(usize),
+    /// Nimm and the siblings run from those who eat the sky.
+    Flight,
+    /// Their hands, large, beside the way in.
+    Four,
+    /// Where it goes on: a hammer in a star.
+    Star,
+    /// Splashes along the walls, seen once all the memories are bright again. Half as long as this.
+    Glow(i32),
+}
+
+/// A picture on a wall.
+#[derive(Clone, Copy, Debug)]
+pub struct Canvas {
+    /// Block of the wall behind its middle.
+    pub cell: [i32; 3],
+    /// Where the wall looks to, along x or z.
+    pub face: [i32; 2],
+    pub picture: Picture,
+}
+
+impl Canvas {
+    /// Whether this block of the wall is behind it.
+    fn covers(&self, [x, y, z]: [i32; 3]) -> bool {
+        let [cx, cy, cz] = self.cell;
+        let along = if self.face[0] != 0 { (x - cx, z - cz) } else { (z - cz, x - cx) };
+        along.0 == 0 && along.1.abs() <= 1 && (y - cy).abs() <= 1
+    }
+}
+
+/// So many hands are on the real door: Nimm, Lumm, Fenn and Ilk.
+pub const HANDS: usize = 4;
+pub const MEMORIES: usize = 3;
+const LANDMARKS: usize = 5;
+
 impl Site {
     /// The ones with seals first, in the order of the bits in `Story::seals`.
-    pub const ALL: [Site; 5] = [Site::Fortress, Site::Tomb, Site::Temple, Site::Gate, Site::Mine];
+    pub const ALL: [Site; 6] = [Site::Fortress, Site::Tomb, Site::Temple, Site::Gate, Site::Mine, Site::Cave];
 
     pub fn world(self) -> i32 {
-        if self == Site::Mine { MINE_WORLD } else { RUINS_WORLD }
+        match self {
+            Site::Mine => MINE_WORLD,
+            Site::Cave => CAVE_WORLD,
+            _ => RUINS_WORLD,
+        }
     }
 
     fn biome(self) -> Biome {
@@ -51,6 +102,7 @@ impl Site {
             Site::Tomb => Biome::Desert,
             Site::Temple => Biome::Mire,
             Site::Gate | Site::Mine => Biome::Mountains,
+            Site::Cave => Biome::Ice,
         }
     }
 
@@ -60,22 +112,22 @@ impl Site {
             Site::Fortress => [29.0, 42.0],
             Site::Tomb => [26.0, 40.0],
             Site::Temple => [33.0, 44.0],
-            Site::Gate | Site::Mine => [30.0, 44.0],
+            Site::Gate | Site::Mine | Site::Cave => [30.0, 44.0],
         }
     }
 
     /// Where it is for this seed. The height is that of the ground, or of the water around the temple.
     pub fn place(self, seed: u64) -> [i32; 3] {
         // Looking for them takes a moment, and the log book asks often.
-        static FOUND: Mutex<Option<(u64, [[i32; 3]; 5])>> = Mutex::new(None);
+        static FOUND: Mutex<Option<(u64, [[i32; 3]; Site::ALL.len()])>> = Mutex::new(None);
         let mut found = FOUND.lock().unwrap_or_else(|e| e.into_inner());
         let places = match *found {
             Some((s, places)) if s == seed => places,
             _ => {
-                let worlds = [RUINS_WORLD, MINE_WORLD].map(|w| Generator::new(seed, w));
+                let worlds = [RUINS_WORLD, MINE_WORLD, CAVE_WORLD].map(|w| Generator::new(seed, w));
                 let mut places: Vec<[i32; 3]> = Vec::new();
                 for site in Site::ALL {
-                    let g = &worlds[(site == Site::Mine) as usize];
+                    let g = &worlds[(RUINS_WORLD - site.world()) as usize];
                     // A world without such a land has it somewhere else: nobody gets stuck.
                     let place = find(g, site, true, &places).or_else(|| find(g, site, false, &places));
                     places.push(place.unwrap_or([900 * (places.len() as i32 + 1), 5, 0]));
@@ -109,7 +161,7 @@ fn find(g: &Generator, site: Site, right: bool, others: &[[i32; 3]]) -> Option<[
         }
         let around =
             [[26, 0], [-26, 0], [0, 26], [0, -26], [0, -44], [22, 22], [-22, 22], [22, -22], [-22, -22]];
-        let level = if matches!(site, Site::Gate | Site::Mine) { 12 } else { 7 };
+        let level = if matches!(site, Site::Gate | Site::Mine | Site::Cave) { 12 } else { 7 };
         around
             .iter()
             .all(|[dx, dz]| ground(x + dx, z + dz).is_some_and(|n| (n.height - c.height).abs() <= level))
@@ -123,6 +175,13 @@ fn find(g: &Generator, site: Site, right: bool, others: &[[i32; 3]]) -> Option<[
         land.flat_map(|[x, z]| (0..36).map(move |i| [x + (i % 6) * 16 - 40, z + (i / 6) * 16 - 40]));
     let [x, z] = close.find(fits)?;
     Some([x, if temple { -1 } else { g.height(x, z) }, z])
+}
+
+/// The bank where the player comes to the river, the same in every world.
+pub fn bank(g: &Generator) -> [i32; 2] {
+    let [x, z] = Generator::new(g.seed, 0).start();
+    let mut near = (0..60).flat_map(|r| [[x, z + 14 + r], [x + r, z + 14], [x - r, z + 14]]);
+    near.find(|&[x, z]| (2.5..6.0).contains(&g.shore(x, z))).unwrap_or([x, z])
 }
 
 /// One of the buildings: its blocks, and who guards it.
@@ -139,10 +198,12 @@ pub struct Ruin {
     pub wagon: Option<[i32; 3]>,
     /// Middle of the wheel in the winding tower, and how long its rope is.
     pub wheel: Option<([i32; 3], i32)>,
+    pub pictures: Vec<Canvas>,
 }
 
-/// In the mine: where Lumm is stuck, and the bench at the camp outside (both from its place).
+/// In the mine: where Lumm is stuck, in the cave: where Fenn hides, and the bench at the camp outside (from their place).
 const STUCK: [i32; 3] = [-23, -13, -32];
+const HIDDEN: [i32; 3] = [-32, -13, -37];
 const BENCH: [i32; 3] = [-9, 1, 13];
 
 /// Cells of the door behind the gate, from its place: an arch.
@@ -211,6 +272,7 @@ impl Ruin {
             rails: Vec::new(),
             wagon: None,
             wheel: None,
+            pictures: Vec::new(),
         };
         ruin.level(g);
         match site {
@@ -224,6 +286,10 @@ impl Ruin {
             Site::Mine => {
                 ruin.mine();
                 ruin.arrows(g);
+            }
+            Site::Cave => {
+                ruin.cave();
+                ruin.landmarks(g);
             }
         }
         ruin
@@ -282,20 +348,27 @@ impl Ruin {
         cells.iter().for_each(|&c| self.put(c, block));
     }
 
-    /// Bends the land to level ground around the place, and takes its trees away.
-    fn level(&mut self, g: &Generator) {
-        let [inner, outer] = self.site.room();
+    /// Takes the trees away around a point.
+    fn clear(&mut self, g: &Generator, [cx, cz]: [i32; 2], far: f32) {
         let [ox, base, oz] = self.at;
-        let r = outer as i32;
-        let far = |x: i32, z: i32| ((x - ox) as f32).hypot((z - oz) as f32);
-        for tree in g.trees([ox - r, ox + r], [oz - r, oz + r]) {
+        let r = far as i32;
+        for tree in g.trees([cx - r, cx + r], [cz - r, cz + r]) {
             let [x, y, z] = tree.foot;
-            if far(x, z) < outer {
+            if ((x - cx) as f32).hypot((z - cz) as f32) < far {
                 for [x, y, z] in (y..y + tree.trunk).map(|y| [x, y, z]).chain(tree.leaves()) {
                     self.put([x - ox, y - base, z - oz], Air);
                 }
             }
         }
+    }
+
+    /// Bends the land to level ground around the place, and takes its trees away.
+    fn level(&mut self, g: &Generator) {
+        let [inner, outer] = self.site.room();
+        let [ox, base, oz] = self.at;
+        self.clear(g, [ox, oz], outer);
+        let r = outer as i32;
+        let far = |x: i32, z: i32| ((x - ox) as f32).hypot((z - oz) as f32);
         // The temple stands in a pond: its bank is a little higher.
         let floor = if self.site == Site::Temple { base + 1 } else { base };
         for (dx, dz) in (-r..=r).flat_map(|z| (-r..=r).map(move |x| (x, z))) {
@@ -597,6 +670,7 @@ impl Ruin {
 
     /// The mountain that something is hewn into. Its front stands upright or leans back above the way in.
     fn mountain(&mut self, high: f32, slant: f32) {
+        let site = self.site;
         self.fill([-34, 1, -34], [34, 38, 0], |x, y, z| {
             let rough =
                 6.0 * hash2(21, x.div_euclid(5), z.div_euclid(5)) + 3.0 * hash2(22, x.div_euclid(2), z / 2);
@@ -604,7 +678,11 @@ impl Ruin {
             let top = high - fx * fx * 0.028 - fz * fz * if z > -10 { 0.03 } else { 0.05 } + rough - 4.0;
             let back = slant * (y - 7).max(0) as f32 * (0.3 + 0.12 * rough);
             let side = (x.abs() - 15).max(0) as f32 * (0.2 + 0.05 * rough);
-            (y as f32 <= top && (z as f32) < 1.0 - side - back).then_some(Stone)
+            (y as f32 <= top && (z as f32) < 1.0 - side - back).then_some(match site {
+                Site::Cave if y as f32 > top - 2.0 => Snow,
+                Site::Cave => Ice,
+                _ => Stone,
+            })
         });
     }
 
@@ -723,6 +801,180 @@ impl Ruin {
         }
     }
 
+    /// A room in the ice, with a rough roof and flat walls. The corners are those of its air.
+    fn hollow(&mut self, a: [i32; 3], b: [i32; 3]) {
+        self.solid([a[0] - 2, a[1] - 2, a[2] - 2], [b[0] + 2, b[1] + 3, b[2] + 2], Ice);
+        self.fill([a[0], a[1] - 1, a[2]], [b[0], b[1], b[2]], |x, y, z| {
+            let edge = (x - a[0]).min(b[0] - x).min(z - a[2]).min(b[2] - z);
+            let rough = (2.4 * hash2(41, x.div_euclid(2), z.div_euclid(2))) as i32 + (edge == 0) as i32;
+            match y {
+                _ if y < a[1] => Some(Snow),
+                _ if y > b[1] - rough => None,
+                _ => Some(Air),
+            }
+        });
+    }
+
+    /// Fenn hid deep in the ice and painted against the fear.
+    fn cave(&mut self) {
+        const FLOOR: i32 = HIDDEN[1];
+        self.mountain(27.0, 0.7);
+        self.hollow([-2, 1, -11], [2, 6, 0]);
+        self.fill([-4, 1, 0], [4, 7, 3], |x, y, _| {
+            ((x as f32 / 3.4).hypot((y as f32 - 1.0) / 5.4) < 1.0).then_some(Air)
+        });
+        // A hall with five doors.
+        self.hollow([-8, FLOOR, -44], [8, FLOOR + 7, -26]);
+        self.solid([-1, FLOOR, -27], [1, FLOOR + 4, -25], Air);
+        // The way down, hewn through the ice around both.
+        for i in 0..=-FLOOR {
+            let z = -12 - i;
+            self.solid([-3, -i - 1, z], [3, 6 - i, z], Ice);
+            self.solid([-1, 1 - i, z], [1, 5 - i, z], Air);
+            self.solid([-1, -i, z], [1, -i, z], Slate);
+        }
+        for [x, z] in [[3, -32], [3, -39]] {
+            self.solid([x, FLOOR, z], [x + 1, FLOOR + 7, z + 1], Ice);
+        }
+        // Behind the real one a gallery, and at its end Fenn.
+        self.hollow([-27, FLOOR, -39], [-11, FLOOR + 5, -35]);
+        self.hollow([-36, FLOOR, -41], [-28, FLOOR + 6, -33]);
+        self.solid([-28, FLOOR, -38], [-26, FLOOR + 3, -36], Air);
+        let canvas = |cell, face, picture| Canvas { cell, face, picture };
+        let doors = [(-28, 3), (-31, 5), (-34, 2), (-37, HANDS), (-41, 6)];
+        self.pictures = vec![
+            canvas([-3, 3, -6], [1, 0], Picture::Flight),
+            canvas([-8, 4, 0], [0, 1], Picture::Four),
+            canvas([8, 4, 0], [0, 1], Picture::Four),
+        ];
+        self.pictures.extend(doors.map(|(z, n)| canvas([-9, FLOOR + 1, z], [1, 0], Picture::Door(n))));
+        for (i, (x, side)) in [(-15, 1), (-19, -1), (-23, 1)].into_iter().enumerate() {
+            let z = if side > 0 { -40 } else { -34 };
+            self.pictures.push(canvas([x, FLOOR + 1, z], [0, side], Picture::Memory(i)));
+        }
+        self.pictures.push(canvas([-37, FLOOR + 2, -37], [1, 0], Picture::Star));
+        for (cell, face, half) in [
+            ([-19, FLOOR, -40], [0, 1], 7),
+            ([-19, FLOOR, -34], [0, -1], 7),
+            ([0, FLOOR, -45], [0, 1], 7),
+            ([9, FLOOR, -35], [-1, 0], 8),
+            ([3, 1, -6], [-1, 0], 5),
+        ] {
+            self.pictures.push(canvas(cell, face, Picture::Glow(half)));
+        }
+        for c in &mut self.pictures {
+            c.cell = std::array::from_fn(|a| self.at[a] + c.cell[a]);
+        }
+        // The camp in front of it, light on the way down, and mushrooms to paint with.
+        let [bx, by, bz] = BENCH;
+        self.all(&[BENCH, [bx - 1, by, bz]], Bench);
+        self.put([bx, by, bz - 3], Campfire);
+        self.all(&[[-2, 3, -10], [1, -4, -19]], Torch);
+        let caps = [
+            [-7, -43],
+            [7, -27],
+            [6, -43],
+            [-7, -26],
+            [0, -36],
+            [-12, -35],
+            [-26, -39],
+            [-35, -34],
+            [-34, -41],
+        ];
+        self.all(&caps.map(|[x, z]| [x, FLOOR, z]), Glowcap);
+        for [x, z] in [[-3, -40], [5, -30]] {
+            self.guards.push((self.cell([x, FLOOR, z]), Kind::Shade));
+        }
+        self.guards.push((self.cell([-14, 1, 24]), Kind::Golem));
+    }
+
+    /// Stones that nobody forgets: an arch, two needles, three balancing stones, a claw and a face.
+    fn landmark(&mut self, kind: usize, [x0, y0, z0]: [i32; 3]) {
+        let ball = |x: f32, y: f32, z: f32, r: [f32; 2]| {
+            (x / r[0]).powi(2) + (y / r[1]).powi(2) + (z / r[0]).powi(2) < 1.0
+        };
+        self.fill([x0 - 8, y0 - 4, z0 - 3], [x0 + 8, y0 + 15, z0 + 3], |x, y, z| {
+            let [x, y, z] = [x - x0, y - y0, z - z0].map(|v| v as f32);
+            let is = match kind {
+                0 => (4.0..6.6).contains(&x.hypot(y.max(0.0) * 0.72)) && z.abs() < 2.0,
+                1 => [(-3.0, 14.0, 2.9), (3.5, 9.0, 2.4)]
+                    .into_iter()
+                    .any(|(at, high, wide)| (x - at - y * 0.1).hypot(z) < wide * (1.0 - y / high)),
+                2 => {
+                    ball(x, y - 1.0, z, [3.3, 3.0])
+                        || ball(x - 0.6, y - 5.5, z, [2.0, 2.2])
+                        || ball(x + 0.5, y - 10.0, z, [3.6, 2.8])
+                }
+                3 => [-5.0, 0.0, 5.0].into_iter().enumerate().any(|(i, at)| {
+                    let high = [9.0, 13.0, 8.0][i];
+                    let bend = 3.0 * (y.max(0.0) / high).powi(2);
+                    (x - at - bend).hypot(z) < 2.0 * (1.1 - y / high)
+                }),
+                _ => {
+                    let head = (x / 4.6).powi(2) + ((y - 5.0) / 7.5).powi(4) < 1.0 && z.abs() < 2.4;
+                    let eye = (x.abs() - 2.0).hypot(y - 7.5) < 1.3;
+                    let mouth = x.abs() < 2.6 && (2.0..3.5).contains(&y);
+                    head && !eye && !mouth
+                }
+            };
+            is.then_some(if y > 1.0 { Slate } else { Darkstone })
+        });
+    }
+
+    /// From the bank to the cave: a picture in front of every landmark shows the next one.
+    fn landmarks(&mut self, g: &Generator) {
+        let bank = bank(g);
+        let [x1, _, z1] = self.cell([6, 0, 26]);
+        let [dx, dz] = [(x1 - bank[0]) as f32, (z1 - bank[1]) as f32];
+        let far = dx.hypot(dz);
+        let n = (far / 62.0).ceil() as i32;
+        let dry = |[x, z]: [i32; 2]| (-1..=1).all(|a| (-1..=1).all(|b| g.shore(x + a * 9, z + b * 9) > 3.0));
+        let near = (0..n).map(|i| {
+            let t = i as f32 / n as f32;
+            [bank[0] + (dx * t) as i32, bank[1] + (dz * t) as i32]
+        });
+        // Those that would stand in a river move a little, or are left out.
+        let around = |[x, z]: [i32; 2]| {
+            (0..5)
+                .flat_map(move |r| [[x + r * 8, z], [x - r * 8, z], [x, z + r * 8], [x, z - r * 8]])
+                .find(|&c| dry(c))
+        };
+        let mut stops = vec![bank];
+        stops.extend(near.skip(1).filter_map(around));
+        let along_x = dx.abs() > dz.abs();
+        let ahead = if along_x { [dx.signum() as i32, 0] } else { [0, dz.signum() as i32] };
+        let [ox, oy, oz] = self.at;
+        for (i, &[x, z]) in stops.iter().enumerate() {
+            // The picture stands beside the way, a little in front of the landmark.
+            let [px, pz] = if i == 0 {
+                [x, z]
+            } else {
+                [x - ahead[0] * 7 + ahead[1] * 5, z - ahead[1] * 7 + ahead[0] * 5]
+            };
+            self.clear(g, [x, z], if i == 0 { 7.0 } else { 14.0 });
+            if i > 0 {
+                self.landmark((i - 1) % LANDMARKS, [x - ox, g.height(x, z) + 1 - oy, z - oz]);
+            }
+            let next = stops.get(i + 1).copied().unwrap_or([x1, z1]);
+            let [nx, nz] = [(next[0] - px) as f32, (next[1] - pz) as f32];
+            // To the right of who looks at the picture.
+            let (forth, side) = if along_x {
+                (nx * ahead[0] as f32, nz * ahead[0] as f32)
+            } else {
+                (nz * ahead[1] as f32, -nx * ahead[1] as f32)
+            };
+            let kind = if i + 1 < stops.len() { i % LANDMARKS } else { LANDMARKS };
+            let y = g.height(px, pz) + 1 - oy;
+            let wide = if along_x { [0, 1] } else { [1, 0] };
+            let corner = |s: i32, y: i32| [px - ox + wide[0] * s, y, pz - oz + wide[1] * s];
+            self.solid(corner(-2, y), corner(2, y + 5), Air);
+            self.solid(corner(-2, y - 4), corner(2, y + 3), Slate);
+            let cell = [px, oy + y + 2, pz];
+            let picture = Picture::Way(kind, side.atan2(forth.max(1.0)));
+            self.pictures.push(Canvas { cell, face: ahead.map(|v| -v), picture });
+        }
+    }
+
     /// Two stones on each other, with a sign on the upper one.
     fn boulder(&mut self, g: &Generator, [x, z]: [i32; 2], sign: Sign) {
         let y = g.height(x, z) + 1;
@@ -733,21 +985,14 @@ impl Ruin {
         self.signs.push(([x, y + 1, z], sign));
     }
 
-    /// The bank where the player comes to the river.
-    fn bank(g: &Generator) -> [i32; 2] {
-        let [x, z] = Generator::new(g.seed, 0).start();
-        let mut near = (0..60).flat_map(|r| [[x, z + 14 + r], [x + r, z + 14], [x - r, z + 14]]);
-        near.find(|&[x, z]| (2.5..6.0).contains(&g.shore(x, z))).unwrap_or([x, z])
-    }
-
     /// The first trace of the siblings: four small hands.
     fn hands(&mut self, g: &Generator) {
-        self.boulder(g, Self::bank(g), Sign::Hands);
+        self.boulder(g, bank(g), Sign::Hands);
     }
 
     /// Lumm marked the way from the same bank to the mine.
     fn arrows(&mut self, g: &Generator) {
-        let [x0, z0] = Self::bank(g);
+        let [x0, z0] = bank(g);
         let [x1, _, z1] = self.cell([4, 0, 22]);
         let [dx, dz] = [(x1 - x0) as f32, (z1 - z0) as f32];
         let sign = if dx.abs() > dz.abs() { [dx.signum() as i32, 0] } else { [0, dz.signum() as i32] };
@@ -822,10 +1067,43 @@ impl World {
         self.ruins.iter().find(|r| r.covers(at))
     }
 
-    /// Where Lumm is stuck in the mine, and the bench outside.
-    pub fn lumm(&self) -> Option<[[i32; 3]; 2]> {
-        let mine = self.ruins.iter().find(|r| r.site == Site::Mine)?;
-        Some([STUCK, BENCH].map(|c| mine.cell(c)))
+    /// Who of Nimm's siblings is lost in this world: where, and the bench outside.
+    pub fn sibling(&self) -> Option<(Who, [[i32; 3]; 2])> {
+        self.ruins.iter().find_map(|r| {
+            let (who, lost) = match r.site {
+                Site::Mine => (Who::Lumm, STUCK),
+                Site::Cave => (Who::Fenn, HIDDEN),
+                _ => return None,
+            };
+            Some((who, [lost, BENCH].map(|c| r.cell(c))))
+        })
+    }
+
+    /// The picture on this block of a wall.
+    pub fn picture(&self, cell: [i32; 3]) -> Option<Canvas> {
+        self.ruins
+            .iter()
+            .flat_map(|r| &r.pictures)
+            .find(|c| !matches!(c.picture, Picture::Glow(_)) && c.covers(cell))
+            .copied()
+    }
+
+    /// Whether every memory is bright again (`painted` has a bit for each). One whose wall was taken away does not count.
+    pub fn remembers(&self, painted: u32) -> bool {
+        self.ruins.iter().flat_map(|r| &r.pictures).all(|c| match c.picture {
+            Picture::Memory(i) => {
+                let [x, y, z] = c.cell;
+                painted & 1 << i != 0 || self.block(x, y, z) == Some(Air)
+            }
+            _ => true,
+        })
+    }
+
+    /// The real door opens where a picture of it is; gives the changed cells.
+    pub fn open_door(&mut self, [x, y, z]: [i32; 3]) -> Vec<[i32; 3]> {
+        let cells =
+            (0..2).flat_map(|d| (-1..=2).flat_map(move |up| (-1..=1).map(move |s| [x - d, y + up, z + s])));
+        cells.filter(|&[x, y, z]| self.set(x, y, z, Air)).collect()
     }
 
     fn gate_cells(&self, cells: impl Iterator<Item = [i32; 3]>) -> Vec<[i32; 3]> {
@@ -950,7 +1228,7 @@ mod tests {
     fn lumm_is_stuck_behind_what_fell_in_until_somebody_digs() {
         let mut w = visit(Site::Mine);
         let [ox, oy, oz] = Site::Mine.place(731);
-        let [stuck, bench] = w.lumm().unwrap();
+        let [stuck, bench] = w.sibling().unwrap().1;
         let from = [ox, oy + 2, oz + 24];
         let all = reached(&w, from);
         assert!(!all.contains(&stuck) && all.contains(&[bench[0], bench[1], bench[2] + 1]));
@@ -991,5 +1269,51 @@ mod tests {
         });
         assert_eq!(later.block(x, y + 2, z - 3), Some(Air));
         assert!(later.ruin_at([x as f32, z as f32]).is_some_and(|r| r.site == Site::Gate));
+    }
+
+    #[test]
+    fn fenn_is_behind_the_door_with_four_hands_and_the_way_there_is_painted() {
+        let mut w = visit(Site::Cave);
+        let [ox, oy, oz] = Site::Cave.place(731);
+        let (who, [hidden, bench]) = w.sibling().unwrap();
+        assert_eq!(who, Who::Fenn);
+        let from = [ox, oy + 2, oz + 24];
+        let all = reached(&w, from);
+        assert!(!all.contains(&hidden) && all.contains(&[bench[0], bench[1], bench[2] + 1]));
+        let pictures = w.ruins[0].pictures.clone();
+        let doors: Vec<_> = pictures.iter().filter(|c| matches!(c.picture, Picture::Door(_))).collect();
+        let real: Vec<_> = doors.iter().filter(|c| c.picture == Picture::Door(HANDS)).collect();
+        assert_eq!((doors.len(), real.len()), (5, 1));
+        assert_eq!(w.picture(real[0].cell).unwrap().picture, Picture::Door(HANDS));
+        // Everybody can stand in front of a picture, before or after the door opens.
+        let front = |c: &Canvas| [c.cell[0] + c.face[0], c.cell[1], c.cell[2] + c.face[1]];
+        assert!(doors.iter().all(|c| all.contains(&front(c))
+            || all.contains(&{
+                let [x, y, z] = front(c);
+                [x, y - 1, z]
+            })));
+        assert!(!w.open_door(real[0].cell).is_empty());
+        let all = reached(&w, from);
+        assert!(all.contains(&hidden));
+        for c in pictures.iter().filter(|c| matches!(c.picture, Picture::Memory(_) | Picture::Star)) {
+            let [x, y, z] = front(c);
+            assert!((0..3).any(|down| all.contains(&[x, y - down, z])), "{c:?}");
+            assert!((-1..=1).all(|up| w.block(c.cell[0], c.cell[1] + up, c.cell[2]) == Some(Ice)), "{c:?}");
+        }
+        for (post, _) in w.ruins[0].guards.clone() {
+            assert!(all.contains(&post), "{post:?}");
+        }
+        // Three to paint, or the wall is gone.
+        assert!(!w.remembers(0b011) && w.remembers(0b111));
+        let last = pictures.iter().find(|c| c.picture == Picture::Memory(2)).unwrap().cell;
+        w.set(last[0], last[1], last[2], Air);
+        assert!(w.remembers(0b011));
+        let way: Vec<_> = pictures.iter().filter(|c| matches!(c.picture, Picture::Way(..))).collect();
+        println!("{way:?}");
+        assert!(way.len() > 3 && matches!(way.last().unwrap().picture, Picture::Way(LANDMARKS, _)));
+        let steps = way
+            .windows(2)
+            .map(|p| ((p[0].cell[0] - p[1].cell[0]) as f32).hypot((p[0].cell[2] - p[1].cell[2]) as f32));
+        assert!(steps.fold(0.0, f32::max) < 200.0);
     }
 }

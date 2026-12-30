@@ -1,12 +1,12 @@
-//! Lumm in the mine of world -2 (`bricks_world::ruins`): knocks behind the rubble, follows the player out as long as there
-//! is light, then waits at the fire outside for a home. Also the rails, the wagon and the signs on boulders.
+//! Nimm's siblings where they are lost (`bricks_world::ruins`): Lumm knocks behind the rubble in the mine of world -2 and
+//! follows the player out as long as there is light, Fenn hides in the painted cave of world -3 until the pictures are bright
+//! again. Then they wait at the fire outside for a home. Also the rails, the wagon, the signs and the pictures.
 
 use bevy::prelude::*;
-use bricks_world::Block;
 use bricks_world::residents::Who;
-use bricks_world::ruins::Sign;
+use bricks_world::ruins::{MEMORIES, Picture, Sign};
 use bricks_world::sound::{Sound, Stuff};
-use bricks_world::story::{Deed, RESCUE};
+use bricks_world::story::{Deed, HIDING, RESCUE};
 use std::collections::VecDeque;
 
 use crate::console::Console;
@@ -33,9 +33,10 @@ const BEHIND: usize = 3;
 /// Further away the player has left, and Lumm goes back to where it began.
 const LEFT: f32 = 45.0;
 
-/// Something that belongs to an old building: the block that carries it.
+/// Something that belongs to an old building: the block that carries it, and whether it is seen before or after these
+/// memories (bits) are painted.
 #[derive(Component)]
-struct Decor(Option<[i32; 3]>);
+struct Decor(Option<[i32; 3]>, Option<(u32, bool)>);
 
 pub struct LummPlugin;
 
@@ -75,16 +76,21 @@ fn wait_and_follow(
     }
     let world = &blocks.0;
     let me = Vec3::from(player.body.pos);
-    let mut lumm =
-        present.iter_mut().find(|(_, n, _)| n.who == Who::Lumm && (n.post.is_some() || n.seat.is_some()));
-    let housed = residents.0.iter().any(|r| r.who == Who::Lumm && !r.away);
-    let place = world.lumm().filter(|_| !housed);
-    let free = tale.story.is_lumm_free();
-    // The place where Lumm is now, if the player can see it.
+    let lost = world.sibling();
+    let who = lost.map_or(Who::Lumm, |l| l.0);
+    let mut lumm = present
+        .iter_mut()
+        .find(|(_, n, _)| Who::SIBLINGS.contains(&n.who) && (n.post.is_some() || n.seat.is_some()));
+    let housed = residents.0.iter().any(|r| r.who == who && !r.away);
+    let place = lost.map(|l| l.1).filter(|_| !housed);
+    let free = tale.story.is_free(who);
+    // The place where they are now, if the player can see it.
     let home =
         place.map(|p| p[free as usize].map(|v| v as f32)).map(|c| Vec3::from(c) + Vec3::new(0.5, 0.0, 0.5));
     let near = home.is_some_and(|h| h.distance(me) < 60.0) || tale.story.led;
-    let Some(home) = home.filter(|_| near) else {
+    // The one of another world is still there.
+    let stale = lumm.as_ref().is_some_and(|(_, n, _)| n.who != who);
+    let Some(home) = home.filter(|_| near && !stale) else {
         if let Some((e, ..)) = lumm {
             commands.entity(e).despawn();
         }
@@ -93,10 +99,9 @@ fn wait_and_follow(
         }
         return;
     };
-    let seat =
-        place.filter(|_| free).map(|[_, bench]| Evening::bench(&bodies, Who::Lumm, bench, Vec3::NEG_Z));
+    let seat = place.filter(|_| free).map(|[_, bench]| Evening::bench(&bodies, who, bench, Vec3::NEG_Z));
     let Some((e, n, tf)) = &mut lumm else {
-        let mut body = Neighbour::new(Who::Lumm, [0; 3], None, seat);
+        let mut body = Neighbour::new(who, [0; 3], None, seat);
         body.post = (!free).then_some(home);
         bodies.spawn(&mut commands, body);
         *way = Way::default();
@@ -111,9 +116,9 @@ fn wait_and_follow(
     }
     let far = tf.translation.distance(me);
     if !tale.story.led {
-        // Behind the rubble, until spoken to.
+        // Behind the rubble or in hiding, until spoken to.
         way.wait -= clock.dt;
-        if way.wait <= 0.0 && far < HEARD {
+        if way.wait <= 0.0 && far < HEARD && who == Who::Lumm {
             way.wait = KNOCKS[way.knock % 4];
             way.knock += 1;
             if way.knock % 4 != 0 {
@@ -122,14 +127,15 @@ fn wait_and_follow(
         }
         if far < CALLS && !way.called {
             way.called = true;
-            console.say(format!("Lumm: „{}“", RESCUE[0]));
+            let words = if who == Who::Fenn { HIDING[0] } else { RESCUE[0] };
+            console.say(format!("{}: „{words}“", who.person().name));
         }
         return;
     }
     if far > LEFT {
         tale.story.led = false;
         commands.entity(*e).despawn();
-        console.say("Lumm hat dich verloren und ist zurückgegangen".into());
+        console.say(format!("{} hat dich verloren und ist zurückgegangen", who.person().name));
         return;
     }
     if way.steps.back().is_none_or(|last| last.distance(me) > STEP) && player.body.on_ground {
@@ -138,8 +144,9 @@ fn wait_and_follow(
     let goal = n.post.unwrap_or(home);
     if tf.translation.distance(goal) < 0.1 && way.steps.len() > BEHIND {
         let next = way.steps[0];
-        let lit =
-            lights.iter().any(|l| l.translation().distance(next) < LIGHT) || !world.has_roof(next.into());
+        let lit = who != Who::Lumm
+            || lights.iter().any(|l| l.translation().distance(next) < LIGHT)
+            || !world.has_roof(next.into());
         if lit {
             n.post = way.steps.pop_front();
             way.warned = false;
@@ -152,8 +159,8 @@ fn wait_and_follow(
     let door = place.map_or(0, |[_, bench]| bench[1]) as f32;
     if tf.translation.y > door - 0.5 && !world.has_roof(tf.translation.into()) {
         tale.story.led = false;
-        tale.deeds.push(Deed::Freed);
-        chat.greet(Who::Lumm, &mut cursor);
+        tale.deeds.push(Deed::Freed(who));
+        chat.greet(who, &mut cursor);
     }
 }
 
@@ -162,21 +169,44 @@ fn decorate(
     mut commands: Commands,
     blocks: Res<Blocks>,
     wood: Res<Wood>,
+    player: Res<Player>,
+    mut tale: ResMut<Tale>,
+    mut paint: Local<Option<Handle<StandardMaterial>>>,
+    mut materials: ResMut<Assets<StandardMaterial>>,
     mut meshes: ResMut<Assets<Mesh>>,
     mut all: Query<(Entity, &Decor, &mut Visibility)>,
     mut seen: Local<Option<i32>>,
 ) {
     let world = &blocks.0;
     if seen.replace(world.generator.world) == Some(world.generator.world) {
+        // The way to the cave goes on from the last picture that was seen.
+        let me = Vec3::from(player.body.pos);
+        for canvas in world.ruins.iter().flat_map(|r| &r.pictures) {
+            let [x, y, z] = canvas.cell;
+            if matches!(canvas.picture, Picture::Way(..))
+                && me.distance(Vec3::from([x, y, z].map(|v| v as f32))) < 9.0
+            {
+                let seen = Some([x, z]);
+                if tale.story.trail != seen {
+                    tale.story.trail = seen;
+                }
+            }
+        }
+        let painted = if world.remembers(tale.story.painted) || tale.story.is_free(Who::Fenn) {
+            !0
+        } else {
+            tale.story.painted
+        };
         for (_, decor, mut visible) in &mut all {
-            let there = decor.0.is_none_or(|[x, y, z]| world.block(x, y, z) == Some(Block::Slate));
+            let there = decor.0.is_none_or(|[x, y, z]| world.block(x, y, z).is_some_and(|b| b.is_solid()))
+                && decor.1.is_none_or(|(bits, bright)| (painted & bits == bits) == bright);
             visible.set_if_neq(if there { Visibility::Inherited } else { Visibility::Hidden });
         }
         return;
     }
     all.iter().for_each(|(e, ..)| commands.entity(e).despawn());
     let mut put = |mesh: Mesh, at: Transform, on| {
-        commands.spawn((Mesh3d(meshes.add(mesh)), MeshMaterial3d(wood.0.clone()), at, Decor(on)));
+        commands.spawn((Mesh3d(meshes.add(mesh)), MeshMaterial3d(wood.0.clone()), at, Decor(on, None)));
     };
     for ruin in &world.ruins {
         for &(cell, sign) in &ruin.signs {
@@ -200,6 +230,27 @@ fn decorate(
         if let Some(cell) = ruin.wagon {
             let at = Vec3::from(cell.map(|v| v as f32)) + Vec3::new(0.5, 0.0, 0.5);
             put(shapes::wagon(), Transform::from_translation(at), Some(cell));
+        }
+    }
+    let paint = paint.get_or_insert_with(|| materials.add(StandardMaterial { unlit: true, ..default() }));
+    for canvas in world.ruins.iter().flat_map(|r| &r.pictures) {
+        let face = Vec3::new(canvas.face[0] as f32, 0.0, canvas.face[1] as f32);
+        let at = Transform::from_translation(Vec3::from(canvas.cell.map(|v| v as f32)) + 0.5 + face * 0.5)
+            .with_rotation(Quat::from_rotation_y(face.x.atan2(face.z)));
+        let versions = match canvas.picture {
+            Picture::Memory(i) => vec![(true, Some((1 << i, false))), (false, Some((1 << i, true)))],
+            Picture::Glow(_) => vec![(false, Some(((1 << MEMORIES) - 1, true)))],
+            _ => vec![(false, None)],
+        };
+        for (faded, when) in versions {
+            let mesh = meshes.add(crate::paint::picture(canvas.picture, faded));
+            commands.spawn((
+                Mesh3d(mesh),
+                MeshMaterial3d(paint.clone()),
+                at,
+                Visibility::Hidden,
+                Decor(Some(canvas.cell), when),
+            ));
         }
     }
 }

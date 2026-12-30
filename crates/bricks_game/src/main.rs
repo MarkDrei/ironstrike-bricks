@@ -27,6 +27,7 @@ mod mining;
 mod narrator;
 mod needs;
 mod orbit;
+mod paint;
 mod passes;
 mod pause;
 mod player;

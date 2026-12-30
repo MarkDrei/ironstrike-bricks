@@ -39,6 +39,8 @@ pub enum Item {
     SkyShard,
     ToughRoot,
     BogPearl,
+    /// Of a golem, for a light that reaches deeper.
+    StoneHeart,
 }
 
 use Item::{Berries, Boat, BogPearl, Hammer, SkyShard, Stick, Tallow, ToughRoot};
@@ -46,7 +48,7 @@ use Material as M;
 use Tool as T;
 
 /// Every item with the word used in saves and the console, and its display name.
-pub const ITEMS: [(Item, &str, &str); 96] = [
+pub const ITEMS: [(Item, &str, &str); 97] = [
     (Item::Block(Block::Wood), "wood", "Holz"),
     (Item::Block(Block::Planks), "planks", "Bretter"),
     (Stick, "stick", "Stock"),
@@ -95,6 +97,7 @@ pub const ITEMS: [(Item, &str, &str); 96] = [
     (SkyShard, "sky_shard", "Himmelssplitter"),
     (ToughRoot, "tough_root", "Zähe Wurzel"),
     (BogPearl, "bog_pearl", "Moorperle"),
+    (Item::StoneHeart, "stone_heart", "Steinherz"),
     (Item::Block(Block::SkyTree), "sky_tree", "Himmelsbaum"),
     (Item::Block(Block::Skyflower), "skyflower", "Himmelsblume"),
     (Item::Block(Block::GloomGrass), "gloom_grass", "Dämmergras"),

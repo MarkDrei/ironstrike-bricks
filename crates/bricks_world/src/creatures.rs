@@ -106,7 +106,7 @@ impl Kind {
                 half: 0.65,
                 height: 1.95,
                 drop: Some((Item::Block(Block::Granite), 3)),
-                treasure: None,
+                treasure: Some((Item::StoneHeart, 0.8)),
             },
             Kind::Hooded => Traits {
                 name: "Kapuzenwache",
