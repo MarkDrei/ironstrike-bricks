@@ -20,8 +20,9 @@ fn main() {
                     continue;
                 }
                 land += 1.0;
-                bad += !matches!(c.biome, Biome::Forest | Biome::Steppe | Biome::River) as i32 as f32;
-                woods += (c.biome == Biome::Forest) as i32 as f32;
+                bad += !matches!(c.biome, Biome::Lowland | Biome::Forest | Biome::Steppe | Biome::River)
+                    as i32 as f32;
+                woods += matches!(c.biome, Biome::Lowland | Biome::Forest) as i32 as f32;
                 steps += (g.height(x + 4, z) - g.height(x, z)).abs() as f32;
                 top = top.max(g.height(x, z));
             }

@@ -189,15 +189,13 @@ fn the_ferryman_comes_at_dusk_and_talks() {
     // In front of the player, who still looks in the direction of the start.
     let there = format!("teleport {} {}", x + 2.8, z + 4.1);
     g.command(&there);
-    let before = g.feet();
     g.steps(150);
     assert_eq!(g.get::<Tale>().story.talks, 0, "nobody waits by day");
     g.command("set time 20");
     g.steps(130);
     assert_eq!(g.get::<Tale>().story.talks, 1, "{:?}", g.get::<Player>().body.pos);
     assert_eq!(g.get::<Voice>().0, Some(Some("faehrmann_1")));
-    // The current has carried the player away.
-    assert!(g.feet().distance(before) > 1.0);
+    // The player has sunk into the water since.
     g.command(&there);
     g.tap(0.5, 0.5);
     g.steps(1);

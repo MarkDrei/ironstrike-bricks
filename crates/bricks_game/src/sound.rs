@@ -149,7 +149,7 @@ fn surroundings(
     let sun = sun_direction(day.hours).y;
     let night = sun < -0.05;
     let below = generator.world < 0;
-    let green = matches!(c.biome, Biome::Forest | Biome::Steppe | Biome::River);
+    let green = matches!(c.biome, Biome::Lowland | Biome::Forest | Biome::Steppe | Biome::River);
     let near = |reach: f32, far: f32| (1.0 - far / reach).clamp(0.0, 1.0);
     let on = |yes: bool, much: f32| if yes { much } else { 0.0 };
     let fire = fires.iter().filter(|(_, v)| v.get()).map(|(tf, _)| tf.translation().distance(at));
@@ -178,11 +178,15 @@ fn surroundings(
     let r = |salt: u64| bricks_world::noise::hash2(salt, clock.steps as i32, (clock.seconds * 60.0) as i32);
     let birds = [Sound::BirdA, Sound::BirdB, Sound::BirdC];
     let (call, pause) = match c.biome {
-        Biome::Forest | Biome::Steppe | Biome::River | Biome::Snow if !below && sun > 0.0 => {
+        Biome::Lowland | Biome::Forest | Biome::Steppe | Biome::River | Biome::Snow
+            if !below && sun > 0.0 =>
+        {
             let rare = if c.biome == Biome::Snow { 3.0 } else { 1.0 };
             (Some(birds[(r(1) * 2.99) as usize]), rare * (1.5 + 6.0 * r(2)))
         }
-        Biome::Forest | Biome::Snow | Biome::Gloomwood if night => (Some(Sound::Owl), 14.0 + 25.0 * r(2)),
+        Biome::Lowland | Biome::Forest | Biome::Snow | Biome::Gloomwood if night => {
+            (Some(Sound::Owl), 14.0 + 25.0 * r(2))
+        }
         Biome::Mire => (Some(Sound::Croak), 2.0 + 7.0 * r(2)),
         _ => (None, 3.0),
     };

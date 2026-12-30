@@ -114,6 +114,9 @@ features and keep its status table current; brainstorm open points with the user
   ~960 m across (user: about 5x the first world), some cells are lakes. `generate.rs`: land from seed + world
   number; world 0 is home, higher numbers hotter, lower colder; Ice and Ash only appear in far worlds.
   `cargo run --release -p bricks_world --example map -- 1234 0 8 > map.ppm` draws a map.
+- Biomes (user wish 2026-12-30): one per land between rivers (`Rivers::plot`, climate of its middle), so a biome ends only at a river, in all
+  worlds; mountains fill their land too. The land around the start of world 0 is always `Biome::Lowland`: flat, many trees and bushes.
+  `Generator::start` decides where letters, house and ferryman are: keep [0, 0] for seed 731.
 - `store.rs`: only chunks that can show a surface are built; rock below is built when dug next to
   (`World::ensure`). `World::dig` lets water flow into holes below y = 0. `World.edits` holds all changes.
 - Felled trees (user wish 2026-12-29): once the last block of a trunk is gone, the crown comes down over 30 s (`World::loose_leaves`,

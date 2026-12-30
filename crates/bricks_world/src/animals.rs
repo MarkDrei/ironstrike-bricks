@@ -115,9 +115,9 @@ pub fn group(world: i32, biome: Biome, shore: f32, [here, who, size]: [f32; 3]) 
         Biome::Desert | Biome::Ash => some(Fennec, 1, 2),
         Biome::Mountains if who < 0.5 => some(Stag, 1, 2),
         Biome::Mountains => some(Hare, 1, 2),
-        Biome::Forest if who < 0.4 => deer(),
-        Biome::Forest if who < 0.55 => some(Fox, 1, 1),
-        Biome::Forest if who < 0.8 => some(Squirrel, 1, 2),
+        Biome::Lowland | Biome::Forest if who < 0.4 => deer(),
+        Biome::Lowland | Biome::Forest if who < 0.55 => some(Fox, 1, 1),
+        Biome::Lowland | Biome::Forest if who < 0.8 => some(Squirrel, 1, 2),
         Biome::Steppe if who < 0.35 => deer(),
         Biome::Steppe if who < 0.85 => some(Hare, 1, 4),
         Biome::Gloomwood if who < 0.5 => some(Hare, 1, 1),
@@ -397,6 +397,7 @@ mod tests {
         let mut seen = vec![];
         for biome in [
             Biome::River,
+            Biome::Lowland,
             Biome::Steppe,
             Biome::Forest,
             Biome::Mountains,

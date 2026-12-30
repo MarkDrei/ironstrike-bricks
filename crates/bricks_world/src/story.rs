@@ -874,14 +874,18 @@ mod tests {
             let [sx, sz] = g.start();
             for n in (0..LETTERS.len()).filter(|&i| LETTERS[i].source == Source::Bottle) {
                 let [x, z] = bottle_place(&g, n);
-                assert_eq!(g.block(x as i32, -1, z as i32), Block::Water, "seed {seed} bottle {n}");
+                assert_eq!(
+                    g.block(x.floor() as i32, -1, z.floor() as i32),
+                    Block::Water,
+                    "seed {seed} bottle {n}"
+                );
                 assert!(
                     (x - sx as f32).hypot(z - sz as f32) < 60.0 + 25.0 * n as f32,
                     "seed {seed} bottle {n}: {x} {z} from {sx} {sz}"
                 );
             }
             let [x, z] = ferryman_place(&g);
-            assert_eq!(g.block(x as i32, -2, z as i32), Block::Water, "seed {seed} ferryman");
+            assert_eq!(g.block(x.floor() as i32, -2, z.floor() as i32), Block::Water, "seed {seed} ferryman");
             assert!((x - sx as f32).hypot(z - sz as f32) < 190.0, "seed {seed} ferryman: {x} {z}");
             let house = house(&g);
             assert!(house.iter().all(|([_, y, _], _)| *y >= 0), "seed {seed}: {:?}", house_place(&g));

@@ -19,6 +19,8 @@ pub(crate) const TREE_RADIUS: i32 = 2;
 const TREE_HEIGHT: i32 = 11;
 /// Nothing grows on mountains above.
 const TREE_LINE: i32 = 34;
+/// Hills of the lowland are flattened above.
+const LOW: f32 = 5.0;
 /// One possible tree per cell of this size.
 const TREE_CELL: i32 = 6;
 /// The same for berry bushes.
@@ -34,6 +36,8 @@ const QUARTZ_WORLD: i32 = 1;
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum Biome {
     River,
+    /// Flat, with many trees and bushes; the land around the start always is.
+    Lowland,
     Steppe,
     Forest,
     Mountains,
@@ -52,6 +56,7 @@ impl Biome {
     pub fn name(self) -> &'static str {
         match self {
             Biome::River => "Fluss",
+            Biome::Lowland => "Flachland",
             Biome::Steppe => "Steppe",
             Biome::Forest => "Wald",
             Biome::Mountains => "Berge",
@@ -82,6 +87,7 @@ impl Biome {
             Biome::Gloomwood => Growth { glowcaps: 0.06, ..g(0.55, 5, 0.02) },
             Biome::Mire => Growth { glowcaps: 0.16, ..g(0.05, 4, 0.01) },
             Biome::Forest => g(0.7, 4, 0.1),
+            Biome::Lowland => g(0.5, 4, 0.2),
             Biome::Steppe => g(0.03, 3, 0.05),
             Biome::Mountains => g(0.25, 5, 0.03),
             Biome::Snow => g(0.2, 5, 0.01),
@@ -114,7 +120,8 @@ pub struct Generator {
     /// Seed of everything on land.
     land: u64,
     rivers: Rivers,
-    /// Start of the home world.
+    /// The land around the start of the home world, and the start.
+    lowland: Option<[i32; 2]>,
     home: Option<[i32; 2]>,
 }
 
@@ -198,8 +205,12 @@ fn smoothstep(a: f32, b: f32, x: f32) -> f32 {
 impl Generator {
     pub fn new(seed: u64, world: i32) -> Self {
         let land = hash64(seed ^ hash64(world as u32 as u64));
-        let mut g = Self { seed, world, land, rivers: Rivers::new(seed), home: None };
-        g.home = (world == 0).then(|| g.start());
+        let mut g = Self { seed, world, land, rivers: Rivers::new(seed), lowland: None, home: None };
+        if world == 0 {
+            let [x, z] = g.banks().next().unwrap_or_default();
+            g.lowland = Some(g.rivers.plot(x, z).0);
+            g.home = Some(g.start());
+        }
         g
     }
 
@@ -224,27 +235,20 @@ impl Generator {
             let depth = 1.0 + 6.0 * smoothstep(0.0, 9.0, -shore) + 8.0 * smoothstep(20.0, 80.0, -shore);
             return Column { height: -1 - depth as i32, biome: Biome::River, shore };
         }
-        // Climate fields, spread to use most of 0..1; worlds further away get more extreme.
+        // Climate fields, spread to use most of 0..1; worlds further away get more extreme. The middle of the land between
+        // the rivers decides for all of it.
+        let (plot, [mx, mz]) = self.rivers.plot(x, z);
         let field = |salt: u64, size: f32| {
-            let v = fbm2(self.land ^ salt, fx / size, fz / size, 2);
+            let v = fbm2(self.land ^ salt, mx / size, mz / size, 2);
             ((v - 0.5) * 1.9 + 0.5).clamp(0.0, 1.0)
         };
         // The first world below is about as mild as home.
         let shift = if self.world < 0 { self.world + 1 } else { self.world };
-        let temperature =
-            field(0x7E39, 900.0) + shift as f32 * 0.22 + (hash2(self.land ^ 9, x, z) - 0.5) * 0.02;
+        let temperature = field(0x7E39, 900.0) + shift as f32 * 0.22;
         let humidity = field(0x4183, 700.0);
-        let relief = field(0xA5A5, 600.0);
-
-        let hills = fbm2(self.land, fx / 56.0, fz / 56.0, 4);
-        let peak = ((relief - 0.6) * 2.5).max(0.0);
-        let dunes = smoothstep(0.66, 0.8, temperature) * 7.0 * value2(self.land ^ 0xD0, fx / 22.0, fz / 45.0);
-        let h = (hills * 20.0 + dunes) * smoothstep(-4.0, 70.0, shore)
-            + peak * peak * 130.0 * (0.25 + hills) * smoothstep(10.0, 160.0, shore);
-        let height = (h as i32 - 1).clamp(-1, MAX_HEIGHT);
-
-        // The feet of mountains belong to the biome around them.
-        let biome = if peak > 0.15 && height > 24 {
+        let biome = if self.lowland == Some(plot) {
+            Biome::Lowland
+        } else if field(0xA5A5, 600.0) > 0.7 {
             Biome::Mountains
         } else if temperature < -0.1 {
             Biome::Ice
@@ -256,11 +260,26 @@ impl Generator {
             Biome::Desert
         } else if self.world < 0 {
             if humidity > 0.45 { Biome::Gloomwood } else { Biome::Mire }
-        } else if humidity > 0.5 {
+        } else if humidity > 0.58 {
             Biome::Forest
+        } else if humidity > 0.4 {
+            Biome::Lowland
         } else {
             Biome::Steppe
         };
+
+        let hills = fbm2(self.land, fx / 56.0, fz / 56.0, 4);
+        let peak = match biome {
+            Biome::Mountains => 0.35 + 0.65 * value2(self.land ^ 0xA5A5, fx / 240.0, fz / 240.0),
+            _ => 0.0,
+        };
+        let sandy = matches!(biome, Biome::Desert | Biome::Ash);
+        let dunes = if sandy { 7.0 * value2(self.land ^ 0xD0, fx / 22.0, fz / 45.0) } else { 0.0 };
+        let h = (hills * 20.0 + dunes) * smoothstep(-4.0, 70.0, shore)
+            + peak * peak * 130.0 * (0.25 + hills) * smoothstep(10.0, 160.0, shore);
+        // Gentle everywhere, but low ground stays as it is.
+        let h = if biome == Biome::Lowland && h > LOW { LOW + (h - LOW) * 0.25 } else { h };
+        let height = (h as i32 - 1).clamp(-1, MAX_HEIGHT);
         Column { height, biome, shore }
     }
 
@@ -278,7 +297,7 @@ impl Generator {
             }
             Biome::River => (Block::Sand, Block::Sand),
             Biome::Steppe => (Block::DryGrass, Block::Dirt),
-            Biome::Forest => (Block::Grass, Block::Dirt),
+            Biome::Forest | Biome::Lowland => (Block::Grass, Block::Dirt),
             Biome::Mountains if ragged > 58 => (Block::Snow, Block::Stone),
             Biome::Mountains if ragged > 34 => (Block::Stone, Block::Stone),
             Biome::Mountains => (Block::Grass, Block::Dirt),
@@ -358,7 +377,7 @@ impl Generator {
                 let c = self.column(x, z);
                 let kind = match c.biome {
                     Biome::Forest if r(0x74) < 0.8 => TreeKind::Oak,
-                    Biome::Steppe => TreeKind::Oak,
+                    Biome::Steppe | Biome::Lowland => TreeKind::Oak,
                     Biome::Desert => TreeKind::Cactus,
                     Biome::Gloomwood | Biome::Mire => TreeKind::Gloom,
                     Biome::Mountains if c.height >= TREE_LINE => continue,
@@ -474,15 +493,25 @@ impl Generator {
         }
     }
 
-    /// A friendly place to start: gentle land close to a river, near the origin.
-    pub fn start(&self) -> [i32; 2] {
+    /// Places on the bank of a river that goes on to the south, as the story does; from the origin outwards.
+    fn banks(&self) -> impl Iterator<Item = [i32; 2]> + '_ {
         (0..200i32)
             .flat_map(|r| (-r..=r).flat_map(move |a| [[a, -r], [a, r], [-r, a], [r, a]]))
             .map(|p| p.map(|v| v * 12))
-            .find(|&[x, z]| {
-                (12.0..22.0).contains(&self.shore(x, z))
-                    && matches!(self.column(x, z).biome, Biome::Steppe | Biome::Forest)
-                    && self.block(x, self.height(x, z) + 1, z) == Block::Air
+            .filter(|&[x, z]| {
+                let wet = |z: i32| (-5..=5).any(|a| self.shore(x + a * 12, z) < -3.0);
+                (12.0..22.0).contains(&self.shore(x, z)) && (-2..=5).all(|k| wet(z + k * 20))
+            })
+    }
+
+    /// A friendly place to start: flat land close to a river, near the origin.
+    pub fn start(&self) -> [i32; 2] {
+        self.home
+            .or_else(|| {
+                self.banks().find(|&[x, z]| {
+                    self.lowland.is_none_or(|l| l == self.rivers.plot(x, z).0)
+                        && self.block(x, self.height(x, z) + 1, z) == Block::Air
+                })
             })
             .unwrap_or_default()
     }
@@ -573,6 +602,50 @@ mod tests {
         assert!(below.contains(&Biome::Gloomwood) && below.contains(&Biome::Mire));
         assert!(!below.contains(&Biome::Forest) && !biomes(1).contains(&Biome::Mire));
         assert!(biomes(3).contains(&Biome::Ash));
+    }
+
+    #[test]
+    fn a_biome_ends_only_at_a_river() {
+        for (seed, world) in [(731, 0), (1234, 0), (7, 2), (7, -1), (3, -3)] {
+            let g = Generator::new(seed, world);
+            let mut changes = 0;
+            for line in 0..12 {
+                let mut last: Option<Biome> = None;
+                let mut other = None;
+                for along in 0..1500 {
+                    // Half of the lines go east, half south; steps are smaller than any river.
+                    let (a, b) = (along * 4 - 3000, line * 431 - 2500);
+                    let c = if line % 2 == 0 { g.column(a, b) } else { g.column(b, a) };
+                    let here = (c.shore >= 0.0).then_some(c.biome);
+                    assert!(
+                        here.is_none() || last.is_none() || here == last,
+                        "seed {seed} at {a} {b}: {last:?} {here:?}"
+                    );
+                    if let Some(biome) = here {
+                        changes += (other.replace(biome) != Some(biome)) as i32;
+                    }
+                    last = here;
+                }
+            }
+            assert!(changes > 20, "seed {seed} world {world}: {changes}");
+        }
+    }
+
+    #[test]
+    fn the_start_lies_in_flat_land_with_trees_and_bushes() {
+        for seed in [731, 1234, 1, 2, 3, 7, 42, 99] {
+            let g = Generator::new(seed, 0);
+            let [x, z] = g.start();
+            assert_eq!(g.column(x, z).biome, Biome::Lowland, "seed {seed}");
+            let plot = g.rivers.plot(x, z).0;
+            let around = (-40..40).flat_map(|a| (-40..40).map(move |b| [x + a * 12, z + b * 12]));
+            let land: Vec<_> = around.filter(|&[x, z]| g.rivers.plot(x, z).0 == plot).collect();
+            let top = land.iter().map(|&[x, z]| g.height(x, z)).max().unwrap();
+            assert!(land.len() > 500 && top < 11, "seed {seed}: {top} m high");
+            let all = g.trees([x - 60, x + 60], [z - 60, z + 60]);
+            let bushes = all.iter().filter(|t| matches!(t.kind, TreeKind::Plant(_))).count();
+            assert!(bushes > 30 && all.len() - bushes > 60, "seed {seed}: {bushes} of {}", all.len());
+        }
     }
 
     #[test]

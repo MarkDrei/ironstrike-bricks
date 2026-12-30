@@ -35,6 +35,9 @@ noch nicht entschieden.
   und Material des vorigen Bioms (Wärmelampe, Laterne, Brücke).
 - [V] A und B ergänzen sich: B bringt einen hinein, A ist das Ziel dort.
 
+- [M] Ein Biom füllt immer ein ganzes Karree, der Fluss ist die Grenze. Um den Start liegt immer Flachland mit vielen Bäumen und
+  Büschen (Nutzer, 2026-12-30, gebaut).
+
 ## Wasser und Flüsse
 - [M] Wasser gibt es vor allem als Flüsse. Sie fließen immer nach Süden, sind netzartig verteilt, verzweigen
   sich und kommen wieder zusammen. Jede Richtung kommt vor, außer direkt Ost-West.

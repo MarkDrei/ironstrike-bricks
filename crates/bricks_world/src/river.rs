@@ -65,6 +65,29 @@ impl Rivers {
         best
     }
 
+    /// The land between the rivers around this place (or the lake): the node north of it, and its middle.
+    pub fn plot(&self, x: i32, z: i32) -> ([i32; 2], [f32; 2]) {
+        let p = self.bend(x, z);
+        let (row, col) = Self::cell(p);
+        for j in [row - 1, row, row - 2, row + 1] {
+            for i in [col, col + 1, col - 1, col + 2] {
+                let quad = self.diamond(i, j);
+                if inside(p, quad) {
+                    return ([i, j], [0, 1].map(|a| quad.iter().map(|q| q[a]).sum::<f32>() / 4.0));
+                }
+            }
+        }
+        // Only for rounding errors in the middle of a river.
+        ([col, row], p)
+    }
+
+    /// The corners of the land below a node.
+    fn diamond(&self, i: i32, j: i32) -> [[f32; 2]; 4] {
+        let (w, e) = Self::below(i, j);
+        let south = Self::below(w, j + 1).1;
+        [self.node(i, j), self.node(e, j + 1), self.node(south, j + 2), self.node(w, j + 1)]
+    }
+
     /// Direction and strength (up to 1) of the current; still water in lakes.
     pub fn flow(&self, x: i32, z: i32) -> [f32; 2] {
         let (d, a, b) = self.nearest(self.bend(x, z));
@@ -82,16 +105,10 @@ impl Rivers {
         let (row, col) = Self::cell(p);
         let nearest = self.nearest(p).0;
         // A lake cell is the diamond below a node.
-        for j in row - 2..=row {
+        for j in row - 2..=row + 1 {
             for i in col - 1..=col + 2 {
-                if hash2(self.seed ^ 6, i, j) < LAKES {
-                    let (w, e) = Self::below(i, j);
-                    let south = Self::below(w, j + 1).1;
-                    let quad =
-                        [self.node(i, j), self.node(e, j + 1), self.node(south, j + 2), self.node(w, j + 1)];
-                    if inside(p, quad) {
-                        return -nearest - half_width;
-                    }
+                if hash2(self.seed ^ 6, i, j) < LAKES && inside(p, self.diamond(i, j)) {
+                    return -nearest - half_width;
                 }
             }
         }
