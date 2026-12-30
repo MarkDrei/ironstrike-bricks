@@ -12,8 +12,10 @@ use crate::store::ChunkEdits;
 use crate::{Block, Chunk, ChunkPos, World};
 use Block::*;
 
-/// All of them stand in this world.
+/// All but the mine stand in this world.
 pub const RUINS_WORLD: i32 = -1;
+/// Here Lumm waits in the mine.
+pub const MINE_WORLD: i32 = -2;
 /// Nothing of it is closer to the middle of the world than this, the gate even further away.
 const FAR: [f32; 2] = [300.0, 500.0];
 
@@ -23,18 +25,32 @@ pub enum Site {
     Tomb,
     Temple,
     Gate,
+    Mine,
+}
+
+/// Drawn on a boulder that shows the way.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Sign {
+    /// Points along x or z, forwards or back.
+    Arrow([i32; 2]),
+    /// Of the siblings, where they came to the river.
+    Hands,
 }
 
 impl Site {
     /// The ones with seals first, in the order of the bits in `Story::seals`.
-    pub const ALL: [Site; 4] = [Site::Fortress, Site::Tomb, Site::Temple, Site::Gate];
+    pub const ALL: [Site; 5] = [Site::Fortress, Site::Tomb, Site::Temple, Site::Gate, Site::Mine];
+
+    pub fn world(self) -> i32 {
+        if self == Site::Mine { MINE_WORLD } else { RUINS_WORLD }
+    }
 
     fn biome(self) -> Biome {
         match self {
             Site::Fortress => Biome::Snow,
             Site::Tomb => Biome::Desert,
             Site::Temple => Biome::Mire,
-            Site::Gate => Biome::Mountains,
+            Site::Gate | Site::Mine => Biome::Mountains,
         }
     }
 
@@ -44,26 +60,27 @@ impl Site {
             Site::Fortress => [29.0, 42.0],
             Site::Tomb => [26.0, 40.0],
             Site::Temple => [33.0, 44.0],
-            Site::Gate => [30.0, 44.0],
+            Site::Gate | Site::Mine => [30.0, 44.0],
         }
     }
 
     /// Where it is for this seed. The height is that of the ground, or of the water around the temple.
     pub fn place(self, seed: u64) -> [i32; 3] {
         // Looking for them takes a moment, and the log book asks often.
-        static FOUND: Mutex<Option<(u64, [[i32; 3]; 4])>> = Mutex::new(None);
+        static FOUND: Mutex<Option<(u64, [[i32; 3]; 5])>> = Mutex::new(None);
         let mut found = FOUND.lock().unwrap_or_else(|e| e.into_inner());
         let places = match *found {
             Some((s, places)) if s == seed => places,
             _ => {
-                let g = Generator::new(seed, RUINS_WORLD);
+                let worlds = [RUINS_WORLD, MINE_WORLD].map(|w| Generator::new(seed, w));
                 let mut places: Vec<[i32; 3]> = Vec::new();
                 for site in Site::ALL {
+                    let g = &worlds[(site == Site::Mine) as usize];
                     // A world without such a land has it somewhere else: nobody gets stuck.
-                    let place = find(&g, site, true, &places).or_else(|| find(&g, site, false, &places));
+                    let place = find(g, site, true, &places).or_else(|| find(g, site, false, &places));
                     places.push(place.unwrap_or([900 * (places.len() as i32 + 1), 5, 0]));
                 }
-                let places = [places[0], places[1], places[2], places[3]];
+                let places = std::array::from_fn(|i| places[i]);
                 *found = Some((seed, places));
                 places
             }
@@ -92,7 +109,7 @@ fn find(g: &Generator, site: Site, right: bool, others: &[[i32; 3]]) -> Option<[
         }
         let around =
             [[26, 0], [-26, 0], [0, 26], [0, -26], [0, -44], [22, 22], [-22, 22], [22, -22], [-22, -22]];
-        let level = if site == Site::Gate { 12 } else { 7 };
+        let level = if matches!(site, Site::Gate | Site::Mine) { 12 } else { 7 };
         around
             .iter()
             .all(|[dx, dz]| ground(x + dx, z + dz).is_some_and(|n| (n.height - c.height).abs() <= level))
@@ -114,7 +131,19 @@ pub struct Ruin {
     pub at: [i32; 3],
     pub blocks: HashMap<ChunkPos, ChunkEdits>,
     pub guards: Vec<([i32; 3], Kind)>,
+    /// The upper stones of the boulders with signs.
+    pub signs: Vec<([i32; 3], Sign)>,
+    /// From one end to the other, on this floor.
+    pub rails: Vec<[[i32; 3]; 2]>,
+    /// The load of a wagon that stands on them.
+    pub wagon: Option<[i32; 3]>,
+    /// Middle of the wheel in the winding tower, and how long its rope is.
+    pub wheel: Option<([i32; 3], i32)>,
 }
+
+/// In the mine: where Lumm is stuck, and the bench at the camp outside (both from its place).
+const STUCK: [i32; 3] = [-23, -13, -32];
+const BENCH: [i32; 3] = [-9, 1, 13];
 
 /// Cells of the door behind the gate, from its place: an arch.
 fn door() -> impl Iterator<Item = [i32; 3]> {
@@ -173,13 +202,29 @@ pub const SEALS: [Block; 3] = [SealFrost, SealSun, SealFlood];
 impl Ruin {
     pub fn new(g: &Generator, site: Site) -> Self {
         let at = site.place(g.seed);
-        let mut ruin = Self { site, at, blocks: HashMap::new(), guards: Vec::new() };
+        let mut ruin = Self {
+            site,
+            at,
+            blocks: HashMap::new(),
+            guards: Vec::new(),
+            signs: Vec::new(),
+            rails: Vec::new(),
+            wagon: None,
+            wheel: None,
+        };
         ruin.level(g);
         match site {
             Site::Fortress => ruin.fortress(),
             Site::Tomb => ruin.tomb(),
             Site::Temple => ruin.temple(),
-            Site::Gate => ruin.gate(),
+            Site::Gate => {
+                ruin.gate();
+                ruin.hands(g);
+            }
+            Site::Mine => {
+                ruin.mine();
+                ruin.arrows(g);
+            }
         }
         ruin
     }
@@ -550,16 +595,174 @@ impl Ruin {
         }
     }
 
-    fn gate(&mut self) {
-        // The mountain that it is hewn into.
+    /// The mountain that something is hewn into. Its front stands upright or leans back above the way in.
+    fn mountain(&mut self, high: f32, slant: f32) {
         self.fill([-34, 1, -34], [34, 38, 0], |x, y, z| {
             let rough =
                 6.0 * hash2(21, x.div_euclid(5), z.div_euclid(5)) + 3.0 * hash2(22, x.div_euclid(2), z / 2);
             let [fx, fz] = [x.abs() as f32, (z + 10) as f32];
-            let top = 33.0 - fx * fx * 0.028 - fz * fz * if z > -10 { 0.03 } else { 0.05 } + rough - 4.0;
-            (y as f32 <= top && (z as f32) < 1.0 - (x.abs() - 15).max(0) as f32 * (0.2 + 0.05 * rough))
-                .then_some(Stone)
+            let top = high - fx * fx * 0.028 - fz * fz * if z > -10 { 0.03 } else { 0.05 } + rough - 4.0;
+            let back = slant * (y - 7).max(0) as f32 * (0.3 + 0.12 * rough);
+            let side = (x.abs() - 15).max(0) as f32 * (0.2 + 0.05 * rough);
+            (y as f32 <= top && (z as f32) < 1.0 - side - back).then_some(Stone)
         });
+    }
+
+    /// A drift between two points on one floor, along x or z, five wide, with props of timber.
+    fn drift(&mut self, a: [i32; 3], b: [i32; 3], rails: bool) {
+        let along_x = a[2] == b[2];
+        let [low, high] = [[a[0].min(b[0]), a[1], a[2].min(b[2])], [a[0].max(b[0]), a[1], a[2].max(b[2])]];
+        // Rock around it, whatever the land is like there.
+        let [wx, wz] = if along_x { [0, 1] } else { [1, 0] };
+        self.solid(
+            [low[0] - 3 * wx, low[1], low[2] - 3 * wz],
+            [high[0] + 3 * wx, high[1] + 6, high[2] + 3 * wz],
+            Stone,
+        );
+        self.fill(
+            [low[0] - 2 * wx, low[1] + 1, low[2] - 2 * wz],
+            [high[0] + 2 * wx, high[1] + 5, high[2] + 2 * wz],
+            |x, y, z| {
+                let (along, off) = if along_x { (x - low[0], z - low[2]) } else { (z - low[2], x - low[0]) };
+                let y = y - low[1];
+                let prop = along % 5 == 2;
+                match y {
+                    5 if prop => Some(Wood),
+                    // The roof is a little arched.
+                    5 if off.abs() == 2 => None,
+                    _ if prop && off.abs() == 2 => Some(Wood),
+                    _ => Some(Air),
+                }
+            },
+        );
+        if rails {
+            self.rails.push([self.cell([a[0], a[1] + 1, a[2]]), self.cell([b[0], b[1] + 1, b[2]])]);
+        }
+    }
+
+    /// Where Lumm and the siblings came down: an abandoned mine. Its last drift has fallen in.
+    fn mine(&mut self) {
+        const DEEP: i32 = -14;
+        self.mountain(29.0, 0.7);
+        // The way in, then down.
+        self.drift([0, 0, -1], [0, 0, -11], true);
+        self.solid([-2, 1, 0], [2, 4, 1], Air);
+        for x in [-3, 3] {
+            self.solid([x, 1, 0], [x, 5, 1], Wood);
+        }
+        self.solid([-4, 6, 0], [4, 6, 1], Wood);
+        self.solid([-3, 5, 0], [3, 5, 0], Planks);
+        for i in 0..=-DEEP {
+            let z = -12 - i;
+            self.solid([-3, -i - 1, z], [3, 6 - i, z], Stone);
+            self.solid([-1, 1 - i, z], [1, 5 - i, z], Air);
+            self.solid([-1, -i, z], [1, -i, z], Slate);
+        }
+        // A hall where most of the ore was, with a pillar of rock left standing.
+        self.round([0, -36], 11.0, [DEEP - 1, DEEP + 10], |_, _, _, _| Some(Stone));
+        self.round([0, -36], 10.0, [DEEP + 1, DEEP + 9], |x, y, z, d| {
+            let rough = 1.6 * hash2(31, x.div_euclid(2), z.div_euclid(2));
+            let roof = 8.5 - d * d * 0.045 - rough;
+            let pillar = ((x - 5) as f32).hypot((z + 38) as f32) < 1.6;
+            (d < 9.0 + 0.6 * rough && ((y - DEEP) as f32) < roof && !pillar).then_some(Air)
+        });
+        self.solid([-1, DEEP + 1, -26], [1, DEEP + 5, -26], Air);
+        // Westwards to where it fell in, with Lumm behind it.
+        self.drift([-8, DEEP, -32], [-25, DEEP, -32], true);
+        self.fill([-20, DEEP + 1, -34], [-16, DEEP + 5, -30], |x, y, z| {
+            Some(match hash2(33, x * 3 + y, z) {
+                _ if x == -18 && y == DEEP + 3 => Wood,
+                r if r < 0.3 => Stone,
+                _ => Gravel,
+            })
+        });
+        self.fill([-15, DEEP + 1, -34], [-13, DEEP + 3, -30], |x, y, z| {
+            (y - DEEP <= x.abs() - 12 - (hash2(34, x, z) * 1.6) as i32).then_some(Gravel)
+        });
+        // Eastwards to the shaft, whose winding tower stands outside. There is water at its bottom.
+        self.drift([8, DEEP, -36], [20, DEEP, -36], true);
+        self.drift([18, DEEP, -36], [18, DEEP, 9], false);
+        self.solid([14, DEEP - 3, 9], [22, 0, 17], Stone);
+        self.solid([16, DEEP + 1, 9], [20, DEEP + 5, 10], Air);
+        self.solid([16, DEEP + 1, 11], [20, 1, 15], Air);
+        self.solid([16, DEEP - 2, 11], [20, DEEP, 15], Water);
+        self.solid([15, 0, 10], [21, 0, 16], Planks);
+        self.solid([16, 0, 11], [20, 0, 15], Air);
+        for [x, z] in [[15, 10], [21, 10], [15, 16], [21, 16]] {
+            self.solid([x, 1, z], [x, 12, z], Wood);
+        }
+        for y in [5, 12] {
+            for z in [10, 16] {
+                self.solid([15, y, z], [21, y, z], Wood);
+            }
+            for x in [15, 21] {
+                self.solid([x, y, 10], [x, y, 16], Wood);
+            }
+        }
+        self.wheel = Some((self.cell([18, 10, 13]), 21));
+        self.solid([14, 13, 9], [22, 13, 17], Planks);
+        self.solid([16, 14, 11], [20, 14, 15], Planks);
+        self.solid([18, 15, 13], [18, 15, 13], Planks);
+        // A short drift that never led to anything, with the wagon.
+        self.drift([0, DEEP, -45], [0, DEEP, -53], true);
+        self.put([0, DEEP + 1, -51], Slate);
+        self.wagon = Some(self.cell([0, DEEP + 1, -51]));
+        // The yard: a heap of what was dug out, a paved way, a camp.
+        self.solid([-2, 0, 1], [2, 0, 9], Gravel);
+        self.round([-22, 6], 7.0, [1, 5], |x, y, z, d| {
+            (y as f32 <= 5.4 - 0.75 * d + hash2(35, x.div_euclid(2), z.div_euclid(2))).then_some(Gravel)
+        });
+        let [bx, by, bz] = BENCH;
+        self.all(&[BENCH, [bx - 1, by, bz]], Bench);
+        self.put([bx, by, bz - 3], Campfire);
+        self.all(&[[-2, 4, 2], [2, 4, 2], [-2, 3, -6], [2, 3, -10], [1, -5, -20], [3, DEEP + 3, -38]], Torch);
+        let caps = [[-6, -40], [7, -33], [3, -43], [16, -20], [20, -4], [-7, -30]];
+        self.all(&caps.map(|[x, z]| [x, DEEP + 1, z]), Glowcap);
+        for [x, z] in [[-4, -37], [2, -40], [18, -26]] {
+            self.guards.push((self.cell([x, DEEP + 1, z]), Kind::Golem));
+        }
+    }
+
+    /// Two stones on each other, with a sign on the upper one.
+    fn boulder(&mut self, g: &Generator, [x, z]: [i32; 2], sign: Sign) {
+        let y = g.height(x, z) + 1;
+        let [ox, oy, oz] = self.at;
+        for up in 0..4 {
+            self.put([x - ox, y + up - oy, z - oz], if up < 2 { Slate } else { Air });
+        }
+        self.signs.push(([x, y + 1, z], sign));
+    }
+
+    /// The bank where the player comes to the river.
+    fn bank(g: &Generator) -> [i32; 2] {
+        let [x, z] = Generator::new(g.seed, 0).start();
+        let mut near = (0..60).flat_map(|r| [[x, z + 14 + r], [x + r, z + 14], [x - r, z + 14]]);
+        near.find(|&[x, z]| (2.5..6.0).contains(&g.shore(x, z))).unwrap_or([x, z])
+    }
+
+    /// The first trace of the siblings: four small hands.
+    fn hands(&mut self, g: &Generator) {
+        self.boulder(g, Self::bank(g), Sign::Hands);
+    }
+
+    /// Lumm marked the way from the same bank to the mine.
+    fn arrows(&mut self, g: &Generator) {
+        let [x0, z0] = Self::bank(g);
+        let [x1, _, z1] = self.cell([4, 0, 22]);
+        let [dx, dz] = [(x1 - x0) as f32, (z1 - z0) as f32];
+        let sign = if dx.abs() > dz.abs() { [dx.signum() as i32, 0] } else { [0, dz.signum() as i32] };
+        let n = (dx.hypot(dz) / 32.0) as i32;
+        for i in 0..=n {
+            let t = i as f32 / n.max(1) as f32;
+            let at = [x0 + (dx * t) as i32, z0 + (dz * t) as i32];
+            if g.shore(at[0], at[1]) > 1.5 {
+                self.boulder(g, at, Sign::Arrow(sign));
+            }
+        }
+    }
+
+    fn gate(&mut self) {
+        self.mountain(33.0, 0.0);
         // All of it is nightstone, also below: nobody digs around.
         self.fill([-16, -5, -17], [16, 27, 0], |x, y, _| {
             (y as f32 <= 27.5 - (x as f32 / 16.0).powi(2) * 9.0).then_some(Nightstone)
@@ -619,6 +822,12 @@ impl World {
         self.ruins.iter().find(|r| r.covers(at))
     }
 
+    /// Where Lumm is stuck in the mine, and the bench outside.
+    pub fn lumm(&self) -> Option<[[i32; 3]; 2]> {
+        let mine = self.ruins.iter().find(|r| r.site == Site::Mine)?;
+        Some([STUCK, BENCH].map(|c| mine.cell(c)))
+    }
+
     fn gate_cells(&self, cells: impl Iterator<Item = [i32; 3]>) -> Vec<[i32; 3]> {
         let gate = self.ruins.iter().find(|r| r.site == Site::Gate);
         gate.map(|g| cells.map(|c| g.cell(c)).collect()).unwrap_or_default()
@@ -657,7 +866,7 @@ mod tests {
     /// The world around one of them.
     fn visit(site: Site) -> World {
         let mut w = World::new(Generator::new(731, 0));
-        w.enter(RUINS_WORLD);
+        w.enter(site.world());
         let [x, y, z] = site.place(731);
         let (pos, _) = World::split(x, y, z);
         (0..25).for_each(|i| w.load([pos.x + i % 5 - 2, pos.z + i / 5 - 2]));
@@ -687,13 +896,12 @@ mod tests {
     #[test]
     fn everything_has_a_place_in_the_right_land() {
         for seed in [731, 1234, 1, 2, 3, 7, 42, 99] {
-            let g = Generator::new(seed, RUINS_WORLD);
             let places = Site::ALL.map(|s| s.place(seed));
             let far = places.map(|[x, _, z]| (x as f32).hypot(z as f32) as i32);
             println!("{seed}: {places:?} {far:?}");
             for (i, site) in Site::ALL.into_iter().enumerate() {
                 let [x, y, z] = places[i];
-                let c = g.column(x, z);
+                let c = Generator::new(seed, site.world()).column(x, z);
                 assert!(c.shore > 34.0 && y < 45, "{seed} {site:?} {places:?}");
                 for [ox, _, oz] in &places[..i] {
                     assert!(((x - ox) as f32).hypot((z - oz) as f32) >= 88.0, "{seed} {site:?} apart");
@@ -732,10 +940,35 @@ mod tests {
             }
         };
         std::thread::scope(|all| {
-            for (i, site) in Site::ALL.into_iter().enumerate() {
+            for (i, site) in Site::ALL.into_iter().enumerate().take(4) {
                 all.spawn(move || check(i, site));
             }
         });
+    }
+
+    #[test]
+    fn lumm_is_stuck_behind_what_fell_in_until_somebody_digs() {
+        let mut w = visit(Site::Mine);
+        let [ox, oy, oz] = Site::Mine.place(731);
+        let [stuck, bench] = w.lumm().unwrap();
+        let from = [ox, oy + 2, oz + 24];
+        let all = reached(&w, from);
+        assert!(!all.contains(&stuck) && all.contains(&[bench[0], bench[1], bench[2] + 1]));
+        for (post, _) in w.ruins[0].guards.clone() {
+            assert!(all.contains(&post), "{post:?}");
+        }
+        // Down the shaft one falls into water and gets out on foot.
+        let shaft = [ox + 18, oy - 14, oz + 13];
+        assert_eq!(w.block(shaft[0], shaft[1], shaft[2]), Some(Water));
+        assert!(reached(&w, shaft).contains(&from));
+        // A way of two blocks through the rubble.
+        for x in stuck[0]..stuck[0] + 13 {
+            for up in 0..2 {
+                w.set(x, stuck[1] + up, stuck[2], Air);
+            }
+        }
+        assert!(reached(&w, from).contains(&stuck));
+        assert!(w.ruins[0].signs.len() > 5, "{:?}", w.ruins[0].signs);
     }
 
     #[test]

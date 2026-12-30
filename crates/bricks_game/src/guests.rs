@@ -54,9 +54,14 @@ pub struct Evening {
 
 impl Evening {
     /// Where the feet of somebody are who sits there, and the direction to the fire.
-    pub fn seat(&self, bodies: &Bodies, who: Who, seat @ [x, y, z]: [i32; 3]) -> (Vec3, f32) {
+    pub fn seat(&self, bodies: &Bodies, who: Who, seat @ [x, _, z]: [i32; 3]) -> (Vec3, f32) {
         let front = self.place.front(seat);
         let ahead = Vec3::new((front[0] - x) as f32, 0.0, (front[2] - z) as f32);
+        Self::bench(bodies, who, seat, ahead)
+    }
+
+    /// The same for any bench.
+    pub fn bench(bodies: &Bodies, who: Who, [x, y, z]: [i32; 3], ahead: Vec3) -> (Vec3, f32) {
         let at = Vec3::new(x as f32 + 0.5, y as f32 + BENCH - bodies.hip(who), z as f32 + 0.5);
         (at + ahead * 0.08, (-ahead.x).atan2(-ahead.z))
     }
@@ -187,7 +192,7 @@ pub fn evening(
     let is_there = |n: &Neighbour, (who, seat): (Who, [i32; 3])| {
         home && n.who == who && n.seat == Some(now.seat(&bodies, who, seat))
     };
-    for (e, n) in present.iter().filter(|(_, n)| n.seat.is_some()) {
+    for (e, n) in present.iter().filter(|(_, n)| n.seat.is_some() && n.who != Who::Lumm) {
         if now.again || !seats.iter().any(|s| is_there(n, *s)) {
             commands.entity(e).despawn();
         }

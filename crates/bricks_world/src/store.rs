@@ -3,7 +3,7 @@ use std::collections::{BTreeMap, HashMap, HashSet, VecDeque};
 use crate::generate::{BEDROCK_Y, MAX_LAYER, MIN_LAYER, TREE_RADIUS, Tree};
 use crate::parts::{NOTHING, Parts};
 use crate::peace::Peace;
-use crate::ruins::{RUINS_WORLD, Ruin, Site};
+use crate::ruins::{Ruin, Site};
 use crate::save::Edits;
 use crate::showcase::SHOWCASE;
 use crate::{Block, CHUNK_SIZE, Chunk, ChunkPos, Generator};
@@ -59,9 +59,8 @@ impl World {
         self.stale.clear();
         self.find_trees();
         self.ruins.clear();
-        if world == RUINS_WORLD {
-            self.ruins.extend(Site::ALL.map(|site| Ruin::new(&self.generator, site)));
-        }
+        let here = Site::ALL.into_iter().filter(|s| s.world() == world);
+        self.ruins.extend(here.map(|site| Ruin::new(&self.generator, site)));
         if world == SHOWCASE && !self.buildings.contains_key(&world) {
             let (parts, blocks) = crate::showcase::build();
             self.buildings.insert(world, parts);

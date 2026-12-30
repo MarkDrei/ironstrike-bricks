@@ -158,6 +158,8 @@ pub enum Who {
     Marla,
     Bolko,
     Nimm,
+    /// The first of Nimm's siblings, found in the mine (`ruins.rs`).
+    Lumm,
 }
 
 /// What a resident asks for once living there.
@@ -199,7 +201,46 @@ const PLANKS: Item = Item::Block(Block::Planks);
 const GRANITE: Item = Item::Block(Block::Granite);
 
 /// The most demanding first: who moves in depends on what is in the house.
-pub const PEOPLE: [Person; 3] = [
+pub const PEOPLE: [Person; 4] = [
+    Person {
+        who: Who::Lumm,
+        id: "lumm",
+        name: "Lumm",
+        seeks: [
+            "Luft! Und oben ist sogar ein Rand am Dunkel. Danke! Ich bin Lumm. Ich gehe immer vor. Diesmal ist der Berg \
+             hinter mir zugefallen. Fenn und Ilk waren schon weiter unten. Fenn malt überall Zeichen hin, die finden wir.",
+            "Nimm lebt? Und unter einem Himmel? Da will ich hin! Bau mir ein Haus unter einem Himmelsbaum, mit Bett und \
+             Licht. Ich warte hier am Feuer. Wegrennen habe ich genug geübt.",
+        ],
+        again: "Ich passe auf das Feuer auf. Sobald unter dem Himmelsbaum ein Bett frei ist, bin ich da.",
+        party: "Ein Fest! Ich tanze vor, ihr macht nach.",
+        needs: "Lumm wartet am Feuer vor dem Bergwerk in Welt -2 und möchte zu Nimm: ein Haus mit Bett und Licht unter einem \
+                Himmelsbaum, unterhalb der Heimat.",
+        hello: "Das ist er? Der ganze Himmel? Ich gehe schon mal vor. Ach nein. Ich bleibe!",
+        wish: Wish::Bring(&[(Item::Block(Block::Torch), 8)]),
+        asks: "Bring mir 8 Fackeln, ja? Ich gehe nie wieder irgendwo vor, ohne dass hinter mir Licht ist.",
+        thanks: "Acht! Eine für jede Hand und sechs zum Angeben. Hier, behauene Steine aus der Festung. Ich weiß jetzt, wie das \
+                 geht. Ich hatte Zeit.",
+        reward: (Item::Block(Block::Ashlar), 16),
+        talk: [
+            &[
+                "Ich habe geklopft. Dreimal, Pause, dreimal. Der Berg hat nie geantwortet. Du schon.",
+                "Nimm hat sich früher hinter mir versteckt. Jetzt hat Nimm ein Haus. Ich bin stolz und etwas neidisch.",
+            ],
+            &[
+                "Wer vorgeht, sieht alles zuerst. Auch die Wand.",
+                "Fenn malt, wenn Fenn Angst hat. Such nach Bildern, dann findest du Fenn.",
+                "Ilk summt. Immer. Wenn es irgendwo summt und keine Mücke ist, ruf mich.",
+                "Meine Stirnlampe leuchtet wieder. Ich glaube, sie mag den Himmel.",
+            ],
+        ],
+        trades: &[
+            ((Item::Block(Block::Stone), 12), (Item::Block(Block::Ashlar), 12)),
+            ((Item::Block(Block::Slate), 8), (Item::Block(Block::Darkstone), 8)),
+            ((Item::Block(Block::Sandstone), 10), (Item::Block(Block::Sunstone), 10)),
+        ],
+        gift: None,
+    },
     Person {
         who: Who::Nimm,
         id: "nimm",
@@ -313,6 +354,7 @@ pub const PEOPLE: [Person; 3] = [
 ];
 
 impl Who {
+    /// Those who come to the fire at home.
     pub const ALL: [Who; 3] = [Who::Marla, Who::Bolko, Who::Nimm];
 
     pub fn bit(self) -> u32 {
@@ -338,6 +380,8 @@ impl Who {
             Who::Marla => true,
             Who::Bolko => place.workbench,
             Who::Nimm => place.home.lights >= 4,
+            // Also has to be below home, see `newcomer`.
+            Who::Lumm => place.peaceful,
         }
     }
 }
@@ -363,7 +407,10 @@ pub fn newcomer(world: i32, bed: Cell, place: &Place, residents: &[Resident], me
     let taken = residents.iter().any(|r| !r.away && (r.world, r.bed) == (world, bed));
     let fits = !taken && place.home.is_livable() && place.peaceful;
     let mut all = PEOPLE.iter().map(|p| p.who);
-    all.find(|&w| fits && w.is_homeless(residents) && w.is_known(residents, met) && w.likes(place))
+    let below = |w: Who| w != Who::Lumm || world < 0;
+    all.find(|&w| {
+        fits && below(w) && w.is_homeless(residents) && w.is_known(residents, met) && w.likes(place)
+    })
 }
 
 /// Nimm goes back down from a home above, into a bright one with a window under the new sky.
@@ -384,6 +431,7 @@ pub fn guest(night: u32, story: &Story, residents: &[Resident]) -> Option<Who> {
             Who::Marla => true,
             Who::Bolko => story.housed,
             Who::Nimm => story.travelled(),
+            Who::Lumm => false,
         };
         w.is_homeless(residents) && (free || w.is_known(residents, story.met))
     };
@@ -464,6 +512,17 @@ mod tests {
             assert!(w.set(c[0], c[1], c[2], b));
         }
         w
+    }
+
+    #[test]
+    fn lumm_only_lives_below_home_and_is_no_guest_there() {
+        let place = hut().place(BED).unwrap();
+        let met = Who::Lumm.bit();
+        assert_eq!(newcomer(0, BED, &place, &[], met), None);
+        assert_eq!(newcomer(-1, BED, &place, &[], met), Some(Who::Lumm));
+        assert_eq!(newcomer(-1, BED, &Place { peaceful: false, ..place }, &[], met), None);
+        let story = Story { met, ..Story::default() };
+        assert!((0..6).all(|night| guest(night, &story, &[]) != Some(Who::Lumm)));
     }
 
     fn comes(w: &World, residents: &[Resident]) -> Option<Who> {

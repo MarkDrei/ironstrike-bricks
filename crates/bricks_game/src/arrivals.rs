@@ -177,6 +177,8 @@ fn arrive(
                 return;
             }
         }
+        // Never comes to this fire.
+        Who::Lumm => {}
     }
     now.expected = None;
     tale.story.arrived |= who.bit();

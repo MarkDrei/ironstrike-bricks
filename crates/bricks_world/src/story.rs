@@ -5,7 +5,7 @@ use crate::beach;
 use crate::camp::{CAMP_WORLD, camp_place};
 use crate::items::{Material, Recipe, Tool};
 use crate::residents::{PEOPLE, Who};
-use crate::ruins::{RUINS_WORLD, Site};
+use crate::ruins::Site;
 use crate::{Block, Generator, Item};
 
 const TEXTS: &str = include_str!("../../../docs/story.md");
@@ -31,6 +31,8 @@ pub enum Deed {
     Seals,
     /// Took a light from the flame behind the gate.
     Flame,
+    /// Led Lumm out of the mine.
+    Freed,
 }
 
 /// How a letter gets to the player.
@@ -139,6 +141,15 @@ pub const SIDES: &[Side] = &[
         teaches: &[],
         said: "",
     },
+    Side {
+        title: "Klopfen im Berg",
+        text: "",
+        from: 0,
+        goal: |d| d == Deed::Freed,
+        reward: None,
+        teaches: &[],
+        said: "",
+    },
 ];
 /// The numbers of the two that belong to the lantern of the boat.
 const GLASS: usize = 1;
@@ -146,6 +157,15 @@ const BLUE: usize = 2;
 const SKY: usize = 3;
 const SEALS: usize = 4;
 const FLAME: usize = 5;
+const LUMM: usize = 6;
+/// Lumm in the mine: through the rubble, when found, on the way out, and when it gets too dark or the player is too far away.
+pub const RESCUE: [&str; 4] = [
+    "Hallo? Hallo! Hier! Ich bin nicht der Berg! Kannst du graben?",
+    "Du bist kein Steinling! Meine Lampe ist fast aus, und im Dunkeln laufe ich keinen Schritt mehr. Stell Fackeln auf, dann \
+     gehe ich hinter dir her. Ausnahmsweise.",
+    "Ich bin direkt hinter dir.",
+    "Zu dunkel! Stell hier eine Fackel auf, dann komme ich.",
+];
 /// What Nimm's siblings left where the seals were, in the order of `Site::ALL`. Together they tell where the gate is.
 const TRACES: [&str; 3] = [
     "Neben dem Frostsiegel lag ein kleiner Schal. Er gehört Lumm. In die Wand ist geritzt: „Das Tor steckt im Fels, in \
@@ -316,6 +336,8 @@ pub struct Story {
     pub told: u32,
     /// One bit per seal that was found, in the order of `Site::ALL`.
     pub seals: u32,
+    /// Lumm comes along through the mine. Not saved: then it begins again where Lumm was stuck.
+    pub led: bool,
     /// The quest the player is shown the way to.
     pub active: Option<Goal>,
 }
@@ -344,6 +366,8 @@ pub enum Goal {
     /// Number of a seal, and what they open.
     Seal(usize),
     Gate,
+    /// Lumm knocks in there.
+    Mine,
 }
 
 impl Goal {
@@ -362,6 +386,7 @@ impl Goal {
             Self::Siblings => "siblings".into(),
             Self::Seal(n) => format!("seal{n}"),
             Self::Gate => "gate".into(),
+            Self::Mine => "mine".into(),
         }
     }
 
@@ -377,6 +402,7 @@ impl Goal {
             "sky" => Some(Self::Sky),
             "siblings" => Some(Self::Siblings),
             "gate" => Some(Self::Gate),
+            "mine" => Some(Self::Mine),
             _ => {
                 let guest = PEOPLE.iter().find(|p| p.id == id).map(|p| Self::Guest(p.who));
                 let task = LETTERS.iter().position(|l| l.id == id).map(Self::Task);
@@ -420,7 +446,7 @@ impl Quest {
     pub fn chapter(&self) -> &'static str {
         CHAPTERS[match self.goal {
             Goal::Side(_) => 3,
-            Goal::Siblings | Goal::Seal(_) | Goal::Gate => 2,
+            Goal::Siblings | Goal::Seal(_) | Goal::Gate | Goal::Mine | Goal::Guest(Who::Lumm) => 2,
             Goal::Guest(_) | Goal::Fireside | Goal::Sky => 1,
             _ => 0,
         }]
@@ -578,6 +604,11 @@ impl Story {
         self.below && self.sides & 1 << SEALS == 0
     }
 
+    /// Lumm was led out of the mine.
+    pub fn is_lumm_free(&self) -> bool {
+        self.sides & 1 << LUMM != 0
+    }
+
     /// What was found next to this seal.
     pub fn trace(&self, seal: usize, generator: &Generator) -> String {
         let [x, _, z] = Site::Gate.place(generator.seed);
@@ -686,7 +717,7 @@ impl Story {
             );
             add(Goal::Debt, "Drei Glutblumen", text, None, self.talks == TALKS.len(), None);
         }
-        for who in Who::ALL.into_iter().filter(|w| self.met & w.bit() != 0) {
+        for who in Who::ALL.into_iter().chain([Who::Lumm]).filter(|w| self.met & w.bit() != 0) {
             let person = who.person();
             let title = format!("Ein Zuhause für {}", person.name);
             add(Goal::Guest(who), &title, person.needs.into(), None, self.moved & who.bit() != 0, None);
@@ -707,11 +738,19 @@ impl Story {
             add(Goal::Sky, "Ein Himmel für unten", text, None, self.below, None);
         }
         if self.sides & 1 << BLUE != 0 {
-            let text = "Lumm, Fenn und Ilk sind mit Nimm vor den Himmelsfressern geflohen und irgendwo unten verloren \
-                        gegangen. Gefunden: 0 von 3.";
-            add(Goal::Siblings, "Lumm, Fenn und Ilk", text.into(), None, false, None);
+            let text = format!(
+                "Lumm, Fenn und Ilk sind mit Nimm vor den Himmelsfressern geflohen und irgendwo unten verloren gegangen. \
+                 Gefunden: {} von 3.{}",
+                self.is_lumm_free() as u32,
+                if self.is_lumm_free() {
+                    " Fenn und Ilk sind noch tiefer unten. Fortsetzung folgt."
+                } else {
+                    ""
+                }
+            );
+            add(Goal::Siblings, "Lumm, Fenn und Ilk", text, None, false, None);
         }
-        for (i, site) in Site::ALL.into_iter().enumerate().take(3) {
+        for (i, site) in Site::ALL.into_iter().take(3).enumerate() {
             let found = self.seals & 1 << i != 0;
             if self.sides & 1 << SEALS == 0 && !found {
                 continue;
@@ -752,6 +791,14 @@ impl Story {
             let done = self.sides & 1 << FLAME != 0;
             add(Goal::Gate, "Das versiegelte Tor", text + &traces.join(" "), place, done, None);
         }
+        if self.sides & 1 << FLAME != 0 {
+            let text = "In Welt -2 hat jemand Pfeile auf Steine gemalt, vom Fluss bis zu einem verlassenen Bergwerk. Darin klopft \
+                        es: dreimal, Pause, dreimal. Folge dem Klopfen nach Westen, grab dich durch den Einsturz und bring heraus, \
+                        wer dort festsitzt. Nimm viele Fackeln mit, Steinlinge gehen dort um.";
+            let [x, _, z] = Site::Mine.place(generator.seed);
+            let place = Some([x as f32 + 0.5, z as f32 + 3.5]);
+            add(Goal::Mine, "Klopfen im Berg", text.into(), place, self.is_lumm_free(), None);
+        }
         if self.fire_lacks != 0 {
             let text = format!(
                 "Abends kommen Reisende ans Feuer, wenn sie irgendwo in der Heimat einen Platz dafür finden. Es fehlt: {}.",
@@ -769,8 +816,12 @@ impl Story {
                 quest.place = Some(ferryman_place(generator));
             }
         }
-        for quest in all.iter_mut().filter(|q| matches!(q.goal, Goal::Seal(_) | Goal::Gate)) {
-            quest.world = RUINS_WORLD;
+        for quest in all.iter_mut() {
+            quest.world = match quest.goal {
+                Goal::Seal(_) | Goal::Gate => Site::Gate.world(),
+                Goal::Mine => Site::Mine.world(),
+                _ => quest.world,
+            };
         }
         for quest in
             all.iter_mut().filter(|q| !q.done && q.letter.is_some_and(|i| LETTERS[i].id == "brief_7"))
@@ -1097,7 +1148,7 @@ mod tests {
         assert_eq!(quests(&s)[3..], [(Goal::Seal(2), true, true), (Goal::Gate, false, false)]);
         s.seals = 7;
         let gate = s.quests(&g).into_iter().find(|q| q.goal == Goal::Gate).unwrap();
-        assert!(gate.place.is_some() && gate.world == RUINS_WORLD && gate.leads());
+        assert!(gate.place.is_some() && gate.world == Site::Gate.world() && gate.leads());
         assert!(
             ["Lumm", "Fenn", "Ilk", "hundert Schritte"].iter().all(|w| gate.text.contains(w)),
             "{}",
@@ -1105,8 +1156,17 @@ mod tests {
         );
         println!("{}", gate.text);
         s.side_deed(Deed::Flame);
-        assert!(quests(&s).last().unwrap().1);
-        for goal in [Goal::Siblings, Goal::Seal(2), Goal::Gate] {
+        // Then on to Lumm, and to a home for Lumm.
+        assert_eq!(quests(&s)[4..], [(Goal::Gate, true, true), (Goal::Mine, false, true)]);
+        s.side_deed(Deed::Freed);
+        s.met |= Who::Lumm.bit();
+        let all = s.quests(&g);
+        let find = |goal| all.iter().find(|q| q.goal == goal).unwrap();
+        assert!(
+            find(Goal::Mine).done && find(Goal::Mine).world == -2 && find(Goal::Guest(Who::Lumm)).leads()
+        );
+        assert!(find(Goal::Siblings).text.contains("1 von 3"));
+        for goal in [Goal::Siblings, Goal::Seal(2), Goal::Gate, Goal::Mine, Goal::Guest(Who::Lumm)] {
             assert_eq!(Goal::from_id(&goal.id()), Some(goal));
         }
         assert_eq!(Goal::from_id("seal3"), None);

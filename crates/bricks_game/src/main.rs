@@ -21,6 +21,7 @@ mod hud;
 mod icons;
 mod inventory;
 mod leaves;
+mod lumm;
 mod mining;
 mod narrator;
 mod needs;
@@ -92,6 +93,7 @@ fn game(settings: Settings, engine: impl PluginGroup) -> App {
                 residents::ResidentsPlugin,
                 guests::GuestsPlugin,
                 arrivals::ArrivalsPlugin,
+                lumm::LummPlugin,
             ),
             surface::SurfacePlugin,
         ))

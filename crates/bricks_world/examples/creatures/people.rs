@@ -1,4 +1,4 @@
-//! The residents Marla, Bolko and Nimm (`bricks_world::residents`) and the ferryman, like figures of an animated film
+//! The residents Marla, Bolko, Nimm and the siblings (`bricks_world::residents`) and the ferryman, like figures of an animated film
 //! (style chosen by the user). They stand on y = 0 and look towards -z, arms hanging down.
 
 use crate::ferrymen::{POLE, grip, pole};
@@ -20,7 +20,10 @@ struct Frame {
 }
 
 pub fn all() -> Vec<Vec<(Part, usize)>> {
-    let people: [(&'static str, &'static Frame, fn(V) -> S, Face); 3] = [
+    let people: [(&'static str, &'static Frame, fn(V) -> S, Face); 6] = [
+        ("lumm", &LUMM, |p| sibling(p, 0), LUMM_FACE),
+        ("fenn", &LUMM, |p| sibling(p, 1), LUMM_FACE),
+        ("ilk", &LUMM, |p| sibling(p, 2), LUMM_FACE),
         ("marla", &MARLA, marla, MARLA_FACE),
         ("bolko", &BOLKO, bolko, BOLKO_FACE),
         ("nimm", &NIMM, nimm, NIMM_FACE),
@@ -435,7 +438,7 @@ const GINGER: u32 = 0xd96a24;
 fn bolko(p: V) -> S {
     let q = mx(p);
     let h = (p - BOLKO.head) * (1. / BOLKO.size);
-    let mut m = scaled(wild(h).u(goggles(h), 0.).u(moustache(h, GINGER), 0.), BOLKO.size);
+    let mut m = scaled(wild(h, GINGER).u(goggles(h), 0.).u(moustache(h, GINGER), 0.), BOLKO.size);
     m = m.u(boot(q - v(BOLKO.foot, 0., 0.), 0.215, 0x7a4a2a, 0x4a2f1e), 0.);
     let legs = path(
         q,
@@ -503,7 +506,7 @@ fn bolko(p: V) -> S {
 }
 
 /// Hair that stands off to all sides, high above the forehead.
-fn wild(h: V) -> S {
+fn wild(h: V, c: u32) -> S {
     let mut d = egg(h, v(0., 0.14, 0.14), v(1.0, 0.98, 0.94));
     d = smax(d, -egg(h, v(0., -0.25, -0.95), v(0.95, 0.98, 0.85)), 0.12);
     d = smax(d, -0.5 - h.y, 0.1);
@@ -523,7 +526,7 @@ fn wild(h: V) -> S {
     // Whiskers in front of the ears.
     d = smin(d, limb(q, v(0.84, 0.2, -0.12), v(0.83, -0.34, -0.2), 0.14, 0.07), 0.08);
     let hair = strands(h, 9.);
-    s(d + 0.025 * hair, rgb(GINGER) * (1. + 0.4 * hair), 0.7, 0.4).of(HAIR)
+    s(d + 0.025 * hair, rgb(c) * (1. + 0.4 * hair), 0.7, 0.4).of(HAIR)
 }
 
 fn moustache(h: V, c: u32) -> S {
@@ -644,6 +647,11 @@ fn hood(h: V, cloak: V, gold: V) -> S {
     let trim = ss(0.11, 0.08, hole) * ss(-0.12, -0.08, d);
     let mut m = s(shell, cloak.lerp(gold, trim), 0.9, 0.4).of(CLOTH);
     m = m.u(scaled(mushroom((h - v(0.27, 0.72, 1.58)).rx(std::f32::consts::PI) * (1. / 0.2), 1.), 0.2), 0.);
+    m.u(fringe(h, 0xeef4ff), 0.)
+}
+
+/// Hair that looks out of a hood.
+fn fringe(h: V, c: u32) -> S {
     let mut hair = 9f32;
     for (x0, x1, y1) in [(0.12, 0.5, 0.55), (0.1, 0.16, 0.47), (0.0, -0.3, 0.5), (-0.2, -0.62, 0.5)] {
         let lock = [
@@ -654,7 +662,155 @@ fn hood(h: V, cloak: V, gold: V) -> S {
         hair = smin(hair, path(h, &lock, 0.08), 0.08);
     }
     let w = strands(h, 9.);
-    m.u(s(hair + 0.02 * w, rgb(0xeef4ff) * (1. + 0.15 * w), 0.7, 0.3).of(HAIR), 0.)
+    s(hair + 0.02 * w, rgb(c) * (1. + 0.15 * w), 0.7, 0.3).of(HAIR)
+}
+
+const LUMM: Frame = Frame {
+    hips: 0.5,
+    chest: 0.66,
+    head: v(0., 1.05, -0.03),
+    size: 0.2,
+    arm: [v(0.135, 0.8, 0.), v(0.215, 0.64, 0.0), v(0.235, 0.49, -0.05)],
+    foot: 0.09,
+    wide: 0.14,
+};
+const LUMM_FACE: Face = Face {
+    skin: 0xb9d6ff,
+    blush: 0xf08fb4,
+    eye: (0.215, 0.25),
+    iris: 0xe08a1e,
+    nose: 0.1,
+    mouth: 0.95,
+    round: 0.6,
+    brow: 0x8fa4dc,
+    thick: 1.3,
+    shining: false,
+};
+
+/// Nimm's siblings, chosen by the user from pictures: Lumm the scout (0), Fenn who paints (1) and Ilk in furs (2).
+fn sibling(p: V, style: usize) -> S {
+    let q = mx(p);
+    let h = (p - LUMM.head) * (1. / LUMM.size);
+    let cloth = |d, c| s(d, c, 0.9, 0.4).of(CLOTH);
+    let gold = rgb(0xffcf6a);
+    let (main, trim, legs) = [
+        (rgb(0xf08a32), rgb(0x2f8f96), rgb(0x3b4f8f)),
+        (rgb(0x3f9d6a), rgb(0xffe08a), rgb(0x7a4f34)),
+        (rgb(0x4f9be0), rgb(0xffffff), rgb(0x44508c)),
+    ][style];
+    let mut m = boot(
+        q - v(LUMM.foot, 0., 0.),
+        0.17,
+        [0x6b4630, 0xb5532f, 0xe8f0fa][style],
+        [0xf0c878, 0xf0c878, 0x5f7fc0][style],
+    );
+    let leg = limb(q, v(0.065, 0.48, 0.), v(0.09, 0.15, 0.), 0.085, 0.06) + 0.003 * (p.y * 60.).sin();
+    m = m.u(cloth(leg, legs), 0.);
+    let stripes = rgb(CREAM).lerp(trim, ss(-0.2, 0.2, (p.y * 100.).sin()) * if style == 0 { 1. } else { 0. });
+    m = m.u(cloth(egg(p, v(0., 0.64, 0.), v(0.135, 0.21, 0.12)), stripes), 0.);
+    m = m.u(
+        s(limb(p, v(0., 0.8, 0.), v(0., 0.9, 0.), 0.05, 0.05), rgb(LUMM_FACE.skin), 0.55, 0.1).of(SKIN),
+        0.,
+    );
+    let low = [0.42, 0.2, 0.32][style];
+    let wide = [0.19, 0.25, 0.225][style];
+    let rows = [[0.89, 0.09, 0.085], [0.82, 0.155, 0.13], [0.64, 0.165, 0.15], [low, wide, wide * 0.93]];
+    let shell = coat(p, &rows, [0.1, 0.09, 0.02][style], 0.012);
+    let hem = ss(0.012, 0.009, (p.y - low - 0.035).abs());
+    m = m.u(cloth(shell, main.lerp(trim, hem)), 0.);
+    let sleeve = cloth(0., main);
+    m = m.u(
+        arm(q, LUMM.arm, 0.05, 0.92, 0.054, sleeve, [0x2f8f96, 0xffe08a, 0xffffff][style], LUMM_FACE.skin),
+        0.015,
+    );
+    // Belt with a golden buckle.
+    let ring = (v(p.x / 0.178, 0., p.z / 0.162).len() - 1.) * 0.17;
+    m = m.u(s(smax(ring.abs() - 0.012, (p.y - 0.6).abs() - 0.018, 0.006), rgb(0x7a4a2c), 0.5, 0.2), 0.);
+    let buckle = smax((p.x.hypot(p.y - 0.6) - 0.026).abs() - 0.008, (p.z + 0.172).abs() - 0.012, 0.004);
+    m = m.u(s(buckle, gold, 0.25, 0.), 0.);
+    let on = |x: S| scaled(x, LUMM.size);
+    match style {
+        0 => {
+            // Hair in all directions, a lamp of crystal on the forehead, a bag with a rolled blanket.
+            m = m.u(on(wild(h, 0xe6efff)), 0.01);
+            let g = (h - v(0., 0.5, 0.)).rx(-0.2);
+            let band = (v(g.x, 0., g.z - 0.08).len() - 1.0).abs();
+            m = m.u(on(cloth(smax(band - 0.05, g.y.abs() - 0.1, 0.03), trim)), 0.);
+            let lamp = g - v(0., 0.02, -0.98);
+            let crystal = (lamp.x.abs() * 0.9 + lamp.y.abs() * 0.7 + lamp.z.abs() * 0.8 - 0.17) * 0.7;
+            let light = rgb(0x7ff0ff);
+            m = m.u(on(lit(crystal, light, light * 0.7)), 0.);
+            let hold = smax((lamp.x.hypot(lamp.y) - 0.21).abs() - 0.035, lamp.z.abs() - 0.07, 0.03);
+            m = m.u(on(s(hold, gold, 0.25, 0.)), 0.);
+            let bag = egg(p, v(0., 0.66, 0.2), v(0.12, 0.14, 0.085));
+            m = m.u(s(bag, rgb(0x9a6238), 0.7, 0.3), 0.);
+            let roll = limb(p, v(-0.13, 0.5, 0.2), v(0.13, 0.5, 0.2), 0.05, 0.05);
+            m.u(cloth(roll + 0.003 * (p.x * 160.).sin(), rgb(RED)), 0.)
+        }
+        1 => {
+            // A painter's beret full of splashes, a brush with shining paint stuck in.
+            m = m.u(on(fringe(h, 0xffd9ec)), 0.);
+            let back = smax(
+                egg(h, v(0., 0.05, 0.12), v(1.02, 1.05, 1.0)),
+                -egg(h, v(0., -0.3, -0.9), v(0.86, 1.1, 0.8)),
+                0.1,
+            );
+            let hair = strands(h, 9.);
+            m = m.u(
+                on(s(
+                    smax(back, -0.55 - h.y, 0.1) + 0.02 * hair,
+                    rgb(0xffd9ec) * (1. + 0.15 * hair),
+                    0.7,
+                    0.3,
+                )
+                .of(HAIR)),
+                0.,
+            );
+            let t = (h - v(0., 0.6, 0.1)).rx(-0.2).rz(0.2);
+            let soft = 0.02 * (t.x * 5. + noise(t * 2.) * 4.).sin();
+            let cap = egg(t, v(0.16, 0.2, 0.08), v(1.26, 0.42, 1.2)) + soft;
+            let cap = smin(cap, limb(t, v(0.16, 0.55, 0.08), v(0.2, 0.78, 0.1), 0.07, 0.05), 0.06);
+            let yellow = rgb(0xf6b93b);
+            let splash = [
+                (v(-0.5, 0.4, -0.75), 0.15, 0xe8432f),
+                (v(0.35, 0.45, -0.85), 0.2, 0x2fa7a0),
+                (v(0.8, 0.5, -0.4), 0.13, 0xfff8e8),
+                (v(-0.25, 0.58, -0.35), 0.1, 0xfff8e8),
+                (v(0.0, 0.5, 0.75), 0.2, 0xe8432f),
+                (v(-0.75, 0.42, 0.3), 0.16, 0x7a5fd0),
+            ];
+            let mut c = yellow;
+            for (at, r, paint) in splash {
+                c = c.lerp(rgb(paint), ss(0.02, -0.02, ball(t, at, r) + 0.06 * noise(t * 7.)));
+            }
+            m = m.u(on(cloth(cap, c)), 0.);
+            let ring = (v(t.x, 0., t.z).len() - 0.98).hypot((t.y + 0.05) * 0.8) - 0.1;
+            m = m.u(on(cloth(ring, yellow * 0.75)), 0.05);
+            let (a, b) = (v(0.98, 0.1, -0.5), v(1.42, 1.05, -0.35));
+            m = m.u(on(s(limb(h, a, b, 0.045, 0.05), rgb(0x9a6238), 0.6, 0.2).of(WOOD)), 0.);
+            let tip = b + (b - a).norm() * 0.22;
+            m = m.u(on(s(limb(h, b, b.lerp(tip, 0.4), 0.06, 0.07), gold, 0.25, 0.)), 0.);
+            let paint = rgb(0x49e0ff);
+            m.u(on(lit(limb(h, b.lerp(tip, 0.5), tip, 0.085, 0.015), paint, paint * 0.7)), 0.01)
+        }
+        _ => {
+            // Hood with white fur around the face and two round ears.
+            m = m.u(on(fringe(h, 0x6fd0ff)), 0.);
+            let d = egg(h, v(0., 0.06, 0.12), v(1.14, 1.16, 1.12));
+            let d = smin(d, limb(h, v(0., -0.75, 0.1), v(0., -1.05, 0.08), 0.6, 0.7), 0.3);
+            let hole = egg(h, v(0., -0.04, -1.0), v(0.84, 0.92, 0.95));
+            m = m.u(on(cloth(smax(d.abs() - 0.07, -hole, 0.08), main)), 0.);
+            let e = mx(h) - v(0.72, 1.02, 0.16);
+            let ear = smax(ball(e, V::default(), 0.34), -ball(e, v(0., 0.02, -0.34), 0.24), 0.05);
+            m = m.u(on(cloth(ear, main.lerp(rgb(0xf7b6cf), ss(-0.05, -0.12, e.z)))), 0.03);
+            let tuft = |k: f32| 0.05 * strands(h * k, 7.);
+            let fur = (hole - 0.03).hypot(d) - 0.17 + tuft(1.);
+            m = m.u(on(s(fur, rgb(0xffffff) * (0.95 + tuft(1.)), 0.9, 0.5).of(HAIR)), 0.02);
+            let hem = coat(p, &rows, 0.02, 0.012).max((p.y - low - 0.02).abs() - 0.03) - 0.018
+                + 0.006 * strands(p * 6., 7.);
+            m.u(s(hem, rgb(0xffffff), 0.9, 0.5).of(HAIR), 0.01)
+        }
+    }
 }
 
 const OLD: V = v(0., 1.5, -0.03);

@@ -791,6 +791,119 @@ pub fn seal_sign(kind: usize) -> Shape {
     s
 }
 
+/// White strokes, flat on both sides of a stone around the origin.
+fn chalk(draw: impl Fn(&mut Shape)) -> Mesh {
+    let mut s = Shape::at_level(1);
+    s.grain = false;
+    s.color = Color::srgb(0.96, 0.95, 0.9);
+    for z in [-0.5, 0.5] {
+        s.place = Transform::from_xyz(0.0, 0.0, z).with_scale(Vec3::new(1.0, 1.0, 0.15));
+        draw(&mut s);
+    }
+    // As flat as paint, also in the light.
+    for (n, p) in s.normals.iter_mut().zip(&s.positions) {
+        *n = [0.0, 0.0, p[2].signum()];
+    }
+    // The material lights a triangle from the side it is wound for.
+    for t in s.indices.as_chunks_mut::<3>().0 {
+        let [p, q, r] = t.map(|k| Vec3::from(s.positions[k as usize]));
+        if (q - p).cross(r - p).z * p.z < 0.0 {
+            t.swap(1, 2);
+        }
+    }
+    s.build()
+}
+
+/// Points along x.
+pub fn chalk_arrow() -> Mesh {
+    chalk(|s| {
+        let at = |x: f32, y: f32| Vec3::new(x, y, 0.0);
+        s.tube(&curve(9, |t| (at(-0.36 + 0.68 * t, 0.02 * (t * 9.0).sin()), 0.05 + 0.01 * (t * 14.0).sin())));
+        for side in [-1.0, 1.0] {
+            s.tube(&[(at(0.36, 0.0), 0.05), (at(0.06, 0.26 * side), 0.04)]);
+        }
+    })
+}
+
+/// Four small hands, each a little different.
+pub fn chalk_hands() -> Mesh {
+    chalk(|s| {
+        for i in 0..4 {
+            let (x, y) = ([-0.27, 0.0, 0.26, 0.08][i], [0.12, -0.24, 0.1, 0.24][i]);
+            let (size, lean) = ([1.25, 1.1, 1.0, 0.85][i], [0.15, -0.1, 0.25, -0.2][i]);
+            let at = |r: f32, a: f32| {
+                Vec3::new(x + size * r * (a + lean).sin(), y - 0.04 + size * r * (a + lean).cos(), 0.0)
+            };
+            s.blob(at(0.0, 0.0), 0.062 * size, [6, 11], 0.0);
+            for (k, long) in [0.125, 0.15, 0.155, 0.135].into_iter().enumerate() {
+                let a = -0.6 + 0.36 * k as f32;
+                s.tube(&[(at(0.03, a), 0.022 * size), (at(long, a), 0.022 * size)]);
+                s.blob(at(long, a), 0.022 * size, [5, 9], 0.0);
+            }
+            s.tube(&[(at(0.02, 1.5), 0.022 * size), (at(0.115, 1.3), 0.022 * size)]);
+            s.blob(at(0.115, 1.3), 0.022 * size, [5, 9], 0.0);
+        }
+    })
+}
+
+/// Rusty rails on sleepers, along x from the origin.
+pub fn rails(long: f32) -> Mesh {
+    let mut s = Shape::at_level(1);
+    s.color = DARK_WOOD;
+    for i in 0..(long / 0.8) as i32 {
+        s.rounded_box(Vec3::new(0.4 + 0.8 * i as f32, 0.03, 0.0), Vec3::new(0.18, 0.08, 1.3), 0.02);
+    }
+    s.grain = false;
+    s.color = Color::srgb(0.42, 0.27, 0.2);
+    for z in [-0.42, 0.42] {
+        s.rounded_box(Vec3::new(long / 2.0, 0.11, z), Vec3::new(long, 0.09, 0.07), 0.015);
+    }
+    s.build()
+}
+
+/// Wheel over a shaft around the origin, on an axle along z, with its rope and a bucket.
+pub fn winding_wheel(rope: f32) -> Mesh {
+    let mut s = Shape::at_level(1);
+    s.grain = false;
+    s.color = Color::srgb(0.4, 0.29, 0.24);
+    let at = |r: f32, a: f32| Vec3::new(r * a.sin(), r * a.cos(), 0.0);
+    s.tube(&curve(33, |t| (at(1.5, t * TAU), 0.09)));
+    for i in 0..8 {
+        s.tube(&[(at(0.0, i as f32 * TAU / 8.0), 0.05), (at(1.5, i as f32 * TAU / 8.0), 0.05)]);
+    }
+    s.tube(&[(Vec3::Z * -3.0, 0.1), (Vec3::Z * 3.0, 0.1)]);
+    s.color = Color::srgb(0.72, 0.6, 0.42);
+    let down = Vec3::new(1.55, 0.0, 0.0);
+    s.tube(&[(down, 0.035), (down - Vec3::Y * rope, 0.035)]);
+    s.color = WOOD;
+    s.tube(&[(down - Vec3::Y * (rope + 0.6), 0.28), (down - Vec3::Y * rope, 0.36)]);
+    s.build()
+}
+
+/// The open box of a mine wagon around a block of stone, along z.
+pub fn wagon() -> Mesh {
+    let mut s = Shape::at_level(0);
+    s.color = WOOD;
+    for side in [-1.0, 1.0] {
+        for y in 0..3 {
+            let y = 0.4 + 0.27 * y as f32;
+            s.rounded_box(Vec3::new(0.57 * side, y, 0.0), Vec3::new(0.08, 0.25, 1.4), 0.02);
+            s.rounded_box(Vec3::new(0.0, y, 0.66 * side), Vec3::new(1.08, 0.25, 0.08), 0.02);
+        }
+    }
+    s.grain = false;
+    s.color = Color::srgb(0.36, 0.3, 0.29);
+    for side in [-1.0, 1.0] {
+        for z in [-0.55, 0.55] {
+            s.rounded_box(Vec3::new(0.6 * side, 0.67, z), Vec3::new(0.09, 0.85, 0.1), 0.02);
+            // Wheels.
+            let hub = Vec3::new(0.46 * side, 0.27, z * 0.7);
+            s.tube(&[(hub - Vec3::X * 0.04, 0.17), (hub + Vec3::X * 0.04, 0.17)]);
+        }
+    }
+    s.build()
+}
+
 /// Three small flowers of one colour.
 pub fn skyflower(kind: usize, level: usize) -> Shape {
     const COLORS: [[f32; 3]; 4] = [[1.0, 0.95, 0.92], [1.0, 0.8, 0.3], [0.97, 0.55, 0.74], [0.6, 0.7, 1.0]];

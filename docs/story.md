@@ -215,7 +215,10 @@ Die meisten Hauptkapitel findet man als vollständige Flaschenpost; Bruchstücke
 - Geschwister (Nutzer, 2026-12-30): Lumm, Fenn und Ilk. Auf der Flucht vor den Himmelsfressern getrennt. Nimm deutet es am Feuer
   an, erzählt es mit dem blauen Licht und sucht sie ab dem Umzug nach Welt -1: „Drei Siegel“. Spuren bei den Siegeln: Lumms Schal
   (Festung), Fenns Zeichnung (Grabmal), Ilks Lied (Tempel); zusammen verraten sie, wo das Tor steht. Texte in `story::SIDES`, `TRACES`.
-  Hinter dem Tor brennt die dunkle Flamme für die Laterne: Welt -2. Dort wartet Lumm (noch nicht gebaut), die anderen tiefer.
+  Hinter dem Tor brennt die dunkle Flamme für die Laterne: Welt -2. Dort sitzt Lumm in
+  einem verlassenen Bergwerk hinter einem Einsturz fest und klopft: Pfeile auf Steinen führen hin, der Spieler gräbt sich durch und stellt
+  Fackeln auf, nur im Licht geht Lumm mit hinaus. Danach wartet Lumm am Feuer davor, bis unter einem Himmelsbaum ein Bett frei ist.
+  Lumm geht immer vor, redet viel und tut mutig. Fenn malt (Spuren für später), Ilk summt; beide sind noch tiefer.
 - Bogen: flüstert am Anfang, spricht am Ende frei. Das Unbehagen könnte das widerspiegeln.
 
 ## Nach dem Tod

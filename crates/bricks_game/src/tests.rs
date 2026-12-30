@@ -970,6 +970,62 @@ fn seals_are_guarded_and_open_the_gate() {
 }
 
 #[test]
+fn lumm_follows_the_light_out_of_the_mine() {
+    let mut g = Game::new("seed=731&world=-2&time=10");
+    let [ox, oy, oz] = Site::Mine.place(731);
+    let go = |g: &mut Game, [x, y, z]: [i32; 3]| {
+        let at = [ox + x, oy + y, oz + z].map(|v| v as f32 + 0.5);
+        g.command(&format!("teleport {} {} {}", at[0], at[1] - 0.45, at[2]));
+        g.steps(8);
+    };
+    let lumm = |g: &mut Game| {
+        let world = g.app.world_mut();
+        let mut all = world.query::<(&Neighbour, &Transform)>();
+        let found = all.iter(world).find(|(n, _)| n.who == Who::Lumm);
+        found.map(|(n, tf)| (tf.translation, n.seat.is_some()))
+    };
+    go(&mut g, [0, 1, 20]);
+    g.steps(60);
+    // Behind the rubble; the player has dug a way.
+    for x in -21..=-12 {
+        for y in [-13, -12] {
+            g.app.world_mut().resource_mut::<Blocks>().0.set(ox + x, oy + y, oz - 32, Block::Air);
+        }
+    }
+    go(&mut g, [-22, -13, -32]);
+    g.steps(40);
+    let (at, _) = lumm(&mut g).expect("Lumm is in the mine");
+    assert!(at.distance(g.feet()) < 4.0, "{at}");
+    g.app.world_mut().resource_mut::<Chat>().greet(Who::Lumm, &mut Default::default());
+    g.steps(3);
+    assert!(g.get::<Tale>().story.led);
+    assert!(g.get::<Chat>().line.contains("Fackeln"));
+    // Nobody walks in the dark.
+    for x in [-20, -18, -16, -14, -12, -10] {
+        go(&mut g, [x, -13, -32]);
+    }
+    g.steps(60);
+    let (dark, _) = lumm(&mut g).unwrap();
+    assert!(dark.distance(at) < 1.5, "{dark}");
+    g.app.world_mut().resource_mut::<Blocks>().0.set(ox - 15, oy - 13, oz - 30, Block::Torch);
+    g.app.world_mut().resource_mut::<Terrain>().changed([ox - 15, oy - 13, oz - 30]);
+    g.steps(90);
+    let (lit, _) = lumm(&mut g).unwrap();
+    assert!(lit.distance(at) > 4.0, "{lit}");
+    // Out into the open: sits down at the fire and tells what comes next.
+    let world = g.app.world_mut();
+    let mut all = world.query::<(&mut Neighbour, &mut Transform)>();
+    for (mut n, mut tf) in all.iter_mut(world).filter(|(n, _)| n.who == Who::Lumm) {
+        tf.translation = Vec3::new(ox as f32 + 0.5, oy as f32 + 1.0, oz as f32 + 8.5);
+        n.post = Some(tf.translation);
+    }
+    go(&mut g, [0, 1, 11]);
+    g.steps(400);
+    assert!(g.get::<Tale>().story.is_lumm_free());
+    assert!(lumm(&mut g).unwrap().1, "at the fire");
+}
+
+#[test]
 fn a_door_makes_a_home_of_stones() {
     let mut g = building_site("");
     let [x, y, z] = g.feet().to_array().map(|v| v.round() as i32);

@@ -10,7 +10,7 @@ use bricks_world::noise::hash2;
 use bricks_world::parts::Aabb;
 use bricks_world::residents::{Place, Resident, Who, feet, newcomer, returns, trade};
 use bricks_world::showcase::SHOWCASE;
-use bricks_world::story::{Deed, GLASS_ASKED, QUARTZ};
+use bricks_world::story::{Deed, GLASS_ASKED, QUARTZ, RESCUE};
 use bricks_world::{Block, Item};
 
 use crate::beasts::{Rig, SkinMaterial};
@@ -31,6 +31,8 @@ const LOOK_SECONDS: f32 = 0.5;
 const STROLL_SPEED: f32 = 0.9;
 /// On the way to the fire.
 const HIKE_SPEED: f32 = 1.9;
+/// Behind the player.
+const FOLLOW_SPEED: f32 = 4.6;
 /// Turn of the legs on a bench.
 const SITTING: f32 = 1.3;
 /// They stop and look at the player this close.
@@ -71,6 +73,8 @@ pub struct Neighbour {
     pub trail: VecDeque<Stop>,
     /// Sits on something that moves.
     pub ride: Option<(Vec3, f32)>,
+    /// Stands here or hurries there (`lumm.rs`).
+    pub post: Option<Vec3>,
     /// Just said on the way.
     pub said: Option<&'static str>,
     /// Is on the seat.
@@ -91,6 +95,7 @@ impl Neighbour {
             seat,
             trail: VecDeque::new(),
             ride: None,
+            post: None,
             said: None,
             settled: false,
         }
@@ -102,6 +107,9 @@ impl Neighbour {
 
     fn goal(&self) -> Vec3 {
         if let Some((at, _)) = self.ride {
+            return at;
+        }
+        if let Some(at) = self.post {
             return at;
         }
         if let Some(stop) = self.trail.front() {
@@ -117,7 +125,7 @@ impl Neighbour {
     /// How far along a ray this one is.
     pub fn hit_by(&self, at: Vec3, origin: Vec3, dir: Vec3) -> Option<f32> {
         let half = Vec3::new(0.35, 0.0, 0.35);
-        let high = at + half + Vec3::Y * if self.who == Who::Nimm { 1.45 } else { 1.9 };
+        let high = at + half + Vec3::Y * if matches!(self.who, Who::Nimm | Who::Lumm) { 1.45 } else { 1.9 };
         Some(Aabb::new((at - half).into(), high.into()).hit(origin.into(), dir.into())?.0)
     }
 }
@@ -202,7 +210,12 @@ fn setup(
             ]
         };
     }
-    let files = [(Who::Marla, files!("marla")), (Who::Bolko, files!("bolko")), (Who::Nimm, files!("nimm"))];
+    let files = [
+        (Who::Marla, files!("marla")),
+        (Who::Bolko, files!("bolko")),
+        (Who::Nimm, files!("nimm")),
+        (Who::Lumm, files!("lumm")),
+    ];
     let rigs = files.map(|(who, f)| (who, f.map(|f| Rig::new(f, &mut meshes, &mut bindposes))));
     commands.insert_resource(Bodies(rigs.into(), skins.add(SkinMaterial::default())));
     commands.spawn((
@@ -220,7 +233,7 @@ fn setup(
 }
 
 /// Moving in and out, and the morning presents.
-fn settle(
+pub fn settle(
     mut commands: Commands,
     clock: Res<SimClock>,
     day: Res<DayTime>,
@@ -274,7 +287,7 @@ fn settle(
     let lives = |r: &&Resident| {
         r.world == number && !r.away && beds.contains(&r.bed) && !evening.sitting.contains(&r.who)
     };
-    for (e, n) in present.iter().filter(|(_, n)| n.seat.is_none()) {
+    for (e, n) in present.iter().filter(|(_, n)| n.seat.is_none() && n.post.is_none()) {
         if !residents.0.iter().filter(lives).any(|r| r.who == n.who) {
             commands.entity(e).despawn();
         }
@@ -309,7 +322,9 @@ fn settle(
         }
     }
     let Some(who) = residents.0.iter().filter(lives).find(|r| r.bed == bed).map(|r| r.who) else { return };
-    if let Some((_, mut n)) = present.iter_mut().find(|(_, n)| n.who == who && n.seat.is_none()) {
+    if let Some((_, mut n)) =
+        present.iter_mut().find(|(_, n)| n.who == who && n.seat.is_none() && n.post.is_none())
+    {
         n.place = place;
         return;
     }
@@ -356,8 +371,13 @@ pub fn stroll(
         // Nobody stops in the wall between two cells.
         let arrived = way.length() < 0.02;
         let greets = arrived && !on_the_way && (chat.with == Some(n.who) || to_me.length() < NOTICE);
+        let pace = match n.post {
+            Some(_) => FOLLOW_SPEED,
+            None if on_the_way => HIKE_SPEED,
+            None => STROLL_SPEED,
+        };
         if !arrived {
-            tf.translation += way.clamp_length_max(if on_the_way { HIKE_SPEED } else { STROLL_SPEED } * dt);
+            tf.translation += way.clamp_length_max(pace * dt);
         } else if !greets {
             n.rest -= dt;
         }
@@ -437,7 +457,8 @@ fn talk(
     let (root, mut visible) = root.into_inner();
     let pressed = click.0.and_then(|e| buttons.get(e).ok().copied());
     let partner = present.iter().find(|(n, _)| Some(n.who) == chat.with);
-    let lives = |n: &Neighbour| n.seat.is_some() || residents.0.iter().any(|r| r.who == n.who);
+    let lives =
+        |n: &Neighbour| n.seat.is_some() || n.post.is_some() || residents.0.iter().any(|r| r.who == n.who);
     let Some((n, tf)) = partner.filter(|(n, _)| lives(n)) else {
         if chat.with.is_some() {
             chat.end(&mut cursor);
@@ -464,7 +485,7 @@ fn talk(
     let person = n.who.person();
     let things = |(item, n): (Item, u32)| format!("{n}x {}", item.name());
     let fresh = std::mem::take(&mut chat.fresh);
-    let resident = residents.0.iter_mut().find(|r| r.who == n.who && n.seat.is_none());
+    let resident = residents.0.iter_mut().find(|r| r.who == n.who && n.seat.is_none() && n.post.is_none());
     if let Some(r) = resident {
         if fresh {
             let met = Deed::Met(r.who);
@@ -533,17 +554,23 @@ fn talk(
             }
             _ => {}
         }
+    } else if n.post.is_some() && !tale.story.is_lumm_free() {
+        // In the mine.
+        if fresh {
+            chat.line = RESCUE[1 + tale.story.led as usize].into();
+            tale.story.led = true;
+        }
     } else if fresh || matches!(pressed, Some(Button::More)) {
         let bit = n.who.bit();
         let known = tale.story.met & bit != 0;
         let lines = match () {
-            _ if evening.party => vec![person.party],
+            _ if evening.party && n.who != Who::Lumm => vec![person.party],
             _ if known => vec![person.again, person.seeks[1]],
             _ => person.seeks.to_vec(),
         };
         chat.turn = if fresh { 0 } else { chat.turn + 1 };
         chat.line = lines[chat.turn % lines.len()].into();
-        if !evening.party && chat.line == person.seeks[1] {
+        if chat.line == person.seeks[1] {
             tale.story.met |= bit;
         }
     }

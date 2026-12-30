@@ -311,6 +311,7 @@ mod tests {
                 below: false,
                 told: 0b1011,
                 seals: 0b101,
+                led: false,
                 active: Some(Goal::House),
             }),
             old: false,
