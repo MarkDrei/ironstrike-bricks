@@ -112,7 +112,7 @@ Regie: „Warm.“ wie ein Aufatmen, danach fast heiter; „Zweimal nicht.“ mi
 ## Zweite Hauptreihe: Die Reisenden
 Vom Nutzer am 2026-12-30 gewählt: Leute, die ein Zuhause suchen, trifft man selbst an einem Lagerfeuer und hört ihnen zu.
 Läuft neben der Flaschenpost und zählt zur Hauptgeschichte. Texte in `crates/bricks_world/src/residents.rs` (`seeks`, `again`,
-`party`, `needs`), Entwurf, vom Nutzer noch nicht abgenommen.
+`party`, `needs`), vom Nutzer am 2026-12-30 abgenommen.
 - **Wer:** Marla ab dem ersten Abend, Bolko nach dem ersten bewohnbaren Haus, Nimm nach der ersten Reise in eine andere Welt,
   egal in welche Richtung. Immer nur einer; wer noch nichts erzählt hat, kommt zuerst, danach wechseln sie sich ab.
 - **Wann:** von 18 bis 6 Uhr. Rauch mit Funken, solange jemand da ist, und jeden Abend einmal eine kurze Zeile.
