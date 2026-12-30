@@ -111,7 +111,7 @@ impl Shape {
 
     /// A surface through rows of points, `at(row, column)` = (position, normal). The grain follows
     /// the rows.
-    fn grid(&mut self, rows: usize, columns: usize, at: impl Fn(usize, usize) -> (Vec3, Vec3)) {
+    pub fn grid(&mut self, rows: usize, columns: usize, at: impl Fn(usize, usize) -> (Vec3, Vec3)) {
         let first = self.positions.len() as u32;
         let color = self.color.to_linear().to_f32_array();
         let mut along = 0.0;
@@ -265,7 +265,7 @@ impl Shape {
     }
 
     /// A ball with a slightly uneven surface.
-    fn blob(&mut self, centre: Vec3, radius: f32, [rows, columns]: [usize; 2], uneven: f32) {
+    pub fn blob(&mut self, centre: Vec3, radius: f32, [rows, columns]: [usize; 2], uneven: f32) {
         self.grid(rows, columns, |i, j| {
             let pitch = (i as f32 / (rows - 1) as f32 - 0.5) * PI;
             let yaw = (j % (columns - 1)) as f32 / (columns - 1) as f32 * TAU;
@@ -288,7 +288,7 @@ impl Shape {
 }
 
 /// Points of a curve with `n` pieces.
-fn curve(n: usize, f: impl Fn(f32) -> (Vec3, f32)) -> Vec<(Vec3, f32)> {
+pub fn curve(n: usize, f: impl Fn(f32) -> (Vec3, f32)) -> Vec<(Vec3, f32)> {
     (0..=n).map(|i| f(i as f32 / n as f32)).collect()
 }
 
@@ -657,6 +657,40 @@ pub fn emberflower_petals() -> Shape {
             let far = 0.02 + out * (t * 1.9).sin() + 0.06 * t * t * t - 0.03 * u * u;
             turn * Vec3::new(far, 0.41 + tall * t, u * half)
         });
+    }
+    s
+}
+
+/// Three small flowers of one colour.
+pub fn skyflower(kind: usize, level: usize) -> Shape {
+    const COLORS: [[f32; 3]; 4] = [[1.0, 0.95, 0.92], [1.0, 0.8, 0.3], [0.97, 0.55, 0.74], [0.6, 0.7, 1.0]];
+    let [r, g, b] = COLORS[kind];
+    let mut s = Shape::at_level(level);
+    s.grain = false;
+    for (i, [x, z, high]) in
+        [[0.05, -0.2, 0.34], [-0.24, 0.12, 0.26], [0.22, 0.2, 0.22]].into_iter().enumerate()
+    {
+        let (foot, top) = (Vec3::new(x, 0.0, z), Vec3::new(x * 1.15, high, z * 1.15));
+        s.color = Color::srgb(0.3, 0.55, 0.22);
+        s.grid(2, 2, |row, side| {
+            (if row == 0 { foot } else { top } + Vec3::X * (side as f32 - 0.5) * 0.025, Vec3::Y)
+        });
+        let petals = [6, 4, 2][level];
+        s.color = Color::srgb(r, g, b);
+        for k in 0..petals {
+            // From the middle outwards, hanging a little.
+            let turn = Quat::from_rotation_y(k as f32 * TAU / petals as f32 + i as f32);
+            let wide = 0.2 / petals as f32;
+            s.grid([4, 2, 2][level], 2, |row, side| {
+                let t = row as f32 / ([3, 1, 1][level]) as f32;
+                let half = wide * (0.35 + 0.65 * (t * 2.4).sin().max(0.0));
+                (top + turn * Vec3::new((side as f32 - 0.5) * 2.0 * half, -0.035 * t * t, 0.11 * t), Vec3::Y)
+            });
+        }
+        if level < 2 {
+            s.color = Color::srgb(1.0, 0.72, 0.15);
+            s.blob(top + Vec3::Y * 0.012, 0.028, [4, 6], 0.0);
+        }
     }
     s
 }

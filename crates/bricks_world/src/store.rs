@@ -2,6 +2,7 @@ use std::collections::{BTreeMap, HashMap, HashSet, VecDeque};
 
 use crate::generate::{BEDROCK_Y, MAX_LAYER, MIN_LAYER, TREE_RADIUS, Tree};
 use crate::parts::{NOTHING, Parts};
+use crate::peace::Peace;
 use crate::save::Edits;
 use crate::showcase::SHOWCASE;
 use crate::{Block, CHUNK_SIZE, Chunk, ChunkPos, Generator};
@@ -23,6 +24,11 @@ pub struct World {
     /// Board parts of all parallel worlds, and how often they changed.
     pub buildings: BTreeMap<i32, Parts>,
     pub rebuilt: u64,
+    /// The sky trees of this world, and whether any stands in a world below home.
+    pub peace: Peace,
+    pub grove: bool,
+    /// Loaded columns that a sky tree changed: `load` them again.
+    pub stale: VecDeque<[i32; 2]>,
 }
 
 impl World {
@@ -35,6 +41,9 @@ impl World {
             changes: 0,
             buildings: BTreeMap::new(),
             rebuilt: 0,
+            peace: Peace::default(),
+            grove: false,
+            stale: VecDeque::new(),
         }
     }
 
@@ -43,6 +52,8 @@ impl World {
         self.generator = Generator::new(self.generator.seed, world);
         self.chunks.clear();
         self.columns.clear();
+        self.stale.clear();
+        self.find_trees();
         if world == SHOWCASE && !self.buildings.contains_key(&world) {
             let (parts, blocks) = crate::showcase::build();
             self.buildings.insert(world, parts);
@@ -211,10 +222,12 @@ impl World {
     }
 
     fn insert(&mut self, pos: ChunkPos, mut chunk: Chunk) {
+        self.turn_green(pos, &mut chunk);
         for (&i, &b) in self.chunk_edits(pos).into_iter().flatten() {
             let [x, y, z] = Chunk::local(i as usize);
             chunk.set(x, y, z, b);
         }
+        self.bloom(pos, &mut chunk);
         self.chunks.insert(pos, chunk);
     }
 
@@ -249,10 +262,17 @@ impl World {
         let (pos, [lx, ly, lz]) = Self::split(x, y, z);
         self.ensure(pos);
         let Some(chunk) = self.chunks.get_mut(&pos) else { return false };
+        let trees = block == Block::SkyTree || chunk.get(lx, ly, lz) == Block::SkyTree;
         chunk.set(lx, ly, lz, block);
         self.changes += 1;
         let edits = self.edits.entry(self.generator.world).or_default();
         edits.entry(pos).or_default().insert(Chunk::index(lx, ly, lz) as u16, block);
+        if trees {
+            if block == Block::SkyTree && self.generator.world < 0 {
+                self.make_room([x, z]);
+            }
+            self.trees_changed(x, z);
+        }
         true
     }
 

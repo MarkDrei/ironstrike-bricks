@@ -167,6 +167,12 @@ features and keep its status table current; brainstorm open points with the user
 - In world -1 all of them come only at night and are gone in the morning (user decision 2026-12-29, `creatures::awake`).
 - Calm for working (user wish 2026-12-29): `Habitat` settles every 24 m square once a day, never within 25 m of the
   player (all notice the player only within 7-11 m); where one was beaten it stays quiet for a day.
+- Sky trees (user wish 2026-12-30, `bricks_world::peace`, drawn by `skytree.rs`): below home they make the land peaceful: green, own flowers,
+  clear sky (blended by `Peace::depth`), no creatures, and only there residents move in. A tree reaches 30 m, a grove (trees within 20 m) 30 m times the
+  root of their number, up to 25. The tree is one block (`Block::SkyTree`), there at once; crown and trunk are only drawn, `Blocks::solid` knows the trunk.
+  Made of loot of world -1 (`Creature::drops`: shard, root, pearl) and an emberflower; nothing of it can be bought. Taking it away gives it back.
+  Nothing but the tree is saved: `World::insert` repaints natural land, changed columns wait in `World::stale` and are built again from the tree outwards.
+  Quest `Goal::Sky` from Nimm, done once Nimm lives below (`residents::returns`). What asks for the biome of a place for its mood uses `World::land`.
 - Models: distance functions in `crates/bricks_world/examples/creatures` (no slimes and nothing low-poly: user wish), made with
   `cargo run --release -p bricks_world --example creatures [-- name]` into `crates/bricks_game/creatures/*.bin`
   (18,000 triangles each, with bones; about 2 MB of the download together). Skin and hit flash: `beasts.wesl`.

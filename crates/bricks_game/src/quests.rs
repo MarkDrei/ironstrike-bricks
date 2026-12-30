@@ -203,7 +203,8 @@ pub fn tell(
                     | Goal::Glass
                     | Goal::Side(_)
                     | Goal::Guest(_)
-                    | Goal::Fireside => {}
+                    | Goal::Fireside
+                    | Goal::Sky => {}
                 }
             }
         }

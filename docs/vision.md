@@ -97,6 +97,11 @@ noch nicht entschieden.
   Die erste ist noch sehr einfach. Der Zugang wird später gestaltet; bis dahin direkt über die Konsole.
 - [M] Wer stirbt, wacht am ersten Startpunkt in Welt 0 auf ("böser Traum") und behält vorerst alles.
 
+- [M] Himmelsbaum (Nutzer, 2026-12-30, gebaut): macht unten ein Gebiet friedlich: grünes Land, heller Himmel, keine
+  Gegner, und nur dort ziehen Bewohner ein. Mehrere Bäume nah beieinander reichen weiter (ein kleiner Wald). Er steht sofort
+  da. Gebaut wird er aus Beute der Gegner von Welt -1 und einer Glutblume; Nimm gibt den Auftrag und zieht danach hinunter.
+- [M] Später: gespiegelte Aufgabenreihen, unten düster, oben heiter. Wie die Welten unter -1 aufgehen, wird noch überlegt.
+
 ## Offene Fragen
 1. Was macht man in den ersten 30 Minuten?
 2. Wie viele Welten: wenige von Hand geprägte oder beliebig viele erzeugte?
@@ -122,7 +127,7 @@ noch nicht entschieden.
 | Schiffe | ein Ruderboot, an der Werkbank baubar, Strömung | weitere Typen, Fracht |
 | Parallele Welten | Wechsel im Boot, beliebig viele Welten, Freischalten über die Flusslaterne in vier Stufen | Mitnahme-Regeln |
 | Klang | Effekte, Fluss, Wind, Vögel, Grillen, Feuer, ruhige Musik | Stimmen |
-| Welten unten | Dämmerwald, Moor, fünf Gegner je nach Gebiet, ab Welt -3 stärkere Leuchtversionen, Schwerter, Leben, böser Traum | Zugang, Geschichte, mehr Gegner und Beute |
+| Welten unten | Dämmerwald, Moor, fünf Gegner je nach Gebiet, ab Welt -3 stärkere Leuchtversionen, Schwerter, Leben, böser Traum, Himmelsbaum mit friedlichem Land | Zugang, gespiegelte Aufgaben, mehr Gegner |
 | Geschichte | sechs Briefe als Flaschenpost, vorgelesen, mit Rezepten, Logbuch mit wählbaren Aufgaben, altes Haus; Neben-Aufgaben vorbereitet; Erzähler an acht Stellen; neue Hauptaufgaben gleich aktiv; Fährmann in der Dämmerung, seine Forderung (drei Glutblumen), Brief 7 und 8, Fietes Lager in Welt +4 | Aufnahmen der neuen Texte, Kapitel davor, Finale mit der echten Trude (`story.md`), weitere Bewohner |
 | Druck durch Klima | nichts | Temperatur, Ausrüstung |
 | Fliegen | immer möglich, zum Testen | Kreativmodus davon trennen |

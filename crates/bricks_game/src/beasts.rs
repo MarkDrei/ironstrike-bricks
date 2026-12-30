@@ -306,7 +306,10 @@ fn appear(
             if let Some(home) = home {
                 land.0.free(*home);
             }
-        } else if home.is_some() && !awake(number, c.kind, night) {
+        } else if home.is_some() && !awake(number, c.kind, night)
+            || world.peace.depth([c.body.pos[0], c.body.pos[2]]) > 0.0
+        {
+            // By day, or a sky tree was planted here.
             commands.entity(e).remove::<Beast>().insert((Fading(0.0), NotShadowCaster));
         }
     }
@@ -332,8 +335,16 @@ fn appear(
         };
         let at = Vec3::new(x as f32 + 0.5, y as f32, z as f32 + 0.5);
         let free = !ground.is_solid() && world.block(x, y + 1, z).is_some_and(|b| !b.is_solid());
+        let peaceful = world.peace.depth([at.x, at.z]) > -3.0;
         let settled = beasts.iter().any(|(_, b)| b.1 == Some(home));
-        if y < 0 || !free || settled || count >= MOST || r(3) > density(number) || lit(at, &lights) {
+        if y < 0
+            || !free
+            || settled
+            || peaceful
+            || count >= MOST
+            || r(3) > density(number)
+            || lit(at, &lights)
+        {
             continue;
         }
         if let Some(kind) = pick(number, night && home.1, column.biome, column.shore, r(4)) {
@@ -358,8 +369,9 @@ fn live(
     if clock.dt <= 0.0 {
         return;
     }
-    // Flying is only for testing: nobody hunts then.
-    let prey = (travel.player.mode != Mode::Fly).then_some(travel.player.body.pos);
+    // Flying is only for testing: nobody hunts then. Around sky trees everyone is safe.
+    let safe = travel.blocks.0.peace.depth([travel.player.body.pos[0], travel.player.body.pos[2]]) > 0.0;
+    let prey = (travel.player.mode != Mode::Fly && !safe).then_some(travel.player.body.pos);
     let mut damage = 0.0;
     for mut beast in &mut beasts {
         let c = &mut beast.0;
@@ -371,7 +383,9 @@ fn live(
         let stood = c.body.on_ground;
         let solid = |x, y, z| blocks.solid(x, y, z);
         let parts = blocks.0.parts();
-        let done = c.step(clock.dt, prey, lit, depth, &solid, &parts.boxes_near(c.body.pos, 3.0));
+        // The land around sky trees is closed to them.
+        let closed = |x, y, z| solid(x, y, z) || blocks.0.peace.depth([x, z].map(|v| v as f32 + 0.5)) > -1.0;
+        let done = c.step(clock.dt, prey, lit, depth, &closed, &parts.boxes_near(c.body.pos, 3.0));
         if done > 0.0 {
             // Not through walls.
             let from = Vec3::from(c.body.pos) + Vec3::Y * c.kind.traits().height * 0.7;

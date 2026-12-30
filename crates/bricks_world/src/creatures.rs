@@ -35,6 +35,8 @@ pub struct Traits {
     pub half: f32,
     pub height: f32,
     pub drop: Option<(Item, u32)>,
+    /// Something for the sky tree besides, with its chance.
+    treasure: Option<(Item, f32)>,
 }
 
 impl Kind {
@@ -52,6 +54,7 @@ impl Kind {
                 half: 0.5,
                 height: 0.85,
                 drop: Some((Item::Tallow, 1)),
+                treasure: Some((Item::BogPearl, 0.5)),
             },
             Kind::Crawler => Traits {
                 name: "Wurzelkriecher",
@@ -63,6 +66,7 @@ impl Kind {
                 half: 0.55,
                 height: 0.95,
                 drop: Some((Item::Stick, 2)),
+                treasure: Some((Item::ToughRoot, 0.5)),
             },
             Kind::Crab => Traits {
                 name: "Schädelkrabbe",
@@ -74,6 +78,7 @@ impl Kind {
                 half: 0.6,
                 height: 0.85,
                 drop: Some((Item::Tallow, 1)),
+                treasure: None,
             },
             Kind::Shade => Traits {
                 name: "Schatten",
@@ -85,6 +90,7 @@ impl Kind {
                 half: 0.4,
                 height: 1.9,
                 drop: None,
+                treasure: Some((Item::SkyShard, 1.0)),
             },
             Kind::Golem => Traits {
                 name: "Steinling",
@@ -96,6 +102,7 @@ impl Kind {
                 half: 0.65,
                 height: 1.95,
                 drop: Some((Item::Block(Block::Granite), 3)),
+                treasure: None,
             },
         }
     }
@@ -253,9 +260,12 @@ impl Creature {
         if self.strong { t.strong_name } else { t.name }
     }
 
-    /// What is left of it, twice as much from a strong one.
-    pub fn drop(&self) -> Option<(Item, u32)> {
-        self.kind.traits().drop.map(|(item, n)| (item, n * (1 + self.strong as u32)))
+    /// What is left of it, twice as much from a strong one; `r` is random (0..1).
+    pub fn drops(&self, r: f32) -> impl Iterator<Item = (Item, u32)> {
+        let Traits { drop, treasure, .. } = self.kind.traits();
+        let treasure = treasure.filter(|(_, chance)| r < *chance).map(|(item, _)| (item, 1));
+        let more = 1 + self.strong as u32;
+        drop.into_iter().chain(treasure).map(move |(item, n)| (item, n * more))
     }
 
     /// Move for `dt` seconds. `prey` are the player's feet if they can be hunted, `lit` tells whether
@@ -482,5 +492,16 @@ mod tests {
         assert!((d - 4.1).abs() < 1e-3);
         assert!(c.hit_by([0.0, 1.6, 0.0], [-1.0, 0.0, 0.0]).is_none());
         assert!(c.hit_by([0.0, 2.5, 0.0], [1.0, 0.0, 0.0]).is_none());
+    }
+
+    #[test]
+    fn only_some_carry_what_a_sky_tree_needs() {
+        let loot = |kind, r| -> Vec<Item> {
+            Creature::new(kind, false, [0.0; 3], -1, 1).drops(r).map(|(item, _)| item).collect()
+        };
+        assert_eq!(loot(Kind::Shade, 0.99), [Item::SkyShard]);
+        assert_eq!(loot(Kind::Toad, 0.2), [Item::Tallow, Item::BogPearl]);
+        assert_eq!(loot(Kind::Crawler, 0.2), [Item::Stick, Item::ToughRoot]);
+        assert_eq!(loot(Kind::Crawler, 0.8), [Item::Stick]);
     }
 }

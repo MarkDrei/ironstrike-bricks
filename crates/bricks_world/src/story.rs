@@ -24,6 +24,8 @@ pub enum Deed {
     Camped,
     /// Brought Bolko what he needs for the glass.
     Quartz,
+    /// Nimm asked for a sky in the worlds below.
+    Sky,
 }
 
 /// How a letter gets to the player.
@@ -101,10 +103,21 @@ pub const SIDES: &[Side] = &[
         said: "Nimm hat etwas für dein Boot. Einen Pilz von unten. Er leuchtet blau. ... Damit findet dich der Fluss auch \
            dort, wo Nimm herkommt. Du musst nicht hin. Aber du kannst.",
     },
+    Side {
+        title: "Ein Himmel für unten",
+        text: "",
+        from: 0,
+        goal: |d| d == Deed::Sky,
+        reward: None,
+        teaches: &[Item::Block(Block::SkyTree)],
+        said: "Unten gab es auch einmal einen Himmel. ... Sie haben ihn gegessen, Stück für Stück. Die Schatten tragen \
+               die Splitter noch in sich. Hol sie zurück. Einen Himmel kann man pflanzen. Nimm hat dir aufgemalt, wie.",
+    },
 ];
 /// The numbers of the two that belong to the lantern of the boat.
 const GLASS: usize = 1;
 const BLUE: usize = 2;
+const SKY: usize = 3;
 /// What Bolko needs for the glass, and how he asks for it.
 pub const QUARTZ: (Item, u32) = (Item::Block(Block::Quartz), 6);
 pub const GLASS_ASKED: &str = "Deine Bootslaterne ist ja ganz trüb! Bring mir 6 Quarzsand, dann mache ich dir klares \
@@ -259,6 +272,9 @@ pub struct Story {
     pub party: u32,
     /// What the place at the fire lacks (`beach::lacks`). Seen in the world, not saved.
     pub fire_lacks: u8,
+    /// A sky tree stands in a world below, and Nimm lives in one. Seen in the world, not saved.
+    pub grove: bool,
+    pub below: bool,
     /// One bit per entry of `NARRATIONS` that was heard.
     pub told: u32,
     /// The quest the player is shown the way to.
@@ -282,6 +298,8 @@ pub enum Goal {
     Guest(Who),
     /// A place where they can come to.
     Fireside,
+    /// A tree and a home below, for Nimm.
+    Sky,
 }
 
 impl Goal {
@@ -296,6 +314,7 @@ impl Goal {
             Self::Side(n) => format!("side{n}"),
             Self::Guest(who) => who.person().id.into(),
             Self::Fireside => "fireside".into(),
+            Self::Sky => "sky".into(),
         }
     }
 
@@ -308,6 +327,7 @@ impl Goal {
             "glass" => Some(Self::Glass),
             "house" => Some(Self::House),
             "fireside" => Some(Self::Fireside),
+            "sky" => Some(Self::Sky),
             _ => {
                 let guest = PEOPLE.iter().find(|p| p.id == id).map(|p| Self::Guest(p.who));
                 let task = LETTERS.iter().position(|l| l.id == id).map(Self::Task);
@@ -349,7 +369,7 @@ impl Quest {
     pub fn chapter(&self) -> &'static str {
         CHAPTERS[match self.goal {
             Goal::Side(_) => 2,
-            Goal::Guest(_) | Goal::Fireside => 1,
+            Goal::Guest(_) | Goal::Fireside | Goal::Sky => 1,
             _ => 0,
         }]
     }
@@ -484,6 +504,15 @@ impl Story {
         self.is_lit() && self.sides & 1 << GLASS == 0
     }
 
+    /// Nimm, once happy above, thinks of those below.
+    pub fn wants_sky(&self) -> bool {
+        self.sides & 1 << BLUE != 0 && !self.knows_sky()
+    }
+
+    pub fn knows_sky(&self) -> bool {
+        self.sides & 1 << SKY != 0
+    }
+
     /// The next words of the ferryman to a player with this many flowers, and how many he takes.
     pub fn listen(&mut self, flowers: u32) -> (&'static str, u32) {
         let (say, takes) = match self.talks {
@@ -579,6 +608,21 @@ impl Story {
             let person = who.person();
             let title = format!("Ein Zuhause für {}", person.name);
             add(Goal::Guest(who), &title, person.needs.into(), None, self.moved & who.bit() != 0, None);
+        }
+        if self.knows_sky() {
+            let text = if self.grove || self.below {
+                "Unter dem Himmelsbaum ist es friedlich. Bau dort ein Haus für Nimm: ein Bett, vier Lichter, ein Fenster. Am \
+                 Tag zieht Nimm um. Weitere Himmelsbäume gleich daneben machen das friedliche Land größer."
+                    .into()
+            } else {
+                let light = if self.reach()[1] < 2 { " (erst mit klarem Glas von Bolko)" } else { "" };
+                format!(
+                    "Bau an der Werkbank einen Himmelsbaum und pflanz ihn in Welt -1. Du brauchst 3 Himmelssplitter von \
+                     Schatten, sie meiden Feuer, 2 zähe Wurzeln von Wurzelkriechern im Dämmerwald, 1 Moorperle von einer \
+                     Kröte im Moor und 1 Glutblume aus Welt +2 oder +3{light}. In Welt -1 kommen sie alle nur nachts."
+                )
+            };
+            add(Goal::Sky, "Ein Himmel für unten", text, None, self.below, None);
         }
         if self.fire_lacks != 0 {
             let text = format!(
@@ -748,14 +792,17 @@ mod tests {
                 assert_eq!((s.deed(deed), s.deed(deed)), (Some(i), None));
             }
         }
-        assert_eq!((s.bottle(), known(&s)), (None, RECIPES.len() - 1), "all but the hammer");
+        assert_eq!((s.bottle(), known(&s)), (None, RECIPES.len() - 2), "all but hammer and sky tree");
         s.side_deed(Deed::Met(Who::Bolko));
         s.side_deed(Deed::Quartz);
+        assert_eq!(known(&s), RECIPES.len() - 1);
+        s.side_deed(Deed::Sky);
+        s.below = true;
         assert_eq!(known(&s), RECIPES.len());
         s.visited = true;
         assert_eq!(open(&s).iter().map(|q| q.goal).collect::<Vec<_>>(), [Goal::Debt]);
-        // Everything stays in the log book: six tasks, the house, the ferryman, the glass.
-        assert_eq!(s.quests(&g).iter().filter(|q| q.done && !q.is_side()).count(), 9);
+        // Everything stays in the log book: six tasks, the house, the ferryman, the glass, the sky.
+        assert_eq!(s.quests(&g).iter().filter(|q| q.done && !q.is_side()).count(), 10);
     }
 
     #[test]
@@ -778,6 +825,7 @@ mod tests {
         assert_eq!((s.handed(), s.deed(Deed::Camped), s.handed()), (None, Some(6), Some(7)));
         s.find(7);
         assert_eq!((s.handed(), s.bottle()), (None, None));
+        s.below = true;
         assert!(s.quests(&g).iter().all(|q| q.done), "to be continued");
         assert_eq!(Story::after(7).handed(), None, "for testing the camp");
     }
@@ -893,5 +941,21 @@ mod tests {
             assert!(house.iter().all(|(_, b)| *b != Block::Workbench));
             assert!(house.len() < 1200, "seed {seed}: {} blocks", house.len());
         }
+    }
+
+    #[test]
+    fn nimm_wants_a_sky_below() {
+        let g = Generator::new(1234, 0);
+        let mut s = Story::default();
+        let quest = |s: &Story| s.quests(&g).into_iter().find(|q| q.goal == Goal::Sky);
+        assert!(!s.wants_sky());
+        s.side_deed(Deed::Met(Who::Nimm));
+        assert!(s.wants_sky() && quest(&s).is_none());
+        assert_eq!(s.side_deed(Deed::Sky).len(), 1);
+        assert!(!s.wants_sky() && quest(&s).unwrap().text.contains("3 Himmelssplitter"));
+        s.grove = true;
+        assert!(quest(&s).unwrap().text.contains("vier Lichter"));
+        s.below = true;
+        assert!(quest(&s).unwrap().done && quest(&s).unwrap().chapter() == CHAPTERS[1]);
     }
 }

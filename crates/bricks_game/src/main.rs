@@ -34,6 +34,7 @@ mod save;
 mod shadows;
 mod shapes;
 mod sky;
+mod skytree;
 mod sound;
 mod style;
 mod surface;
@@ -83,6 +84,7 @@ fn game(settings: Settings, engine: impl PluginGroup) -> App {
             touch::TouchPlugin,
             boat::BoatPlugin,
             mining::MiningPlugin,
+            skytree::SkytreePlugin,
             sky::SkyPlugin,
             (passes::PassesPlugin, shadows::ShadowsPlugin, fire::FirePlugin),
             (

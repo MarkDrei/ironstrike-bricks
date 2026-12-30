@@ -16,8 +16,9 @@ use bevy::winit::{WinitPlugin, WinitSettings};
 use bricks_world::Block;
 use bricks_world::animals::{Doing, Species};
 use bricks_world::camp::camp_place;
+use bricks_world::items::Item;
 use bricks_world::parts::Kind;
-use bricks_world::residents::Who;
+use bricks_world::residents::{Resident, Who};
 use bricks_world::story::{Goal, ferryman_place};
 
 use crate::beasts::Beast;
@@ -864,6 +865,9 @@ fn nimm_likes_light_and_brings_presents() {
     // The house has a window from the start.
     assert_eq!(talk(&mut g), Who::Nimm.person().thanks);
     assert_eq!(g.count("glowcap"), 4);
+    assert_eq!(talk(&mut g), bricks_world::story::SIDES[3].said, "a sky for those below");
+    g.steps(1);
+    assert!(g.get::<Tale>().quests.iter().any(|q| q.goal == Goal::Sky));
     assert_eq!(talk(&mut g), "Das ist für dich.");
     assert_ne!(talk(&mut g), "Das ist für dich.");
     assert_eq!(g.count("glowcap"), 5);
@@ -872,6 +876,48 @@ fn nimm_likes_light_and_brings_presents() {
     g.command("set time 7");
     g.steps(3);
     assert_eq!(talk(&mut g), "Das ist für dich.");
+}
+
+#[test]
+fn a_sky_tree_brings_peace_and_nimm_moves_below() {
+    let mut g = building_site("world=-1&time=10");
+    let nimm = Resident { happy: true, ..Resident::new(Who::Nimm, 0, [500, 9, 500]) };
+    g.app.world_mut().resource_mut::<Residents>().0.push(nimm);
+    g.app.world_mut().resource_mut::<Tale>().story.sides = 0b1111;
+    let torches = [(1, 1), (2, 1), (3, 1), (3, 2)].map(|(x, up)| (x, up, Block::Torch));
+    furnished(&mut g, &torches);
+    let home = |g: &Game| g.get::<Residents>().0.iter().map(|r| (r.who, r.world)).collect::<Vec<_>>();
+    assert_eq!(home(&g), [(Who::Nimm, 0)], "nobody lives in the gloom");
+
+    // Planted on the ground behind the player.
+    g.command("give sky_tree 1");
+    let slot =
+        g.get::<Bag>().items.slots.iter().position(|s| s.is_some_and(|s| s.0 == Item::Block(Block::SkyTree)));
+    g.press(&format!("bar{}", slot.unwrap()));
+    let mut player = g.app.world_mut().resource_mut::<Player>();
+    (player.yaw, player.pitch) = (std::f32::consts::PI, -0.9);
+    g.steps(2);
+    g.tap(0.5, 0.5);
+    g.steps(2);
+    let trees = g.get::<Blocks>().0.peace.trees.clone();
+    assert_eq!((trees.len(), g.count("sky_tree")), (1, 0));
+    g.steps(120);
+    assert_eq!(home(&g), [(Who::Nimm, -1)]);
+    let blocks = &g.get::<Blocks>().0;
+    assert!(blocks.stale.is_empty());
+    let [x, _, z] = trees[0].0;
+    let ground = |dx: i32| blocks.block(x + dx, blocks.generator.height(x + dx, z), z);
+    assert!((10..24).all(|dx| ![Some(Block::GloomGrass), Some(Block::Mud)].contains(&ground(dx))));
+
+    // At night they keep away.
+    g.command("set time 22");
+    for _ in 0..400 {
+        g.steps(1);
+        let world = g.app.world_mut();
+        let all: Vec<_> = world.query::<&Beast>().iter(world).map(|b| b.0.body.pos).collect();
+        let peace = &world.resource::<Blocks>().0.peace;
+        assert!(all.iter().all(|p| peace.depth([p[0], p[2]]) < 0.5), "{all:?}");
+    }
 }
 
 #[test]

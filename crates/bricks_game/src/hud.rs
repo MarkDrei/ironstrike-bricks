@@ -71,7 +71,10 @@ fn update(
             SHOWCASE => "Ausstellung".to_string(),
             n => format!("Welt {n:+}"),
         };
-        let biome = blocks.0.generator.column(x.floor() as i32, z.floor() as i32).biome.name();
+        let biome = match blocks.0.peace.depth([x, z]) {
+            depth if depth > 0.0 => "Himmelshain",
+            _ => blocks.0.generator.column(x.floor() as i32, z.floor() as i32).biome.name(),
+        };
         let mode = match player.mode {
             Mode::Fly => "Fliegen",
             Mode::Boat => "Boot",

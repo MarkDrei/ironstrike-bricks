@@ -382,6 +382,7 @@ fn put_up(world: &mut World, bag: &mut Bag, list: &mut Vec<(Slot, Part)>) -> Res
             bag.items.add(PLANKS, -cost as u32);
         }
         world.parts_mut().build(list);
+        world.weed(list);
     }
     match n {
         0 => Err("Dafür fehlen dir Bretter".into()),

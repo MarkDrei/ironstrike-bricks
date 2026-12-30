@@ -305,6 +305,8 @@ mod tests {
                 housed: true,
                 party: 3,
                 fire_lacks: 0,
+                grove: false,
+                below: false,
                 told: 0b1011,
                 active: Some(Goal::House),
             }),

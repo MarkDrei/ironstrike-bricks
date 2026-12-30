@@ -172,7 +172,11 @@ fn update(
         (-sun, 400.0 * smoothstep(0.03, 0.2, -e), Vec3::new(0.62, 0.72, 1.0))
     };
     dl.shadow_maps_enabled = gfx.sky_shadows();
-    dl.illuminance = if blocks.0.generator.world < 0 { lux * 0.5 } else { lux };
+    // How gloomy it is: the worlds below are, but not around sky trees. It changes slowly on the way.
+    let below = blocks.0.generator.world < 0;
+    let calm = blocks.0.peace.depth([camera.0.translation.x, camera.0.translation.z]);
+    let gloom = if below { 1.0 - smoothstep(-16.0, 8.0, calm) } else { 0.0 };
+    dl.illuminance = lux * (1.0 - 0.5 * gloom);
     dl.color = rgb(color);
     *tf = Transform::IDENTITY.looking_to(-dir, Vec3::Y);
 
@@ -190,11 +194,9 @@ fn update(
     sight.1 += (built - sight.1) * (1.0 - (-clock.dt * 1.5).exp());
     let clear = sight.1;
     let ahead = cam.forward().with_y(0.0).normalize_or_zero();
-    // The worlds below home are gloomy.
-    let gloomy = number < 0;
     let sky = |dir: Vec3| {
         let c = sky_color(dir, sun);
-        if gloomy { c * Vec3::new(0.5, 0.4, 0.52) + Vec3::new(0.02, 0.0, 0.03) } else { c }
+        c.lerp(c * Vec3::new(0.5, 0.4, 0.52) + Vec3::new(0.02, 0.0, 0.03), gloom)
     };
     let mist = sky(ahead);
     let (dome_mesh, mut dome_tf) = dome.into_inner();
@@ -203,7 +205,7 @@ fn update(
     let open = (clear * 1.6).min(1.0);
     let look = [
         (day.hours * 100.0).floor(),
-        number as f32,
+        (gloom * 60.0).floor(),
         open,
         if open < 1.0 { ahead.x + 2.0 * ahead.z } else { 0.0 },
     ];
@@ -228,7 +230,7 @@ fn update(
         fog.falloff = FogFalloff::Linear { start: 0.0, end: 22.0 };
     }
 
-    ambient.brightness = 50.0 + if gloomy { 330.0 } else { 600.0 } * daylight;
+    ambient.brightness = 50.0 + (600.0 - 270.0 * gloom) * daylight;
     ambient.color = rgb(Vec3::new(0.45, 0.55, 1.0)
         .lerp(Vec3::new(0.8, 0.85, 1.0), daylight)
         .lerp(Vec3::new(1.0, 0.6, 0.4), low * 0.4));

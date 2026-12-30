@@ -458,7 +458,8 @@ fn strike(commands: &mut Commands, hands: &mut Hands, foe: Entity, at: Vec3, now
         land.0.beaten([c.body.pos[0], c.body.pos[2]], now);
         commands.entity(e).remove::<Beast>().insert((Fading(0.0), NotShadowCaster));
         let mut message = format!("{} besiegt", c.name());
-        if let Some((item, n)) = c.drop() {
+        let luck = hash2(0x10C, (now * 60.0) as i32, (c.body.pos[0] * 977.0) as i32);
+        for (item, n) in c.drops(luck) {
             bag.items.add(item, n);
             message += &format!(", {n}x {}", item.name());
         }
@@ -568,6 +569,14 @@ fn use_item(
             if !cells.iter().all(fits) {
                 return;
             }
+            let [x, y, z] = free;
+            if block == Block::SkyTree
+                && (world.has_roof([x as f32 + 0.5, y as f32 - 1.0, z as f32 + 0.5])
+                    || !world.block(x, y - 1, z).is_some_and(|b| b.is_cube()))
+            {
+                hands.console.say("Ein Himmelsbaum braucht festen Boden und freien Himmel über sich".into());
+                return;
+            }
             for (cell @ [x, y, z], b) in cells {
                 world.set(x, y, z, b);
                 terrain.changed(cell);
@@ -576,6 +585,16 @@ fn use_item(
             state.placed += 1;
             hands.sounds.play(Sound::Place);
             hands.tale.deeds.push(Deed::Built(block));
+            if block == Block::SkyTree {
+                hands.sounds.play(Sound::LevelUp);
+                let below = world.generator.world < 0;
+                let words = if below {
+                    "Der Himmel reißt auf. Hier ist es jetzt friedlich"
+                } else {
+                    "Ein schöner Baum. Gebraucht wird er unten"
+                };
+                hands.console.say(words.into());
+            }
         }
         _ => {}
     }

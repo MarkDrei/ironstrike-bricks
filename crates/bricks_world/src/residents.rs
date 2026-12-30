@@ -26,6 +26,8 @@ pub struct Place {
     workbench: bool,
     /// A light outside, next to a door.
     entrance_lit: bool,
+    /// Not in the gloom of the worlds below.
+    pub peaceful: bool,
 }
 
 /// The space that somebody takes who walks from one point to another.
@@ -95,6 +97,7 @@ impl World {
         // Every way in, one metre above its floor.
         let mut doors: Vec<Cell> = home.doorways.iter().map(|&[x, y, z]| [x, y + 1, z]).collect();
         let mut place = Place {
+            peaceful: self.generator.world >= 0 || self.peace.depth([middle[0], middle[2]]) > 0.0,
             workbench: home.cells.iter().any(|&c| is(c, Block::Workbench)),
             floor,
             ..Default::default()
@@ -357,9 +360,17 @@ pub struct Resident {
 /// lived somewhere before.
 pub fn newcomer(world: i32, bed: Cell, place: &Place, residents: &[Resident], met: u32) -> Option<Who> {
     let taken = residents.iter().any(|r| !r.away && (r.world, r.bed) == (world, bed));
-    let fits = !taken && place.home.is_livable();
+    let fits = !taken && place.home.is_livable() && place.peaceful;
     let mut all = PEOPLE.iter().map(|p| p.who);
     all.find(|&w| fits && w.is_homeless(residents) && w.is_known(residents, met) && w.likes(place))
+}
+
+/// Nimm goes back down from a home above, into a bright one with a window under the new sky.
+pub fn returns(world: i32, bed: Cell, place: &Place, residents: &[Resident]) -> bool {
+    let taken = residents.iter().any(|r| !r.away && (r.world, r.bed) == (world, bed));
+    let fits = place.home.is_livable() && place.peaceful && place.windows && Who::Nimm.likes(place);
+    let above = residents.iter().any(|r| r.who == Who::Nimm && !r.away && r.world >= 0);
+    world < 0 && !taken && fits && above
 }
 
 /// Evenings from one party to the next.
@@ -594,5 +605,23 @@ mod tests {
         bag.add(Item::Berries, 1);
         assert!(trade(&mut bag, deal));
         assert_eq!((bag.count(Item::Berries), bag.count(PLANKS)), (0, 8));
+    }
+
+    #[test]
+    fn below_they_live_only_under_a_sky_tree() {
+        let mut w = hut();
+        for dy in 0..2 {
+            assert!(w.set(3, G + dy, 3, Block::Torch) && w.set(0, G + dy + 1, 3, Block::Torch));
+        }
+        let mut place = w.place(BED).unwrap();
+        assert!(place.peaceful && place.home.lights >= 4, "{}", place.home.lights);
+        place.windows = true;
+        let above = living(Who::Nimm, [50, G, 50]);
+        assert!(returns(-1, BED, &place, &[above]) && !returns(2, BED, &place, &[above]));
+        assert!(!returns(-1, BED, &place, &[]), "nobody to move");
+        assert!(!returns(-1, BED, &place, &[Resident { world: -1, ..above }]), "lives below already");
+        assert_eq!(newcomer(-1, BED, &place, &[], 7), Some(Who::Nimm));
+        place.peaceful = false;
+        assert!(newcomer(-1, BED, &place, &[], 7).is_none() && !returns(-1, BED, &place, &[above]));
     }
 }

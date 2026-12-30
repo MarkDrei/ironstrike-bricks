@@ -227,8 +227,8 @@ fn appear(
         if critters.iter().any(|(_, c)| c.1 == Some(home)) {
             continue;
         }
-        let column = world.generator.column(x, z);
-        for (i, species) in group(number, column.biome, column.shore, [r(3), r(4), r(5)]).iter().enumerate() {
+        let (column, (land, biome)) = (world.generator.column(x, z), world.land(x, z));
+        for (i, species) in group(land, biome, column.shore, [r(3), r(4), r(5)]).iter().enumerate() {
             let r = |salt: u64| r(10 * (i as u64 + 1) + salt);
             // The herd stands around the place.
             let (turn, far) = (r(1) * TAU, (i as f32).sqrt() * (1.2 + r(2)));

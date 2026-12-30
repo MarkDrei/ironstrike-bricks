@@ -201,6 +201,8 @@ Die meisten Hauptkapitel findet man als vollständige Flaschenpost; Bruchstücke
 - Zieht nur in ein helles Haus (vier Fackeln) und wird mutiger, je heller es ist. Wunsch: ein Fenster, weil sie den
   Himmel noch nie gesehen hat.
 - Gibt: kleine Geschenke von unten, Wissen über Parallelwelten und Gegner.
+- Auftrag „Ein Himmel für unten“ (nach dem blauen Licht, Nutzer 2026-12-30), Text in `story::SIDES`: „Unten gab es auch einmal
+  einen Himmel. ... Sie haben ihn gegessen, Stück für Stück.“ Nimm zieht in ein helles Haus mit Fenster unter dem Himmelsbaum.
 - Bogen: flüstert am Anfang, spricht am Ende frei. Das Unbehagen könnte das widerspiegeln.
 
 ## Nach dem Tod

@@ -49,12 +49,16 @@ pub enum Block {
     Campfire,
     /// Clear, glittering sand from the banks of the first world above.
     Quartz,
+    /// The foot of a tree that brings the sky back, see `peace.rs`. The rest of it is only drawn.
+    SkyTree,
+    /// Grows around sky trees.
+    Skyflower,
 }
 
 impl Block {
     /// The block with this number, the reverse of `block as u8`.
     pub fn from_number(n: u8) -> Option<Block> {
-        const ALL: [Block; 34] = [
+        const ALL: [Block; 36] = [
             Block::Air,
             Block::Grass,
             Block::Dirt,
@@ -89,13 +93,19 @@ impl Block {
             Block::Bench,
             Block::Campfire,
             Block::Quartz,
+            Block::SkyTree,
+            Block::Skyflower,
         ];
         ALL.get(n as usize).copied()
     }
 
     /// Whether the block is a cube that hides the faces of its neighbours.
     pub fn is_cube(self) -> bool {
-        self.is_solid() && !matches!(self, Block::Workbench | Block::BedHead | Block::BedFoot | Block::Bench)
+        self.is_solid()
+            && !matches!(
+                self,
+                Block::Workbench | Block::BedHead | Block::BedFoot | Block::Bench | Block::SkyTree
+            )
     }
 
     /// Whether something can be built here.
@@ -125,7 +135,7 @@ impl Block {
     pub fn is_solid(self) -> bool {
         !self.is_free()
             && !matches!(self, Block::BerryBush | Block::PickedBush | Block::Torch)
-            && !matches!(self, Block::Glowcap | Block::Emberflower | Block::Campfire)
+            && !matches!(self, Block::Glowcap | Block::Emberflower | Block::Campfire | Block::Skyflower)
     }
 
     /// Base colour in sRGB, 0..=255.
@@ -161,6 +171,8 @@ impl Block {
             Block::Glowcap => [110, 220, 210],
             Block::Emberflower => [255, 130, 50],
             Block::Quartz => [186, 200, 226],
+            Block::SkyTree => [70, 110, 210],
+            Block::Skyflower => [240, 220, 235],
         }
     }
 
@@ -168,7 +180,7 @@ impl Block {
     pub fn hand_seconds(self) -> Option<f32> {
         Some(match self {
             Block::Air | Block::Bedrock | Block::Water => return None,
-            Block::Torch => 0.1,
+            Block::Torch | Block::Skyflower => 0.1,
             Block::Leaves | Block::Needles | Block::GloomLeaves | Block::Glowcap => 0.3,
             Block::Emberflower => 0.3,
             Block::Campfire => 1.0,
@@ -179,7 +191,7 @@ impl Block {
             Block::Gravel => 1.3,
             Block::Workbench | Block::BedHead | Block::BedFoot | Block::Bench => 1.5,
             Block::Planks => 2.0,
-            Block::Wood | Block::Ice => 3.0,
+            Block::Wood | Block::Ice | Block::SkyTree => 3.0,
             Block::Sandstone => 4.0,
             Block::Stone => 6.0,
             Block::Granite => 8.0,
@@ -209,7 +221,8 @@ impl Block {
             | Block::Cactus
             | Block::BedHead
             | Block::BedFoot
-            | Block::Bench => Some(Tool::Axe),
+            | Block::Bench
+            | Block::SkyTree => Some(Tool::Axe),
             _ => None,
         }
     }
@@ -231,7 +244,7 @@ mod tests {
     #[test]
     fn numbers_round_trip() {
         let all: Vec<Block> = (0..=255).map_while(Block::from_number).collect();
-        assert_eq!(all.last(), Some(&Block::Quartz), "add new blocks to from_number");
+        assert_eq!(all.last(), Some(&Block::Skyflower), "add new blocks to from_number");
         assert!(all.iter().enumerate().all(|(i, &b)| b as usize == i));
     }
 

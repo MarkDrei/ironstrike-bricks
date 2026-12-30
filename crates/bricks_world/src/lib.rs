@@ -18,6 +18,7 @@ pub mod mesh;
 pub mod needs;
 pub mod noise;
 pub mod parts;
+pub mod peace;
 pub mod physics;
 pub mod plans;
 pub mod residents;

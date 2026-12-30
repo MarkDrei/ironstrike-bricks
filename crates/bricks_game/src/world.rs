@@ -46,7 +46,7 @@ pub struct Blocks(pub World);
 impl Blocks {
     /// Whether a block cell stops the player. Columns not loaded yet are invisible walls.
     pub fn solid(&self, x: i32, y: i32, z: i32) -> bool {
-        self.0.block(x, y, z).is_none_or(|b| b.is_solid())
+        self.0.block(x, y, z).is_none_or(|b| b.is_solid()) || self.0.peace.is_trunk([x, y, z])
     }
 
     /// Metres of water above a point, 0 when it is dry. The surface is always at y = 0.
@@ -91,6 +91,8 @@ pub struct Terrain {
     models: HashMap<Block, [Shape; 3]>,
     /// With and without berries.
     bushes: [[Shape; 3]; 2],
+    /// In several colours.
+    flowers: [[Shape; 3]; 4],
     /// How finely the models of a chunk are drawn, for chunks that have some.
     pub levels: HashMap<ChunkPos, usize>,
     wood: Wood,
@@ -192,6 +194,7 @@ fn setup(
             (Block::Emberflower, [0, 1, 2].map(shapes::emberflower_stem)),
         ]),
         bushes: [true, false].map(|berries| [0, 1, 2].map(|level| shapes::bush(berries, level))),
+        flowers: [0, 1, 2, 3].map(|kind| [0, 1, 2].map(|level| shapes::skyflower(kind, level))),
         levels: HashMap::new(),
         wood: wood.clone(),
         shadow: glow.add(StandardMaterial::default()),
@@ -253,6 +256,13 @@ fn build_chunks(
         }
     }
 
+    // Land that a sky tree changed, from the tree outwards.
+    if let Some(c) = world.stale.pop_front().filter(|c| world.is_loaded(*c)) {
+        world.load(c);
+        if terrain.meshed.contains(&c) {
+            terrain.dirty.extend(world.column_chunks(c));
+        }
+    }
     for pos in std::mem::take(&mut terrain.dirty) {
         world.ensure(pos);
         remesh(pos, world, terrain, eye, &mut commands, &mut meshes, &fire);
@@ -300,7 +310,7 @@ fn build_chunks(
 fn model_place(world: &World, [x, y, z]: [i32; 3], block: Block) -> Transform {
     let middle = Vec3::new(0.5, 0.0, 0.5);
     match block {
-        Block::BerryBush | Block::PickedBush | Block::Glowcap | Block::Emberflower => {
+        Block::BerryBush | Block::PickedBush | Block::Glowcap | Block::Emberflower | Block::Skyflower => {
             let r = hash2(77, x, z);
             Transform::from_translation(middle)
                 .with_rotation(Quat::from_rotation_y(r * 6.3))
@@ -420,6 +430,11 @@ fn set_models(
         let model = match block {
             Block::BerryBush | Block::PickedBush => {
                 Some(&terrain.bushes[(block == Block::PickedBush) as usize][level])
+            }
+            // The same colour grows in patches.
+            Block::Skyflower => {
+                let kind = hash2(3, cell[0].div_euclid(5), cell[2].div_euclid(5)) * 4.0;
+                Some(&terrain.flowers[kind as usize % 4][level])
             }
             _ => terrain.models.get(&block).map(|levels| &levels[level]),
         };

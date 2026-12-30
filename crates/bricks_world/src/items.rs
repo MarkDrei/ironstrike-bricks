@@ -29,14 +29,18 @@ pub enum Item {
     Tallow,
     /// In the hand: build with board parts.
     Hammer,
+    /// Only creatures of the worlds below carry these; a sky tree is made from them.
+    SkyShard,
+    ToughRoot,
+    BogPearl,
 }
 
-use Item::{Berries, Boat, Hammer, Stick, Tallow};
+use Item::{Berries, Boat, BogPearl, Hammer, SkyShard, Stick, Tallow, ToughRoot};
 use Material as M;
 use Tool as T;
 
 /// Every item with the word used in saves and the console, and its display name.
-pub const ITEMS: [(Item, &str, &str); 46] = [
+pub const ITEMS: [(Item, &str, &str); 51] = [
     (Item::Block(Block::Wood), "wood", "Holz"),
     (Item::Block(Block::Planks), "planks", "Bretter"),
     (Stick, "stick", "Stock"),
@@ -56,6 +60,11 @@ pub const ITEMS: [(Item, &str, &str); 46] = [
     (Boat, "boat", "Ruderboot"),
     (Hammer, "hammer", "Bauhammer"),
     (Tallow, "tallow", "Talgklumpen"),
+    (SkyShard, "sky_shard", "Himmelssplitter"),
+    (ToughRoot, "tough_root", "Zähe Wurzel"),
+    (BogPearl, "bog_pearl", "Moorperle"),
+    (Item::Block(Block::SkyTree), "sky_tree", "Himmelsbaum"),
+    (Item::Block(Block::Skyflower), "skyflower", "Himmelsblume"),
     (Item::Block(Block::GloomGrass), "gloom_grass", "Dämmergras"),
     (Item::Block(Block::GloomLeaves), "gloom_leaves", "Dämmerlaub"),
     (Item::Block(Block::Mud), "mud", "Schlamm"),
@@ -157,7 +166,7 @@ const fn bench(result: Item, needs: &'static [(Item, u32)]) -> Recipe {
     Recipe { result, count: 1, needs, workbench: true }
 }
 
-pub const RECIPES: [Recipe; 19] = [
+pub const RECIPES: [Recipe; 20] = [
     hand(PLANKS, 4, &[(WOOD, 1)]),
     hand(Stick, 4, &[(PLANKS, 2)]),
     hand(Hammer, 1, &[(PLANKS, 1), (Stick, 2)]),
@@ -178,6 +187,11 @@ pub const RECIPES: [Recipe; 19] = [
     bench(Item::Tool(T::Sword, M::Stone), &[(STONE, 2), (Stick, 1)]),
     hand(Item::Block(Block::Torch), 6, &[(Tallow, 1), (Stick, 2)]),
     bench(Boat, &[(PLANKS, 16), (Stick, 4)]),
+    // Loot from below and warmth from above (user wish 2026-12-30).
+    bench(
+        Item::Block(Block::SkyTree),
+        &[(SkyShard, 3), (ToughRoot, 2), (BogPearl, 1), (Item::Block(Block::Emberflower), 1)],
+    ),
 ];
 
 /// Slots of the bar at the bottom of the screen; they are the first ones of the inventory.

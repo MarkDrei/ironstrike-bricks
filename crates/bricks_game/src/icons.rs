@@ -86,6 +86,8 @@ fn color_at(item: Item, p: Vec2) -> Option<Vec3> {
         Item::Block(Block::Bench) => bench(p),
         Item::Block(Block::Glowcap) => mushroom(p),
         Item::Block(Block::Emberflower) => emberflower(p),
+        Item::Block(Block::SkyTree) => sky_tree(p),
+        Item::Block(Block::Skyflower) => skyflower(p),
         Item::Block(b) => cube(b, p),
         Item::Berries => [(0.36, 0.62), (0.64, 0.6), (0.5, 0.36)]
             .into_iter()
@@ -99,6 +101,27 @@ fn color_at(item: Item, p: Vec2) -> Option<Vec3> {
         Item::Tool(tool, stuff) => tool_at(tool, stuff, p),
         Item::Boat => boat(p),
         Item::Hammer => hammer(p),
+        Item::SkyShard => {
+            // A long crystal with a bright and a dark side.
+            let (d, _) = bar(p, Vec2::new(0.36, 0.84), Vec2::new(0.64, 0.16));
+            let along = ((0.84 - p.y) / 0.68).clamp(0.0, 1.0);
+            let bright = p.x > 0.36 + 0.28 * along;
+            let blue = if bright { Vec3::new(0.75, 0.93, 1.0) } else { Vec3::new(0.3, 0.55, 0.95) };
+            (d < 0.17 * (1.0 - (along * 2.0 - 1.1).abs().min(1.0))).then_some(blue)
+        }
+        Item::ToughRoot => {
+            let ways = [
+                ((0.5, 0.12), (0.46, 0.5), 0.09),
+                ((0.46, 0.48), (0.2, 0.88), 0.055),
+                ((0.46, 0.48), (0.52, 0.92), 0.05),
+                ((0.46, 0.48), (0.8, 0.8), 0.055),
+            ];
+            ways.into_iter().find_map(|(a, b, thick)| {
+                let (d, side) = bar(p, a.into(), b.into());
+                (d < thick).then(|| DARK * (1.25 + side * 6.0))
+            })
+        }
+        Item::BogPearl => ball(p, Vec2::splat(0.5), 0.3, Vec3::new(0.55, 0.78, 0.66)),
     }
 }
 
@@ -428,6 +451,36 @@ fn emberflower(p: Vec2) -> Option<Vec3> {
     let leaf = |side: f32| (p - Vec2::new(0.5 + side * 0.13, 0.76)).length() < 0.1 && p.y > 0.74;
     let green = q.x.abs() < 0.03 && (0.5..0.95).contains(&p.y) || leaf(1.0) || leaf(-1.0);
     green.then_some(LEAF)
+}
+
+fn sky_tree(p: Vec2) -> Option<Vec3> {
+    let stars = [(0.3, 0.72), (0.5, 0.64), (0.71, 0.74), (0.2, 0.58), (0.8, 0.57)];
+    if stars.iter().any(|&s| p.distance(s.into()) < 0.035) {
+        return Some(Vec3::new(1.0, 0.95, 0.75));
+    }
+    [(0.5, 0.26, 0.2), (0.28, 0.4, 0.18), (0.72, 0.4, 0.18), (0.5, 0.44, 0.18)]
+        .into_iter()
+        .find_map(|(x, y, r)| ball(p, Vec2::new(x, y), r, Vec3::new(0.24, 0.45, 0.88)))
+        .or_else(|| {
+            let threads = stars.iter().any(|s| (p.x - s.0).abs() < 0.012 && (0.4..s.1).contains(&p.y));
+            let trunk = (p.x - 0.5).abs() < 0.05 + 0.6 * (p.y - 0.75).max(0.0) && (0.5..0.92).contains(&p.y);
+            match () {
+                _ if threads => Some(Vec3::new(0.45, 0.75, 1.0)),
+                _ if trunk => Some(Vec3::new(0.3, 0.28, 0.5)),
+                _ => None,
+            }
+        })
+}
+
+fn skyflower(p: Vec2) -> Option<Vec3> {
+    let q = p - Vec2::new(0.5, 0.38);
+    if q.length() < 0.08 {
+        return Some(Vec3::new(1.0, 0.75, 0.2));
+    }
+    if q.length() < 0.17 + 0.1 * (q.y.atan2(q.x) * 6.0).cos() {
+        return Some(Vec3::new(0.97, 0.65, 0.8));
+    }
+    ((p.x - 0.5).abs() < 0.025 && (0.5..0.92).contains(&p.y)).then_some(LEAF)
 }
 
 fn torch(p: Vec2) -> Option<Vec3> {

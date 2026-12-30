@@ -8,7 +8,7 @@ use bevy::prelude::*;
 use bevy::window::{CursorGrabMode, CursorOptions, PrimaryWindow};
 use bricks_world::noise::hash2;
 use bricks_world::parts::Aabb;
-use bricks_world::residents::{Place, Resident, Who, feet, newcomer, trade};
+use bricks_world::residents::{Place, Resident, Who, feet, newcomer, returns, trade};
 use bricks_world::showcase::SHOWCASE;
 use bricks_world::story::{Deed, GLASS_ASKED, QUARTZ};
 use bricks_world::{Block, Item};
@@ -233,6 +233,7 @@ fn settle(
     mut present: Query<(Entity, &mut Neighbour)>,
     mut wait: Local<f32>,
     mut was_light: Local<Option<bool>>,
+    mut warned: Local<Option<(i32, [i32; 3])>>,
     // World, and which state of it every bed has seen: changes, who is known, daylight, party.
     mut seen: Local<(i32, HashMap<[i32; 3], (u64, u32, bool, bool)>)>,
 ) {
@@ -265,6 +266,10 @@ fn settle(
     if tale.story.moved != moved {
         tale.story.moved = moved;
     }
+    let below = residents.0.iter().any(|r| r.who == Who::Nimm && !r.away && r.world < 0);
+    if (tale.story.grove, tale.story.below) != (world.grove, below) {
+        (tale.story.grove, tale.story.below) = (world.grove, below);
+    }
     // Moved out, too far away, in another world, or at the party.
     let lives = |r: &&Resident| {
         r.world == number && !r.away && beds.contains(&r.bed) && !evening.sitting.contains(&r.who)
@@ -280,6 +285,18 @@ fn settle(
     let place = world.place(bed);
     if !tale.story.housed && place.as_ref().is_some_and(|p| p.home.is_livable()) {
         tale.story.housed = true;
+    }
+    let goes = |p: &Place| light && tale.story.knows_sky() && returns(number, bed, p, &residents.0);
+    if place.as_ref().is_some_and(goes)
+        && let Some(nimm) = residents.0.iter_mut().find(|r| r.who == Who::Nimm)
+    {
+        console.say("Nimm zieht um: „Ein Himmel. Hier unten. ... Nimm bleibt.“".into());
+        (nimm.world, nimm.bed) = (number, bed);
+    }
+    // Nobody lives in the gloom.
+    let gloomy = place.as_ref().is_some_and(|p| p.home.is_livable() && !p.peaceful);
+    if gloomy && warned.replace((number, bed)) != Some((number, bed)) {
+        console.say("Ein gutes Haus. Aber solange es hier so düster ist, zieht niemand ein".into());
     }
     // Nobody moves at night.
     let arrived =
@@ -459,6 +476,10 @@ fn talk(
             } else if n.place.as_ref().is_none_or(|p| !p.home.is_livable()) {
                 let lacks = n.place.iter().flat_map(|p| &p.home.lacks).map(|l| l.name()).collect::<Vec<_>>();
                 format!("So kann ich hier nicht wohnen. Es fehlt: {}.", lacks.join(", "))
+            } else if r.who == Who::Nimm && r.happy && tale.story.wants_sky() {
+                let side = { tale.story }.side_deed(Deed::Sky).pop();
+                tale.deeds.push(Deed::Sky);
+                side.map_or(String::new(), |s| s.said.into())
             } else if r.who == Who::Bolko && tale.story.wants_glass() {
                 if bag.items.count(QUARTZ.0) < QUARTZ.1 {
                     GLASS_ASKED.into()
