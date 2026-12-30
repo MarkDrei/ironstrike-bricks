@@ -104,7 +104,7 @@ pub const SIDES: &[Side] = &[
         goal: |d| d == Deed::Quartz,
         reward: None,
         teaches: &[],
-        said: "Fertig! Klar wie Quellwasser. Man sieht gar nicht, dass es da ist. Darum bin ich eben auch \
+        said: "Das klare Glas für deine Bootslaterne ist fertig! Man sieht gar nicht, dass es da ist. Darum bin ich eben auch \
            dagegengelaufen. Setz es in deine Laterne, dann leuchtet sie zwei Welten weiter.",
     },
     Side {
@@ -135,7 +135,7 @@ pub const SIDES: &[Side] = &[
         goal: |d| d == Deed::Seals,
         reward: None,
         teaches: &[],
-        said: "Nimm hat ihre Spur gefunden. Sie sind durch ein Tor gegangen, irgendwo hier. Dann hat es jemand hinter ihnen \
+        said: "Nimm hat die Spur von Lumm, Fenn und Ilk gefunden. Sie sind durch ein Tor gegangen, irgendwo hier. Dann hat es jemand hinter ihnen \
                versiegelt. ... Drei Siegel. Eins liegt im Schnee, eins im Sand, eins im Moor. Hol sie. Wo das Tor steht, \
                weiß Nimm nicht. Aber die drei sind neugierig. Sie haben bestimmt etwas dagelassen.",
     },
