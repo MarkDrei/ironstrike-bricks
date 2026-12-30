@@ -797,6 +797,39 @@ pub fn crystals(kind: usize) -> Shape {
     s
 }
 
+/// One of Ilk's: six sides, pointed at both ends, 1.7 m tall around its middle. The material gives the colour.
+pub fn song_crystal() -> Mesh {
+    let mut s = Shape::new();
+    s.grain = false;
+    let rows = [(0.0, -0.85), (0.34, -0.3), (0.4, 0.25), (0.0, 0.85)];
+    for k in 0..6 {
+        let at = |(r, y): (f32, f32), k: usize| {
+            let a = k as f32 * TAU / 6.0;
+            Vec3::new(r * a.cos(), y, r * a.sin())
+        };
+        for (n, pair) in rows.windows(2).enumerate() {
+            let shade = 0.55 + 0.45 * ((k * 5 + n * 2) % 6) as f32 / 5.0;
+            s.color = Color::srgb(shade, shade, shade);
+            let a = (k as f32 + 0.5) * TAU / 6.0;
+            let slope = (pair[0].0 - pair[1].0) / (pair[1].1 - pair[0].1);
+            let normal = Vec3::new(a.cos(), slope, a.sin()).normalize();
+            s.grid(2, 2, |r, c| (at(pair[r], k + c), normal));
+        }
+    }
+    s.outward().build()
+}
+
+/// A note in the air, 0.4 m tall.
+pub fn note() -> Mesh {
+    let mut s = Shape::new();
+    s.grain = false;
+    s.color = Color::WHITE;
+    s.blob(Vec3::new(-0.05, -0.15, 0.0), 0.075, [7, 12], 0.0);
+    s.tube(&[(Vec3::new(0.012, -0.13, 0.0), 0.014), (Vec3::new(0.012, 0.2, 0.0), 0.014)]);
+    s.tube(&curve(7, |t| (Vec3::new(0.012 + 0.13 * t, 0.2 - 0.15 * t * t, 0.0), 0.024 * (1.0 - 0.7 * t))));
+    s.outward().build()
+}
+
 pub fn emberflower_stem(level: usize) -> Shape {
     let mut s = Shape::at_level(level);
     s.grain = false;

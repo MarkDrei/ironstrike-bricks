@@ -20,6 +20,7 @@ mod hand;
 mod hotbar;
 mod hud;
 mod icons;
+mod ilk;
 mod inventory;
 mod leaves;
 mod lumm;
@@ -97,6 +98,7 @@ fn game(settings: Settings, engine: impl PluginGroup) -> App {
                 guests::GuestsPlugin,
                 arrivals::ArrivalsPlugin,
                 lumm::LummPlugin,
+                ilk::IlkPlugin,
             ),
             surface::SurfacePlugin,
         ))

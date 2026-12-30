@@ -222,7 +222,9 @@ pub fn tell(
                     | Goal::Lamp
                     | Goal::Cave
                     | Goal::Hammer
-                    | Goal::Vaults => {}
+                    | Goal::Vaults
+                    | Goal::Sign
+                    | Goal::Song => {}
                 }
             }
         }
@@ -248,7 +250,9 @@ pub fn tell(
             if reach[0] < low {
                 news.push(match reach[0] {
                     -1 => "Blaues Licht in deiner Bootslaterne: Welt -1 ist offen.".into(),
-                    _ => "In deiner Bootslaterne brennt eine dunkle Flamme: Welt -2 ist offen.".into(),
+                    -2 => "In deiner Bootslaterne brennt eine dunkle Flamme: Welt -2 ist offen.".into(),
+                    -3 => "Lumms Stirnlampe steckt in deiner Bootslaterne: Welt -3 ist offen.".into(),
+                    _ => "Fenns Zeichen leuchtet auf deiner Bootslaterne: Welt -4 ist offen.".into(),
                 });
             }
         }

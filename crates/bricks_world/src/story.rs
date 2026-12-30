@@ -40,6 +40,9 @@ pub enum Deed {
     Star,
     Hammer,
     Vault(usize),
+    /// Brought Fenn the ore for the sign on the lantern; played Ilk's song to its end.
+    Sign,
+    Song,
 }
 
 /// How a letter gets to the player.
@@ -224,6 +227,34 @@ pub const SIDES: &[Side] = &[
         teaches: &[],
         said: "",
     },
+    Side {
+        title: "Fenns Zeichen",
+        text: "",
+        from: 0,
+        goal: |d| d == Deed::Sign,
+        reward: None,
+        teaches: &[],
+        said: "Das glitzert! Halt die Laterne still. So: vier Hände, und darüber ein Ton. Töne kann man malen, man muss nur leise dabei \
+               sein. Mit diesem Zeichen findet deine Bootslaterne in Welt -4. Dort summt Ilk. Geh dahin, wo es lauter wird.",
+    },
+    Side {
+        title: "Ilks Lied",
+        text: "",
+        from: 0,
+        goal: |d| d == Deed::Song,
+        reward: None,
+        teaches: &[],
+        said: "",
+    },
+    Side {
+        title: "Das singende Eis",
+        text: "",
+        from: 0,
+        goal: |d| d == Deed::Freed(Who::Ilk),
+        reward: None,
+        teaches: &[],
+        said: "",
+    },
 ];
 /// The numbers of the two that belong to the lantern of the boat.
 const GLASS: usize = 1;
@@ -238,6 +269,9 @@ const STAR: usize = 9;
 const HAMMER: usize = 10;
 /// And two more for the others.
 const VAULT: usize = 11;
+const SIGN: usize = 14;
+const SONG: usize = 15;
+const ILK: usize = 16;
 /// On the walls of the closed chambers, in the order of `Site::ALL`.
 pub const INSCRIPTIONS: [&str; 3] = [
     "In der Kammer der Festung steht: „Hier liegt unser Silber. Die Himmelsfresser holen alles, was glänzt. Darum haben wir es \
@@ -251,6 +285,21 @@ pub const HEARTS: (Item, u32) = (Item::StoneHeart, 3);
 pub const HEARTS_ASKED: &str = "Fenn ist noch tiefer, und so weit reicht deine dunkle Flamme nicht. Aber meine Stirnlampe schafft das, \
                                 wenn sie stärker wird. Bring mir 3 Steinherzen! Steinlinge haben welche, in Welt -2. Freiwillig \
                                 geben sie die nicht her.";
+/// What Fenn needs for the sign on the lantern, and how Fenn asks for it.
+pub const ORE: (Item, u32) = (Item::Block(Block::StarOre), 1);
+pub const ORE_ASKED: &str = "Ilk ist noch tiefer, in Welt -4. So weit reicht Lumms Stirnlampe nicht. Ich kenne ein Zeichen, das hilft, aber es \
+                             hält nur mit Farbe aus Sternerz. Bring mir 1 Sternerz! In der Kammer im Tempel von Welt -1 liegt welches. \
+                             Hast du es schon verbraucht: Im gefallenen Stern in Welt -3 steckt noch ein Stück.";
+/// Ilk in the hall: when the player comes close, asks to play, once the song is done, and for a wrong note or a round.
+pub const SINGING: [&str; 5] = [
+    "Hm, hm, hmm. Oh! Da draußen ist jemand! Kannst du singen?",
+    "Ich bin Ilk. Das Eis hier singt mit mir, und solange das Lied nicht fertig ist, lässt es mich nicht hinaus. Schau, welche \
+     Kristalle leuchten, und tipp sie in derselben Reihenfolge an!",
+    "Das ganze Lied! Hast du gehört, wie die Wand mitgesungen hat? Dann gehen wir. Ich summe, damit du weißt, dass ich noch \
+     hinter dir bin.",
+    "Fast! Hör noch einmal zu.",
+    "Ja! Und jetzt kommt ein Ton dazu.",
+];
 /// Fenn in the cave: when the player comes close, asks for colour, and once the pictures are bright.
 pub const HIDING: [&str; 3] = [
     "Pst! Bist du echt oder habe ich dich gemalt?",
@@ -492,6 +541,9 @@ pub enum Goal {
     /// The star hammer, and what it opens.
     Hammer,
     Vaults,
+    /// Ore for Fenn, and where it leads: Ilk's hall.
+    Sign,
+    Song,
 }
 
 impl Goal {
@@ -518,6 +570,8 @@ impl Goal {
             Self::Cave => "cave".into(),
             Self::Hammer => "hammer".into(),
             Self::Vaults => "vaults".into(),
+            Self::Sign => "sign".into(),
+            Self::Song => "song".into(),
         }
     }
 
@@ -540,6 +594,8 @@ impl Goal {
             "cave" => Some(Self::Cave),
             "hammer" => Some(Self::Hammer),
             "vaults" => Some(Self::Vaults),
+            "sign" => Some(Self::Sign),
+            "song" => Some(Self::Song),
             _ => {
                 let guest = PEOPLE.iter().find(|p| p.id == id).map(|p| Self::Guest(p.who));
                 let task = LETTERS.iter().position(|l| l.id == id).map(Self::Task);
@@ -593,7 +649,9 @@ impl Quest {
             | Goal::Lamp
             | Goal::Cave
             | Goal::Hammer
-            | Goal::Vaults => 2,
+            | Goal::Vaults
+            | Goal::Sign
+            | Goal::Song => 2,
             Goal::Guest(who) if Who::SIBLINGS.contains(&who) => 2,
             Goal::Guest(_) | Goal::Fireside | Goal::Sky => 1,
             _ => 0,
@@ -713,6 +771,7 @@ impl Story {
             _ => self.is_lit() as i32,
         };
         let low = match () {
+            _ if self.sides & 1 << SIGN != 0 => -4,
             _ if self.sides & 1 << LAMP != 0 => -3,
             _ if self.sides & 1 << FLAME != 0 => -2,
             _ => -((self.sides >> BLUE & 1) as i32),
@@ -727,7 +786,8 @@ impl Story {
             return Ok(());
         }
         Err(match () {
-            _ if to < -3 => "So tief reicht auch Lumms Stirnlampe nicht. Darunter ist es noch dunkler.",
+            _ if to < -4 => "So tief reicht auch Fenns Zeichen nicht. Darunter ist es noch dunkler.",
+            _ if to < -3 => "So tief reicht auch Lumms Stirnlampe nicht. Fenn kennt ein Zeichen, das hilft.",
             _ if to < -2 => "So tief reicht die dunkle Flamme nicht. Lumm versteht etwas von Lampen.",
             _ if to < 0 && low < 0 => {
                 "So tief reicht das blaue Licht nicht. Nimm weiß vielleicht, wohin die Geschwister gegangen sind."
@@ -768,12 +828,27 @@ impl Story {
 
     /// This one of Nimm's siblings was led to the open.
     pub fn is_free(&self, who: Who) -> bool {
-        self.sides & 1 << if who == Who::Fenn { FENN } else { LUMM } != 0
+        let side = match who {
+            Who::Fenn => FENN,
+            Who::Ilk => ILK,
+            _ => LUMM,
+        };
+        self.sides & 1 << side != 0
     }
 
     /// Fenn lives below and tells about the last picture.
     pub fn wants_star(&self) -> bool {
         self.moved & Who::Fenn.bit() != 0 && self.sides & 1 << STAR == 0
+    }
+
+    /// Fenn, once the hammer is found, thinks of Ilk.
+    pub fn wants_ore(&self) -> bool {
+        self.moved & Who::Fenn.bit() != 0 && self.sides & 1 << HAMMER != 0 && self.sides & 1 << SIGN == 0
+    }
+
+    /// Ilk's song was played to its end.
+    pub fn is_sung(&self) -> bool {
+        self.sides & 1 << SONG != 0
     }
 
     /// Lumm lives below and thinks of Fenn.
@@ -914,17 +989,20 @@ impl Story {
             add(Goal::Sky, "Ein Himmel für unten", text, None, self.below, None);
         }
         if self.sides & 1 << BLUE != 0 {
+            let all = Who::SIBLINGS.iter().all(|w| self.is_free(*w));
             let text = format!(
                 "Lumm, Fenn und Ilk sind mit Nimm vor den Himmelsfressern geflohen und irgendwo unten verloren gegangen. \
                  Gefunden: {} von 3.{}",
                 Who::SIBLINGS.iter().filter(|w| self.is_free(**w)).count(),
                 match () {
-                    _ if self.is_free(Who::Fenn) => " Ilk ist noch tiefer unten. Fortsetzung folgt.",
+                    _ if all =>
+                        " Alle drei sind wieder da. Was die Himmelsfresser sind, weiß noch niemand. Fortsetzung folgt.",
+                    _ if self.is_free(Who::Fenn) => " Ilk ist noch tiefer unten.",
                     _ if self.is_free(Who::Lumm) => " Fenn und Ilk sind noch tiefer unten.",
                     _ => "",
                 }
             );
-            add(Goal::Siblings, "Lumm, Fenn und Ilk", text, None, false, None);
+            add(Goal::Siblings, "Lumm, Fenn und Ilk", text, None, all, None);
         }
         for (i, site) in Site::ALL.into_iter().take(3).enumerate() {
             let found = self.seals & 1 << i != 0;
@@ -1014,6 +1092,19 @@ impl Story {
             let place = place.map(|[x, _, z]| [x as f32 + 0.5, z as f32 + 0.5]);
             add(Goal::Vaults, "Drei verschlossene Kammern", text, place, closed.is_empty(), None);
         }
+        let has_sign = self.sides & 1 << SIGN != 0;
+        if has_sign || self.wants_ore() {
+            let text = "Fenn will ein Zeichen auf deine Bootslaterne malen, damit du in Welt -4 zu Ilk kommst. Dafür braucht Fenn 1 Sternerz. \
+                        Es liegt in der Kammer im Tempel von Welt -1, hinter Nachtstein. Hast du es schon verbraucht, tipp auf den \
+                        gefallenen Stern in Welt -3: Dort steckt noch ein Stück.";
+            add(Goal::Sign, "Fenns Zeichen", text.into(), None, has_sign, None);
+        }
+        if has_sign {
+            let text = "In Welt -4 summt Ilk, das letzte von Nimms Geschwistern. Geh dahin, wo das Summen lauter wird. Die kleinen Noten in \
+                        der Luft fliegen auch dorthin. Am Ende liegt eine Halle aus Eis mit fünf Kristallen: Tipp sie in der \
+                        Reihenfolge an, in der sie aufleuchten.";
+            add(Goal::Song, "Das singende Eis", text.into(), None, self.is_free(Who::Ilk), None);
+        }
         if self.wreck.asked {
             let text = "Marlas Schiff ist vor elf Jahren zerbrochen. Alles, was davon übrig ist, soll an eine große Wandtafel. Bau sie an \
                         der Werkbank aus 16 Brettern und 4 Stöcken und häng sie in Marlas Zuhause an eine freie Wand, 4 Blöcke \
@@ -1064,6 +1155,7 @@ impl Story {
                 Goal::Cave => Site::Cave.world(),
                 Goal::Hammer => Site::Crater.world(),
                 Goal::Vaults => Site::Fortress.world(),
+                Goal::Song => Site::Hall.world(),
                 _ => quest.world,
             };
         }
@@ -1442,12 +1534,26 @@ mod tests {
         assert_eq!(quests(&s).last(), Some(&(Goal::Hammer, false, true)));
         s.side_deed(Deed::Hammer);
         for i in 0..3 {
-            assert_eq!(quests(&s).last(), Some(&(Goal::Vaults, false, true)));
+            assert!(quests(&s).contains(&(Goal::Vaults, false, true)));
             s.side_deed(Deed::Vault(i));
         }
-        assert_eq!(quests(&s).last(), Some(&(Goal::Vaults, true, false)));
+        // With the ore from the last one Fenn opens the way to Ilk.
+        assert!(s.wants_ore() && s.crosses(-3, -4).is_err());
+        assert_eq!(
+            quests(&s)[quests(&s).len() - 2..],
+            [(Goal::Vaults, true, false), (Goal::Sign, false, false)]
+        );
+        assert_eq!(s.side_deed(Deed::Sign).len(), 1);
         assert!(
-            [Goal::Lamp, Goal::Cave, Goal::Hammer, Goal::Vaults]
+            !s.wants_ore() && s.reach()[0] == -4 && s.crosses(-3, -4).is_ok() && s.crosses(-4, -5).is_err()
+        );
+        assert_eq!(quests(&s).last(), Some(&(Goal::Song, false, false)));
+        s.side_deed(Deed::Song);
+        assert!(s.is_sung() && !s.is_free(Who::Ilk));
+        s.side_deed(Deed::Freed(Who::Ilk));
+        assert!(s.is_free(Who::Ilk) && quests(&s).contains(&(Goal::Siblings, true, false)));
+        assert!(
+            [Goal::Lamp, Goal::Cave, Goal::Hammer, Goal::Vaults, Goal::Sign, Goal::Song]
                 .iter()
                 .all(|g| Goal::from_id(&g.id()) == Some(*g))
         );

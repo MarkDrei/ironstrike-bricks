@@ -7,7 +7,7 @@ use bricks_world::Item;
 use bricks_world::residents::Who;
 use bricks_world::ruins::{MEMORIES, Picture, Sign};
 use bricks_world::sound::{Sound, Stuff};
-use bricks_world::story::{Deed, HIDING, RESCUE};
+use bricks_world::story::{Deed, HIDING, RESCUE, SINGING};
 use std::collections::VecDeque;
 use std::f32::consts::PI;
 
@@ -132,9 +132,14 @@ fn wait_and_follow(
                 sounds.play_as(Sound::Step(Stuff::Wood), (1.0 - far / HEARD).powi(2) * 1.6, 0.6);
             }
         }
-        if far < CALLS && !way.called {
+        // Ilk is seen from the middle of the hall.
+        if far < if who == Who::Ilk { 2.4 * CALLS } else { CALLS } && !way.called {
             way.called = true;
-            let words = if who == Who::Fenn { HIDING[0] } else { RESCUE[0] };
+            let words = match who {
+                Who::Fenn => HIDING[0],
+                Who::Ilk => SINGING[0],
+                _ => RESCUE[0],
+            };
             console.say(format!("{}: „{words}“", who.person().name));
         }
         return;

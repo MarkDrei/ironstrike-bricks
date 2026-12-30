@@ -47,13 +47,17 @@
     // Browsers only allow sound after the first touch, click or key.
     const wake = () => { if (!paused && ctx.state !== 'running') ctx.resume(); };
     for (const e of ['pointerup', 'touchend', 'mousedown', 'keydown']) window.addEventListener(e, wake, true);
-    const start = (id, volume, speed, when, loop) => {
+    const start = (id, volume, speed, when, loop, side = 0) => {
       const source = ctx.createBufferSource(), gain = ctx.createGain();
       source.buffer = buffers[id];
       source.loop = loop;
       source.playbackRate.value = speed;
       gain.gain.value = volume;
-      source.connect(gain).connect(all);
+      if (side && ctx.createStereoPanner) {
+        const pan = ctx.createStereoPanner();
+        pan.pan.value = side;
+        source.connect(gain).connect(pan).connect(all);
+      } else source.connect(gain).connect(all);
       source.start(when);
       return gain.gain;
     };
@@ -63,10 +67,10 @@
         buffers[id] = ctx.createBuffer(1, samples.length, rate);
         buffers[id].copyToChannel(new Float32Array(samples), 0);
       },
-      play(id, volume, speed, after) {
+      play(id, volume, speed, after, side) {
         this.count[id] = (this.count[id] || 0) + 1;
         // While the browser still blocks sound, nothing piles up.
-        if (volume > 0.001 && ctx.state === 'running') start(id, volume, speed, ctx.currentTime + after, false);
+        if (volume > 0.001 && ctx.state === 'running') start(id, volume, speed, ctx.currentTime + after, false, side);
       },
       repeat(id, volume) {
         this.loops[id] = volume;

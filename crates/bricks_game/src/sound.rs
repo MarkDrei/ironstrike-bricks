@@ -4,6 +4,7 @@
 
 use bevy::prelude::*;
 use bricks_world::generate::Biome;
+use bricks_world::ruins::Site;
 use bricks_world::skills::SKILLS;
 use bricks_world::sound::{BAR_SECONDS, Composer, Note, Sound, render};
 
@@ -27,7 +28,7 @@ const SWIM: f32 = 1.8;
 /// Sounds waiting to be played in this frame.
 #[derive(Resource, Default)]
 pub struct Sounds {
-    queue: Vec<Note>,
+    pub queue: Vec<Note>,
     /// Loudness of `Sound::LOOPS`.
     loops: [f32; Sound::LOOPS.len()],
 }
@@ -38,7 +39,7 @@ impl Sounds {
     }
 
     pub fn play_as(&mut self, sound: Sound, volume: f32, speed: f32) {
-        self.queue.push(Note { sound, after: 0.0, speed, volume });
+        self.queue.push(Note { sound, after: 0.0, speed, volume, side: 0.0 });
     }
 }
 
@@ -216,6 +217,7 @@ fn music(
     time: Res<Time<Real>>,
     pause: Res<Pause>,
     blocks: Res<Blocks>,
+    player: Res<Player>,
     gfx: Res<Graphics>,
     mut state: Local<Option<(Composer, f32)>>,
 ) {
@@ -229,6 +231,10 @@ fn music(
         return;
     }
     *wait += BAR_SECONDS;
+    // Nothing else plays where Ilk sings.
+    if blocks.0.ruin_at([player.body.pos[0], player.body.pos[2]]).is_some_and(|r| r.site == Site::Hall) {
+        return;
+    }
     let volume = gfx.music();
     let bar = composer.bar(blocks.0.generator.world < 0);
     sounds.queue.extend(bar.into_iter().map(|n| Note { volume: n.volume * volume, ..n }));
@@ -251,7 +257,7 @@ mod out {
         #[wasm_bindgen(js_namespace = ["window", "bricksAudio"])]
         fn add(id: u32, samples: &[f32], rate: u32);
         #[wasm_bindgen(js_namespace = ["window", "bricksAudio"])]
-        fn play(id: u32, volume: f32, speed: f32, after: f32);
+        fn play(id: u32, volume: f32, speed: f32, after: f32, side: f32);
         #[wasm_bindgen(js_namespace = ["window", "bricksAudio"])]
         fn repeat(id: u32, volume: f32);
         #[wasm_bindgen(js_namespace = ["window", "bricksAudio"])]
@@ -271,7 +277,7 @@ mod out {
             *ready += 1;
         }
         for n in sounds.queue.drain(..).filter(|n| n.sound.id() < *ready) {
-            play(n.sound.id() as u32, n.volume * loudness(n.sound, &gfx), n.speed, n.after);
+            play(n.sound.id() as u32, n.volume * loudness(n.sound, &gfx), n.speed, n.after, n.side);
         }
         for (i, sound) in Sound::LOOPS.into_iter().enumerate() {
             let volume = sounds.loops[i] * gfx.effects();
@@ -330,6 +336,7 @@ mod out {
                 return true;
             }
             if let Some(handle) = ready.get(n.sound.id()) {
+                // shortcut: sides are only heard on the web, worth more once Bevy can pan without spatial audio.
                 let settings = PlaybackSettings {
                     mode: PlaybackMode::Despawn,
                     volume: Volume::Linear(n.volume * loudness(n.sound, &gfx)),

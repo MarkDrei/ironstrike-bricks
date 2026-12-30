@@ -170,6 +170,8 @@ pub enum Who {
     Lumm,
     /// The second, in the painted cave.
     Fenn,
+    /// The third, in the singing ice.
+    Ilk,
 }
 
 /// What a resident asks for once living there.
@@ -211,7 +213,7 @@ const PLANKS: Item = Item::Block(Block::Planks);
 const GRANITE: Item = Item::Block(Block::Granite);
 
 /// The most demanding first: who moves in depends on what is in the house.
-pub const PEOPLE: [Person; 5] = [
+pub const PEOPLE: [Person; 6] = [
     Person {
         who: Who::Lumm,
         id: "lumm",
@@ -287,6 +289,44 @@ pub const PEOPLE: [Person; 5] = [
             ((Item::Block(Block::Ashlar), 10), (Item::Block(Block::Redstone), 10)),
             ((Item::Block(Block::Stone), 10), (Item::Block(Block::Mossstone), 10)),
             ((Item::Berries, 4), (Item::Block(Block::Glowcap), 2)),
+        ],
+        gift: None,
+    },
+    Person {
+        who: Who::Ilk,
+        id: "ilk",
+        name: "Ilk",
+        seeks: [
+            "Hier draußen klingt alles größer. Ich bin Ilk. Danke fürs Mitsingen! Das Eis in der Halle hat mir immer geantwortet, aber \
+             allein bin ich nie bis zum Ende des Liedes gekommen. Es braucht eine zweite Stimme.",
+            "Nimm, Lumm und Fenn wohnen zusammen unter einem Himmelsbaum? Dann fehle nur noch ich! Baust du mir dort ein Haus mit Bett \
+             und Licht? Ich warte hier am Feuer und summe.",
+        ],
+        again: "Das Feuer knistert im Takt. Fast. Sobald unter dem Himmelsbaum ein Bett frei ist, komme ich.",
+        party: "Ich singe! Nimm, du darfst dir die Ohren zuhalten.",
+        needs: "Ilk wartet am Feuer vor der singenden Halle in Welt -4 und möchte zu Nimm, Lumm und Fenn: ein Haus mit Bett und Licht \
+                unter einem Himmelsbaum, unterhalb der Heimat.",
+        hello: "Hör mal, wie das hier hallt! Gar nicht. Wie gemütlich!",
+        wish: Wish::Bring(&[(PLANKS, 6), (Item::Stick, 4)]),
+        asks: "Ich möchte eine Trommel bauen. Dafür brauche ich 6 Bretter und 4 Stöcke. Lumm hat sich schon Moos in die Ohren gesteckt.",
+        thanks: "Bumm! Hörst du? Genau der Ton hat gefehlt. Hier, kleine Kristalle aus der Eishalle. Singen können sie noch nicht. Sie üben.",
+        reward: (Item::Block(Block::CrystalBlue), 6),
+        talk: [
+            &[
+                "Nimm, Lumm und Fenn reden alle gleichzeitig. Das ist auch eine Art Lied.",
+                "Ich höre dich schon, wenn du noch im Boot sitzt. Dein Ruder ist ein bisschen verstimmt.",
+            ],
+            &[
+                "Die Himmelsfresser sind taub. Ich bin einmal singend an einem vorbeigegangen. Er schlief. Ich glaube, er träumte von Licht.",
+                "Wer im Dunkeln singt, den finden nur Freunde. Du bist der Beweis.",
+                "Das Eis in der Halle von Welt -4 singt jetzt allein weiter. Es hat lange genug geübt.",
+                "Lumm klopft, Fenn malt, Nimm zählt Fackeln. Ich summe. Jetzt weißt du immer, wer gerade Angst hat.",
+            ],
+        ],
+        trades: &[
+            ((Item::Berries, 6), (Item::Block(Block::CrystalRose), 2)),
+            ((Item::Block(Block::Glowcap), 3), (Item::Block(Block::CrystalMint), 3)),
+            ((Item::Block(Block::Ice), 12), (Item::Block(Block::CrystalBlue), 3)),
         ],
         gift: None,
     },
@@ -407,7 +447,7 @@ impl Who {
     pub const ALL: [Who; 3] = [Who::Marla, Who::Bolko, Who::Nimm];
 
     /// Of Nimm, lost in the worlds below, in the order they are found.
-    pub const SIBLINGS: [Who; 2] = [Who::Lumm, Who::Fenn];
+    pub const SIBLINGS: [Who; 3] = [Who::Lumm, Who::Fenn, Who::Ilk];
 
     pub fn bit(self) -> u32 {
         1 << self as u32
@@ -433,7 +473,7 @@ impl Who {
             Who::Bolko => place.workbench,
             Who::Nimm => place.home.lights >= 4,
             // Also has to be below home, see `newcomer`.
-            Who::Lumm | Who::Fenn => place.peaceful,
+            Who::Lumm | Who::Fenn | Who::Ilk => place.peaceful,
         }
     }
 }
@@ -483,7 +523,7 @@ pub fn guest(night: u32, story: &Story, residents: &[Resident]) -> Option<Who> {
             Who::Marla => true,
             Who::Bolko => story.housed,
             Who::Nimm => story.travelled(),
-            Who::Lumm | Who::Fenn => false,
+            Who::Lumm | Who::Fenn | Who::Ilk => false,
         };
         w.is_homeless(residents) && (free || w.is_known(residents, story.met))
     };

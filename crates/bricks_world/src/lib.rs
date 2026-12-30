@@ -29,6 +29,7 @@ pub mod ruins;
 pub mod save;
 pub mod showcase;
 pub mod skills;
+pub mod song;
 pub mod sound;
 pub mod store;
 pub mod story;

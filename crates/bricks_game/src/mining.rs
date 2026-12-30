@@ -12,7 +12,7 @@ use bricks_world::physics::raycast;
 use bricks_world::residents::feet;
 use bricks_world::ruins::{HANDS, Picture, SEALS, Site};
 use bricks_world::sound::{Sound, Stuff};
-use bricks_world::story::{Deed, INSCRIPTIONS, MEMORIES};
+use bricks_world::story::{Deed, INSCRIPTIONS, MEMORIES, ORE};
 use bricks_world::{Block, Generator, Item, Skill, World};
 
 use crate::beasts::{Beast, BeastParts, Fading, Land, Motion};
@@ -91,6 +91,7 @@ struct Hands<'w, 's> {
     chat: ResMut<'w, Chat>,
     cursor: Single<'w, 's, &'static mut CursorOptions, With<PrimaryWindow>>,
     loose: ResMut<'w, Loose>,
+    choir: ResMut<'w, crate::ilk::Choir>,
 }
 
 impl Default for Mining {
@@ -259,8 +260,23 @@ fn mine(
         feed(&mut commands, &mut hands, e);
         return;
     }
-    // A creature in reach comes before the blocks behind it.
     state.rest = (state.rest - clock.dt).max(0.0);
+    let crystal = ray.and_then(|(o, d)| {
+        let (o, d) = (o.to_array(), d.to_array());
+        let (i, far) = blocks.0.crystal_at(o, d)?;
+        (far < REACH && raycast(o, d, far, |x, y, z| blocks.solid(x, y, z)).is_none()).then_some(i)
+    });
+    if let Some(i) = crystal {
+        (state.working, state.seconds, state.in_reach, state.blow) = (false, 0.0, false, None);
+        *highlight.1 = Visibility::Hidden;
+        if used || hands.controls.mine && state.rest == 0.0 {
+            // Holding the button down does not play on.
+            state.rest = if hands.controls.mine { 0.6 } else { 0.0 };
+            hands.choir.struck = Some(i);
+        }
+        return;
+    }
+    // A creature in reach comes before the blocks behind it.
     let foe = ray.and_then(|(o, d)| {
         let (start, dir) = (o.to_array(), d.to_array());
         let near = hands.beasts.iter().filter_map(|(e, b, _)| Some((b.0.hit_by(start, dir)?, e)));
@@ -544,6 +560,19 @@ fn use_item(
 ) {
     if let Some((at @ [x, y, z], _)) = hit {
         if look_at_picture(hands, at, world, terrain) {
+            return;
+        }
+        if world.is_hammer(at)
+            && hands.bag.items.count(Item::StarHammer) > 0
+            && hands.tale.story.wants_ore()
+            && hands.bag.items.count(ORE.0) < ORE.1
+        {
+            if hands.bag.items.add(ORE.0, ORE.1) == 0 {
+                hands.sounds.play(Sound::Pick);
+                hands.console.say("Aus dem gefallenen Stern bricht ein Stück Sternerz".into());
+            } else {
+                hands.console.say("Die Tasche ist voll".into());
+            }
             return;
         }
         if world.is_hammer(at) && hands.bag.items.count(Item::StarHammer) == 0 {

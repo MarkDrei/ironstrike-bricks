@@ -19,6 +19,8 @@ pub const RUINS_WORLD: i32 = -1;
 pub const MINE_WORLD: i32 = -2;
 /// And here Fenn hides in the painted cave.
 pub const CAVE_WORLD: i32 = -3;
+/// Here Ilk hums in the ice.
+pub const HALL_WORLD: i32 = -4;
 /// Nothing of it is closer to the middle of the world than this, the gate even further away.
 const FAR: [f32; 2] = [300.0, 500.0];
 
@@ -31,6 +33,7 @@ pub enum Site {
     Mine,
     Cave,
     Crater,
+    Hall,
 }
 
 /// Drawn on a boulder that shows the way.
@@ -87,13 +90,22 @@ const LANDMARKS: usize = 5;
 
 impl Site {
     /// The ones with seals first, in the order of the bits in `Story::seals`.
-    pub const ALL: [Site; 7] =
-        [Site::Fortress, Site::Tomb, Site::Temple, Site::Gate, Site::Mine, Site::Cave, Site::Crater];
+    pub const ALL: [Site; 8] = [
+        Site::Fortress,
+        Site::Tomb,
+        Site::Temple,
+        Site::Gate,
+        Site::Mine,
+        Site::Cave,
+        Site::Crater,
+        Site::Hall,
+    ];
 
     pub fn world(self) -> i32 {
         match self {
             Site::Mine => MINE_WORLD,
             Site::Cave | Site::Crater => CAVE_WORLD,
+            Site::Hall => HALL_WORLD,
             _ => RUINS_WORLD,
         }
     }
@@ -104,7 +116,7 @@ impl Site {
             Site::Tomb => Biome::Desert,
             Site::Temple => Biome::Mire,
             Site::Gate | Site::Mine => Biome::Mountains,
-            Site::Cave | Site::Crater => Biome::Ice,
+            Site::Cave | Site::Crater | Site::Hall => Biome::Ice,
         }
     }
 
@@ -114,7 +126,7 @@ impl Site {
             Site::Fortress => [29.0, 42.0],
             Site::Tomb => [26.0, 40.0],
             Site::Temple => [33.0, 44.0],
-            Site::Gate | Site::Mine | Site::Cave => [30.0, 44.0],
+            Site::Gate | Site::Mine | Site::Cave | Site::Hall => [30.0, 44.0],
             Site::Crater => [22.0, 36.0],
         }
     }
@@ -127,7 +139,8 @@ impl Site {
         let places = match *found {
             Some((s, places)) if s == seed => places,
             _ => {
-                let worlds = [RUINS_WORLD, MINE_WORLD, CAVE_WORLD].map(|w| Generator::new(seed, w));
+                let worlds =
+                    [RUINS_WORLD, MINE_WORLD, CAVE_WORLD, HALL_WORLD].map(|w| Generator::new(seed, w));
                 let mut places: Vec<[i32; 3]> = Vec::new();
                 for site in Site::ALL {
                     let g = &worlds[(RUINS_WORLD - site.world()) as usize];
@@ -164,7 +177,7 @@ fn find(g: &Generator, site: Site, right: bool, others: &[[i32; 3]]) -> Option<[
         }
         let around =
             [[26, 0], [-26, 0], [0, 26], [0, -26], [0, -44], [22, 22], [-22, 22], [22, -22], [-22, -22]];
-        let level = if matches!(site, Site::Gate | Site::Mine | Site::Cave) { 12 } else { 7 };
+        let level = if matches!(site, Site::Gate | Site::Mine | Site::Cave | Site::Hall) { 12 } else { 7 };
         around
             .iter()
             .all(|[dx, dz]| ground(x + dx, z + dz).is_some_and(|n| (n.height - c.height).abs() <= level))
@@ -206,11 +219,15 @@ pub struct Ruin {
     pub vault: Option<[[i32; 3]; 2]>,
     /// The stone that the star hammer sticks in.
     pub hammer: Option<[i32; 3]>,
+    /// What the singing crystals float above, from left to right, and the wall that breaks at the end of the song.
+    pub crystals: Vec<[i32; 3]>,
+    pub wall: Option<[[i32; 3]; 2]>,
 }
 
-/// In the mine: where Lumm is stuck, in the cave: where Fenn hides, and the bench at the camp outside (from their place).
+/// In the mine: where Lumm is stuck, in the cave: where Fenn hides, in the hall: where Ilk sings, and the bench at the camp outside (from their place).
 const STUCK: [i32; 3] = [-23, -13, -32];
 const HIDDEN: [i32; 3] = [-32, -13, -37];
+const SINGING: [i32; 3] = [0, 3, -33];
 const BENCH: [i32; 3] = [-9, 1, 13];
 
 /// Cells of the door behind the gate, from its place: an arch.
@@ -282,6 +299,8 @@ impl Ruin {
             pictures: Vec::new(),
             vault: None,
             hammer: None,
+            crystals: Vec::new(),
+            wall: None,
         };
         ruin.level(g);
         match site {
@@ -297,6 +316,7 @@ impl Ruin {
                 ruin.arrows(g);
             }
             Site::Crater => ruin.crater(),
+            Site::Hall => ruin.hall(),
             Site::Cave => {
                 ruin.cave();
                 ruin.landmarks(g);
@@ -706,8 +726,8 @@ impl Ruin {
             let back = slant * (y - 7).max(0) as f32 * (0.3 + 0.12 * rough);
             let side = (x.abs() - 15).max(0) as f32 * (0.2 + 0.05 * rough);
             (y as f32 <= top && (z as f32) < 1.0 - side - back).then_some(match site {
-                Site::Cave if y as f32 > top - 2.0 => Snow,
-                Site::Cave => Ice,
+                Site::Cave | Site::Hall if y as f32 > top - 2.0 => Snow,
+                Site::Cave | Site::Hall => Ice,
                 _ => Stone,
             })
         });
@@ -913,6 +933,50 @@ impl Ruin {
             self.guards.push((self.cell([x, FLOOR, z]), Kind::Shade));
         }
         self.guards.push((self.cell([-14, 1, 24]), Kind::Golem));
+    }
+
+    /// A dome in the ice that rings: five crystals in a half circle, and behind the wall above them Ilk.
+    fn hall(&mut self) {
+        const MIDDLE: i32 = -20;
+        self.mountain(27.0, 0.7);
+        let far = |x: i32, z: i32| (x as f32).hypot((z - MIDDLE) as f32);
+        self.fill([-14, -1, -37], [14, 16, -6], |x, y, z| {
+            (y == 0 || far(x, z) < 13.5 || x.abs() < 5 && z < -26 && y < 9).then_some(Ice)
+        });
+        // Rings in the floor, and icicles where the roof is high enough.
+        self.round([0, MIDDLE], 10.4, [0, 0], |_, _, _, d| {
+            Some(if (4..=6).contains(&(d.round() as i32)) { Snow } else { Ice })
+        });
+        self.round([0, MIDDLE], 10.5, [1, 13], |x, y, z, d| {
+            let roof = 12.5 * (1.0 - (d / 11.5).powi(2)).max(0.0).sqrt();
+            let long = 4.5 * (hash2(61, x, z) - 0.72).max(0.0) / 0.28;
+            (y as f32 <= roof - if d > 5.5 { long } else { 0.0 }).then_some(Air)
+        });
+        self.fill([-4, 1, -11], [4, 7, 3], |x, y, _| {
+            ((x as f32 / 3.4).hypot((y as f32 - 1.0) / 5.4) < 1.0).then_some(Air)
+        });
+        // Steps up to Ilk, who is seen through a gap.
+        self.solid([-3, 1, -31], [3, 6, -28], Air);
+        self.solid([-3, 1, -28], [3, 1, -28], Snow);
+        self.solid([-3, 1, -34], [3, 2, -29], Snow);
+        self.solid([-3, 3, -31], [3, 7, -31], Ice);
+        self.solid([-2, 4, -31], [2, 4, -31], Air);
+        self.solid([-2, 3, -34], [2, 6, -32], Air);
+        self.wall = Some([self.cell([-2, 3, -31]), self.cell([2, 6, -31])]);
+        let stones = [[-4, MIDDLE], [-3, MIDDLE - 3], [0, MIDDLE - 4], [3, MIDDLE - 3], [4, MIDDLE]];
+        for [x, z] in stones {
+            // The one in the middle hangs lower, so Ilk is seen above it.
+            let y = (x != 0) as i32;
+            self.put([x, y, z], Slate);
+            self.crystals.push(self.cell([x, y, z]));
+        }
+        let [bx, by, bz] = BENCH;
+        self.all(&[BENCH, [bx - 1, by, bz]], Bench);
+        self.put([bx, by, bz - 3], Campfire);
+        self.all(&[[-3, 2, -4], [3, 2, -4]], Torch);
+        self.all(&[[-2, 3, -34], [2, 3, -34], [-8, 1, -25], [8, 1, -25], [-9, 1, -16], [9, 1, -17]], Glowcap);
+        self.guards.push((self.cell([15, 1, 24]), Kind::Golem));
+        self.guards.push((self.cell([-20, 1, 24]), Kind::Shade));
     }
 
     /// Where a star fell into the ice: burnt ground, and in the middle what is left of it, with the hammer.
@@ -1154,6 +1218,7 @@ impl World {
             let (who, lost) = match r.site {
                 Site::Mine => (Who::Lumm, STUCK),
                 Site::Cave => (Who::Fenn, HIDDEN),
+                Site::Hall => (Who::Ilk, SINGING),
                 _ => return None,
             };
             Some((who, [lost, BENCH].map(|c| r.cell(c))))
@@ -1163,6 +1228,27 @@ impl World {
     /// Whether the star hammer sticks here.
     pub fn is_hammer(&self, cell: [i32; 3]) -> bool {
         self.ruins.iter().filter_map(|r| r.hammer).any(|h| (0..3).all(|a| (h[a] - cell[a]).abs() <= 1))
+    }
+
+    /// The singing crystal that somebody looks at, and how far away it is.
+    pub fn crystal_at(&self, o: [f32; 3], d: [f32; 3]) -> Option<(usize, f32)> {
+        let crystals = self.ruins.iter().flat_map(|r| &r.crystals).enumerate();
+        let near = crystals.filter_map(|(i, c)| {
+            // An egg of 1.1 by 2 m, squeezed to a ball.
+            let to = [c[0] as f32 + 0.5 - o[0], (c[1] as f32 + 2.0 - o[1]) * 0.55, c[2] as f32 + 0.5 - o[2]];
+            let d = [d[0], d[1] * 0.55, d[2]];
+            let dot = |a: [f32; 3], b: [f32; 3]| (0..3).map(|k| a[k] * b[k]).sum::<f32>();
+            let along = dot(to, d) / dot(d, d);
+            (along > 0.0 && dot(to, to) - along * along * dot(d, d) < 0.55 * 0.55).then_some((i, along))
+        });
+        near.min_by(|a, b| a.1.total_cmp(&b.1))
+    }
+
+    /// The wall in front of Ilk breaks; gives the changed cells.
+    pub fn break_wall(&mut self) -> Vec<[i32; 3]> {
+        let Some([a, b]) = self.ruins.iter().find_map(|r| r.wall) else { return Vec::new() };
+        let cells = (a[0]..=b[0]).flat_map(|x| (a[1]..=b[1]).map(move |y| [x, y, a[2]]));
+        cells.filter(|&[x, y, z]| self.set(x, y, z, Air)).collect()
     }
 
     /// Number of the closed chamber that this block belongs to, in the order of `Site::ALL`.
@@ -1409,6 +1495,39 @@ mod tests {
             .windows(2)
             .map(|p| ((p[0].cell[0] - p[1].cell[0]) as f32).hypot((p[0].cell[2] - p[1].cell[2]) as f32));
         assert!(steps.fold(0.0, f32::max) < 200.0);
+    }
+
+    #[test]
+    fn ilk_sings_behind_a_wall_and_all_crystals_are_in_reach() {
+        let mut w = visit(Site::Hall);
+        let [ox, oy, oz] = Site::Hall.place(731);
+        let (who, [ilk, bench]) = w.sibling().unwrap();
+        assert_eq!(who, Who::Ilk);
+        let from = [ox, oy + 2, oz + 24];
+        let all = reached(&w, from);
+        assert!(!all.contains(&ilk) && all.contains(&[bench[0], bench[1], bench[2] + 1]));
+        for (post, _) in &w.ruins[0].guards {
+            assert!(all.contains(post), "{post:?}");
+        }
+        // From one place in the middle every crystal can be touched, and Ilk is seen above them.
+        let stand = [ox, oy + 1, oz - 20];
+        assert!(all.contains(&stand));
+        let eye = [stand[0] as f32 + 0.5, stand[1] as f32 + 1.6, stand[2] as f32 + 0.5];
+        let look = |at: [f32; 3]| {
+            let d: [f32; 3] = std::array::from_fn(|a| at[a] - eye[a]);
+            let long = d.iter().map(|v| v * v).sum::<f32>().sqrt();
+            d.map(|v| v / long)
+        };
+        for (i, c) in w.ruins[0].crystals.clone().into_iter().enumerate() {
+            let hit = w.crystal_at(eye, look([c[0] as f32 + 0.5, c[1] as f32 + 2.0, c[2] as f32 + 0.5]));
+            assert!(hit.is_some_and(|(k, far)| k == i && far < 4.8), "{i} {hit:?}");
+        }
+        let head = look([ilk[0] as f32 + 0.5, ilk[1] as f32 + 1.2, ilk[2] as f32 + 0.5]);
+        assert!(w.crystal_at(eye, head).is_none());
+        let solid = |x, y, z| w.block(x, y, z).is_some_and(|b| b.is_solid());
+        let wall = crate::physics::raycast(eye, head, 12.5, solid);
+        assert!(wall.is_none(), "{wall:?}");
+        assert!(!w.break_wall().is_empty() && reached(&w, from).contains(&ilk));
     }
 
     #[test]

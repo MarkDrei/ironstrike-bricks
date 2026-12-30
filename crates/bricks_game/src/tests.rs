@@ -21,6 +21,7 @@ use bricks_world::items::Item;
 use bricks_world::parts::Kind;
 use bricks_world::residents::{Resident, Who};
 use bricks_world::ruins::Site;
+use bricks_world::song::SONG;
 use bricks_world::story::{Deed, Goal, ferryman_place};
 
 use crate::beasts::Beast;
@@ -1253,6 +1254,66 @@ fn the_star_hammer_breaks_what_nothing_else_does() {
     assert_eq!(wall(&g), Some(Block::Air));
     assert!(!g.get::<Tale>().story.side_deed_is_new(Deed::Vault(0)));
     assert!(g.get::<Tale>().story.side_deed_is_new(Deed::Vault(1)));
+}
+
+#[test]
+fn ilk_is_free_once_the_song_is_played_on_the_crystals() {
+    let mut g = Game::new("seed=731&world=-4&time=10");
+    let [ox, oy, oz] = Site::Hall.place(731);
+    let ilk = |g: &mut Game| {
+        let world = g.app.world_mut();
+        let mut all = world.query::<(&Neighbour, &Transform)>();
+        let found = all.iter(world).find(|(n, _)| n.who == Who::Ilk);
+        found.map(|(n, tf)| (tf.translation, n.seat.is_some()))
+    };
+    let stand = [ox as f32 + 0.5, oy as f32 + 1.05, oz as f32 - 19.5];
+    g.command(&format!("teleport {} {} {}", stand[0], stand[1], stand[2]));
+    g.steps(80);
+    let crystals = g.get::<Blocks>().0.ruins[0].crystals.clone();
+    assert!(ilk(&mut g).unwrap().0.distance(Vec3::from(stand)) < 15.0);
+    // Looks at one and touches it.
+    let touch = |g: &mut Game, i: usize| {
+        let to = Vec3::from(crystals[i].map(|v| v as f32)) + Vec3::new(0.5, 2.0, 0.5);
+        let mut player = g.app.world_mut().resource_mut::<Player>();
+        let d = to - Vec3::from(player.body.pos) - Vec3::Y * 1.62;
+        (player.yaw, player.pitch) = ((-d.x).atan2(-d.z), d.y.atan2(d.x.hypot(d.z)));
+        g.steps(2);
+        g.tap(0.5, 0.5);
+        g.steps(3);
+    };
+    let talk = |g: &mut Game| {
+        // Up the steps, or it is too far.
+        g.command(&format!("teleport {} {} {}", stand[0], stand[1] + 2.0, stand[2] - 9.5));
+        g.steps(3);
+        g.app.world_mut().resource_mut::<Chat>().greet(Who::Ilk, &mut Default::default());
+        g.steps(3);
+        let line = g.get::<Chat>().line.clone();
+        g.press("bye");
+        g.steps(3);
+        line
+    };
+    assert!(talk(&mut g).contains("Reihenfolge") && !g.get::<Tale>().story.led);
+    let is_open = |g: &Game| g.get::<Blocks>().0.block(ox, oy + 3, oz - 31) == Some(Block::Air);
+    g.command(&format!("teleport {} {} {}", stand[0], stand[1], stand[2]));
+    // A wrong one first, then the three rounds.
+    touch(&mut g, 0);
+    for round in [3, 4, 5] {
+        assert!(!is_open(&g));
+        SONG[..round].iter().for_each(|&i| touch(&mut g, i));
+    }
+    assert!(is_open(&g) && g.get::<Tale>().story.is_sung());
+    assert!(!g.get::<Tale>().story.is_free(Who::Ilk));
+    assert!(talk(&mut g).contains("Dann gehen wir") && g.get::<Tale>().story.led);
+    let world = g.app.world_mut();
+    let mut all = world.query::<(&mut Neighbour, &mut Transform)>();
+    for (mut n, mut tf) in all.iter_mut(world).filter(|(n, _)| n.who == Who::Ilk) {
+        tf.translation = Vec3::new(ox as f32 + 0.5, oy as f32 + 1.0, oz as f32 + 8.5);
+        n.post = Some(tf.translation);
+    }
+    g.app.world_mut().resource_mut::<Player>().body.pos =
+        [ox as f32 + 0.5, oy as f32 + 1.0, oz as f32 + 11.5];
+    g.steps(60);
+    assert!(g.get::<Tale>().story.is_free(Who::Ilk) && ilk(&mut g).unwrap().1);
 }
 
 #[test]

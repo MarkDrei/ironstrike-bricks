@@ -55,6 +55,9 @@ pub enum Sound {
     /// A soft plucked note and a long, slow one, both an A (220 Hz).
     Pluck,
     Pad,
+    /// Ilk hums, and a crystal rings: an A (440 Hz).
+    Hum,
+    Glass,
     // Loops without an audible seam.
     River,
     Wind,
@@ -66,7 +69,7 @@ pub enum Sound {
 use Sound::*;
 
 impl Sound {
-    pub const ALL: [Sound; 46] = [
+    pub const ALL: [Sound; 48] = [
         Step(Stuff::Grass),
         Step(Stuff::Sand),
         Step(Stuff::Snow),
@@ -113,6 +116,8 @@ impl Sound {
         Chatter,
         Quack,
         Honk,
+        Hum,
+        Glass,
     ];
     pub const LOOPS: [Sound; 5] = [River, Wind, Crickets, Fire, Gloom];
 
@@ -446,6 +451,27 @@ pub fn render(sound: Sound) -> Vec<f32> {
         Honk => {
             (0.35, throat(1.0, &[(0.0, 0.3, 230.0, 300.0), (0.4, 0.5, 300.0, 210.0)], [700.0, 1500.0], 0.35))
         }
+        Hum => (
+            0.4,
+            samples(0.62, |t| {
+                // A closed mouth: hardly any overtones, a little breath, and a voice that settles on the note.
+                let hz = 440.0 * (1.0 - 0.03 * (-t * 18.0).exp());
+                let shake = 0.012 * sine(t, 5.5) * smooth(0.15, 0.5, t);
+                let phase = t * hz + shake * 12.0;
+                let tone =
+                    (phase * TAU).sin() + 0.22 * (phase * 2.0 * TAU).sin() + 0.1 * (phase * 3.0 * TAU).sin();
+                (tone + 0.12 * a.pass(n.next(), 900.0, 0.6))
+                    * smooth(0.0, 0.07, t)
+                    * (1.0 - smooth(0.36, 0.62, t))
+            }),
+        ),
+        Glass => (
+            0.5,
+            samples(2.6, |t| {
+                let ring = [(1.0, 1.0, 0.7), (2.0, 0.3, 0.4), (2.76, 0.22, 0.22), (5.4, 0.1, 0.08)];
+                ring.iter().map(|&(k, loud, fall)| loud * sine(t, 440.0 * k) * decay(t, 0.003, fall)).sum()
+            }),
+        ),
         Pluck => (
             0.5,
             samples(3.0, |t| {
@@ -553,6 +579,8 @@ pub struct Note {
     pub after: f32,
     pub speed: f32,
     pub volume: f32,
+    /// -1 is left, 1 is right.
+    pub side: f32,
 }
 
 /// Writes music bar by bar: slow chords with a wandering melody, and long rests between pieces.
@@ -591,7 +619,13 @@ impl Composer {
         let mut notes = Vec::new();
         if place.is_multiple_of(2) {
             let low = if dark { -12 } else { 0 };
-            notes.extend(chord.map(|s| Note { sound: Pad, after: 0.0, speed: speed(s + low), volume: 0.35 }));
+            notes.extend(chord.map(|s| Note {
+                sound: Pad,
+                after: 0.0,
+                speed: speed(s + low),
+                volume: 0.35,
+                side: 0.0,
+            }));
         }
         let (beats, chance) = if dark { (4, 0.3) } else { (8, 0.45) };
         for beat in 0..beats {
@@ -605,6 +639,7 @@ impl Composer {
                     after,
                     speed: speed(s),
                     volume: 0.3 + 0.25 * self.noise.unit(),
+                    side: 0.0,
                 });
             }
         }
