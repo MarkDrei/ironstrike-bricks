@@ -24,6 +24,8 @@ pub struct Place {
     pub entry: Option<Cell>,
     windows: bool,
     workbench: bool,
+    /// Marla's board hangs here.
+    pub board: bool,
     /// A light outside, next to a door.
     entrance_lit: bool,
     /// Not in the gloom of the worlds below.
@@ -98,6 +100,7 @@ impl World {
         let mut doors: Vec<Cell> = home.doorways.iter().map(|&[x, y, z]| [x, y + 1, z]).collect();
         let mut place = Place {
             peaceful: self.generator.world >= 0 || self.peace.depth([middle[0], middle[2]]) > 0.0,
+            board: home.cells.iter().any(|&c| is(c, Block::Board)),
             workbench: home.cells.iter().any(|&c| is(c, Block::Workbench)),
             floor,
             ..Default::default()
@@ -136,20 +139,25 @@ impl World {
 
     /// Heads of all beds in this world whose surroundings are loaded.
     pub fn beds(&self) -> Vec<Cell> {
+        self.placed(Block::BedHead)
+    }
+
+    /// The same for any block that only the player sets.
+    pub fn placed(&self, block: Block) -> Vec<Cell> {
         let here = self.edits.get(&self.generator.world).into_iter().flatten();
         let around = |[x, z]: [i32; 2]| (-1..=1).all(|a| (-1..=1).all(|b| self.is_loaded([x + a, z + b])));
-        let mut beds: Vec<Cell> = here
+        let mut all: Vec<Cell> = here
             .filter(|(pos, _)| around([pos.x, pos.z]))
             .flat_map(|(pos, edits)| {
                 let [ox, oy, oz] = pos.origin();
-                edits.iter().filter(|(_, b)| **b == Block::BedHead).map(move |(&i, _)| {
+                edits.iter().filter(|(_, b)| **b == block).map(move |(&i, _)| {
                     let [x, y, z] = crate::Chunk::local(i as usize);
                     [ox + x as i32, oy + y as i32, oz + z as i32]
                 })
             })
             .collect();
-        beds.sort();
-        beds
+        all.sort();
+        all
     }
 }
 

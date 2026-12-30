@@ -133,6 +133,7 @@ impl Block {
             | Block::Planks
             | Block::Workbench
             | Block::BedHead
+            | Block::Board
             | Block::BedFoot
             | Block::Bench
             | Block::Campfire

@@ -152,8 +152,12 @@ features and keep its status table current; brainstorm open points with the user
   livable home, Bolko needs a workbench in it, Nimm at least 4 lights. One resident per bed; without the bed they move out.
   They stroll in their own room only. Tap / right click (not with the hammer) opens the talk: wish, then trade; Nimm brings
   presents. Saved as `resident` lines. Every resident has a purpose: story, trade or both (user decision 2026-12-29).
-- Marla's quest line is decided but not built (user, 2026-12-30): wall board in a large home, finds in worlds +1 to +7, a dark twin of it
-  below once she lives in world -1. See `docs/story.md`, read it before touching the reach of the lantern above +4.
+- Marla's quest line "Was das Meer mir schuldet" (`bricks_world::wreck`, game side `wreck.rs`): she asks once she lives in a home and is happy. The player builds
+  a board of 4 x 2 blocks (`Block::Board`, all eight come and go together) in a home of 30 m². `FINDS`: eight pieces on the banks of worlds 0 to +7, one after the
+  other, picked up by walking there; Marla hangs them up when talked to. Never items, so nobody loses one (`Story::wreck`). The fourth gives a bell to ring, the fifth
+  the compass on the screen (points to the start), the sixth the lens for the lantern. `/set marla 0..8`. Not built: the dark twin of it below home, once she lives in world -1.
+- Every quest text must stand alone (user, 2026-12-30): name the thing ("Mit der Linse", never "Damit") and now and then what it is about (Marla's
+  ship); hours of play or weeks may lie between two quests. The log book says the same in one sentence and what is missing next.
 - Marla is funny; exactly one main chapter will depend on her (not built), the rest are side quests. Most main chapters are
   found as complete messages, no collecting of fragments (user decision 2026-12-29). Drafts: `docs/story.md`.
 - Style of all figures (user decision 2026-12-29, chosen from four proposals): like an animated film, child-friendly, positive,
@@ -257,7 +261,7 @@ features and keep its status table current; brainstorm open points with the user
   The finale is decided, see `docs/story.md`. Shown texts are approved by the user first.
 - River lantern (user decision 2026-12-30): the light of the boat opens the worlds (`Story::reach`, `crosses`; follows from talks and
   sides, nothing extra saved): calm flame from the ferryman (`faehrmann_licht`): +1; clear glass from Bolko for 6 quartz (`Block::Quartz`, banks
-  of world 1 only): +2, +3; ember flame once the debt is paid: all above; blue light from Nimm, living in a home: -1; dark flame behind the gate: -2 (each deeper world gets its own quest). Homewards always
+  of world 1 only): +2, +3; ember flame once the debt is paid: +4; the lens of Marla's ship: up to +7, the end for now; blue light from Nimm, living in a home: -1; dark flame behind the gate: -2 (each deeper world gets its own quest). Homewards always
   works, too far closes the fog (`Ship::lost`). `/world` ignores it. Its colour shows the stage (`boat.rs`), roman
   numerals in the glass the world (nothing at home, red below) and smaller how far it gets (`bricks_world::boat::engraving`; ∞ = no end). Look chosen by the
   user from six (2026-12-30): letters with serifs, forged (ridge and dents, `shapes::numerals`), a bar between world and reach.

@@ -836,6 +836,102 @@ fn marla_moves_in_wishes_and_trades() {
 }
 
 #[test]
+fn a_long_log_book_has_several_leaves() {
+    let mut g = Game::new("");
+    let mut tale = g.app.world_mut().resource_mut::<Tale>();
+    tale.story = bricks_world::Story { met: 7, sides: 0xFF, ..bricks_world::Story::after(6) };
+    g.steps(2);
+    let open = g.get::<Tale>().quests.iter().filter(|q| !q.done).count();
+    assert!(open > 9, "{open}");
+    g.tip(KeyCode::KeyJ);
+    g.steps(2);
+    let mut seen = std::collections::HashSet::new();
+    for _ in 0..4 {
+        let quests = g.buttons().into_iter().filter(|(n, _)| n.starts_with("quest:"));
+        for (name, at) in quests.collect::<Vec<_>>() {
+            assert!(at.y < 0.9, "{name} is below the page: {at}");
+            seen.insert(name);
+        }
+        g.press("leaf");
+        g.steps(2);
+    }
+    assert_eq!(seen.len(), open);
+}
+
+#[test]
+fn marla_gets_a_board_and_what_is_left_of_the_ship() {
+    let mut g = building_site("time=10");
+    let [x, y, z] = g.feet().to_array().map(|v| v.floor() as i32);
+    let mut blocks = g.app.world_mut().resource_mut::<Blocks>();
+    // One room of 8 x 6 m with a doorway.
+    for (dx, dz) in (-5..=4).flat_map(|dx| (-7..=0).map(move |dz| (dx, dz))) {
+        let edge = dx == -5 || dx == 4 || dz == -7 || dz == 0;
+        for up in 0..4 {
+            let door = dz == 0 && dx == 2 && up < 2;
+            if up == 3 || edge && !door {
+                blocks.0.set(x + dx, y + up, z + dz, Block::Planks);
+            }
+        }
+    }
+    for (dx, up, dz, b) in
+        [(-4, 0, -2, Block::BedHead), (-4, 0, -1, Block::BedFoot), (-4, 2, -5, Block::Torch)]
+    {
+        blocks.0.set(x + dx, y + up, z + dz, b);
+    }
+    g.app.world_mut().resource_mut::<Tale>().story.met = Who::Marla.bit();
+    let stand = |g: &mut Game| {
+        let mut player = g.app.world_mut().resource_mut::<Player>();
+        player.body.pos = [x as f32 + 0.5, y as f32, z as f32 - 3.0];
+        (player.yaw, player.pitch) = (0.0, 0.0);
+        g.steps(2);
+    };
+    stand(&mut g);
+    g.steps(40);
+    g.app.world_mut().resource_mut::<Residents>().0[0].happy = true;
+    let wreck = |g: &Game| g.get::<Tale>().story.wreck;
+    let ask = |g: &mut Game| {
+        g.app.world_mut().resource_mut::<Chat>().greet(Who::Marla, &mut Default::default());
+        g.steps(3);
+        let line = g.get::<Chat>().line.clone();
+        g.press("bye");
+        g.steps(2);
+        line
+    };
+    assert!(ask(&mut g).contains("Wandtafel") && wreck(&g).asked && !wreck(&g).board);
+    g.steps(2);
+    assert_eq!(g.get::<Tale>().story.active, Some(Goal::Board));
+
+    g.command("give board 1");
+    let slot = g.get::<Bag>().items.slots.iter().position(|s| s.is_some_and(|(i, _)| i.id() == "board"));
+    g.press(&format!("bar{}", slot.unwrap()));
+    stand(&mut g);
+    g.tap(0.5, 0.5);
+    g.steps(40);
+    assert_eq!((g.count("board"), g.get::<Blocks>().0.boards().len()), (0, 1));
+    assert!(ask(&mut g).contains("Schuh") && wreck(&g).board);
+
+    // The first piece lies on the bank at home.
+    let [fx, _, fz] = bricks_world::wreck::find_place(731, 0);
+    g.command(&format!("teleport {fx} {fz}"));
+    g.steps(30);
+    assert_eq!((wreck(&g).found, g.get::<Tale>().story.active), (1, Some(Goal::Find(1))));
+    g.command(&format!("teleport {} {y} {}", x as f32 + 0.5, z as f32 - 3.0));
+    g.steps(60);
+    assert!(ask(&mut g).contains("linker Schuh"));
+    assert_eq!(wreck(&g).hung, 1);
+
+    // It comes off as one.
+    let [cx, cy, cz] = g.get::<Blocks>().0.boards()[0].corner;
+    assert_eq!(g.get::<Blocks>().0.board_at([cx, cy, cz]).len(), 8);
+    g.command("set mining 1000");
+    stand(&mut g);
+    g.touch(TouchPhase::Started, 0.5, 0.5);
+    (0..60).for_each(|_| g.steps((g.count("board") == 0) as usize));
+    // Before the finger is lifted, which would hang it up again.
+    assert_eq!((g.count("board"), g.get::<Blocks>().0.boards().len()), (1, 0));
+}
+
+#[test]
 fn bolko_makes_tools_of_granite() {
     let mut g = building_site("");
     furnished(&mut g, &[(2, 0, Block::Workbench), (3, 1, Block::Torch)]);

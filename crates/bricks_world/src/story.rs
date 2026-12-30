@@ -6,6 +6,7 @@ use crate::camp::{CAMP_WORLD, camp_place};
 use crate::items::{Material, Recipe, Tool};
 use crate::residents::{PEOPLE, Who};
 use crate::ruins::{self, Site};
+use crate::wreck::{FINDS, Wreck, find_place};
 use crate::{Block, Generator, Item};
 
 const TEXTS: &str = include_str!("../../../docs/story.md");
@@ -315,6 +316,8 @@ pub const TALKS: [&str; 8] = [
     // Paid.
     "faehrmann_7",
 ];
+/// The river ends here for now.
+const END: i32 = 7;
 /// With this one he lights the lantern of the player's boat.
 const LIGHT: usize = 3;
 /// With this one he asks for the flowers, and does so until he has them.
@@ -378,6 +381,8 @@ pub struct Story {
     pub told: u32,
     /// One bit per seal that was found, in the order of `Site::ALL`.
     pub seals: u32,
+    /// Marla's ship.
+    pub wreck: Wreck,
     /// One bit per memory in the cave that the player painted again.
     pub painted: u32,
     /// Lumm or Fenn comes along. Not saved: then it begins again where they were found.
@@ -414,6 +419,10 @@ pub enum Goal {
     Gate,
     /// Lumm knocks in there.
     Mine,
+    /// For Marla: build it, search for this one of `FINDS`, bring what was found.
+    Board,
+    Find(usize),
+    Show,
     /// Something for Lumm's lamp, and where it leads: Fenn's pictures.
     Lamp,
     Cave,
@@ -436,6 +445,9 @@ impl Goal {
             Self::Seal(n) => format!("seal{n}"),
             Self::Gate => "gate".into(),
             Self::Mine => "mine".into(),
+            Self::Board => "board".into(),
+            Self::Find(n) => format!("find{n}"),
+            Self::Show => "show".into(),
             Self::Lamp => "lamp".into(),
             Self::Cave => "cave".into(),
         }
@@ -454,6 +466,8 @@ impl Goal {
             "siblings" => Some(Self::Siblings),
             "gate" => Some(Self::Gate),
             "mine" => Some(Self::Mine),
+            "board" => Some(Self::Board),
+            "show" => Some(Self::Show),
             "lamp" => Some(Self::Lamp),
             "cave" => Some(Self::Cave),
             _ => {
@@ -462,6 +476,7 @@ impl Goal {
                 task.or(guest)
                     .or(number("side").map(Self::Side))
                     .or(number("seal").filter(|n| *n < 3).map(Self::Seal))
+                    .or(number("find").filter(|n| *n < FINDS.len()).map(Self::Find))
             }
         }
     }
@@ -482,7 +497,8 @@ pub struct Quest {
 }
 
 /// All but the last belong to the main story and go on side by side.
-pub const CHAPTERS: [&str; 4] = ["Fietes Spur", "Die Reisenden", "Nimms Geschwister", "Am Wegesrand"];
+pub const CHAPTERS: [&str; 5] =
+    ["Fietes Spur", "Die Reisenden", "Nimms Geschwister", "Am Wegesrand", "Marlas Schiff"];
 
 impl Quest {
     /// Not part of the story.
@@ -499,6 +515,7 @@ impl Quest {
     pub fn chapter(&self) -> &'static str {
         CHAPTERS[match self.goal {
             Goal::Side(_) => 3,
+            Goal::Board | Goal::Find(_) | Goal::Show => 4,
             Goal::Siblings | Goal::Seal(_) | Goal::Gate | Goal::Mine | Goal::Lamp | Goal::Cave => 2,
             Goal::Guest(who) if Who::SIBLINGS.contains(&who) => 2,
             Goal::Guest(_) | Goal::Fireside | Goal::Sky => 1,
@@ -608,7 +625,8 @@ impl Story {
     /// The lowest and the highest world the light of the boat reaches. It follows from the story, nothing is saved.
     pub fn reach(&self) -> [i32; 2] {
         let up = match () {
-            _ if self.talks == TALKS.len() => i32::MAX,
+            _ if self.talks == TALKS.len() && self.wreck.has_lens() => END,
+            _ if self.talks == TALKS.len() => 4,
             _ if self.sides & 1 << GLASS != 0 => 3,
             _ => self.is_lit() as i32,
         };
@@ -635,6 +653,12 @@ impl Story {
             _ if to < 0 => "Unten bleibt alles schwarz. Das Licht dafür kennt nur, wer von dort kommt.",
             _ if high == 0 => {
                 "Der Nebel lässt dich nicht durch. Ohne Licht am Boot findet der Fluss dich nicht."
+            }
+            _ if high == END => {
+                "Weiter oben verliert sich der Fluss im Nebel. Dort geht es noch nicht weiter."
+            }
+            _ if high == 4 => {
+                "So weit reicht die Glutflamme nicht. Marla erzählt von einem Schiff, dessen Leuchtfeuer weiter trug."
             }
             _ if high == 1 => "So weit reicht die ruhige Flamme nicht. Bolko versteht etwas von klarem Glas.",
             _ => "So weit reicht dein Licht nicht. Der Fährmann wartet auf drei Glutblumen.",
@@ -707,6 +731,10 @@ impl Story {
 
     /// Recipes are learnt from letters and residents; all others are known from the start.
     pub fn knows(&self, recipe: &Recipe) -> bool {
+        if recipe.result == Item::Block(Block::Board) {
+            // Or everything was opened for testing.
+            return self.wreck.asked || self.sides == u32::MAX;
+        }
         if let Some(i) = SIDES.iter().position(|s| s.teaches.contains(&recipe.result)) {
             return self.sides & 1 << i != 0;
         }
@@ -873,6 +901,31 @@ impl Story {
             let place = Some([x as f32 + 0.5, z as f32 + 0.5]);
             add(Goal::Cave, "Die gemalte Höhle", text.into(), place, self.is_free(Who::Fenn), None);
         }
+        if self.wreck.asked {
+            let text = "Marlas Schiff ist vor elf Jahren zerbrochen. Alles, was davon übrig ist, soll an eine große Wandtafel. Bau sie an \
+                        der Werkbank aus 16 Brettern und 4 Stöcken und häng sie in Marlas Zuhause an eine freie Wand, 4 Blöcke \
+                        breit und 2 hoch. Das Zuhause braucht dafür 30 m². Sag Marla dann Bescheid.";
+            add(Goal::Board, "Eine Wand für Marla", text.into(), None, self.wreck.board, None);
+        }
+        for (n, find) in
+            FINDS.iter().enumerate().take(self.wreck.found + self.wreck.next().is_some() as usize)
+        {
+            let [x, _, z] = find_place(generator.seed, n).map(|v| v as f32 + 0.5);
+            add(Goal::Find(n), find.name, find.text.into(), Some([x, z]), n < self.wreck.found, None);
+        }
+        if self.wreck.is_new() {
+            let new = FINDS.iter().take(self.wreck.found).skip(self.wreck.hung).map(|f| f.name);
+            let names = new.collect::<Vec<_>>().join(", ");
+            let text = format!(
+                "Du hast etwas von Marlas zerbrochenem Schiff gefunden: {names}. Zeig es Marla, es kommt an die Wandtafel."
+            );
+            let text = if names.is_empty() {
+                "In Marlas rechtem Schuh steckt eine Nachricht von Trude. Hör zu, was darin steht.".into()
+            } else {
+                text
+            };
+            add(Goal::Show, "Fundstücke für Marla", text, None, false, None);
+        }
         if self.fire_lacks != 0 {
             let text = format!(
                 "Abends kommen Reisende ans Feuer, wenn sie irgendwo in der Heimat einen Platz dafür finden. Es fehlt: {}.",
@@ -894,6 +947,7 @@ impl Story {
             quest.world = match quest.goal {
                 Goal::Seal(_) | Goal::Gate => Site::Gate.world(),
                 Goal::Mine => Site::Mine.world(),
+                Goal::Find(n) => FINDS[n].world,
                 Goal::Cave => Site::Cave.world(),
                 _ => quest.world,
             };
@@ -922,8 +976,8 @@ pub fn ferryman_place(generator: &Generator) -> [f32; 2] {
 }
 
 /// Closest place to a point that fits.
-fn nearest([x, z]: [i32; 2], fits: impl Fn(i32, i32) -> bool) -> [i32; 2] {
-    (0..80i32)
+pub(crate) fn nearest([x, z]: [i32; 2], fits: impl Fn(i32, i32) -> bool) -> [i32; 2] {
+    (0..200i32)
         .flat_map(|r| (-r..=r).flat_map(move |a| [[a, -r], [a, r], [-r, a], [r, a]]))
         .map(|[dx, dz]| [x + dx, z + dz])
         .find(|&[x, z]| fits(x, z))
@@ -1050,17 +1104,21 @@ mod tests {
                 assert_eq!((s.deed(deed), s.deed(deed)), (Some(i), None));
             }
         }
-        assert_eq!((s.bottle(), known(&s)), (None, all - 2), "all but hammer and sky tree");
+        assert_eq!((s.bottle(), known(&s)), (None, all - 3), "all but hammer, sky tree and board");
         s.side_deed(Deed::Met(Who::Bolko));
         s.side_deed(Deed::Quartz);
+        assert_eq!(known(&s), all - 2);
+        s.wreck = Wreck { asked: true, ..Wreck::default() };
         assert_eq!(known(&s), all - 1);
+        s.wreck = Wreck::after(8);
         s.side_deed(Deed::Sky);
         s.below = true;
         assert_eq!(known(&s), all);
         s.visited = true;
         assert_eq!(open(&s).iter().map(|q| q.goal).collect::<Vec<_>>(), [Goal::Debt]);
-        // Everything stays in the log book: six tasks, the house, the ferryman, the glass, the sky.
-        assert_eq!(s.quests(&g).iter().filter(|q| q.done && !q.is_side()).count(), 10);
+        // Everything stays in the log book: six tasks, the house, the ferryman, the glass, the sky, the board and
+        // what hangs there.
+        assert_eq!(s.quests(&g).iter().filter(|q| q.done && !q.is_side()).count(), 19);
     }
 
     #[test]
@@ -1108,7 +1166,11 @@ mod tests {
         assert_eq!((open(&s), s.wants_glass()), (vec![0, 1, 2, 3], false));
         assert!(s.crosses(3, 4).unwrap_err().contains("Glutblumen"));
         while s.listen(DEBT.1).1 == 0 {}
+        assert_eq!(open(&s), [0, 1, 2, 3, 4]);
+        assert!(s.crosses(4, 5).unwrap_err().contains("Marla"));
+        s.wreck = Wreck::after(6);
         assert_eq!(open(&s), [0, 1, 2, 3, 4, 5]);
+        assert!(s.crosses(6, 7).is_ok() && s.crosses(7, 8).is_err());
         assert!(s.crosses(0, -1).is_err());
         s.side_deed(Deed::Met(Who::Nimm));
         assert_eq!(open(&s), [-1, 0, 1, 2, 3, 4, 5]);

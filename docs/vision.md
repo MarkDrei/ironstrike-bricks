@@ -132,11 +132,11 @@ noch nicht entschieden.
 | Speichern | automatisch, je Seed ein Spielstand | Neue Welt im Menü (bisher Befehl `/new`) |
 | Biome | Steppe, Wald, Berge, Schneeland, Sandmeer; weit unten Eisfeld; oben Kirschhain, Lavendelhügel, Riesenwald, Kristallland, Blaue Lagune | Hürden, später Feenland |
 | Tiere | zwanzig freundliche Arten, dazu Schmetterlinge und Leuchtkäfer, je nach Biom, grasen, streifen umher, scheue laufen weg, haben Stimmen, werden durch Beeren zahm und begleiten einen | zahme Tiere speichern, Nutzen |
-| Bewohner | Einzug von Marla, Bolko und Nimm, je ein Wunsch, Gespräche, Tausch, Geschenke; Bolko schenkt den Bauhammer | weitere Nebenquests, Marlas Kapitel, Tagesablauf, Stimmen |
+| Bewohner | Einzug von Marla, Bolko und Nimm, je ein Wunsch, Gespräche, Tausch, Geschenke; Bolko schenkt den Bauhammer; Marlas Schiff: Wandtafel und acht Fundstücke bis Welt +7 | weitere Nebenquests, Marlas dunkle Zwillingsreihe, Tagesablauf, Stimmen |
 | Welt | endlos | |
 | Wasser und Flüsse | Flussnetz, Seen, Schwimmen, Strömung fürs Boot | |
 | Schiffe | ein Ruderboot, an der Werkbank baubar, Strömung | weitere Typen, Fracht |
-| Parallele Welten | Wechsel im Boot, beliebig viele Welten, Freischalten über die Flusslaterne in vier Stufen | Mitnahme-Regeln |
+| Parallele Welten | Wechsel im Boot, beliebig viele Welten, Freischalten über die Flusslaterne in mehreren Stufen, oben zuletzt mit Marlas Linse | Mitnahme-Regeln |
 | Klang | Effekte, Fluss, Wind, Vögel, Grillen, Feuer, ruhige Musik | Stimmen |
 | Welten unten | Dämmerwald, Moor, fünf Gegner je nach Gebiet, ab Welt -3 stärkere Leuchtversionen, Schwerter, Leben, böser Traum, Himmelsbaum mit friedlichem Land, drei alte Bauten mit Siegeln und Wachen, Tor zu Welt -2, Bergwerk mit Lumm, gemalte Höhle mit Fenn | Ilk, Sternhammer, gespiegelte Aufgaben |
 | Geschichte | sechs Briefe als Flaschenpost, vorgelesen, mit Rezepten, Logbuch mit wählbaren Aufgaben, altes Haus; Neben-Aufgaben vorbereitet; Erzähler an acht Stellen; neue Hauptaufgaben gleich aktiv; Fährmann in der Dämmerung, seine Forderung (drei Glutblumen), Brief 7 und 8, Fietes Lager in Welt +4 | Aufnahmen der neuen Texte, Kapitel davor, Finale mit der echten Trude (`story.md`), weitere Bewohner |

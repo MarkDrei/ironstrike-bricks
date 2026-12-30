@@ -187,7 +187,7 @@ Die meisten Hauptkapitel findet man als vollständige Flaschenpost; Bruchstücke
 - Gibt: Tausch von Strandgut, Nebenquests.
 - Hauptgeschichte: genau **ein** Kapitel hängt an ihr, eine Flaschenpost, so zerfleddert, dass nur sie sie lesen kann.
 - Geheimnis: Eine der Flaschenposten stammt von jemandem, den sie kannte. Das erfährt man erst, wenn ihre Tafel gefüllt ist.
-- **Questreihe „Was das Meer mir schuldet“** (Nutzer, 2026-12-30: Aufbau angenommen, noch nicht gebaut, Texte vorher zeigen):
+- **Questreihe „Was das Meer mir schuldet“** (Nutzer, 2026-12-30: Aufbau und Texte angenommen, gebaut; Texte in `wreck.rs`):
   1. Eine große Wandtafel (4 x 2 m) baut der Spieler; sie braucht eine entsprechend große Unterkunft. Jeder Fund hängt daran, ein Faden
      verbindet die Orte, so wird sie zur Karte des Flusses und zeigt grob, wo der nächste Fund liegt.
   2. Marlas Schiff ist vor elf Jahren mitten im Übergang zwischen den Welten zerbrochen, darum liegen die Teile nur in den Welten oben:

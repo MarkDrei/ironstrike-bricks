@@ -278,6 +278,19 @@ impl Shape {
         });
     }
 
+    /// Turns all triangles to the side of their normals. The material lights them from the side they are wound for, and
+    /// those of `tube` are wound inwards.
+    pub fn outward(mut self) -> Self {
+        for t in self.indices.as_chunks_mut::<3>().0 {
+            let [p, q, r] = t.map(|k| Vec3::from(self.positions[k as usize]));
+            let n: Vec3 = t.iter().map(|k| Vec3::from(self.normals[*k as usize])).sum();
+            if (q - p).cross(r - p).dot(n) < 0.0 {
+                t.swap(1, 2);
+            }
+        }
+        self
+    }
+
     pub fn build(self) -> Mesh {
         let mut mesh = Mesh::new(PrimitiveTopology::TriangleList, RenderAssetUsages::default());
         mesh.insert_attribute(Mesh::ATTRIBUTE_POSITION, self.positions);

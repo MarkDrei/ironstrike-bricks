@@ -379,7 +379,8 @@ fn mine(
         if let (Some(skill), Some(work)) = (skill, need) {
             hands.bag.practise(skill, work, &mut hands.console);
         }
-        for part in blocks.0.bed_partner(t).into_iter().chain([t]) {
+        let others = blocks.0.bed_partner(t).into_iter().chain(blocks.0.board_at(t));
+        for part in others.filter(|c| *c != t).chain([t]).collect::<Vec<_>>() {
             for cell in blocks.0.dig(part) {
                 terrain.changed(cell);
             }
@@ -591,6 +592,12 @@ fn use_item(
                 }
                 return;
             }
+            Some(Block::Board) => {
+                if hands.tale.story.wreck.has_bell() {
+                    hands.sounds.play_as(Sound::Bell, 1.0, 0.7);
+                }
+                return;
+            }
             Some(Block::Darkflame) => {
                 hands.sounds.play(Sound::Sleep);
                 hands.tale.deeds.push(Deed::Flame);
@@ -620,13 +627,20 @@ fn use_item(
         }
         Some((Item::Block(block), _)) => {
             let Some((_, free)) = hit else { return };
+            let (dx, dz) = (-hands.player.yaw.sin(), -hands.player.yaw.cos());
+            let ahead = if dx.abs() > dz.abs() { [dx.signum() as i32, 0] } else { [0, dz.signum() as i32] };
             let cells = match block {
                 // Away from the player, who stands at the foot.
                 Block::BedHead => {
-                    let (dx, dz) = (-hands.player.yaw.sin(), -hands.player.yaw.cos());
-                    let [dx, dz] =
-                        if dx.abs() > dz.abs() { [dx.signum() as i32, 0] } else { [0, dz.signum() as i32] };
+                    let [dx, dz] = ahead;
                     vec![(free, Block::BedFoot), ([free[0] + dx, free[1], free[2] + dz], Block::BedHead)]
+                }
+                Block::Board => {
+                    let Some(cells) = world.board_cells(free, ahead) else {
+                        let words = "Die Wandtafel braucht eine freie Wand, 4 Blöcke breit und 2 hoch";
+                        return hands.console.say(words.into());
+                    };
+                    cells.into_iter().map(|c| (c, block)).collect()
                 }
                 // Bears berries the next morning.
                 Block::BerryBush => vec![(free, Block::PickedBush)],

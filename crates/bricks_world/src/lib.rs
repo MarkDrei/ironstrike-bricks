@@ -32,6 +32,7 @@ pub mod skills;
 pub mod sound;
 pub mod store;
 pub mod story;
+pub mod wreck;
 
 pub use block::Block;
 pub use boat::Boat;
