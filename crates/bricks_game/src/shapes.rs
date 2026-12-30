@@ -664,6 +664,124 @@ pub fn glowcap_caps() -> Shape {
     s
 }
 
+/// A bunch of lavender, origin on the ground. Whole hills are full of them, so every corner counts.
+pub fn lavender(level: usize) -> Shape {
+    let mut s = Shape::at_level(level);
+    s.grain = false;
+    // An open bar with few sides.
+    let bar = |s: &mut Shape, path: &[(Vec3, f32)], sides: usize| {
+        s.grid(path.len(), sides + 1, |i, j| {
+            let a = (j % sides) as f32 / sides as f32 * TAU;
+            let out = Vec3::new(a.cos(), 0.0, a.sin());
+            // Turned up, so that the bunch shines in the sun from every side.
+            (path[i].0 + out * path[i].1, out + Vec3::Y * 1.5)
+        });
+    };
+    let many = [11, 7, 4][level];
+    let thick = [1.0, 1.4, 2.3][level];
+    for i in 0..many {
+        let (turn, lean) = (i as f32 * 2.4, 0.07 + 0.3 * (i as f32 / many as f32).sqrt());
+        let tall = 0.62 + 0.2 * (i as f32 * 1.7).sin();
+        let out = Vec3::new(turn.cos(), 0.0, turn.sin()) * lean;
+        let at = |t: f32| out * (0.35 + 0.65 * t * t) + Vec3::Y * tall * t;
+        s.color = Color::srgb(0.45, 0.58, 0.36);
+        if level < 2 {
+            bar(&mut s, &[(at(0.0), 0.011 * thick), (at(0.55), 0.0)], 3);
+        }
+        s.color =
+            [Color::srgb(0.6, 0.42, 0.88), Color::srgb(0.5, 0.33, 0.8), Color::srgb(0.7, 0.52, 0.94)][i % 3];
+        let ear = [(0.48, 0.0), (0.64, 0.036), (0.84, 0.029), (1.0, 0.0)].map(|(t, r)| (at(t), r * thick));
+        match level {
+            0 => bar(&mut s, &ear, 5),
+            1 => bar(&mut s, &[ear[0], ear[1], ear[3]], 3),
+            _ => bar(&mut s, &[(at(0.3), 0.03 * thick), ear[3]], 3),
+        }
+    }
+    s
+}
+
+/// Fronds that arch outwards from the middle, with leaflets on both sides.
+pub fn fern(level: usize) -> Shape {
+    let mut s = Shape::at_level(level);
+    s.grain = false;
+    let (fronds, leaflets) = [(9, 9), (7, 5), (5, 0)][level];
+    // From far away a frond is one long leaf.
+    let (rows, wide) = [(5, 0.02), (4, 0.02), (3, 0.2)][level];
+    for i in 0..fronds {
+        let turn = Quat::from_rotation_y(i as f32 * TAU / fronds as f32 + 0.3 * (i as f32 * 2.1).sin());
+        let long = 0.72 + 0.16 * (i as f32 * 1.3).sin();
+        let at = |t: f32| Vec3::new(0.04 + long * t, 0.72 * (t * 2.3).sin() * (1.0 - 0.25 * t), 0.0);
+        s.color = Color::srgb(0.32, 0.5, 0.2);
+        s.surface(rows, 2, |r, c| {
+            turn * (at(r as f32 / (rows - 1) as f32) + Vec3::Z * (c as f32 - 0.5) * wide)
+        });
+        for k in 0..leaflets {
+            let t = 0.16 + 0.84 * k as f32 / leaflets as f32;
+            let half = 0.27 * (1.0 - t).powf(0.7) * (0.55 + 0.45 * (t * 6.0).min(1.0));
+            let wide = 0.62 * long / leaflets as f32;
+            s.color = Color::srgb(0.26 + 0.12 * t, 0.52 + 0.14 * t, 0.17);
+            for side in [-1.0, 1.0] {
+                let rows = 3 - level;
+                s.surface(rows, 2, |r, c| {
+                    let u = r as f32 / (rows - 1) as f32;
+                    let across = (c as f32 - 0.5) * wide * (1.0 - u * u * 0.95);
+                    let tip = Vec3::new(0.09 * u + across, -0.05 * u * u, side * half * u);
+                    turn * (at(t) + tip)
+                });
+            }
+        }
+    }
+    s
+}
+
+/// Stones around the foot of crystals.
+pub fn pebbles(level: usize) -> Shape {
+    let mut s = Shape::at_level(level);
+    s.grain = false;
+    s.color = Color::srgb(0.78, 0.76, 0.82);
+    let many = [6, 4, 2][level];
+    for i in 0..many {
+        let a = i as f32 * TAU / many as f32 + 0.4;
+        let r = 0.05 + 0.025 * (i as f32 * 2.3).sin();
+        let n = [7, 4, 3][level];
+        s.blob(Vec3::new(a.cos() * 0.27, r * 0.4, a.sin() * 0.27), r, [n, n + 2], 0.3);
+    }
+    s
+}
+
+/// A group of six-sided crystals with facets that catch the light.
+pub fn crystals(kind: usize) -> Shape {
+    let mut s = Shape::new();
+    s.grain = false;
+    let [dark, light] = [
+        [Color::srgb(0.86, 0.3, 0.56), Color::srgb(1.0, 0.78, 0.9)],
+        [Color::srgb(0.24, 0.46, 0.92), Color::srgb(0.76, 0.9, 1.0)],
+        [Color::srgb(0.2, 0.75, 0.58), Color::srgb(0.8, 1.0, 0.93)],
+    ][kind];
+    for (i, (tall, thick, lean)) in
+        [(1.15, 0.15, 0.06), (0.8, 0.12, 0.42), (0.62, 0.1, 0.6), (0.9, 0.11, 0.33), (0.5, 0.09, 0.75)]
+            .into_iter()
+            .enumerate()
+    {
+        let turn = Quat::from_rotation_y(i as f32 * 2.2 + kind as f32) * Quat::from_rotation_z(-lean);
+        let ring = |r: f32, y: f32, k: usize| {
+            let a = (k % 6) as f32 * TAU / 6.0;
+            turn * Vec3::new(r * a.cos(), y, r * a.sin())
+        };
+        let rows = [(thick * 0.85, -0.08), (thick, tall * 0.76), (0.0, tall)];
+        for k in 0..6 {
+            for (n, pair) in rows.windows(2).enumerate() {
+                let mix = ((k * 5 + i + n * 2) % 6) as f32 / 5.0;
+                s.color = dark.mix(&light, mix);
+                let a = (k as f32 + 0.5) * TAU / 6.0;
+                let normal = turn * Vec3::new(a.cos(), n as f32 * 0.6, a.sin());
+                s.grid(2, 2, |r, c| (ring(pair[r].0, pair[r].1, k + c), normal));
+            }
+        }
+    }
+    s
+}
+
 pub fn emberflower_stem(level: usize) -> Shape {
     let mut s = Shape::at_level(level);
     s.grain = false;

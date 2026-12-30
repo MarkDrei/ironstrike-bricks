@@ -96,6 +96,14 @@ fn choices(words: &[&str]) -> Vec<Choice> {
             ("squirrel", "Eichhörnchen"),
             ("duck", "Ente"),
             ("penguin", "Pinguin"),
+            ("red_panda", "Roter Panda"),
+            ("peacock", "Pfau"),
+            ("sheep", "Schaf"),
+            ("bear", "Bär"),
+            ("owl", "Eule"),
+            ("ibex", "Steinbock"),
+            ("turtle", "Schildkröte"),
+            ("flamingo", "Flamingo"),
         ],
         ["set"] => &[
             ("mining", "Abbau-Tempo, 1 = normal"),
@@ -300,7 +308,7 @@ mod tests {
         assert_eq!(complete("/s"), "/s");
         assert_eq!(complete("/set t"), "/set time");
         assert_eq!(complete("/set times"), "/set timespeed ");
-        assert_eq!(complete("/spawn b"), "/spawn boat ");
+        assert_eq!(complete("/spawn bo"), "/spawn boat ");
         assert_eq!(complete("/nothing"), "/nothing");
         assert_eq!(choose("/set mi", "mining"), "/set mining ");
     }

@@ -68,12 +68,26 @@ pub enum Block {
     /// Large hewn blocks for plinths, corners and bands of the same buildings.
     Darkstone,
     Redstone,
+    // Lands of the worlds above.
+    CherryLeaves,
+    /// Grass with fallen petals.
+    PetalGrass,
+    LavenderGrass,
+    Lavender,
+    MossGrass,
+    Fern,
+    Chalk,
+    CrystalRose,
+    CrystalBlue,
+    CrystalMint,
+    WhiteSand,
+    PalmLeaves,
 }
 
 impl Block {
     /// The block with this number, the reverse of `block as u8`.
     pub fn from_number(n: u8) -> Option<Block> {
-        const ALL: [Block; 47] = [
+        const ALL: [Block; 59] = [
             Block::Air,
             Block::Grass,
             Block::Dirt,
@@ -121,6 +135,18 @@ impl Block {
             Block::Darkflame,
             Block::Darkstone,
             Block::Redstone,
+            Block::CherryLeaves,
+            Block::PetalGrass,
+            Block::LavenderGrass,
+            Block::Lavender,
+            Block::MossGrass,
+            Block::Fern,
+            Block::Chalk,
+            Block::CrystalRose,
+            Block::CrystalBlue,
+            Block::CrystalMint,
+            Block::WhiteSand,
+            Block::PalmLeaves,
         ];
         ALL.get(n as usize).copied()
     }
@@ -145,7 +171,10 @@ impl Block {
     }
 
     pub fn is_leaves(self) -> bool {
-        matches!(self, Block::Leaves | Block::Needles | Block::GloomLeaves)
+        matches!(
+            self,
+            Block::Leaves | Block::Needles | Block::GloomLeaves | Block::CherryLeaves | Block::PalmLeaves
+        )
     }
 
     /// Shown as a 3D model.
@@ -167,7 +196,12 @@ impl Block {
         !self.is_free()
             && !matches!(self, Block::BerryBush | Block::PickedBush | Block::Torch)
             && !matches!(self, Block::Glowcap | Block::Emberflower | Block::Campfire | Block::Skyflower)
-            && self != Block::Darkflame
+            && !matches!(self, Block::Darkflame | Block::Lavender | Block::Fern)
+            && !self.is_crystal()
+    }
+
+    pub fn is_crystal(self) -> bool {
+        matches!(self, Block::CrystalRose | Block::CrystalBlue | Block::CrystalMint)
     }
 
     /// Base colour in sRGB, 0..=255.
@@ -215,6 +249,18 @@ impl Block {
             Block::Darkflame => [150, 80, 230],
             Block::Darkstone => [70, 74, 90],
             Block::Redstone => [168, 94, 64],
+            Block::CherryLeaves => [246, 168, 196],
+            Block::PetalGrass => [118, 172, 78],
+            Block::LavenderGrass => [126, 142, 92],
+            Block::Lavender => [150, 110, 214],
+            Block::MossGrass => [66, 122, 48],
+            Block::Fern => [74, 142, 52],
+            Block::Chalk => [196, 186, 212],
+            Block::CrystalRose => [250, 130, 190],
+            Block::CrystalBlue => [110, 180, 250],
+            Block::CrystalMint => [120, 240, 200],
+            Block::WhiteSand => [248, 242, 226],
+            Block::PalmLeaves => [92, 168, 58],
         }
     }
 
@@ -226,7 +272,12 @@ impl Block {
             Block::SealFrost | Block::SealSun | Block::SealFlood | Block::Darkflame => return None,
             // Until there is a tool for it, from a deeper world.
             Block::Nightstone | Block::Runestone => return None,
-            Block::Torch | Block::Skyflower => 0.1,
+            Block::Torch | Block::Skyflower | Block::Lavender | Block::Fern => 0.1,
+            Block::CherryLeaves | Block::PalmLeaves => 0.3,
+            Block::CrystalRose | Block::CrystalBlue | Block::CrystalMint => 2.0,
+            Block::WhiteSand => 0.8,
+            Block::PetalGrass | Block::LavenderGrass | Block::MossGrass => 1.0,
+            Block::Chalk => 4.0,
             Block::Leaves | Block::Needles | Block::GloomLeaves | Block::Glowcap => 0.3,
             Block::Emberflower => 0.3,
             Block::Campfire => 1.0,
@@ -258,7 +309,11 @@ impl Block {
             | Block::Sunstone
             | Block::Mossstone
             | Block::Darkstone
-            | Block::Redstone => Some(Tool::Pickaxe),
+            | Block::Redstone
+            | Block::Chalk
+            | Block::CrystalRose
+            | Block::CrystalBlue
+            | Block::CrystalMint => Some(Tool::Pickaxe),
             Block::Dirt
             | Block::Grass
             | Block::DryGrass
@@ -268,7 +323,11 @@ impl Block {
             | Block::Snow
             | Block::Gravel
             | Block::Ash
-            | Block::Quartz => Some(Tool::Shovel),
+            | Block::Quartz
+            | Block::PetalGrass
+            | Block::LavenderGrass
+            | Block::MossGrass
+            | Block::WhiteSand => Some(Tool::Shovel),
             Block::Wood
             | Block::Planks
             | Block::Workbench
@@ -298,7 +357,7 @@ mod tests {
     #[test]
     fn numbers_round_trip() {
         let all: Vec<Block> = (0..=255).map_while(Block::from_number).collect();
-        assert_eq!(all.last(), Some(&Block::Redstone), "add new blocks to from_number");
+        assert_eq!(all.last(), Some(&Block::PalmLeaves), "add new blocks to from_number");
         assert!(all.iter().enumerate().all(|(i, &b)| b as usize == i));
     }
 

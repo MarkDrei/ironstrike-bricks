@@ -55,6 +55,13 @@ const NIGHTSTONE = 39u;
 const RUNESTONE = 40u;
 const DARKSTONE = 45u;
 const REDSTONE = 46u;
+const CHERRY_LEAVES = 47u;
+const PETAL_GRASS = 48u;
+const LAVENDER_GRASS = 49u;
+const MOSS_GRASS = 51u;
+const CHALK = 53u;
+const WHITE_SAND = 57u;
+const PALM_LEAVES = 58u;
 
 const TEXELS = 16.0;
 // Linear colour of Block::Dirt, for the lower part of grass blocks.
@@ -94,17 +101,31 @@ fn pattern(block: u32, t: vec2<f32>, layer: f32, top: bool, up: f32, base: vec3<
     let fine = hash(vec3(t, layer));
     var soft = 0.0;
     switch block {
-        case GRASS, DRY_GRASS, GLOOM_GRASS, DIRT, SAND, SNOW, GRANITE, MUD, ASH, QUARTZ: {
+        case GRASS, DRY_GRASS, GLOOM_GRASS, DIRT, SAND, SNOW, GRANITE, MUD, ASH, QUARTZ, PETAL_GRASS, LAVENDER_GRASS,
+            MOSS_GRASS, WHITE_SAND: {
             soft = blotch(t, layer, vec2(5.0, 5.0));
         }
         default: {}
     }
     var look = Look(vec3(0.9 + 0.2 * fine), 1.0, 0.12, vec3(0.0));
     switch block {
-        case GRASS, DRY_GRASS, GLOOM_GRASS: {
+        case GRASS, DRY_GRASS, GLOOM_GRASS, PETAL_GRASS, LAVENDER_GRASS, MOSS_GRASS: {
             let wide = blotch(t, layer, vec2(23.0, 23.0));
             let blades = 0.72 + 0.3 * fine + 0.3 * soft;
             look.tint = blades * mix(vec3(0.9, 0.96, 0.8), vec3(1.12, 1.04, 1.1), wide);
+            if block == PETAL_GRASS {
+                // Petals lie in drifts.
+                let drift = blotch(t, layer + 4.0, vec2(31.0, 27.0));
+                if hash(vec3(t, layer + 8.0)) < 0.08 + 0.5 * smoothstep(0.4, 0.85, drift) {
+                    look.tint = vec3(0.94, 0.46, 0.62) / base * (0.75 + 0.35 * fine);
+                }
+            }
+            if block == LAVENDER_GRASS && hash(vec3(t, layer + 8.0)) < 0.52 {
+                look.tint = vec3(0.32, 0.16, 0.62) / base * (0.7 + 0.5 * fine);
+            }
+            if block == MOSS_GRASS {
+                look.tint = mix(look.tint, vec3(1.7, 1.35, 0.8) * blades, smoothstep(0.5, 0.75, blotch(t, layer + 4.0, vec2(9.0, 8.0))));
+            }
             // The green hangs over the edge, below it is earth.
             let fringe = 2.0 + floor(4.0 * hash(vec3(t.x, 7.0, layer)));
             if !top && (1.0 - up) * TEXELS > fringe {
@@ -124,7 +145,7 @@ fn pattern(block: u32, t: vec2<f32>, layer: f32, top: bool, up: f32, base: vec3<
             look.bump = 0.14;
             look.roughness = 0.9;
         }
-        case SAND: {
+        case SAND, WHITE_SAND: {
             let ripple = 0.5 + 0.5 * sin((t.y + 5.0 * blotch(t, 1.0, vec2(13.0, 13.0))) * 0.9);
             look.tint = vec3(0.88 + 0.12 * fine + 0.08 * soft) + select(0.0, 0.05 * ripple, top);
             look.bump = 0.1;
@@ -191,7 +212,25 @@ fn pattern(block: u32, t: vec2<f32>, layer: f32, top: bool, up: f32, base: vec3<
             look.roughness = mix(1.0, 0.22, wet);
             look.bump = 0.2 * (1.0 - wet);
         }
-        case LEAVES, NEEDLES, GLOOM_LEAVES: {
+        case CHERRY_LEAVES: {
+            let leaf = blotch(t, layer, vec2(2.6, 2.6));
+            look.tint = vec3(0.62 + 0.42 * leaf + 0.14 * fine) * mix(vec3(1.0, 0.72, 0.84), vec3(1.05, 1.06, 1.04), leaf);
+            if fine > 0.93 { look.tint = vec3(1.1, 1.55, 1.35); }
+            look.bump = 0.35;
+        }
+        case CHALK: {
+            let bands = blotch(t, layer, vec2(11.0, 3.0));
+            let crack = step(abs(blotch(t, layer + 5.0, vec2(9.0, 7.0)) - 0.5), 0.02);
+            look.tint = vec3(0.8 + 0.07 * fine + 0.2 * bands) * (1.0 - 0.2 * crack);
+            look.bump = 0.1;
+            // Splinters of crystal in the rock.
+            let grain = hash(vec3(t, layer + 9.0));
+            if grain > 0.988 {
+                look.roughness = 0.15;
+                look.glow = vec3(0.5, 0.4, 0.8) * pow(0.5 + 0.5 * sin(globals.time * 1.1 + fine * 60.0), 4.0);
+            }
+        }
+        case LEAVES, NEEDLES, GLOOM_LEAVES, PALM_LEAVES: {
             let long = select(vec2(2.5, 2.5), vec2(1.3, 4.0), block == NEEDLES);
             let leaf = blotch(t, layer, long);
             look.tint = vec3(0.4 + 0.85 * leaf + 0.2 * fine) * mix(vec3(0.85, 0.95, 1.0), vec3(1.15, 1.05, 0.9), leaf);
@@ -438,6 +477,9 @@ fn fragment(vertex: VertexOutput, @builtin(front_facing) is_front: bool) -> Frag
 // Only grass needs its own colour, to replace it with earth.
 fn block_color(block: u32) -> vec3<f32> {
     if block == GLOOM_GRASS { return vec3(0.069, 0.098, 0.107); }
+    if block == PETAL_GRASS { return vec3(0.181, 0.413, 0.076); }
+    if block == LAVENDER_GRASS { return vec3(0.209, 0.270, 0.107); }
+    if block == MOSS_GRASS { return vec3(0.054, 0.195, 0.030); }
     if block == DRY_GRASS { return vec3(0.413, 0.371, 0.089); }
     return vec3(0.112, 0.337, 0.034);
 }

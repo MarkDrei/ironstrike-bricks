@@ -339,18 +339,29 @@ impl World {
         cells.collect()
     }
 
-    /// The leaves left of the tree in this column if nothing of its trunk remains. Those that other
+    /// The leaves left of the tree in this column if nothing of its trunk remains; the thick trunk of a giant
+    /// only has to be cut through at one height. Those that other
     /// trees hold too stay, and so do leaves that somebody placed. Needs no loaded chunks.
     pub fn loose_leaves(&self, [x, z]: [i32; 2]) -> Vec<[i32; 3]> {
         const R: i32 = 2 * TREE_RADIUS;
         let grown = |[x, y, z]: [i32; 3]| self.generator.block(x, y, z);
         let stands = |t: &Tree| {
             let [x, y, z] = t.foot;
+            let wide = t.thick();
+            if wide > 0 {
+                let across = (-wide..=wide).flat_map(|a| (-wide..=wide).map(move |b| [x + a, z + b]));
+                let whole = |y: i32| {
+                    across.clone().any(|[x, z]| self.edit([x, y, z]).is_none_or(|b| b == Block::Wood))
+                };
+                return (y..y + t.trunk).all(whole);
+            }
             let mut trunk = (y..y + t.trunk).map(|y| [x, y, z]);
             trunk.any(|c| self.edit(c).unwrap_or_else(|| grown(c)) == Block::Wood)
         };
         let trees = self.generator.trees([x, x], [z, z]);
-        let here = |t: &&Tree| [t.foot[0], t.foot[2]] == [x, z] && t.leaves().next().is_some();
+        let here = |t: &&Tree| {
+            (t.foot[0] - x).abs().max((t.foot[2] - z).abs()) <= t.thick() && t.leaves().next().is_some()
+        };
         let Some(tree) = trees.iter().find(here).filter(|t| !stands(t)) else { return Vec::new() };
         let mut others = self.generator.trees([x - R, x + R], [z - R, z + R]);
         others.retain(|t| stands(t));
@@ -513,6 +524,20 @@ mod tests {
             assert!(w.loose_leaves([x, z]).is_empty(), "all down");
         }
         assert!(shared > 3, "neighbours hold some: {shared}");
+    }
+
+    #[test]
+    fn a_giant_loses_its_crown_when_it_is_cut_through() {
+        let mut w = World::new(Generator::new(731, 4));
+        let giant = |t: &Tree| t.thick() > 0;
+        let [x, y, z] = w.generator.trees([600, 700], [540, 640]).into_iter().find(giant).unwrap().foot;
+        let trunk: Vec<_> = (-1..=1).flat_map(|a| (-1..=1).map(move |b| [x + a, y + 1, z + b])).collect();
+        w.furnish(4, trunk[1..].iter().map(|&c| (c, Block::Air)));
+        assert!(w.loose_leaves([x, z]).is_empty(), "one block holds it");
+        w.furnish(4, [(trunk[0], Block::Air)]);
+        // Whichever block was the last one.
+        assert!(w.loose_leaves([x + 1, z - 1]).len() > 100);
+        assert_eq!(w.loose_leaves([x, z]).len(), w.loose_leaves([x + 1, z - 1]).len());
     }
 
     #[test]

@@ -88,6 +88,9 @@ fn color_at(item: Item, p: Vec2) -> Option<Vec3> {
         Item::Block(Block::Emberflower) => emberflower(p),
         Item::Block(Block::SkyTree) => sky_tree(p),
         Item::Block(Block::Skyflower) => skyflower(p),
+        Item::Block(Block::Lavender) => lavender(p),
+        Item::Block(Block::Fern) => fern(p),
+        Item::Block(b) if b.is_crystal() => crystal(b, p),
         Item::Block(b) => cube(b, p),
         Item::Berries => [(0.36, 0.62), (0.64, 0.6), (0.5, 0.36)]
             .into_iter()
@@ -482,6 +485,44 @@ fn sky_tree(p: Vec2) -> Option<Vec3> {
                 _ => None,
             }
         })
+}
+
+fn lavender(p: Vec2) -> Option<Vec3> {
+    [-0.24, 0.0, 0.24].into_iter().find_map(|lean: f32| {
+        let foot = Vec2::new(0.5 + lean * 0.3, 0.92);
+        let tip = Vec2::new(0.5 + lean, 0.12 + lean.abs() * 0.5);
+        let (d, _) = bar(p, foot, tip);
+        let up = (0.92 - p.y) / (0.92 - tip.y);
+        // Small flowers in tiers.
+        let tier = 0.055 + 0.02 * (up * 40.0).sin();
+        if up > 0.45 && d < tier {
+            return Some(Vec3::new(0.6, 0.42, 0.88) * (0.8 + 0.4 * up));
+        }
+        (d < 0.018).then_some(LEAF)
+    })
+}
+
+fn fern(p: Vec2) -> Option<Vec3> {
+    [-1.0, 0.0, 1.0].into_iter().find_map(|side: f32| {
+        let (foot, tip) = (Vec2::new(0.5, 0.92), Vec2::new(0.5 + side * 0.36, 0.14 + side.abs() * 0.2));
+        let (d, _) = bar(p, foot, tip);
+        let up = (p - foot).dot(tip - foot) / foot.distance_squared(tip);
+        let leaflets = 0.13 * (1.0 - up) * (0.55 + 0.45 * (up * 45.0).sin().signum());
+        (up > 0.0 && d < 0.015 + leaflets).then(|| LEAF * (0.8 + 0.45 * up))
+    })
+}
+
+fn crystal(block: Block, p: Vec2) -> Option<Vec3> {
+    let base = Vec3::from(block.srgb().map(|c| c as f32 / 255.0));
+    let spires =
+        [((0.48, 0.9), (0.52, 0.08), 0.13), ((0.4, 0.9), (0.2, 0.4), 0.09), ((0.6, 0.9), (0.82, 0.46), 0.08)];
+    spires.into_iter().find_map(|(a, b, wide)| {
+        let (a, b) = (Vec2::from(a), Vec2::from(b));
+        let (d, side) = bar(p, a, b);
+        let up = (p - a).dot(b - a) / a.distance_squared(b);
+        let light = if side > 0.0 { 1.12 } else { 0.8 };
+        ((0.0..1.0).contains(&up) && d < wide * ((1.0 - up) * 4.0).min(1.0)).then(|| base * light)
+    })
 }
 
 fn skyflower(p: Vec2) -> Option<Vec3> {

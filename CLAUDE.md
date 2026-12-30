@@ -120,7 +120,11 @@ features and keep its status table current; brainstorm open points with the user
   `Generator::start` decides where letters, house and ferryman are: keep [0, 0] for seed 731.
 - `store.rs`: only chunks that can show a surface are built; rock below is built when dug next to
   (`World::ensure`). `World::dig` lets water flow into holes below y = 0. `World.edits` holds all changes.
-- Felled trees (user wish 2026-12-29): once the last block of a trunk is gone, the crown comes down over 30 s (`World::loose_leaves`,
+- Lands only above home (user wish 2026-12-30, look and animals approved from pictures): `HIGH_LANDS` with the first world of each: cherry grove (+2),
+  lavender hills (+3), giant forest (+4), crystal land (+5), blue lagoon (+6); about half of the land there that is no mountain. `Biome::cover`: small
+  plants and crystals on the ground. Pools of the lagoon are natural water without a passage; `world.rs` makes them turquoise. A fairy land with castles, fairies and
+  unicorns is an idea for later, not to be built yet. `flutter.rs`: butterflies, fireflies and petals, only drawn, near the player.
+- Felled trees (user wish 2026-12-29): once the last block of a trunk is gone (a giant: once its trunk is cut through at one height), the crown comes down over 30 s (`World::loose_leaves`,
   `leaves.rs`). Known from the generator, nothing extra is saved: after loading or a change of worlds the rest goes on falling.
   Leaves that a neighbour tree holds or the player placed stay.
 - `world.rs`: columns load around the player (8 ms per frame), dropped 2 chunks beyond the view distance.
@@ -202,14 +206,15 @@ features and keep its status table current; brainstorm open points with the user
 - Story texts and voice scripts: `docs/story.md` (draft); the TextToSpeech session makes the recordings.
 
 ## Animals
-- User wish 2026-12-29: friendly, cute animals in all worlds, mostly >= 0 (few below). Twelve kinds, behaviour in
+- User wish 2026-12-29: friendly, cute animals in all worlds, mostly >= 0 (few below). Twenty kinds, behaviour in
   `bricks_world::animals` (`group`: who lives where), game side `critters.rs`; nobody can hit them, monsters ignore them.
 - They graze and stroll about their place, look at the player from 7 m, and shy ones run: the faster the player, the
   sooner (never from someone who stands still); a herd runs together. Hedgehog and penguin trust everyone. Water is ground
   for `Species::swims`, the others never enter it. At most 14 at once, settled with the same `Habitat` as the creatures.
 - Models: `examples/creatures/animals.rs` (surface kind FUR), all with the same twelve bones, so `joints_of` moves them all;
   each also has a coarse form (`*_far.bin`, a ninth of the triangles) from 12 m, large ones from 20 m (`COARSE`).
-  `/spawn stag|doe|fawn|reindeer|hare|snow_hare|fox|fennec|hedgehog|squirrel|duck|penguin`.
+  `/spawn stag|doe|fawn|reindeer|hare|snow_hare|fox|fennec|hedgehog|squirrel|duck|penguin|
+  red_panda|peacock|sheep|bear|owl|ibex|turtle|flamingo` (the last eight for the lands above, `examples/creatures/highland.rs`).
 
 - Trust (user wish 2026-12-29): berries in the hand draw animals from 10 m, unless the player runs. Tap / right click feeds one
   (`mining::feed`): it is tame from then on, never runs again and comes along for 2 minutes. Not saved, and forgotten when

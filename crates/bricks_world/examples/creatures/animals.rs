@@ -5,29 +5,29 @@ use crate::forms::mx;
 use crate::mesh::{Bone, Part};
 use crate::sdf::*;
 
-const DARK: u32 = 0x1c1412;
+pub const DARK: u32 = 0x1c1412;
 
 /// Joints of an animal, for x > 0 where there are two.
 #[derive(Clone, Copy)]
-struct Limbs {
+pub struct Limbs {
     /// Hips, shoulders, and how thick the trunk is.
-    trunk: [V; 2],
-    thick: f32,
-    neck: V,
-    head: V,
-    nose: V,
-    skull: f32,
+    pub trunk: [V; 2],
+    pub thick: f32,
+    pub neck: V,
+    pub head: V,
+    pub nose: V,
+    pub skull: f32,
     /// Shoulder, knee, foot (or wing).
-    front: [V; 3],
-    hind: [V; 3],
-    leg: f32,
-    tail: [V; 2],
-    bushy: f32,
+    pub front: [V; 3],
+    pub hind: [V; 3],
+    pub leg: f32,
+    pub tail: [V; 2],
+    pub bushy: f32,
 }
 
 impl Limbs {
     /// Trunk, neck, head, upper legs (front +x, -x, hind +x, -x), lower legs, tail.
-    fn bones(&self) -> Vec<Bone> {
+    pub fn bones(&self) -> Vec<Bone> {
         let one =
             |parent, pivot, segments: &[(V, V, f32)]| Bone { parent, pivot, segments: segments.to_vec() };
         let shoulders = self.trunk[1];
@@ -52,16 +52,16 @@ impl Limbs {
     }
 }
 
-fn fur(d: f32, c: V) -> S {
+pub fn fur(d: f32, c: V) -> S {
     s(d, c, 0.9, 1.0).of(FUR)
 }
 
-fn tufts(p: V, k: f32, deep: f32) -> f32 {
+pub fn tufts(p: V, k: f32, deep: f32) -> f32 {
     deep * (noise(p * v(k, k * 0.7, k * 0.35)) + 0.5 * noise(p * v(k * 2.1, k * 1.4, k * 0.8)))
 }
 
 /// Leaf from `base` to `tip`, hollow and of another colour on the side `open` looks to.
-fn ear(q: V, base: V, tip: V, wide: f32, open: V, [out, inner]: [V; 2]) -> S {
+pub fn ear(q: V, base: V, tip: V, wide: f32, open: V, [out, inner]: [V; 2]) -> S {
     let axis = tip - base;
     let (long, up) = (axis.len(), axis.norm());
     let n = (open - up * open.dot(up)).norm();
@@ -80,13 +80,18 @@ fn ear(q: V, base: V, tip: V, wide: f32, open: V, [out, inner]: [V; 2]) -> S {
 }
 
 /// How much a point lies below (or before) the middle line of a round body: -1..1.
-fn under(side: f32, up: f32) -> f32 {
+pub fn under(side: f32, up: f32) -> f32 {
     -up / side.hypot(up).max(1e-4)
 }
 
 /// Shiny dark eyes with a spark of light, as an own part with a fine grid.
 fn eyes(at: V, r: f32, iris: u32) -> Part {
-    let out = v(at.x.signum() * 0.8, 0.12, -0.58).norm();
+    eyes_to(at, r, iris, v(0.8, 0.12, -0.58))
+}
+
+/// The same, looking into any direction.
+pub fn eyes_to(at: V, r: f32, iris: u32, out: V) -> Part {
+    let out = out.norm();
     let ball = move |p: V| ball(mx(p), at, r);
     let paint = move |p: V, _: V, mut m: S, _: f32| {
         let d = (mx(p) - at).norm();
@@ -114,7 +119,7 @@ fn eyes(at: V, r: f32, iris: u32) -> Part {
 }
 
 /// The same animal in another size.
-fn sized(parts: Vec<(Part, usize)>, k: f32) -> Vec<(Part, usize)> {
+pub fn sized(parts: Vec<(Part, usize)>, k: f32) -> Vec<(Part, usize)> {
     let one = |(m, n): (Part, usize)| {
         let (f, paint) = (m.f, m.paint);
         let shape = move |p: V| {
@@ -142,17 +147,17 @@ fn sized(parts: Vec<(Part, usize)>, k: f32) -> Vec<(Part, usize)> {
 
 /// Place on the head (middle of the skull at 0, looks to -z) and back.
 #[derive(Clone, Copy)]
-struct Frame {
-    at: V,
-    tilt: f32,
-    size: f32,
+pub struct Frame {
+    pub at: V,
+    pub tilt: f32,
+    pub size: f32,
 }
 
 impl Frame {
-    fn local(self, p: V) -> V {
+    pub fn local(self, p: V) -> V {
         (p - self.at).rx(self.tilt) * (1.0 / self.size)
     }
-    fn world(self, q: V) -> V {
+    pub fn world(self, q: V) -> V {
         self.at + q.rx(-self.tilt) * self.size
     }
 }
@@ -163,6 +168,8 @@ enum Antlers {
     Stag,
     /// Longer, swept back.
     Reindeer,
+    /// Horns of an ibex, and a beard.
+    Ibex,
 }
 
 #[derive(Clone, Copy)]
@@ -175,6 +182,19 @@ struct Deer {
 }
 
 fn antlers(q: V, kind: Antlers, k: f32) -> f32 {
+    if kind == Antlers::Ibex {
+        let horn = [
+            (v(0.032, 0.06, 0.0), 0.034),
+            (v(0.055, 0.2, 0.0), 0.033),
+            (v(0.085, 0.33, 0.07), 0.029),
+            (v(0.115, 0.4, 0.19), 0.023),
+            (v(0.14, 0.39, 0.32), 0.016),
+            (v(0.15, 0.31, 0.42), 0.006),
+        ];
+        // Rings all along, counted around the middle of the bend.
+        let turn = (q.y - 0.12).atan2(0.26 - q.z);
+        return path(q, &horn, 0.02) - 0.0045 * (turn * 26.).sin().max(-0.2);
+    }
     let (a, back) = (v(0.035, 0.07, 0.03), if kind == Antlers::Reindeer { 0.16 } else { 0.05 });
     let beam = [
         (a, 0.021),
@@ -307,8 +327,16 @@ fn deer(look: Deer) -> Vec<(Part, usize)> {
             );
             head = head.u(e, 0.012);
             if look.antlers != Antlers::None {
-                let bone = rgb(0x8a6a48).lerp(rgb(0xe6d6b4), ss(0.2, 0.55, h.y));
+                let bone = if look.antlers == Antlers::Ibex {
+                    rgb(0x5a4a3c).lerp(rgb(0x8a7660), ss(0.1, 0.4, h.y))
+                } else {
+                    rgb(0x8a6a48).lerp(rgb(0xe6d6b4), ss(0.2, 0.55, h.y))
+                };
                 head = head.u(s(antlers(g, look.antlers, 1. - 0.28), bone, 0.6, 0.8).of(WOOD), 0.008);
+            }
+            if look.antlers == Antlers::Ibex {
+                let beard = limb(h, nose + v(0., -0.05, 0.05), nose + v(0., -0.135, 0.065), 0.02, 0.004);
+                head = head.u(fur(beard + tufts(h, 70., 0.004), back * 0.7), 0.012);
             }
             head.d *= frame.size;
             m = m.u(head, 0.035);
@@ -606,7 +634,7 @@ fn fox(Fox { name, ears, coat }: Fox) -> Vec<(Part, usize)> {
 }
 
 /// Distance to the nearest of scattered points, in cells.
-fn scatter(p: V) -> f32 {
+pub fn scatter(p: V) -> f32 {
     let f = v(p.x.floor(), p.y.floor(), p.z.floor());
     let mut near = 9f32;
     for i in 0..27 {
@@ -1041,5 +1069,9 @@ pub fn all() -> Vec<Vec<(Part, usize)>> {
         squirrel(),
         duck(),
         penguin(),
+        sized(
+            deer(Deer { name: "ibex", antlers: Antlers::Ibex, coat: [0x5c4a3a, 0x9c8468, 0xeee2cc], ..stag }),
+            0.78,
+        ),
     ]
 }

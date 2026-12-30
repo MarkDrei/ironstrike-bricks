@@ -5,6 +5,7 @@
 mod animals;
 mod ferrymen;
 mod forms;
+mod highland;
 mod mesh;
 mod people;
 mod sdf;
@@ -19,12 +20,18 @@ fn main() {
         parts.iter_mut().for_each(|(_, triangles)| *triangles /= 9);
         parts
     };
-    let far = people::all().into_iter().chain(animals::all()).map(coarse).map(|p| (p, "_far"));
+    let far = people::all()
+        .into_iter()
+        .chain(animals::all())
+        .chain(highland::all())
+        .map(coarse)
+        .map(|p| (p, "_far"));
     let near = creatures
         .chain(ferrymen::all())
         .chain(people::ferryman())
         .chain(people::all())
         .chain(animals::all())
+        .chain(highland::all())
         .map(|p| (p, ""));
     for (parts, far) in near.chain(far).filter(|(p, _)| p[0].0.name.starts_with(&only)) {
         let name = parts[0].0.name;

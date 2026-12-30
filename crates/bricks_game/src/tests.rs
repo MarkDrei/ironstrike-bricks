@@ -1258,6 +1258,28 @@ fn menus_stop_the_game_and_close_with_a_tap_beside_them() {
 }
 
 #[test]
+fn lands_above_home_have_what_flutters_there() {
+    use crate::flutter::{Flyer, Kind};
+    let there = |g: &mut Game, kind: Kind| {
+        let world = g.app.world_mut();
+        let mut all = world.query::<(&Flyer, &Visibility)>();
+        all.iter(world).filter(|(f, v)| f.kind == kind && **v != Visibility::Hidden).count()
+    };
+    let mut g = Game::new("seed=731&world=2&time=10&cam=262,10,83,0,0");
+    g.steps(5);
+    assert!(there(&mut g, Kind::Butterfly) > 10 && there(&mut g, Kind::Petal) > 20);
+    assert_eq!(there(&mut g, Kind::Firefly), 0);
+    // Not at home.
+    g.command("world 0");
+    g.steps(5);
+    assert_eq!(there(&mut g, Kind::Butterfly) + there(&mut g, Kind::Petal), 0);
+    let mut g = Game::new("seed=731&world=4&time=23&cam=672,9,585,0,0");
+    g.steps(5);
+    assert!(there(&mut g, Kind::Firefly) > 10);
+    assert_eq!(there(&mut g, Kind::Butterfly) + there(&mut g, Kind::Petal), 0);
+}
+
+#[test]
 fn leaves_come_down_after_the_trunk_is_gone() {
     let mut g = Game::new("save&seed=4717");
     // A tree with room to stand in front of it, and its trunk from below.

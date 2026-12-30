@@ -13,7 +13,7 @@ use bevy::prelude::*;
 use bricks_world::noise::hash2;
 use bricks_world::parts::Kind;
 use bricks_world::sound::{Sound, Stuff};
-use bricks_world::{Block, Body, CHUNK_SIZE, ChunkPos, Generator, MeshData, World, mesh_chunk};
+use bricks_world::{Biome, Block, Body, CHUNK_SIZE, ChunkPos, Generator, MeshData, World, mesh_chunk};
 
 use crate::config::Settings;
 use crate::fire::FireParts;
@@ -195,6 +195,11 @@ fn setup(
             (Block::Campfire, [0, 1, 2].map(shapes::campfire)),
             (Block::Glowcap, [0, 1, 2].map(shapes::glowcap_stems)),
             (Block::Emberflower, [0, 1, 2].map(shapes::emberflower_stem)),
+            (Block::Lavender, [0, 1, 2].map(shapes::lavender)),
+            (Block::Fern, [0, 1, 2].map(shapes::fern)),
+            (Block::CrystalRose, [0, 1, 2].map(shapes::pebbles)),
+            (Block::CrystalBlue, [0, 1, 2].map(shapes::pebbles)),
+            (Block::CrystalMint, [0, 1, 2].map(shapes::pebbles)),
             (Block::SealFrost, [0, 1, 2].map(|level| shapes::seal(0, level))),
             (Block::SealSun, [0, 1, 2].map(|level| shapes::seal(1, level))),
             (Block::SealFlood, [0, 1, 2].map(|level| shapes::seal(2, level))),
@@ -207,6 +212,9 @@ fn setup(
         glow: [
             (Block::Glowcap, shapes::glowcap_caps(), LinearRgba::rgb(0.25, 1.9, 1.7)),
             (Block::Emberflower, shapes::emberflower_petals(), LinearRgba::rgb(4.5, 0.95, 0.1)),
+            (Block::CrystalRose, shapes::crystals(0), LinearRgba::rgb(0.75, 0.1, 0.34)),
+            (Block::CrystalBlue, shapes::crystals(1), LinearRgba::rgb(0.07, 0.3, 0.9)),
+            (Block::CrystalMint, shapes::crystals(2), LinearRgba::rgb(0.07, 0.68, 0.42)),
             (Block::SealFrost, shapes::seal_sign(0), LinearRgba::rgb(0.35, 1.3, 2.8)),
             (Block::SealSun, shapes::seal_sign(1), LinearRgba::rgb(3.2, 1.3, 0.2)),
             (Block::SealFlood, shapes::seal_sign(2), LinearRgba::rgb(0.3, 2.4, 1.4)),
@@ -338,6 +346,19 @@ fn model_place(world: &World, [x, y, z]: [i32; 3], block: Block) -> Transform {
             Transform::from_translation(middle)
                 .with_rotation(Quat::from_rotation_y(r * 6.3))
                 .with_scale(Vec3::splat(0.9 + 0.3 * r))
+        }
+        Block::Lavender | Block::Fern => {
+            let r = hash2(77, x, z);
+            let aside = Vec3::new(hash2(78, x, z) - 0.5, 0.0, hash2(79, x, z) - 0.5) * 0.5;
+            Transform::from_translation(middle + aside)
+                .with_rotation(Quat::from_rotation_y(r * 6.3))
+                .with_scale(Vec3::splat(0.85 + 0.5 * r))
+        }
+        b if b.is_crystal() => {
+            let r = hash2(77, x, z);
+            Transform::from_translation(middle)
+                .with_rotation(Quat::from_rotation_y(r * 40.0))
+                .with_scale(Vec3::splat(0.6 + 3.2 * r.powi(4)))
         }
         Block::Torch => {
             let cube =
@@ -519,7 +540,15 @@ fn remesh(
 ) {
     let Some(chunk) = world.chunk(pos) else { return };
     let [ox, oy, oz] = pos.origin();
-    let data = mesh_chunk(chunk, |x, y, z| world.block(ox + x, oy + y, oz + z).unwrap_or(Block::Stone));
+    let mut data = mesh_chunk(chunk, |x, y, z| world.block(ox + x, oy + y, oz + z).unwrap_or(Block::Stone));
+    // The pools of the lagoon are turquoise.
+    for (p, c) in data.water.positions.iter().zip(&mut data.water.colors) {
+        if world.generator.column(ox + p[0] as i32, oz + p[2] as i32).biome == Biome::Lagoon {
+            c[0] *= 0.3;
+            c[1] *= 2.7;
+            c[2] *= 1.7;
+        }
+    }
     set_models(pos, world, terrain, eye, commands, meshes, fire);
     let slots = terrain.entities.entry(pos).or_default();
     let shadow = (!data.solid.is_empty()).then(|| shadow_mesh(&data.solid));

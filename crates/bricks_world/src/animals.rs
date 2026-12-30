@@ -21,6 +21,15 @@ pub enum Species {
     Squirrel,
     Duck,
     Penguin,
+    // Of the lands above home.
+    RedPanda,
+    Peacock,
+    Sheep,
+    Bear,
+    Owl,
+    Ibex,
+    Turtle,
+    Flamingo,
 }
 
 use Species::*;
@@ -38,8 +47,10 @@ pub struct Traits {
 }
 
 impl Species {
-    pub const ALL: [Species; 12] =
-        [Stag, Doe, Fawn, Reindeer, Hare, SnowHare, Fox, Fennec, Hedgehog, Squirrel, Duck, Penguin];
+    pub const ALL: [Species; 20] = [
+        Stag, Doe, Fawn, Reindeer, Hare, SnowHare, Fox, Fennec, Hedgehog, Squirrel, Duck, Penguin, RedPanda,
+        Peacock, Sheep, Bear, Owl, Ibex, Turtle, Flamingo,
+    ];
 
     pub fn traits(self) -> Traits {
         let t = |id, name, pace, run, shy| Traits { id, name, pace, run, shy };
@@ -56,6 +67,14 @@ impl Species {
             Squirrel => t("squirrel", "Eichhörnchen", 1.2, 6.0, 4.0),
             Duck => t("duck", "Ente", 0.5, 2.5, 2.5),
             Penguin => t("penguin", "Pinguin", 0.5, 0.5, 0.0),
+            RedPanda => t("red_panda", "Roter Panda", 0.8, 4.0, 3.0),
+            Peacock => t("peacock", "Pfau", 0.6, 2.0, 0.0),
+            Sheep => t("sheep", "Schaf", 0.8, 4.5, 3.0),
+            Bear => t("bear", "Bär", 1.0, 1.0, 0.0),
+            Owl => t("owl", "Eule", 0.35, 0.35, 0.0),
+            Ibex => t("ibex", "Steinbock", 1.1, 7.5, 5.0),
+            Turtle => t("turtle", "Schildkröte", 0.25, 0.25, 0.0),
+            Flamingo => t("flamingo", "Flamingo", 0.6, 3.0, 3.0),
         }
     }
 
@@ -63,7 +82,10 @@ impl Species {
     pub fn size(self) -> [f32; 2] {
         match self {
             Stag | Doe | Reindeer => [0.55, 1.6],
-            Fawn | Fox => [0.4, 0.9],
+            Bear => [0.65, 1.3],
+            Peacock | Ibex => [0.5, 1.3],
+            Flamingo => [0.35, 1.5],
+            Fawn | Fox | Sheep => [0.4, 0.9],
             Penguin => [0.3, 0.65],
             _ => [0.3, 0.5],
         }
@@ -84,6 +106,14 @@ impl Species {
             Squirrel => (Sound::Chatter, 1.0, 0.6),
             Duck => (Sound::Quack, 1.0, 0.7),
             Penguin => (Sound::Honk, 1.0, 0.7),
+            RedPanda => (Sound::Squeak, 0.7, 0.5),
+            Peacock => (Sound::Honk, 1.7, 0.6),
+            Sheep => (Sound::Bleat, 0.7, 0.7),
+            Bear => (Sound::Snuffle, 0.45, 0.9),
+            Owl => (Sound::Owl, 1.0, 0.7),
+            Ibex => (Sound::Bleat, 0.55, 0.7),
+            Turtle => (Sound::Snuffle, 0.8, 0.4),
+            Flamingo => (Sound::Honk, 1.35, 0.5),
         }
     }
 
@@ -120,6 +150,15 @@ pub fn group(world: i32, biome: Biome, shore: f32, [here, who, size]: [f32; 3]) 
         Biome::Lowland | Biome::Forest if who < 0.8 => some(Squirrel, 1, 2),
         Biome::Steppe if who < 0.35 => deer(),
         Biome::Steppe if who < 0.85 => some(Hare, 1, 4),
+        Biome::Cherry if who < 0.6 => some(RedPanda, 1, 2),
+        Biome::Cherry => some(Peacock, 1, 2),
+        Biome::Lavender => some(Sheep, 3, 5),
+        Biome::Giants if who < 0.35 => some(Bear, 1, 2),
+        Biome::Giants if who < 0.7 => some(Owl, 1, 1),
+        Biome::Giants => deer(),
+        Biome::Crystal => some(Ibex, 2, 4),
+        Biome::Lagoon if who < 0.4 => some(Turtle, 1, 3),
+        Biome::Lagoon => some(Flamingo, 3, 5),
         Biome::Gloomwood if who < 0.5 => some(Hare, 1, 1),
         _ => some(Hedgehog, 1, 1),
     }
@@ -406,6 +445,11 @@ mod tests {
             Biome::Ice,
             Biome::Gloomwood,
             Biome::Mire,
+            Biome::Cherry,
+            Biome::Lavender,
+            Biome::Giants,
+            Biome::Crystal,
+            Biome::Lagoon,
         ] {
             for i in 0..400 {
                 let r = [i % 20, i / 20, i * 7 % 20].map(|v| v as f32 / 20.0);

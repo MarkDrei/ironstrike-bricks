@@ -154,6 +154,14 @@ fn setup(
             Species::Squirrel => files!("squirrel"),
             Species::Duck => files!("duck"),
             Species::Penguin => files!("penguin"),
+            Species::RedPanda => files!("red_panda"),
+            Species::Peacock => files!("peacock"),
+            Species::Sheep => files!("sheep"),
+            Species::Bear => files!("bear"),
+            Species::Owl => files!("owl"),
+            Species::Ibex => files!("ibex"),
+            Species::Turtle => files!("turtle"),
+            Species::Flamingo => files!("flamingo"),
         };
         (s, files.map(|file| Rig::new(file, &mut meshes, &mut bindposes)))
     });
@@ -342,7 +350,7 @@ fn pose(
 ) {
     let dt = clock.dt;
     for (Critter(a, _), mut g, mut tf, mut mesh, skin) in &mut critters {
-        let small = !matches!(a.species, Species::Stag | Species::Doe | Species::Reindeer);
+        let small = a.species.size()[1] < 1.2;
         let far = Vec3::from(player.body.pos).distance(a.body.pos.into()) > COARSE[small as usize];
         mesh.set_if_neq(Mesh3d(parts.0[&a.species][far as usize].mesh.clone()));
         use Species::*;
@@ -369,7 +377,13 @@ fn pose(
             Fennec => 11.0,
             Hedgehog => 26.0,
             Hare | SnowHare | Squirrel => 9.0,
-            Duck | Penguin => 20.0,
+            Duck | Penguin | Owl => 20.0,
+            RedPanda | Sheep => 9.0,
+            Bear => 4.0,
+            Ibex => 5.5,
+            Turtle => 16.0,
+            Peacock => 11.0,
+            Flamingo => 5.0,
         };
         g.phase = (g.phase + dt * pace * steps / (1.0 + 1.3 * g.run)) % TAU;
         let ([up, lean, roll], turns) = joints_of(a.species, &g, t);
@@ -418,9 +432,9 @@ fn joints_of(species: Species, g: &Gait, t: f32) -> ([f32; 3], [Quat; 12]) {
                 tail = rx(0.12 * (t * 1.9).sin() + 0.2 * run);
             }
         }
-        Duck | Penguin => {
+        Duck | Penguin | Owl | Peacock | Flamingo => {
             let dry = 1.0 - g.afloat;
-            roll = 0.13 * p.sin() * walk * dry;
+            roll = if species == Flamingo { 0.03 } else { 0.13 } * p.sin() * walk * dry;
             up = 0.012 * (t * 1.8).sin() * g.afloat - DRAUGHT * g.afloat;
             legs = [0.0, 0.0, 0.4 * p.sin() * walk * dry, -0.4 * p.sin() * walk * dry];
             let flap = (t * 0.37).sin().max(0.93) - 0.93;
@@ -429,7 +443,17 @@ fn joints_of(species: Species, g: &Gait, t: f32) -> ([f32; 3], [Quat; 12]) {
             } else {
                 run * (0.5 + 0.4 * (t * 22.0).sin())
             };
-            bow = if species == Penguin { 0.35 } else { 0.9 };
+            bow = match species {
+                Penguin => 0.35,
+                Owl => 0.2,
+                Flamingo => 2.1,
+                Peacock => 1.5,
+                _ => 0.9,
+            };
+            if species == Peacock {
+                // The train is too large to wag, it only trembles.
+                tail = rz(0.012 * (t * 9.0).sin() * (t * 0.5).sin().max(0.0));
+            }
         }
         _ => {
             // Walks with crossed legs, gallops with pairs.
@@ -442,12 +466,15 @@ fn joints_of(species: Species, g: &Gait, t: f32) -> ([f32; 3], [Quat; 12]) {
                 let lift = q.cos().max(0.0) * (0.6 + 0.5 * run) * walk;
                 shins[i] = if i < 2 { -lift } else { lift * 0.6 };
             }
-            let k = if matches!(species, Stag | Doe | Reindeer) { 1.0 } else { 0.5 };
+            let k = if matches!(species, Stag | Doe | Reindeer | Ibex) { 1.0 } else { 0.5 };
             up = k * (0.015 * (p * 2.0).cos() * walk + 0.1 * p.sin().max(0.0) * run);
             lean = 0.1 * p.cos() * run - 0.08 * k * g.graze;
             bow = match species {
                 Fox | Fennec => 0.6,
                 Hedgehog => 0.12,
+                RedPanda => 0.5,
+                Turtle => 0.15,
+                Bear | Sheep => 0.8,
                 _ => 2.0,
             };
             if matches!(species, Fox | Fennec) {

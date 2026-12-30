@@ -40,7 +40,7 @@ use Material as M;
 use Tool as T;
 
 /// Every item with the word used in saves and the console, and its display name.
-pub const ITEMS: [(Item, &str, &str); 58] = [
+pub const ITEMS: [(Item, &str, &str); 70] = [
     (Item::Block(Block::Wood), "wood", "Holz"),
     (Item::Block(Block::Planks), "planks", "Bretter"),
     (Stick, "stick", "Stock"),
@@ -97,6 +97,18 @@ pub const ITEMS: [(Item, &str, &str); 58] = [
     (Item::Block(Block::Ice), "ice", "Eis"),
     (Item::Block(Block::Ash), "ash", "Asche"),
     (Item::Block(Block::Leaves), "leaves", "Laub"),
+    (Item::Block(Block::CherryLeaves), "cherry_leaves", "Kirschblüten"),
+    (Item::Block(Block::PetalGrass), "petal_grass", "Blütengras"),
+    (Item::Block(Block::LavenderGrass), "lavender_grass", "Hügelgras"),
+    (Item::Block(Block::Lavender), "lavender", "Lavendel"),
+    (Item::Block(Block::MossGrass), "moss_grass", "Moos"),
+    (Item::Block(Block::Fern), "fern", "Farn"),
+    (Item::Block(Block::Chalk), "chalk", "Kreidefels"),
+    (Item::Block(Block::CrystalRose), "crystal_rose", "Rosenkristall"),
+    (Item::Block(Block::CrystalBlue), "crystal_blue", "Himmelskristall"),
+    (Item::Block(Block::CrystalMint), "crystal_mint", "Minzkristall"),
+    (Item::Block(Block::WhiteSand), "white_sand", "Weißer Sand"),
+    (Item::Block(Block::PalmLeaves), "palm_leaves", "Palmwedel"),
     (Item::Block(Block::Needles), "needles", "Nadeln"),
     (Item::Block(Block::Cactus), "cactus", "Kaktus"),
 ];

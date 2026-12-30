@@ -15,8 +15,7 @@ pub const MAX_HEIGHT: i32 = 110;
 /// Around this height stone turns into slate.
 const SLATE_LEVEL: i32 = -36;
 /// Trees reach at most this far sideways and upwards from their foot.
-pub(crate) const TREE_RADIUS: i32 = 2;
-const TREE_HEIGHT: i32 = 11;
+pub(crate) const TREE_RADIUS: i32 = 5;
 /// Nothing grows on mountains above.
 const TREE_LINE: i32 = 34;
 /// Hills of the lowland are flattened above.
@@ -48,7 +47,17 @@ pub enum Biome {
     /// Only below home.
     Gloomwood,
     Mire,
+    // Only above home, from the world in `HIGH_LANDS` on.
+    Cherry,
+    Lavender,
+    Giants,
+    Crystal,
+    Lagoon,
 }
+
+/// Biomes of the worlds above, and the first world that has them.
+const HIGH_LANDS: [(i32, Biome); 5] =
+    [(2, Biome::Cherry), (3, Biome::Lavender), (4, Biome::Giants), (5, Biome::Crystal), (6, Biome::Lagoon)];
 
 impl Biome {
     pub fn name(self) -> &'static str {
@@ -63,6 +72,11 @@ impl Biome {
             Biome::Ice => "Eisfeld",
             Biome::Gloomwood => "Dämmerwald",
             Biome::Mire => "Moor",
+            Biome::Cherry => "Kirschhain",
+            Biome::Lavender => "Lavendelhügel",
+            Biome::Giants => "Riesenwald",
+            Biome::Crystal => "Kristallland",
+            Biome::Lagoon => "Blaue Lagune",
         }
     }
 }
@@ -89,7 +103,24 @@ impl Biome {
             Biome::Mountains => g(0.25, 5, 0.03),
             Biome::Snow => g(0.2, 5, 0.01),
             Biome::Desert => g(0.06, 2, 0.0),
+            Biome::Cherry => g(0.42, 4, 0.04),
+            Biome::Lavender => g(0.07, 8, 0.02),
+            Biome::Giants => g(0.3, 17, 0.04),
+            Biome::Lagoon => g(0.12, 7, 0.02),
+            Biome::Crystal => g(0.0, 0, 0.0),
             Biome::River | Biome::Ice => g(0.0, 0, 0.0),
+        }
+    }
+
+    /// Small plants that cover the ground, and the part of places (2 x 2 m) with one.
+    fn cover(self, r: f32) -> Option<(Block, f32)> {
+        match self {
+            Biome::Lavender => Some((Block::Lavender, 0.85)),
+            Biome::Giants => Some((Block::Fern, 0.2)),
+            Biome::Crystal if r < 0.4 => Some((Block::CrystalRose, 0.15)),
+            Biome::Crystal if r < 0.75 => Some((Block::CrystalBlue, 0.15)),
+            Biome::Crystal => Some((Block::CrystalMint, 0.15)),
+            _ => None,
         }
     }
 
@@ -129,6 +160,10 @@ enum TreeKind {
     Cactus,
     /// With dark leaves.
     Gloom,
+    Cherry,
+    Cypress,
+    Giant,
+    Palm,
     /// A berry bush or mushroom counts as a tree of one block.
     Plant(Block),
 }
@@ -142,6 +177,21 @@ pub(crate) struct Tree {
 }
 
 impl Tree {
+    fn radius(&self) -> i32 {
+        match self.kind {
+            TreeKind::Plant(_) | TreeKind::Cactus => 0,
+            TreeKind::Cypress => 1,
+            TreeKind::Oak | TreeKind::Spruce | TreeKind::Gloom => 3,
+            TreeKind::Cherry | TreeKind::Palm => 4,
+            TreeKind::Giant => 5,
+        }
+    }
+
+    /// Half the width of the trunk.
+    pub fn thick(&self) -> i32 {
+        matches!(self.kind, TreeKind::Giant) as i32
+    }
+
     /// All cells of leaves, as far as nothing else was there first.
     pub fn leaves(&self) -> impl Iterator<Item = [i32; 3]> + '_ {
         let [fx, fy, fz] = self.foot;
@@ -157,8 +207,15 @@ impl Tree {
     pub fn block(&self, x: i32, y: i32, z: i32) -> Option<Block> {
         let (dx, dz) = ((x - self.foot[0]).abs(), (z - self.foot[2]).abs());
         let up = y - self.foot[1];
-        if up < 0 || dx > TREE_RADIUS || dz > TREE_RADIUS {
+        if up < 0 || dx > self.radius() || dz > self.radius() {
             return None;
+        }
+        // Giants stand on three blocks, with roots around the foot.
+        if self.thick() > 0
+            && up < self.trunk
+            && (dx.max(dz) <= 1 || up < 2 && dx + dz <= 3 - up && dx.min(dz) == 0)
+        {
+            return Some(Block::Wood);
         }
         if dx + dz == 0 && up < self.trunk {
             return Some(match self.kind {
@@ -169,7 +226,39 @@ impl Tree {
         }
         // Layers counted down from the tip.
         let down = self.trunk + 1 - up;
+        let far = ((dx * dx + dz * dz) as f32).sqrt();
+        // Uneven edges.
+        let ragged = hash2(self.foot[0] as u64 ^ (self.foot[2] as u64) << 20, x * 64 + y, z);
         match self.kind {
+            TreeKind::Cherry => {
+                let reach = *[1.6, 3.0, 3.9, 3.4].get(usize::try_from(down).ok()?)?;
+                (far <= reach - 0.8 * ragged).then_some(Block::CherryLeaves)
+            }
+            TreeKind::Cypress => {
+                let reach = match down {
+                    0 | 1 => 0.0,
+                    _ if up < 1 => return None,
+                    _ => 1.0,
+                };
+                (down >= 0 && far <= reach).then_some(Block::Needles)
+            }
+            TreeKind::Giant => {
+                // A wide crown, and a smaller one further down.
+                let ball = |middle: i32, wide: f32, tall: f32| {
+                    (far / wide).hypot((down - middle) as f32 / tall) <= 1.0 - 0.17 * ragged
+                };
+                (ball(3, 5.4, 4.2) || ball(9, 4.2, 1.8)).then_some(Block::Leaves)
+            }
+            TreeKind::Palm => {
+                // Four long fronds, and four short ones between them.
+                let frond = match (dx.max(dz), dx.min(dz)) {
+                    (long, 0) => down == 1 && long < 3 || down == 2 && long == 3 || down == 3 && long == 4,
+                    (1, 1) => down == 1,
+                    (2, 2) => down == 2,
+                    _ => false,
+                };
+                frond.then_some(Block::PalmLeaves)
+            }
             TreeKind::Oak | TreeKind::Gloom => {
                 let reach = match down {
                     0 => 1,
@@ -263,6 +352,15 @@ impl Generator {
             Biome::Steppe
         };
 
+        // Half of the land in the worlds above looks like nowhere at home.
+        let own = |salt: u64| hash2(self.land ^ salt, plot[0], plot[1]);
+        let high = HIGH_LANDS.iter().filter(|h| h.0 <= self.world).count();
+        let biome = if high > 0 && biome != Biome::Mountains && own(0xB10) < 0.55 {
+            HIGH_LANDS[((own(0xB11) * high as f32) as usize).min(high - 1)].1
+        } else {
+            biome
+        };
+
         let hills = fbm2(self.land, fx / 56.0, fz / 56.0, 4);
         let peak = match biome {
             Biome::Mountains => 0.35 + 0.65 * value2(self.land ^ 0xA5A5, fx / 240.0, fz / 240.0),
@@ -274,6 +372,24 @@ impl Generator {
             + peak * peak * 130.0 * (0.25 + hills) * smoothstep(10.0, 160.0, shore);
         // Gentle everywhere, but low ground stays as it is.
         let h = if biome == Biome::Lowland && h > LOW { LOW + (h - LOW) * 0.25 } else { h };
+        let h = match biome {
+            // Steep pale rocks.
+            Biome::Crystal => {
+                let rock = value2(self.land ^ 0xC4, fx / 17.0, fz / 17.0);
+                h * 0.7 + 17.0 * smoothstep(0.58, 0.72, rock) * smoothstep(8.0, 40.0, shore)
+            }
+            Biome::Cherry if h > LOW => LOW + (h - LOW) * 0.55,
+            // Flat, with round pools.
+            Biome::Lagoon => {
+                let pool = value2(self.land ^ 0x1A6, fx / 23.0, fz / 23.0);
+                let deep = smoothstep(0.5, 0.75, pool) * smoothstep(9.0, 22.0, shore);
+                if deep > 0.0 {
+                    return Column { height: -1 - (deep * 4.0).ceil() as i32, biome, shore };
+                }
+                1.0 + h * 0.16
+            }
+            _ => h,
+        };
         let height = (h as i32 - 1).clamp(-1, MAX_HEIGHT);
         Column { height, biome, shore }
     }
@@ -304,6 +420,16 @@ impl Generator {
                 (Block::GloomGrass, Block::Mud)
             }
             Biome::Mire => (Block::Mud, Block::Mud),
+            Biome::Cherry => (Block::PetalGrass, Block::Dirt),
+            Biome::Lavender => (Block::LavenderGrass, Block::Dirt),
+            Biome::Giants => (Block::MossGrass, Block::Dirt),
+            Biome::Crystal => (Block::Chalk, Block::Chalk),
+            Biome::Lagoon
+                if c.height > 0 && value2(self.land ^ 0x6A, x as f32 / 9.0, z as f32 / 9.0) > 0.62 =>
+            {
+                (Block::Grass, Block::WhiteSand)
+            }
+            Biome::Lagoon => (Block::WhiteSand, Block::WhiteSand),
         };
         if self.world == QUARTZ_WORLD
             && (0.0..5.0).contains(&c.shore)
@@ -320,7 +446,11 @@ impl Generator {
     /// Ground, water or air, without trees.
     fn ground(&self, x: i32, y: i32, z: i32, c: &Column) -> Block {
         if y > c.height {
-            return if y < 0 && c.biome == Biome::River { Block::Water } else { Block::Air };
+            return if y < 0 && matches!(c.biome, Biome::River | Biome::Lagoon) {
+                Block::Water
+            } else {
+                Block::Air
+            };
         }
         if y <= BEDROCK_Y {
             return Block::Bedrock;
@@ -335,6 +465,9 @@ impl Generator {
             if depth < 3 + (hash2(self.land ^ 0x5011, x, z) * 3.0) as i32 {
                 return soil;
             }
+        }
+        if c.biome == Biome::Crystal && y > 0 {
+            return Block::Chalk;
         }
         let (fx, fy, fz) = (x as f32, y as f32, z as f32);
         if value3(self.land ^ 0x6A4E, fx / 7.0, fy / 5.0, fz / 7.0) > 0.8 {
@@ -375,11 +508,17 @@ impl Generator {
                     Biome::Desert => TreeKind::Cactus,
                     Biome::Gloomwood | Biome::Mire => TreeKind::Gloom,
                     Biome::Mountains if c.height >= TREE_LINE => continue,
+                    Biome::Lagoon if c.height < 0 => continue,
+                    Biome::Cherry => TreeKind::Cherry,
+                    Biome::Lavender => TreeKind::Cypress,
+                    Biome::Giants => TreeKind::Giant,
+                    Biome::Lagoon => TreeKind::Palm,
                     _ => TreeKind::Spruce,
                 };
                 let growth = c.biome.growth();
                 if chance < growth.trees && c.shore > 6.0 {
-                    let trunk = growth.trunk + (r(0x75) * 4.0) as i32;
+                    let more = if matches!(kind, TreeKind::Giant) { 8.0 } else { 4.0 };
+                    let trunk = growth.trunk + (r(0x75) * more) as i32;
                     found.push(Tree { foot: [x, c.height + 1, z], trunk, kind });
                 }
             }
@@ -396,7 +535,8 @@ impl Generator {
                 let z = cz * BUSH_CELL + (r(0x83) * BUSH_CELL as f32) as i32;
                 let c = self.column(x, z);
                 let far = self.home.map_or(f32::MAX, |[hx, hz]| ((x - hx) as f32).hypot((z - hz) as f32));
-                let bare = c.biome == Biome::River || c.biome == Biome::Mountains && c.height >= TREE_LINE;
+                let bare = matches!(c.biome, Biome::River | Biome::Lagoon)
+                    || c.biome == Biome::Mountains && c.height >= TREE_LINE;
                 let growth = c.biome.growth();
                 let bushes = if far < HOME_RADIUS { HOME_BUSHES } else { growth.bushes };
                 let hot = EMBERS.0.contains(&self.world) && !c.biome.is_cold();
@@ -406,6 +546,28 @@ impl Generator {
                 // The start itself stays free.
                 if !bare && c.shore > 3.0 && far > 3.0 && chance < bushes + others {
                     found.push(Tree { foot: [x, c.height + 1, z], trunk: 1, kind: TreeKind::Plant(plant) });
+                }
+            }
+        }
+        // What covers the ground.
+        if self.world >= HIGH_LANDS[0].0 {
+            for cz in z0.div_euclid(2)..=z1.div_euclid(2) {
+                for cx in x0.div_euclid(2)..=x1.div_euclid(2) {
+                    let r = |salt: u64| hash2(self.land ^ salt, cx, cz);
+                    let chance = r(0x91);
+                    if chance > 0.85 {
+                        continue;
+                    }
+                    let (x, z) = (cx * 2 + (r(0x92) * 2.0) as i32, cz * 2 + (r(0x93) * 2.0) as i32);
+                    let c = self.column(x, z);
+                    if c.biome.cover(r(0x94)).is_some_and(|(_, part)| chance < part) && c.shore > 6.0 {
+                        let plant = c.biome.cover(r(0x94)).unwrap().0;
+                        found.push(Tree {
+                            foot: [x, c.height + 1, z],
+                            trunk: 1,
+                            kind: TreeKind::Plant(plant),
+                        });
+                    }
                 }
             }
         }
@@ -430,9 +592,10 @@ impl Generator {
         }
         for t in trees {
             let [fx, fy, fz] = t.foot;
-            for y in fy.max(oy)..(fy + TREE_HEIGHT + 1).min(oy + s) {
-                for z in (fz - TREE_RADIUS).max(oz)..(fz + TREE_RADIUS + 1).min(oz + s) {
-                    for x in (fx - TREE_RADIUS).max(ox)..(fx + TREE_RADIUS + 1).min(ox + s) {
+            let wide = t.radius();
+            for y in fy.max(oy)..(fy + t.trunk + 2).min(oy + s) {
+                for z in (fz - wide).max(oz)..(fz + wide + 1).min(oz + s) {
+                    for x in (fx - wide).max(ox)..(fx + wide + 1).min(ox + s) {
                         let [lx, ly, lz] = [x - ox, y - oy, z - oz].map(|v| v as usize);
                         if chunk.get(lx, ly, lz) == Block::Air
                             && let Some(b) = t.block(x, y, z)
@@ -594,7 +757,8 @@ mod tests {
             {
                 assert!(here.contains(&b), "{b:?} missing in world {world}");
             }
-            assert_eq!(here, home, "world {world}");
+            let more = HIGH_LANDS.iter().filter(|h| h.0 <= world).map(|h| h.1);
+            assert_eq!(here, home.iter().copied().chain(more).collect(), "world {world}");
         }
         assert!(!home.contains(&Biome::Ice));
         assert!(biomes(-3).contains(&Biome::Ice));

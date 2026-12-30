@@ -63,6 +63,10 @@ noch nicht entschieden.
   Wechsel an dieser Stelle gesperrt.
 - [M] In der Heimatwelt und in den Welten darüber sind die Biome mild; das Aschenland gefiel dem Nutzer nicht und ist weg
   (2026-12-30). Oben sollen neue Biome mit eigenen Tieren dazukommen, unten wird es immer kälter.
+- [M] Fünf neue Biome für oben, gebaut (Nutzer, 2026-12-30: "gefallen mir alle"): Kirschhain ab +2 (roter Panda, Pfau), Lavendelhügel ab +3
+  (Schaf, Schmetterlinge), Riesenwald ab +4 (Bär, Eule), Kristallland ab +5 (Steinbock, Leuchtkäfer), Blaue Lagune ab +6
+  (Schildkröte, Flamingo).
+- [M] Später, noch nicht bauen: ein Feenland mit Schlössern, Feen und Einhörnern.
 - [M] Je höher die Welt, desto wertvoller die Rohstoffe (Nutzer, 2026-12-30): Diamanten und Erze für besseres Werkzeug gibt es
   erst weiter oben oder dort in größerer Menge.
 - [M] Welt +7 ist vorerst das obere Ende, später geht es weiter (Nutzer, 2026-12-30).
@@ -125,8 +129,8 @@ noch nicht entschieden.
 | Licht | Tag/Nacht, Fackeln, Lagerfeuer als Deko | Lampen |
 | Überleben | Hunger, Beeren, Unbehagen (nur Anzeige), Bett | Wirkung des Unbehagens, warme Kleidung, mehr Essen |
 | Speichern | automatisch, je Seed ein Spielstand | Neue Welt im Menü (bisher Befehl `/new`) |
-| Biome | Steppe, Wald, Berge, Schneeland, Sandmeer; weit unten Eisfeld | neue Biome mit Tieren für die Welten oben, Erze, Hürden |
-| Tiere | zwölf freundliche Arten je nach Biom, grasen, streifen umher, scheue laufen weg, haben Stimmen, werden durch Beeren zahm und begleiten einen | zahme Tiere speichern, Nutzen |
+| Biome | Steppe, Wald, Berge, Schneeland, Sandmeer; weit unten Eisfeld; oben Kirschhain, Lavendelhügel, Riesenwald, Kristallland, Blaue Lagune | Erze, Hürden, später Feenland |
+| Tiere | zwanzig freundliche Arten, dazu Schmetterlinge und Leuchtkäfer, je nach Biom, grasen, streifen umher, scheue laufen weg, haben Stimmen, werden durch Beeren zahm und begleiten einen | zahme Tiere speichern, Nutzen |
 | Bewohner | Einzug von Marla, Bolko und Nimm, je ein Wunsch, Gespräche, Tausch, Geschenke; Bolko schenkt den Bauhammer | weitere Nebenquests, Marlas Kapitel, Tagesablauf, Stimmen |
 | Welt | endlos | |
 | Wasser und Flüsse | Flussnetz, Seen, Schwimmen, Strömung fürs Boot | |
