@@ -375,7 +375,9 @@ pub fn stroll(
         let way = if on_the_way && n.rest > 0.0 { Vec3::ZERO } else { n.goal() - tf.translation };
         // Nobody stops in the wall between two cells.
         let arrived = way.length() < 0.02;
-        let greets = arrived && !on_the_way && (chat.with == Some(n.who) || to_me.length() < NOTICE);
+        // Who is lost watches the player from across a hall.
+        let notice = if n.post.is_some() { 5.0 * NOTICE } else { NOTICE };
+        let greets = arrived && !on_the_way && (chat.with == Some(n.who) || to_me.length() < notice);
         let pace = match n.post {
             Some(_) => FOLLOW_SPEED,
             None if on_the_way => HIKE_SPEED,

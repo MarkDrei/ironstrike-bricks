@@ -203,6 +203,9 @@ features and keep its status table current; brainstorm open points with the user
   glowcaps (`Story::painted`, saved; one whose wall is gone does not count). Fenn follows without light. The hammer in the star there points to the star hammer:
   Fenn at home tells of it (`Goal::Hammer`), it sticks in a fallen star (`Site::Crater`, world -3; who has none finds one there again) and alone breaks `Nightstone` and
   `Runestone` (`Block::seconds_with`, not the star tools from above). The three closed `vault`s of world -1 hold silver, diamond and star ore (`Goal::Vaults`, `INSCRIPTIONS`).
+  Then Fenn's sign (1 star ore, `Goal::Sign`; who has none left gets a piece from the fallen star) opens world -4, where Ilk sings in the ice (`Site::Hall`, user
+  decision 2026-12-30). `bricks_world::song`, game side `ilk.rs`: humming over the whole land, louder and from the right side towards the hall, notes in the air for
+  those without sound; five crystals (only drawn, never blocks, so nobody can break them) to be played after Ilk in three rounds, then the wall breaks (`Goal::Song`).
  
   Signs on boulders (`Ruin::signs`) lead there; rails and wagon are only drawn (`Decor`).
 - Models: distance functions in `crates/bricks_world/examples/creatures` (no slimes and nothing low-poly: user wish), made with

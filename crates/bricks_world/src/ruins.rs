@@ -227,7 +227,7 @@ pub struct Ruin {
 /// In the mine: where Lumm is stuck, in the cave: where Fenn hides, in the hall: where Ilk sings, and the bench at the camp outside (from their place).
 const STUCK: [i32; 3] = [-23, -13, -32];
 const HIDDEN: [i32; 3] = [-32, -13, -37];
-const SINGING: [i32; 3] = [0, 3, -33];
+const SINGING: [i32; 3] = [0, 4, -33];
 const BENCH: [i32; 3] = [-9, 1, 13];
 
 /// Cells of the door behind the gate, from its place: an arch.
@@ -962,6 +962,7 @@ impl Ruin {
         self.solid([-3, 3, -31], [3, 7, -31], Ice);
         self.solid([-2, 4, -31], [2, 4, -31], Air);
         self.solid([-2, 3, -34], [2, 6, -32], Air);
+        self.put([0, 3, -33], Snow);
         self.wall = Some([self.cell([-2, 3, -31]), self.cell([2, 6, -31])]);
         let stones = [[-4, MIDDLE], [-3, MIDDLE - 3], [0, MIDDLE - 4], [3, MIDDLE - 3], [4, MIDDLE]];
         for [x, z] in stones {
@@ -1522,7 +1523,7 @@ mod tests {
             let hit = w.crystal_at(eye, look([c[0] as f32 + 0.5, c[1] as f32 + 2.0, c[2] as f32 + 0.5]));
             assert!(hit.is_some_and(|(k, far)| k == i && far < 4.8), "{i} {hit:?}");
         }
-        let head = look([ilk[0] as f32 + 0.5, ilk[1] as f32 + 1.2, ilk[2] as f32 + 0.5]);
+        let head = look([ilk[0] as f32 + 0.5, ilk[1] as f32 + 0.9, ilk[2] as f32 + 0.5]);
         assert!(w.crystal_at(eye, head).is_none());
         let solid = |x, y, z| w.block(x, y, z).is_some_and(|b| b.is_solid());
         let wall = crate::physics::raycast(eye, head, 12.5, solid);
