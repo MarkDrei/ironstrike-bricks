@@ -183,10 +183,19 @@ Die meisten Hauptkapitel findet man als vollständige Flaschenpost; Bruchstücke
 ### Marla, Strandgutsammlerin
 - Mitte vierzig, wettergegerbt, witzig: trocken-sarkastisch, macht dem Meer persönlich Vorwürfe.
   "Das Meer schuldet mir noch einen Schuh. Seit elf Jahren."
-- Zieht ein bei Dach, Bett und Licht. Wunsch: eine Fackel draußen am Eingang. Später: ein Tisch zum Sortieren.
+- Zieht ein bei Dach, Bett und Licht. Wunsch: eine Fackel draußen am Eingang. Später: die Wandtafel.
 - Gibt: Tausch von Strandgut, Nebenquests.
 - Hauptgeschichte: genau **ein** Kapitel hängt an ihr, eine Flaschenpost, so zerfleddert, dass nur sie sie lesen kann.
-- Geheimnis: Eine der Flaschenposten stammt von jemandem, den sie kannte. Das erfährt man erst, wenn ihr Tisch steht.
+- Geheimnis: Eine der Flaschenposten stammt von jemandem, den sie kannte. Das erfährt man erst, wenn ihre Tafel gefüllt ist.
+- **Questreihe „Was das Meer mir schuldet“** (Nutzer, 2026-12-30: Aufbau angenommen, noch nicht gebaut, Texte vorher zeigen):
+  1. Eine große Wandtafel (4 x 2 m) baut der Spieler; sie braucht eine entsprechend große Unterkunft. Jeder Fund hängt daran, ein Faden
+     verbindet die Orte, so wird sie zur Karte des Flusses und zeigt grob, wo der nächste Fund liegt.
+  2. Marlas Schiff ist vor elf Jahren mitten im Übergang zwischen den Welten zerbrochen, darum liegen die Teile nur in den Welten oben:
+     zu Hause der falsche linke Schuh, +1 Galionsfigur, +2 Teekanne, +3 Schiffsglocke, +4 ein Kompass, der immer zum Startpunkt zeigt.
+  3. Die Glutflamme reicht dann nur noch bis +4. Die Linse des Leuchtfeuers von Marlas Schiff öffnet +5 bis +7.
+  4. Danach, also später als +4: der rechte Schuh, darin die zerfledderte Flaschenpost der echten Trude. In +7 endet der Fluss vorerst.
+- **Dunkle Zwillingsreihe** (Nutzer, 2026-12-30): Lockt man Marla nach Welt -1, beginnt dort eine gleich aufgebaute Reihe in den Welten
+  unten, viel düsterer, auch die Funde.
 
 ### Bolko, Tüftler
 - Vergesslicher, begeisterter Erfinder; fängt drei Projekte an und beendet keins.

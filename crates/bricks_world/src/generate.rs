@@ -28,7 +28,7 @@ const BUSH_CELL: i32 = 5;
 /// Around the start of the home world so many berries grow that nobody starves.
 const HOME_RADIUS: f32 = 70.0;
 const HOME_BUSHES: f32 = 0.3;
-/// Emberflowers grow in these worlds, on this part of all places for bushes.
+/// Emberflowers grow in the warm lands of these worlds, on this part of all places for bushes.
 const EMBERS: (std::ops::RangeInclusive<i32>, f32) = (2..=3, 0.05);
 /// Quartz lies only on the banks of this world.
 const QUARTZ_WORLD: i32 = 1;
@@ -45,8 +45,6 @@ pub enum Biome {
     Desert,
     /// Only in far, cold worlds.
     Ice,
-    /// Only in far, hot worlds.
-    Ash,
     /// Only below home.
     Gloomwood,
     Mire,
@@ -63,7 +61,6 @@ impl Biome {
             Biome::Snow => "Schneeland",
             Biome::Desert => "Sandmeer",
             Biome::Ice => "Eisfeld",
-            Biome::Ash => "Aschenland",
             Biome::Gloomwood => "Dämmerwald",
             Biome::Mire => "Moor",
         }
@@ -92,7 +89,7 @@ impl Biome {
             Biome::Mountains => g(0.25, 5, 0.03),
             Biome::Snow => g(0.2, 5, 0.01),
             Biome::Desert => g(0.06, 2, 0.0),
-            Biome::River | Biome::Ice | Biome::Ash => g(0.0, 0, 0.0),
+            Biome::River | Biome::Ice => g(0.0, 0, 0.0),
         }
     }
 
@@ -114,8 +111,8 @@ pub struct Column {
 #[derive(Clone, Copy, Debug)]
 pub struct Generator {
     pub seed: u64,
-    /// Number of the parallel world: 0 is home, positive worlds are hotter, negative ones colder
-    /// and darker, with creatures.
+    /// Number of the parallel world: 0 is home, positive worlds are as mild, negative ones colder and
+    /// darker, with creatures.
     pub world: i32,
     /// Seed of everything on land.
     land: u64,
@@ -235,7 +232,7 @@ impl Generator {
             let depth = 1.0 + 6.0 * smoothstep(0.0, 9.0, -shore) + 8.0 * smoothstep(20.0, 80.0, -shore);
             return Column { height: -1 - depth as i32, biome: Biome::River, shore };
         }
-        // Climate fields, spread to use most of 0..1; worlds further away get more extreme. The middle of the land between
+        // Climate fields, spread to use most of 0..1; worlds further below get colder. The middle of the land between
         // the rivers decides for all of it.
         let (plot, [mx, mz]) = self.rivers.plot(x, z);
         let field = |salt: u64, size: f32| {
@@ -243,7 +240,7 @@ impl Generator {
             ((v - 0.5) * 1.9 + 0.5).clamp(0.0, 1.0)
         };
         // The first world below is about as mild as home.
-        let shift = if self.world < 0 { self.world + 1 } else { self.world };
+        let shift = (self.world + 1).min(0);
         let temperature = field(0x7E39, 900.0) + shift as f32 * 0.22;
         let humidity = field(0x4183, 700.0);
         let biome = if self.lowland == Some(plot) {
@@ -254,8 +251,6 @@ impl Generator {
             Biome::Ice
         } else if temperature < 0.28 {
             Biome::Snow
-        } else if temperature > 1.1 {
-            Biome::Ash
         } else if temperature > 0.72 {
             Biome::Desert
         } else if self.world < 0 {
@@ -273,8 +268,8 @@ impl Generator {
             Biome::Mountains => 0.35 + 0.65 * value2(self.land ^ 0xA5A5, fx / 240.0, fz / 240.0),
             _ => 0.0,
         };
-        let sandy = matches!(biome, Biome::Desert | Biome::Ash);
-        let dunes = if sandy { 7.0 * value2(self.land ^ 0xD0, fx / 22.0, fz / 45.0) } else { 0.0 };
+        let dunes =
+            if biome == Biome::Desert { 7.0 * value2(self.land ^ 0xD0, fx / 22.0, fz / 45.0) } else { 0.0 };
         let h = (hills * 20.0 + dunes) * smoothstep(-4.0, 70.0, shore)
             + peak * peak * 130.0 * (0.25 + hills) * smoothstep(10.0, 160.0, shore);
         // Gentle everywhere, but low ground stays as it is.
@@ -304,7 +299,6 @@ impl Generator {
             Biome::Snow => (Block::Snow, Block::Dirt),
             Biome::Desert => (Block::Sand, Block::Sandstone),
             Biome::Ice => (Block::Ice, Block::Ice),
-            Biome::Ash => (Block::Ash, Block::Slate),
             Biome::Gloomwood => (Block::GloomGrass, Block::Dirt),
             Biome::Mire if value2(self.land ^ 0x33, x as f32 / 7.0, z as f32 / 7.0) > 0.55 => {
                 (Block::GloomGrass, Block::Mud)
@@ -405,7 +399,7 @@ impl Generator {
                 let bare = c.biome == Biome::River || c.biome == Biome::Mountains && c.height >= TREE_LINE;
                 let growth = c.biome.growth();
                 let bushes = if far < HOME_RADIUS { HOME_BUSHES } else { growth.bushes };
-                let hot = EMBERS.0.contains(&self.world);
+                let hot = EMBERS.0.contains(&self.world) && !c.biome.is_cold();
                 let (glowing, others) =
                     if hot { (Block::Emberflower, EMBERS.1) } else { (Block::Glowcap, growth.glowcaps) };
                 let plant = if chance < bushes { Block::BerryBush } else { glowing };
@@ -587,21 +581,26 @@ mod tests {
     }
 
     #[test]
-    fn home_has_five_biomes_and_far_worlds_add_new_ones() {
+    fn home_and_the_worlds_above_have_all_mild_biomes() {
         let biomes = |world: i32| -> HashSet<Biome> {
             let g = Generator::new(1234, world);
             (0..10_000).map(|i| g.column((i % 100) * 120, (i / 100) * 120).biome).collect()
         };
         let home = biomes(0);
-        for b in [Biome::Steppe, Biome::Forest, Biome::Mountains, Biome::Snow, Biome::Desert] {
-            assert!(home.contains(&b), "{b:?} missing at home");
+        for world in [0, 1, 4, 7, 30] {
+            let here = biomes(world);
+            for b in
+                [Biome::Steppe, Biome::Forest, Biome::Lowland, Biome::Mountains, Biome::Snow, Biome::Desert]
+            {
+                assert!(here.contains(&b), "{b:?} missing in world {world}");
+            }
+            assert_eq!(here, home, "world {world}");
         }
-        assert!(!home.contains(&Biome::Ice) && !home.contains(&Biome::Ash));
+        assert!(!home.contains(&Biome::Ice));
         assert!(biomes(-3).contains(&Biome::Ice));
         let below = biomes(-1);
         assert!(below.contains(&Biome::Gloomwood) && below.contains(&Biome::Mire));
         assert!(!below.contains(&Biome::Forest) && !biomes(1).contains(&Biome::Mire));
-        assert!(biomes(3).contains(&Biome::Ash));
     }
 
     #[test]

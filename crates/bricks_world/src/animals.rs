@@ -112,7 +112,7 @@ pub fn group(world: i32, biome: Biome, shore: f32, [here, who, size]: [f32; 3]) 
         Biome::Ice => some(Penguin, 2, 4),
         Biome::Snow if who < 0.5 => some(Reindeer, 2, 4),
         Biome::Snow => some(SnowHare, 1, 3),
-        Biome::Desert | Biome::Ash => some(Fennec, 1, 2),
+        Biome::Desert => some(Fennec, 1, 2),
         Biome::Mountains if who < 0.5 => some(Stag, 1, 2),
         Biome::Mountains => some(Hare, 1, 2),
         Biome::Lowland | Biome::Forest if who < 0.4 => deer(),
@@ -404,7 +404,6 @@ mod tests {
             Biome::Snow,
             Biome::Desert,
             Biome::Ice,
-            Biome::Ash,
             Biome::Gloomwood,
             Biome::Mire,
         ] {

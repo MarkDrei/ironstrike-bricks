@@ -61,8 +61,11 @@ noch nicht entschieden.
   lockern das mit der Zeit.
 - [V] Nur natürliches Wasser zählt, eigene Kanäle nicht. Steht drüben etwas im Fluss (Brücke, Schiff), ist der
   Wechsel an dieser Stelle gesperrt.
-- [M] In der Heimatwelt sind die Biome mild. Je weiter eine Welt weg ist, desto extremer, und neue Biome
-  kommen hinzu.
+- [M] In der Heimatwelt und in den Welten darüber sind die Biome mild; das Aschenland gefiel dem Nutzer nicht und ist weg
+  (2026-12-30). Oben sollen neue Biome mit eigenen Tieren dazukommen, unten wird es immer kälter.
+- [M] Je höher die Welt, desto wertvoller die Rohstoffe (Nutzer, 2026-12-30): Diamanten und Erze für besseres Werkzeug gibt es
+  erst weiter oben oder dort in größerer Menge.
+- [M] Welt +7 ist vorerst das obere Ende, später geht es weiter (Nutzer, 2026-12-30).
 
 ## Überleben (Nutzer, 2026-12-28)
 - [M] Hunger. Im Startbiom ist er leicht zu stillen: viele Beerensträucher, die nachwachsen (über Nacht oder nach Zeit).
@@ -122,7 +125,7 @@ noch nicht entschieden.
 | Licht | Tag/Nacht, Fackeln, Lagerfeuer als Deko | Lampen |
 | Überleben | Hunger, Beeren, Unbehagen (nur Anzeige), Bett | Wirkung des Unbehagens, warme Kleidung, mehr Essen |
 | Speichern | automatisch, je Seed ein Spielstand | Neue Welt im Menü (bisher Befehl `/new`) |
-| Biome | Steppe, Wald, Berge, Schneeland, Sandmeer; in fernen Welten Eisfeld und Aschenland | Inhalt, Hürden |
+| Biome | Steppe, Wald, Berge, Schneeland, Sandmeer; weit unten Eisfeld | neue Biome mit Tieren für die Welten oben, Erze, Hürden |
 | Tiere | zwölf freundliche Arten je nach Biom, grasen, streifen umher, scheue laufen weg, haben Stimmen, werden durch Beeren zahm und begleiten einen | zahme Tiere speichern, Nutzen |
 | Bewohner | Einzug von Marla, Bolko und Nimm, je ein Wunsch, Gespräche, Tausch, Geschenke; Bolko schenkt den Bauhammer | weitere Nebenquests, Marlas Kapitel, Tagesablauf, Stimmen |
 | Welt | endlos | |

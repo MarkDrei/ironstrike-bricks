@@ -157,7 +157,7 @@ fn surroundings(
     let fire = fires.iter().filter(|(_, v)| v.get()).map(|(tf, _)| tf.translation().distance(at));
     let windy = match biome {
         Biome::Mountains | Biome::Ice => 0.9,
-        Biome::Snow | Biome::Desert | Biome::Ash => 0.6,
+        Biome::Snow | Biome::Desert => 0.6,
         Biome::Mire => 0.4,
         _ => 0.2,
     };

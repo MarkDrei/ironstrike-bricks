@@ -112,7 +112,8 @@ features and keep its status table current; brainstorm open points with the user
   saved: only append to the enum.
 - `river.rs`: river net from the seed alone (same in all parallel worlds): jittered diamond lattice, land
   ~960 m across (user: about 5x the first world), some cells are lakes. `generate.rs`: land from seed + world
-  number; world 0 is home, higher numbers hotter, lower colder; Ice and Ash only appear in far worlds.
+  number; world 0 is home; worlds above have the same mild biomes, lower ones get colder; Ice only far below. No ash land (user
+  decision 2026-12-30): more biomes with own animals shall come above, and the higher, the better the resources (ores, diamonds).
   `cargo run --release -p bricks_world --example map -- 1234 0 8 > map.ppm` draws a map.
 - Biomes (user wish 2026-12-30): one per land between rivers (`Rivers::plot`, climate of its middle), so a biome ends only at a river, in all
   worlds; mountains fill their land too. The land around the start of world 0 is always `Biome::Lowland`: flat, many trees and bushes.
@@ -144,6 +145,8 @@ features and keep its status table current; brainstorm open points with the user
   livable home, Bolko needs a workbench in it, Nimm at least 4 lights. One resident per bed; without the bed they move out.
   They stroll in their own room only. Tap / right click (not with the hammer) opens the talk: wish, then trade; Nimm brings
   presents. Saved as `resident` lines. Every resident has a purpose: story, trade or both (user decision 2026-12-29).
+- Marla's quest line is decided but not built (user, 2026-12-30): wall board in a large home, finds in worlds +1 to +7, a dark twin of it
+  below once she lives in world -1. See `docs/story.md`, read it before touching the reach of the lantern above +4.
 - Marla is funny; exactly one main chapter will depend on her (not built), the rest are side quests. Most main chapters are
   found as complete messages, no collecting of fragments (user decision 2026-12-29). Drafts: `docs/story.md`.
 - Style of all figures (user decision 2026-12-29, chosen from four proposals): like an animated film, child-friendly, positive,
