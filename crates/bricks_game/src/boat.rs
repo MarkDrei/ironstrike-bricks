@@ -113,8 +113,9 @@ fn spawn(
             NotShadowCaster,
             Glass,
         ));
-        for (below, color) in [(false, Color::BLACK), (true, Color::linear_rgb(0.75, 0.0, 0.0))] {
-            // Bars have their front inside, like all shapes made for wood.
+        for (below, color) in
+            [(false, Color::linear_rgb(0.2, 0.18, 0.17)), (true, Color::linear_rgb(1.25, 0.012, 0.01))]
+        {
             let ink = StandardMaterial { base_color: color, unlit: true, cull_mode: None, ..default() };
             let ink = materials.add(ink);
             hull.spawn((
@@ -243,7 +244,7 @@ fn engrave(
                     0.058
                 };
                 let (at, height) =
-                    if *big { (Vec2::new(0.0, 0.06), 0.19) } else { (Vec2::new(side, -0.14), 0.09) };
+                    if *big { (Vec2::new(0.0, 0.07), 0.19) } else { (Vec2::new(side, -0.147), 0.085) };
                 (text.clone(), at, height)
             })
             .collect();

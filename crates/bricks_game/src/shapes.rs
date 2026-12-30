@@ -373,6 +373,8 @@ pub fn boat() -> Mesh {
     for (y, wide) in [(-h / 2.0 - 0.02, w + 0.05), (h / 2.0 + 0.015, w + 0.06)] {
         s.rounded_box(Vec3::Y * y, Vec3::new(wide, 0.035, wide), 0.012);
     }
+    // A bar all around between the world and how far the boat gets.
+    s.rounded_box(Vec3::Y * -0.075, Vec3::new(w + 0.014, 0.014, w + 0.014), 0.004);
     for [x, z] in [[-1.0, -1.0], [-1.0, 1.0], [1.0, -1.0], [1.0, 1.0]] {
         let at = Vec3::new(x, 0.0, z) * (w / 2.0 + 0.004);
         s.tube(&[(at - Vec3::Y * h / 2.0, 0.012), (at + Vec3::Y * h / 2.0, 0.012)]);
@@ -399,58 +401,96 @@ pub fn lantern_glass() -> Mesh {
     s.build()
 }
 
-/// Strokes of a numeral of height 1 that starts at x = 0, and its width.
-fn strokes(sign: char) -> (Vec<Vec<Vec2>>, f32) {
-    let line = |points: &[[f32; 2]]| points.iter().map(|p| Vec2::from(*p)).collect::<Vec<_>>();
-    let arc = |x: f32, a: f32, b: f32, w: f32| {
-        (0..=14)
-            .map(|i| {
-                let (sin, cos) = (a + (b - a) * i as f32 / 14.0).sin_cos();
-                Vec2::new(x + w * cos, 0.5 + 0.5 * sin)
-            })
+/// The strokes of a letter of height 1 that starts at x = 0, with serifs, and its width. A stroke is a band: rows of its
+/// two sides.
+fn letter(sign: char) -> (Vec<Vec<[Vec2; 2]>>, f32) {
+    const THICK: f32 = 0.18;
+    const THIN: f32 = 0.085;
+    let band = |a: [f32; 2], b: [f32; 2], side: Vec2| {
+        let (a, b) = (Vec2::from(a), Vec2::from(b));
+        let n = (a.distance(b) / 0.07).ceil().max(3.0) as usize;
+        (0..=n).map(|i| a.lerp(b, i as f32 / n as f32)).map(|p| [p - side, p + side]).collect::<Vec<_>>()
+    };
+    let down = |x: f32, to: f32, thick: f32| band([x, 1.0], [to, 0.0], Vec2::X * thick / 2.0);
+    let flat = |x: f32, to: f32, y: f32| band([x, y], [to, y], Vec2::Y * 0.03);
+    let foot = |x: f32| flat(x - 0.18, x + 0.18, 0.03);
+    let head = |x: f32| flat(x - 0.18, x + 0.18, 0.97);
+    let round = |x: f32, a: f32, b: f32, w: f32| {
+        (0..=16)
+            .map(|i| Vec2::from_angle(a + (b - a) * i as f32 / 16.0))
+            .map(|d| [0.0, 1.0].map(|k| Vec2::new(x, 0.5) + d * Vec2::new(w - THICK * k, 0.5 - 0.05 * k)))
             .collect::<Vec<_>>()
     };
     match sign {
-        'I' => (vec![line(&[[0.1, 0.0], [0.1, 1.0]])], 0.2),
-        'V' => (vec![line(&[[0.0, 1.0], [0.32, 0.0], [0.64, 1.0]])], 0.64),
-        'X' => (vec![line(&[[0.0, 0.0], [0.62, 1.0]]), line(&[[0.0, 1.0], [0.62, 0.0]])], 0.62),
-        'L' => (vec![line(&[[0.0, 1.0], [0.0, 0.0], [0.48, 0.0]])], 0.48),
-        'C' => (vec![arc(0.45, 0.8, TAU - 0.8, 0.45)], 0.76),
-        'D' => (vec![arc(0.0, -FRAC_PI_2, FRAC_PI_2, 0.6), line(&[[0.0, 0.0], [0.0, 1.0]])], 0.6),
-        'M' => (vec![line(&[[0.0, 0.0], [0.1, 1.0], [0.42, 0.1], [0.74, 1.0], [0.84, 0.0]])], 0.84),
-        // Without end: a lying eight.
+        'I' => (vec![down(0.18, 0.18, THICK), foot(0.18), head(0.18)], 0.36),
+        'V' => (vec![down(0.18, 0.5, THICK), down(0.82, 0.5, THIN), head(0.18), head(0.82)], 1.0),
+        'X' => {
+            let ends = [foot(0.18), foot(0.8), head(0.18), head(0.8)];
+            ([down(0.18, 0.8, THICK), down(0.8, 0.18, THIN)].into_iter().chain(ends).collect(), 0.98)
+        }
+        'L' => {
+            let end = band([0.68, 0.0], [0.68, 0.24], Vec2::X * 0.03);
+            (vec![down(0.18, 0.18, THICK), head(0.18), flat(0.0, 0.71, 0.03), end], 0.71)
+        }
+        'C' => (vec![round(0.48, 0.75, TAU - 0.75, 0.48)], 0.86),
+        'D' => (
+            vec![down(0.18, 0.18, THICK), foot(0.18), head(0.18), round(0.26, -FRAC_PI_2, FRAC_PI_2, 0.6)],
+            0.86,
+        ),
+        'M' => {
+            let ends = [foot(0.18), foot(1.02), head(0.18), head(1.02)];
+            let strokes = [
+                down(0.18, 0.18, THIN),
+                down(0.18, 0.6, THICK),
+                down(1.02, 0.6, THIN),
+                down(1.02, 1.02, THICK),
+            ];
+            (strokes.into_iter().chain(ends).collect(), 1.2)
+        }
+        // Without end: a lying eight, broad where it turns.
         _ => {
+            let at = |a: f32| Vec2::new(0.65 + 0.58 * a.sin(), 0.5 + 0.33 * (2.0 * a).sin());
             let eight = (0..=40).map(|i| {
                 let a = i as f32 / 40.0 * TAU;
-                Vec2::new(0.65 + 0.6 * a.sin(), 0.5 + 0.36 * (2.0 * a).sin())
+                let side = (at(a + 0.01) - at(a - 0.01)).normalize().perp() * (0.045 + 0.04 * a.sin().abs());
+                [at(a) - side, at(a) + side]
             });
             (vec![eight.collect()], 1.3)
         }
     }
 }
 
-/// Numerals on the front and back of the lantern glass: (text, centre on the glass, height).
+/// Numerals on the front and back of the lantern glass: (text, centre on the glass, height). They look forged: every
+/// stroke has a ridge, one side of it in the shade, and uneven dents.
 pub fn numerals(all: &[(String, Vec2, f32)]) -> Mesh {
-    const GAP: f32 = 0.26;
+    const GAP: f32 = 0.1;
     let mut s = Shape::new();
-    s.color = Color::WHITE;
     s.grain = false;
     let [w, _] = LANTERN_GLASS;
     for (text, at, height) in all {
-        let width = text.chars().map(|c| strokes(c).1 + GAP).sum::<f32>() - GAP;
+        let width = text.chars().map(|c| letter(c).1 + GAP).sum::<f32>() - GAP;
         // Long ones get smaller to stay on their part of the glass.
         let room = (w / 2.0 - 0.02 - at.x.abs()) * 2.0;
         let size = height.min(room / width);
         for face in [0.0, PI] {
-            let flat = Transform::from_translation(at.extend(w / 2.0)).with_scale(Vec3::new(1.0, 1.0, 0.25));
+            let flat = Transform::from_translation(at.extend(w / 2.0 + 0.001)).with_scale(Vec3::splat(size));
             s.place = Transform::from_rotation(Quat::from_rotation_y(face)) * flat;
             let mut x = -width / 2.0;
             for c in text.chars() {
-                let (lines, wide) = strokes(c);
-                for line in lines {
-                    let points =
-                        line.iter().map(|p| (((*p + Vec2::new(x, -0.5)) * size).extend(0.0), size * 0.085));
-                    s.tube(&points.collect::<Vec<_>>());
+                let (strokes, wide) = letter(c);
+                for (n, [a, b]) in strokes.iter().flat_map(|l| l.windows(2)).map(|r| [r[0], r[1]]).enumerate()
+                {
+                    for side in 0..2 {
+                        let dent = value2(7, x * 31.0 + n as f32 * 1.7, side as f32 * 5.3);
+                        let tone = [0.02, 0.4][side] + [0.3, 0.6][side] * dent;
+                        s.color = Color::linear_rgb(tone, tone, tone);
+                        s.grid(2, 2, |i, j| {
+                            let row = [a, b][i];
+                            let ridge = (row[0] + row[1]) / 2.0;
+                            let (p, z) = if j == side { (row[side], 0.0) } else { (ridge, 0.03) };
+                            ((p + Vec2::new(x, -0.5)).extend(z), Vec3::Z)
+                        });
+                    }
                 }
                 x += wide + GAP;
             }
@@ -1007,6 +1047,19 @@ mod tests {
         for model in [torch, bed, workbench, glowcap_stems, |level| bush(true, level)] {
             let [near, middle, far] = [0, 1, 2].map(|level| model(level).indices.len());
             assert!(middle * 2 < near && far * 3 < middle * 2, "{near} {middle} {far}");
+        }
+    }
+
+    #[test]
+    fn numerals_stay_on_the_glass_and_are_not_flat() {
+        for text in ["I", "XIV", "MDCCLXXXVIII", "∞"] {
+            let mesh = numerals(&[(text.into(), Vec2::new(0.0, 0.06), 0.19)]);
+            let points = mesh.attribute(Mesh::ATTRIBUTE_POSITION).unwrap().as_float3().unwrap();
+            let [w, _] = LANTERN_GLASS;
+            assert!(points.iter().all(|p| p[0].abs() < w / 2.0 && (-0.04..0.16).contains(&p[1])), "{text}");
+            let depth = points.iter().map(|p| p[2].abs());
+            let [edge, ridge] = [depth.clone().fold(1.0, f32::min), depth.fold(0.0, f32::max)];
+            assert!(edge > w / 2.0 && ridge > edge + 2e-4, "{text}: {edge} {ridge}");
         }
     }
 }
