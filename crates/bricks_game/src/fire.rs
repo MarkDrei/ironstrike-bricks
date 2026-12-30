@@ -2,8 +2,8 @@
 
 use bevy::light::NotShadowCaster;
 use bevy::prelude::*;
+use bricks_world::Generator;
 use bricks_world::noise::value2;
-use bricks_world::{Block, Generator};
 
 use crate::gfx::Graphics;
 use crate::player::MainCamera;
@@ -11,10 +11,8 @@ use crate::shadows::{Turns, casts_all};
 use crate::shapes::{self, Wood};
 use crate::sky::{DayTime, sun_direction};
 use crate::testhook::SimClock;
-use crate::world::{Blocks, Start};
+use crate::world::Blocks;
 
-/// Fire spots relative to the start point, in blocks (x, z).
-const SPOTS: [(i32, i32); 3] = [(-5, -6), (3, -9), (-2, -15)];
 const LUMENS: f32 = 400_000.0;
 const TORCH_LUMENS: f32 = 140_000.0;
 /// Fires cast shadows only this close to the camera (six shadow renders per fire and frame).
@@ -123,7 +121,6 @@ impl FireParts {
 fn spawn(
     mut commands: Commands,
     blocks: Res<Blocks>,
-    start: Res<Start>,
     wood: Res<Wood>,
     mut meshes: ResMut<Assets<Mesh>>,
     mut materials: ResMut<Assets<StandardMaterial>>,
@@ -137,13 +134,8 @@ fn spawn(
             .map(|e| materials.add(StandardMaterial { base_color: Color::BLACK, emissive: e, ..default() })),
     };
     let generator = Generator::new(blocks.0.generator.seed, 0);
-    for (dx, dz) in SPOTS {
-        let (x, z) = (start.0.x.floor() as i32 + dx, start.0.z.floor() as i32 + dz);
-        let y = generator.height(x, z) + 1;
-        // Not in the river or in a tree.
-        if y >= 0 && generator.block(x, y, z) == Block::Air {
-            parts.spawn(&mut commands, &wood, Vec3::new(x as f32 + 0.5, y as f32, z as f32 + 0.5), 0);
-        }
+    for [x, y, z] in bricks_world::beach::fires(&generator) {
+        parts.spawn(&mut commands, &wood, Vec3::new(x as f32 + 0.5, y as f32, z as f32 + 0.5), 0);
     }
     commands.insert_resource(parts);
 }

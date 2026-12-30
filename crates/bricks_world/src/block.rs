@@ -44,12 +44,14 @@ pub enum Block {
     Glowcap,
     /// Glows like embers, grows where summer never ends.
     Emberflower,
+    /// Half a bench; two next to each other make a whole one.
+    Bench,
 }
 
 impl Block {
     /// The block with this number, the reverse of `block as u8`.
     pub fn from_number(n: u8) -> Option<Block> {
-        const ALL: [Block; 31] = [
+        const ALL: [Block; 32] = [
             Block::Air,
             Block::Grass,
             Block::Dirt,
@@ -81,13 +83,14 @@ impl Block {
             Block::Mud,
             Block::Glowcap,
             Block::Emberflower,
+            Block::Bench,
         ];
         ALL.get(n as usize).copied()
     }
 
     /// Whether the block is a cube that hides the faces of its neighbours.
     pub fn is_cube(self) -> bool {
-        self.is_solid() && !matches!(self, Block::Workbench | Block::BedHead | Block::BedFoot)
+        self.is_solid() && !matches!(self, Block::Workbench | Block::BedHead | Block::BedFoot | Block::Bench)
     }
 
     /// Whether something can be built here.
@@ -142,7 +145,9 @@ impl Block {
             Block::Sandstone => [196, 170, 116],
             Block::Ice => [160, 204, 236],
             Block::Ash => [78, 72, 74],
-            Block::Planks | Block::Workbench | Block::BedHead | Block::BedFoot => [176, 130, 80],
+            Block::Planks | Block::Workbench | Block::BedHead | Block::BedFoot | Block::Bench => {
+                [176, 130, 80]
+            }
             Block::BerryBush | Block::PickedBush => [70, 130, 52],
             Block::Torch => [255, 190, 90],
             Block::GloomGrass => [74, 88, 92],
@@ -165,7 +170,7 @@ impl Block {
             Block::Dirt | Block::Cactus | Block::BerryBush | Block::PickedBush => 0.9,
             Block::Grass | Block::DryGrass | Block::GloomGrass | Block::Mud => 1.0,
             Block::Gravel => 1.3,
-            Block::Workbench | Block::BedHead | Block::BedFoot => 1.5,
+            Block::Workbench | Block::BedHead | Block::BedFoot | Block::Bench => 1.5,
             Block::Planks => 2.0,
             Block::Wood | Block::Ice => 3.0,
             Block::Sandstone => 4.0,
@@ -195,7 +200,8 @@ impl Block {
             | Block::Workbench
             | Block::Cactus
             | Block::BedHead
-            | Block::BedFoot => Some(Tool::Axe),
+            | Block::BedFoot
+            | Block::Bench => Some(Tool::Axe),
             _ => None,
         }
     }
@@ -217,7 +223,7 @@ mod tests {
     #[test]
     fn numbers_round_trip() {
         let all: Vec<Block> = (0..=255).map_while(Block::from_number).collect();
-        assert_eq!(all.last(), Some(&Block::Emberflower), "add new blocks to from_number");
+        assert_eq!(all.last(), Some(&Block::Bench), "add new blocks to from_number");
         assert!(all.iter().enumerate().all(|(i, &b)| b as usize == i));
     }
 

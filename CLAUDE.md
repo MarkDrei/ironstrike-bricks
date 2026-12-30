@@ -149,6 +149,10 @@ features and keep its status table current; brainstorm open points with the user
   with a finer grid; patterns finer than about 1 cm on the body smear. A little light of their own (`friendly`) keeps
   them clear in torch light. New styles: show pictures first, then build.
 
+- Meeting place (user wish 2026-12-30): the beach camp at the start (`bricks_world::beach`: fires, benches as `Block::Bench`, two halves
+  side by side join). Residents may live far apart and shall meet there. It can be taken apart; then a quest asks to build such a place
+  again, anywhere (not built yet, plan in `docs/story.md`).
+
 ## Worlds below home
 - Negative worlds: gloomy light (`sky.rs`), biomes Gloomwood and Mire, creatures (`bricks_world::creatures`, game side
   `beasts.rs`): toad in the mire, root crawler in the woods, skull crab near water, shade at night and afraid of fire

@@ -36,7 +36,7 @@ use Material as M;
 use Tool as T;
 
 /// Every item with the word used in saves and the console, and its display name.
-pub const ITEMS: [(Item, &str, &str); 43] = [
+pub const ITEMS: [(Item, &str, &str); 44] = [
     (Item::Block(Block::Wood), "wood", "Holz"),
     (Item::Block(Block::Planks), "planks", "Bretter"),
     (Stick, "stick", "Stock"),
@@ -64,6 +64,7 @@ pub const ITEMS: [(Item, &str, &str); 43] = [
     (Berries, "berries", "Beeren"),
     (Item::Block(Block::Torch), "torch", "Fackel"),
     (Item::Block(Block::BedHead), "bed", "Bett"),
+    (Item::Block(Block::Bench), "bench", "Sitzbank"),
     (Item::Block(Block::BerryBush), "berry_bush", "Beerenstrauch"),
     (Item::Block(Block::Stone), "stone", "Stein"),
     (Item::Block(Block::Dirt), "dirt", "Erde"),
@@ -154,12 +155,13 @@ const fn bench(result: Item, needs: &'static [(Item, u32)]) -> Recipe {
     Recipe { result, count: 1, needs, workbench: true }
 }
 
-pub const RECIPES: [Recipe; 17] = [
+pub const RECIPES: [Recipe; 18] = [
     hand(PLANKS, 4, &[(WOOD, 1)]),
     hand(Stick, 4, &[(PLANKS, 2)]),
     hand(Hammer, 1, &[(PLANKS, 1), (Stick, 2)]),
     hand(Item::Block(Block::Workbench), 1, &[(PLANKS, 6), (WOOD, 1)]),
     hand(Item::Block(Block::Torch), 4, &[(WOOD, 1), (Stick, 2)]),
+    hand(Item::Block(Block::Bench), 2, &[(PLANKS, 4)]),
     // Stuffed with whatever grows nearby.
     bench(BED, &[(PLANKS, 6), (Item::Block(Block::Leaves), 8)]),
     bench(BED, &[(PLANKS, 6), (Item::Block(Block::Needles), 8)]),

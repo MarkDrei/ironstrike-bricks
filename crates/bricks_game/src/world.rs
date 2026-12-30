@@ -136,6 +136,7 @@ impl Plugin for WorldPlugin {
         world.enter(save.world);
         if save.story.is_none() {
             world.furnish(0, bricks_world::story::house(&home));
+            world.furnish(0, bricks_world::beach::benches(&home));
         }
         app.init_resource::<WorldProgress>()
             .insert_resource(Blocks(world))
@@ -178,6 +179,7 @@ fn setup(
             (Block::Workbench, [0, 1, 2].map(shapes::workbench)),
             (Block::Torch, [0, 1, 2].map(shapes::torch)),
             (Block::BedHead, [0, 1, 2].map(shapes::bed)),
+            (Block::Bench, [0, 1, 2].map(shapes::bench)),
             (Block::Glowcap, [0, 1, 2].map(shapes::glowcap_stems)),
             (Block::Emberflower, [0, 1, 2].map(shapes::emberflower_stem)),
         ]),
@@ -327,6 +329,13 @@ fn model_place(world: &World, [x, y, z]: [i32; 3], block: Block) -> Transform {
         Block::BedHead => {
             let [fx, _, fz] = world.bed_partner([x, y, z]).unwrap_or([x, y, z + 1]);
             let turn = Quat::from_rotation_y(((fx - x) as f32).atan2((fz - z) as f32));
+            Transform::from_translation(middle - turn * middle).with_rotation(turn)
+        }
+        // Along x, with its open end at the other half; half of one along z is turned.
+        Block::Bench => {
+            let next = |[dx, dz]: &[i32; 2]| world.block(x + dx, y, z + dz) == Some(Block::Bench);
+            let [dx, dz] = [[1, 0], [-1, 0], [0, 1], [0, -1]].into_iter().find(next).unwrap_or([1, 0]);
+            let turn = Quat::from_rotation_y((-dz as f32).atan2(dx as f32));
             Transform::from_translation(middle - turn * middle).with_rotation(turn)
         }
         _ => Transform::IDENTITY,

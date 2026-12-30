@@ -680,6 +680,24 @@ const GLOWCAPS: [([f32; 2], f32, f32); 4] = [
     ([-0.05, -0.25], 0.2, 0.1),
 ];
 
+/// Half a bench in the cell 0..1: half a trunk on a thick foot, open towards +x where the other half stands.
+pub fn bench(level: usize) -> Shape {
+    let mut s = Shape::at_level(level);
+    s.color = LIGHT_WOOD;
+    for (z, long) in [(0.35, 0.06), (0.65, 0.09)] {
+        // Up to the edge of the cell, so two halves meet.
+        s.rounded_box(Vec3::new(0.5 + long / 2.0, 0.44, z), Vec3::new(1.0 - long, 0.09, 0.285), 0.025);
+    }
+    s.color = DARK_WOOD;
+    s.rounded_box(Vec3::new(0.3, 0.36, 0.5), Vec3::new(0.12, 0.08, 0.56), 0.02);
+    s.color = WOOD;
+    for z in [0.32, 0.68] {
+        let out = (z - 0.5) * 0.35;
+        s.tube(&curve(8, |t| (Vec3::new(0.3, 0.36 * t, z + out * (1.0 - t)), 0.055 - 0.012 * t)));
+    }
+    s
+}
+
 /// Workbench standing in the cell 0..1.
 pub fn workbench(level: usize) -> Shape {
     let mut s = Shape::at_level(level);

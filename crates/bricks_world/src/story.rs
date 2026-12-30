@@ -533,7 +533,7 @@ mod tests {
         let known = |s: &Story| RECIPES.iter().filter(|r| s.knows(r)).count();
         let open =
             |s: &Story| s.quests(&g).into_iter().filter(|q| !q.done && !q.is_side()).collect::<Vec<_>>();
-        assert_eq!((s.bottle(), known(&s), s.active), (Some(0), 2, Some(Goal::Bottle)));
+        assert_eq!((s.bottle(), known(&s), s.active), (Some(0), 3, Some(Goal::Bottle)));
         // Done too early still counts.
         assert_eq!(s.deed(Deed::Built(Block::Torch)), None);
         let deeds = [

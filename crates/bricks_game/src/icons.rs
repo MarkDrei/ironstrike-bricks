@@ -83,6 +83,7 @@ fn color_at(item: Item, p: Vec2) -> Option<Vec3> {
         Item::Block(Block::BerryBush) => bush(p),
         Item::Block(Block::Torch) => torch(p),
         Item::Block(Block::BedHead) => bed(p),
+        Item::Block(Block::Bench) => bench(p),
         Item::Block(Block::Glowcap) => mushroom(p),
         Item::Block(Block::Emberflower) => emberflower(p),
         Item::Block(b) => cube(b, p),
@@ -361,6 +362,14 @@ fn cube(block: Block, p: Vec2) -> Option<Vec3> {
         _ => {}
     }
     Some(c * light)
+}
+
+fn bench(p: Vec2) -> Option<Vec3> {
+    let inside = |x0: f32, x1: f32, y0: f32, y1: f32| (x0..x1).contains(&p.x) && (y0..y1).contains(&p.y);
+    if inside(0.06, 0.94, 0.44, 0.56) {
+        return Some(LIGHT * if (p.y - 0.5).abs() < 0.012 { 0.7 } else { 1.0 });
+    }
+    (inside(0.16, 0.28, 0.56, 0.8) || inside(0.72, 0.84, 0.56, 0.8)).then_some(WOOD)
 }
 
 fn workbench(p: Vec2) -> Option<Vec3> {

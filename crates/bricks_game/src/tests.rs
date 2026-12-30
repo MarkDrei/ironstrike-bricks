@@ -538,7 +538,10 @@ fn letters_are_found_read_and_teach() {
         g.tip(KeyCode::KeyE);
         n
     };
-    assert_eq!(known(&mut g), 2, "only planks and sticks");
+    assert_eq!(known(&mut g), 3, "only planks, sticks and benches");
+    let world = &g.get::<Blocks>().0;
+    let benches = bricks_world::beach::benches(&world.generator);
+    assert!(benches.iter().all(|([x, y, z], b)| world.block(*x, *y, *z) == Some(*b)), "a new game has them");
     let [x, z] = g.get::<Tale>().quest().and_then(|q| q.place).expect("the bottle at the bank");
     g.command(&format!("teleport {x} {z}"));
     g.steps(3);
@@ -547,7 +550,7 @@ fn letters_are_found_read_and_teach() {
     g.press("close");
     g.steps(1);
     assert!(!g.get::<Tale>().open() && g.get::<Voice>().0 == Some(None), "silent when closed");
-    assert_eq!(known(&mut g), 3, "and the workbench");
+    assert_eq!(known(&mut g), 4, "and the workbench");
     g.command("respawn");
     g.command("give workbench 1");
     g.steps(5);

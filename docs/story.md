@@ -109,6 +109,16 @@ Regie: „Warm.“ wie ein Aufatmen, danach fast heiter; „Zweimal nicht.“ mi
   er sie vermisst hat. Am Ende des Flusses sitzen beide vor dem Haus, und sie schimpft: „Ein *Boot*? Du hast ein *Boot*
   nach mir benannt?“ Vor den Kapiteln mit Schuld und Lager sollen später noch neue Kapitel eingefügt werden.
 
+## Zweite Hauptreihe: Die Reisenden (in Arbeit, noch nicht gebaut)
+Vom Nutzer am 2026-12-30 gewählt: Leute, die ein Zuhause suchen, trifft man selbst an einem Lagerfeuer und hört ihnen zu.
+- Beginnt nach Brief 4, läuft neben der Flaschenpost, zählt zur Hauptgeschichte. Reihenfolge der Bewohner ist frei.
+- Häuser dürfen überall stehen, auch weit auseinander; das erste muss nicht Fietes Haus sein.
+- Treffpunkt ist zuerst das Strandlager am Start (Feuer, Sitzbänke). Abbauen ist erlaubt; dann kommt eine Aufgabe, wieder
+  so einen Platz zu bauen. Es zählt jeder Ort, der bestimmte Bedingungen erfüllt.
+- Dort fragen Reisende nach einem Zuhause, und dort feiern die Bewohner eine Strandparty.
+- Offen: wann und wie die Reisenden auftauchen, welche Bedingungen der Platz hat.
+- Vorschlag für das Ende: „Ein Haus für zwei“ am Fluss, in dem im Finale Fiete und Trude sitzen.
+
 ## Bewohner
 Richtung vom Nutzer am 2026-12-29 im Gespräch angenommen; Namen und Texte sind Entwürfe von Claude. Jeder Bewohner hat
 einen Zweck: Geschichte, Handel oder beides. Die Texte im Spiel stehen in `crates/bricks_world/src/residents.rs`.
