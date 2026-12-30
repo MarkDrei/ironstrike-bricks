@@ -11,6 +11,7 @@ use bricks_world::parts::Aabb;
 use bricks_world::residents::{Place, Resident, Who, feet, newcomer, returns, trade};
 use bricks_world::showcase::SHOWCASE;
 use bricks_world::story::{Deed, GLASS_ASKED, HEARTS, HEARTS_ASKED, HIDING, QUARTZ, RESCUE};
+use bricks_world::wreck::BOARD_SPACE;
 use bricks_world::{Block, Item};
 
 use crate::beasts::{Rig, SkinMaterial};
@@ -440,6 +441,19 @@ struct View {
     trades: Vec<bool>,
 }
 
+/// What Marla says about the ship and the board.
+fn marla(place: Option<&Place>, tale: &mut Tale, console: &mut Console) -> Option<&'static str> {
+    let (area, hangs) = place.map_or((0.0, false), |p| (p.home.area, p.board));
+    let had = tale.story.wreck;
+    let words = tale.story.wreck.tell(hangs && area >= BOARD_SPACE);
+    if hangs && area < BOARD_SPACE && words.is_some() {
+        console.say(format!("Marlas Zuhause ist zu klein für die Wandtafel: {area:.0} von {BOARD_SPACE} m²"));
+    } else if !had.has_compass() && tale.story.wreck.has_compass() {
+        console.say("Der Kompass oben rechts zeigt jetzt immer zum Start".into());
+    }
+    words
+}
+
 fn talk(
     mut commands: Commands,
     keys: Res<ButtonInput<KeyCode>>,
@@ -519,6 +533,11 @@ fn talk(
                     tale.deeds.push(made);
                     side.map_or(String::new(), |s| s.said.into())
                 }
+            } else if r.who == Who::Marla
+                && r.happy
+                && let Some(words) = marla(n.place.as_ref(), &mut tale, &mut console)
+            {
+                words.into()
             } else if r.who == Who::Lumm && r.happy && tale.story.wants_hearts() {
                 if bag.items.count(HEARTS.0) < HEARTS.1 {
                     HEARTS_ASKED.into()
@@ -553,6 +572,11 @@ fn talk(
             };
         }
         match pressed {
+            Some(Button::More) if r.who == Who::Marla && r.happy && tale.story.wreck.is_new() => {
+                if let Some(words) = marla(n.place.as_ref(), &mut tale, &mut console) {
+                    chat.line = words.into();
+                }
+            }
             Some(Button::More) => {
                 chat.turn += 1;
                 let lines = person.talk[r.happy as usize];

@@ -9,6 +9,7 @@ use bricks_world::animals::Animal;
 use bricks_world::console::{Command, Input, choose, complete, help, options, parse};
 use bricks_world::creatures::{Creature, STRONG_WORLD};
 use bricks_world::showcase;
+use bricks_world::wreck::Wreck;
 
 use crate::beasts::BeastParts;
 use crate::boat::Ship;
@@ -250,6 +251,10 @@ fn run(
         Ok(Command::Story(n)) => {
             tale.story = Story::after(n);
             (format!("{n} Briefe gefunden"), true)
+        }
+        Ok(Command::Marla(n)) => {
+            tale.story.wreck = Wreck::after(n);
+            (format!("{n} Fundstücke an Marlas Tafel"), true)
         }
         Ok(Command::SpawnCreature(kind)) => {
             let at = ahead();

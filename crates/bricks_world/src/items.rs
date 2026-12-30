@@ -50,7 +50,7 @@ use Material as M;
 use Tool as T;
 
 /// Every item with the word used in saves and the console, and its display name.
-pub const ITEMS: [(Item, &str, &str); 98] = [
+pub const ITEMS: [(Item, &str, &str); 99] = [
     (Item::Block(Block::Wood), "wood", "Holz"),
     (Item::Block(Block::Planks), "planks", "Bretter"),
     (Stick, "stick", "Stock"),
@@ -111,6 +111,7 @@ pub const ITEMS: [(Item, &str, &str); 98] = [
     (Berries, "berries", "Beeren"),
     (Item::Block(Block::Torch), "torch", "Fackel"),
     (Item::Block(Block::BedHead), "bed", "Bett"),
+    (Item::Block(Block::Board), "board", "Wandtafel"),
     (Item::Block(Block::Bench), "bench", "Sitzbank"),
     (Item::Block(Block::Campfire), "campfire", "Lagerfeuer"),
     (Item::Block(Block::BerryBush), "berry_bush", "Beerenstrauch"),
@@ -255,7 +256,7 @@ const fn bench(result: Item, needs: &'static [(Item, u32)]) -> Recipe {
     Recipe { result, count: 1, needs, workbench: true }
 }
 
-pub const RECIPES: [Recipe; 41] = [
+pub const RECIPES: [Recipe; 42] = [
     hand(PLANKS, 4, &[(WOOD, 1)]),
     hand(Stick, 4, &[(PLANKS, 2)]),
     hand(Hammer, 1, &[(PLANKS, 1), (Stick, 2)]),
@@ -281,6 +282,7 @@ pub const RECIPES: [Recipe; 41] = [
         Item::Block(Block::SkyTree),
         &[(SkyShard, 3), (ToughRoot, 2), (BogPearl, 1), (Item::Block(Block::Emberflower), 1)],
     ),
+    bench(Item::Block(Block::Board), &[(PLANKS, 16), (Stick, 4)]),
     // Forged with coal; only listed while the ore is in the bag.
     hand(Item::Block(Block::Torch), 8, &[(COAL, 1), (Stick, 2)]),
     bench(Item::Tool(T::Pickaxe, M::Copper), &[(Item::Block(Block::CopperOre), 3), (COAL, 1), (Stick, 2)]),

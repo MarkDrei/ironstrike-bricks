@@ -84,6 +84,7 @@ fn color_at(item: Item, p: Vec2) -> Option<Vec3> {
         Item::Block(Block::Torch) => torch(p),
         Item::Block(Block::BedHead) => bed(p),
         Item::Block(Block::Bench) => bench(p),
+        Item::Block(Block::Board) => board(p),
         Item::Block(Block::Glowcap) => mushroom(p),
         Item::Block(Block::Emberflower) => emberflower(p),
         Item::Block(Block::SkyTree) => sky_tree(p),
@@ -442,6 +443,24 @@ fn bench(p: Vec2) -> Option<Vec3> {
         return Some(LIGHT * if (p.y - 0.5).abs() < 0.012 { 0.7 } else { 1.0 });
     }
     (inside(0.16, 0.28, 0.56, 0.8) || inside(0.72, 0.84, 0.56, 0.8)).then_some(WOOD)
+}
+
+/// Marla's board with a painted river and two labels.
+fn board(p: Vec2) -> Option<Vec3> {
+    let q = p - Vec2::splat(0.5);
+    if q.x.abs() > 0.45 || q.y.abs() > 0.28 {
+        return None;
+    }
+    if q.x.abs() > 0.4 || q.y.abs() > 0.23 {
+        return Some(DARK);
+    }
+    let label = |x: f32, y: f32| (q - Vec2::new(x, y)).abs().max_element() < 0.075;
+    Some(match () {
+        _ if ball(p, Vec2::new(0.28, 0.33), 0.03, BERRY).is_some() => BERRY,
+        _ if label(-0.22, -0.1) || label(0.2, 0.12) => Vec3::new(0.93, 0.87, 0.7),
+        _ if (q.y - 0.05 * (q.x * 12.0).sin()).abs() < 0.03 => Vec3::new(0.28, 0.5, 0.62),
+        _ => LIGHT,
+    })
 }
 
 fn workbench(p: Vec2) -> Option<Vec3> {

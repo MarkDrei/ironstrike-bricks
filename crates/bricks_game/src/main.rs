@@ -49,6 +49,7 @@ mod ui;
 mod voice;
 mod world;
 mod worlds;
+mod wreck;
 
 use bevy::camera::Hdr;
 use bevy::pbr::DistanceFog;
@@ -107,7 +108,7 @@ fn game(settings: Settings, engine: impl PluginGroup) -> App {
             needs::NeedsPlugin,
             (beasts::BeastsPlugin, critters::CrittersPlugin, flutter::FlutterPlugin),
             quests::QuestsPlugin,
-            (guide::GuidePlugin, narrator::NarratorPlugin),
+            (guide::GuidePlugin, narrator::NarratorPlugin, wreck::WreckPlugin),
             sound::SoundPlugin,
             gfx::GraphicsPlugin,
             (hotbar::HotbarPlugin, building::BuildingPlugin),

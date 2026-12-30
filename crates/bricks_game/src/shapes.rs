@@ -278,6 +278,19 @@ impl Shape {
         });
     }
 
+    /// Turns all triangles to the side of their normals. The material lights them from the side they are wound for, and
+    /// those of `tube` are wound inwards.
+    pub fn outward(mut self) -> Self {
+        for t in self.indices.as_chunks_mut::<3>().0 {
+            let [p, q, r] = t.map(|k| Vec3::from(self.positions[k as usize]));
+            let n: Vec3 = t.iter().map(|k| Vec3::from(self.normals[*k as usize])).sum();
+            if (q - p).cross(r - p).dot(n) < 0.0 {
+                t.swap(1, 2);
+            }
+        }
+        self
+    }
+
     pub fn build(self) -> Mesh {
         let mut mesh = Mesh::new(PrimitiveTopology::TriangleList, RenderAssetUsages::default());
         mesh.insert_attribute(Mesh::ATTRIBUTE_POSITION, self.positions);
@@ -924,14 +937,7 @@ fn chalk(draw: impl Fn(&mut Shape)) -> Mesh {
     for (n, p) in s.normals.iter_mut().zip(&s.positions) {
         *n = [0.0, 0.0, p[2].signum()];
     }
-    // The material lights a triangle from the side it is wound for.
-    for t in s.indices.as_chunks_mut::<3>().0 {
-        let [p, q, r] = t.map(|k| Vec3::from(s.positions[k as usize]));
-        if (q - p).cross(r - p).z * p.z < 0.0 {
-            t.swap(1, 2);
-        }
-    }
-    s.build()
+    s.outward().build()
 }
 
 /// Points along x.
@@ -1329,7 +1335,7 @@ pub fn star_hammer() -> Mesh {
             s.tube(&[(middle - ray, 0.002), (middle, 0.013), (middle + ray, 0.002)]);
         }
     }
-    s.build()
+    s.outward().build()
 }
 
 /// A tool; the hand holds it at the origin, the handle points up, the working end to -z.
