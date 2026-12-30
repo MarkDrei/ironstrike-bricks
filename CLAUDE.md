@@ -58,8 +58,8 @@ features and keep its status table current; brainstorm open points with the user
 - PC: WASD, mouse look (click captures the mouse), Space jump/up, Shift down, Ctrl fast, F fly.
 - Boat (`boat.rs` in both crates): one boat, created with `/spawn boat`, boarded within 5 m with B / "Boot", rows
   10 m/s, current runs south; first-person, look stays free. In the boat on natural water Y / X (keys Z / X on US keyboards) or
-  "Welt -/+" change the parallel world at the same position, unless something solid was built there. Unlocking
-  and carry limits are not built yet. Fog closes and opens while the new world loads (`sky.rs`, `sight`).
+  "Welt -/+" change the parallel world at the same position, unless something solid was built there. Carry limits
+  are not built yet. Fog closes and opens while the new world loads (`sky.rs`, `sight`).
 - Swimming: floats by itself, Shift / Down dives, jump against a bank climbs out.
 - Building (`hotbar.rs`, `mining.rs`): the bar is the first row of the bag; PC right click, 1-9 or wheel;
   phone short tap (< 0.25 s, still), tap a slot. Never inside the player's own body.
@@ -212,9 +212,13 @@ features and keep its status table current; brainstorm open points with the user
 - Progress is saved by the names of letters and talks (`Save`, lines `letters`, `done`, `heard`), so new chapters can be
   inserted in `LETTERS` / `TALKS` before existing ones, which the user plans (2026-12-29); in memory they are bits and numbers.
   Letters come from a `Source`: bottle, ferryman (when paid) or camp. A `Quest` has the number of the world its place is in.
-- Debt: after his six talks the ferryman wants three emberflowers (`Story::listen`, `DEBT`; they grow from world 3 on), then hands
+- Debt: after his seven talks the ferryman wants three emberflowers (`Story::listen`, `DEBT`; they grow only in worlds 2 and 3), then hands
   over letter 7. It leads to Fiete's camp in world 4 (`camp.rs` in both crates, model `shapes::camp`), where letter 8 lies.
   The finale is decided, see `docs/story.md`. Shown texts are approved by the user first.
+- River lantern (user decision 2026-12-30): the light of the boat opens the worlds (`Story::reach`, `crosses`; follows from talks and
+  sides, nothing extra saved): calm flame from the ferryman (`faehrmann_licht`): +1; clear glass from Bolko for 6 quartz (`Block::Quartz`, banks
+  of world 1 only): +2, +3; ember flame once the debt is paid: all above; blue light from Nimm, living in a home: all below. Homewards always
+  works, too far closes the fog (`Ship::lost`). `/world` ignores it. Its colour shows the stage (`boat.rs`).
 - `/set story 6` gives all recipes for testing, 7 the way to the camp. Voices: `voice.rs`, `Voice::say(<id>)` plays `assets/voice/<id>.ogg`
   (made by the TextToSpeech session; loudness follows "Klang"); letters are read aloud while open, `/voice <id>` for all.
 

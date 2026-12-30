@@ -82,6 +82,11 @@ Regie: auf die Frage nach dem Schreiber; trocken, eine Spur belustigt.
 Regie: erklärt den Weltwechsel, ruhig und einfach.
 > Der Fluss ist überall derselbe. Nur die Ufer wechseln. Halte dich in der Mitte, dann trägt er dich hinüber.
 
+### faehrmann_licht
+Regie: beugt sich hinüber und zündet etwas an; „So.“ leise und zufrieden.
+> Nur ohne Licht findet der Fluss dich nicht. ... Halt deine Laterne her. So. Eine ruhige Flamme. Sie reicht für eine
+> Welt hinauf.
+
 ### faehrmann_4
 Regie: Warnung vor den Welten unten, ohne Drohung.
 > Flussauf und flussab kannst du fahren, wie du willst. Aber es gibt auch ein Darunter. Dort schreibt niemand

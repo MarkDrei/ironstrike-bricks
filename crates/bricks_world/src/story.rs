@@ -22,6 +22,8 @@ pub enum Deed {
     Met(Who),
     /// Came to the writer's camp.
     Camped,
+    /// Brought Bolko what he needs for the glass.
+    Quartz,
 }
 
 /// How a letter gets to the player.
@@ -68,16 +70,45 @@ pub struct Side {
 }
 
 /// Only append: saved games know them by their number.
-pub const SIDES: &[Side] = &[Side {
-    title: "Bolkos Hammer",
-    text: "",
-    from: 0,
-    goal: |d| d == Deed::Met(Who::Bolko),
-    reward: Some((Item::Hammer, 1)),
-    teaches: &[Item::Hammer],
-    said: "Du baust Block für Block? Wie niedlich! Hier, mein Bauhammer. Mit dem setzt du ganze Wände, \
+pub const SIDES: &[Side] = &[
+    Side {
+        title: "Bolkos Hammer",
+        text: "",
+        from: 0,
+        goal: |d| d == Deed::Met(Who::Bolko),
+        reward: Some((Item::Hammer, 1)),
+        teaches: &[Item::Hammer],
+        said: "Du baust Block für Block? Wie niedlich! Hier, mein Bauhammer. Mit dem setzt du ganze Wände, \
            Türen und Dächer. Die Zeichnung liegt bei, falls du ihn verlierst. Ich verliere ihn dauernd.",
-}];
+    },
+    Side {
+        title: "Klares Glas",
+        text: "",
+        from: 0,
+        goal: |d| d == Deed::Quartz,
+        reward: None,
+        teaches: &[],
+        said: "Fertig! Klar wie Quellwasser. Man sieht gar nicht, dass es da ist. Darum bin ich eben auch \
+           dagegengelaufen. Setz es in deine Laterne, dann leuchtet sie zwei Welten weiter.",
+    },
+    Side {
+        title: "Blaues Licht",
+        text: "",
+        from: 0,
+        goal: |d| d == Deed::Met(Who::Nimm),
+        reward: None,
+        teaches: &[],
+        said: "Nimm hat etwas für dein Boot. Einen Pilz von unten. Er leuchtet blau. ... Damit findet dich der Fluss auch \
+           dort, wo Nimm herkommt. Du musst nicht hin. Aber du kannst.",
+    },
+];
+/// The numbers of the two that belong to the lantern of the boat.
+const GLASS: usize = 1;
+const BLUE: usize = 2;
+/// What Bolko needs for the glass, and how he asks for it.
+pub const QUARTZ: (Item, u32) = (Item::Block(Block::Quartz), 6);
+pub const GLASS_ASKED: &str = "Deine Bootslaterne ist ja ganz trüb! Bring mir 6 Quarzsand, dann mache ich dir klares \
+                               Glas. Der glitzert am Ufer, eine Welt weiter oben.";
 
 const fn tool(t: Tool, m: Material) -> Item {
     Item::Tool(t, m)
@@ -161,18 +192,21 @@ pub const LETTERS: [Letter; 8] = [
 ];
 
 /// What the ferryman says, one after the other. Saved games know them by name.
-pub const TALKS: [&str; 7] = [
+pub const TALKS: [&str; 8] = [
     "faehrmann_1",
     "faehrmann_2",
     "faehrmann_3",
+    "faehrmann_licht",
     "faehrmann_4",
     "faehrmann_5",
     "faehrmann_6",
     // Paid.
     "faehrmann_7",
 ];
+/// With this one he lights the lantern of the player's boat.
+const LIGHT: usize = 3;
 /// With this one he asks for the flowers, and does so until he has them.
-const DEMAND: usize = 5;
+const DEMAND: usize = 6;
 /// What the writer owes him.
 pub const DEBT: (Item, u32) = (Item::Block(Block::Emberflower), 3);
 
@@ -236,6 +270,8 @@ pub enum Goal {
     Ferryman,
     /// Flowers for him.
     Debt,
+    /// For the lantern, from Bolko.
+    Glass,
     House,
     /// The task of a letter.
     Task(usize),
@@ -253,6 +289,7 @@ impl Goal {
             Self::Bottle => "bottle".into(),
             Self::Ferryman => "ferryman".into(),
             Self::Debt => "debt".into(),
+            Self::Glass => "glass".into(),
             Self::House => "house".into(),
             Self::Task(n) => LETTERS[n].id.into(),
             Self::Side(n) => format!("side{n}"),
@@ -267,6 +304,7 @@ impl Goal {
             "bottle" => Some(Self::Bottle),
             "ferryman" => Some(Self::Ferryman),
             "debt" => Some(Self::Debt),
+            "glass" => Some(Self::Glass),
             "house" => Some(Self::House),
             "fireside" => Some(Self::Fireside),
             _ => {
@@ -388,6 +426,41 @@ impl Story {
         self.done & letter_bits(["brief_6"].into_iter()) != 0
     }
 
+    fn is_lit(&self) -> bool {
+        self.talks > LIGHT
+    }
+
+    /// The lowest and the highest world the light of the boat reaches. It follows from the story, nothing is saved.
+    pub fn reach(&self) -> [i32; 2] {
+        let up = match () {
+            _ if self.talks == TALKS.len() => i32::MAX,
+            _ if self.sides & 1 << GLASS != 0 => 3,
+            _ => self.is_lit() as i32,
+        };
+        [if self.sides & 1 << BLUE != 0 { i32::MIN } else { 0 }, up]
+    }
+
+    /// Whether the boat gets from one world to the next, or why not. Homewards it always does.
+    pub fn crosses(&self, from: i32, to: i32) -> Result<(), &'static str> {
+        let [low, high] = self.reach();
+        if to.abs() < from.abs() || (low..=high).contains(&to) {
+            return Ok(());
+        }
+        Err(match () {
+            _ if to < 0 => "Unten bleibt alles schwarz. Das Licht dafür kennt nur, wer von dort kommt.",
+            _ if high == 0 => {
+                "Der Nebel lässt dich nicht durch. Ohne Licht am Boot findet der Fluss dich nicht."
+            }
+            _ if high == 1 => "So weit reicht die ruhige Flamme nicht. Bolko versteht etwas von klarem Glas.",
+            _ => "So weit reicht dein Licht nicht. Der Fährmann wartet auf drei Glutblumen.",
+        })
+    }
+
+    /// Bolko can improve the lantern.
+    pub fn wants_glass(&self) -> bool {
+        self.is_lit() && self.sides & 1 << GLASS == 0
+    }
+
     /// The next words of the ferryman to a player with this many flowers, and how many he takes.
     pub fn listen(&mut self, flowers: u32) -> (&'static str, u32) {
         let (say, takes) = match self.talks {
@@ -428,7 +501,16 @@ impl Story {
                 "" => {
                     ("Fiete ist weitergefahren, bis der Fluss zu Ende ist. Fortsetzung folgt.".into(), true)
                 }
-                task => (format!("{task}."), self.done & 1 << i != 0),
+                task => {
+                    let done = self.done & 1 << i != 0;
+                    let dark = letter.id == "brief_6" && !done && !self.is_lit();
+                    let hint = if dark {
+                        " Deiner Bootslaterne fehlt noch ein Licht, der Fährmann weiß mehr."
+                    } else {
+                        ""
+                    };
+                    (format!("{task}.{hint}"), done)
+                }
             };
             add(Goal::Task(i), letter.name(), text, None, done, Some(i));
         }
@@ -456,9 +538,14 @@ impl Story {
             let done = self.talks > DEMAND;
             add(Goal::Ferryman, "Der Fährmann", text.into(), Some(ferryman_place(generator)), done, None);
         }
+        if self.is_lit() && self.travelled() {
+            let text = "Die ruhige Flamme am Boot reicht nur bis Welt +1. Bolko kann klares Glas dafür machen, sobald er \
+                        ein Zuhause hat. Er braucht 6 Quarzsand, der glitzert nur am Ufer von Welt +1.";
+            add(Goal::Glass, "Klares Glas", text.into(), None, !self.wants_glass(), None);
+        }
         if self.talks > DEMAND {
-            let text = "Fiete schuldet dem Fährmann drei Fahrten, er will drei Glutblumen dafür. Sie wachsen ab \
-                        Welt +3. Im Boot wechselst du die Welt. Er wartet nachts, nahe bei Fietes Haus.";
+            let text = "Fiete schuldet dem Fährmann drei Fahrten, er will drei Glutblumen dafür. Sie wachsen nur \
+                        in Welt +2 und +3. Er wartet nachts, nahe bei Fietes Haus.";
             add(Goal::Debt, "Drei Glutblumen", text.into(), None, self.talks == TALKS.len(), None);
         }
         for who in Who::ALL.into_iter().filter(|w| self.met & w.bit() != 0) {
@@ -615,7 +702,7 @@ mod tests {
             assert_eq!(s.ferryman(), i == 5);
             assert_eq!(open(&s).iter().any(|q| q.goal == Goal::Ferryman), i == 5);
             if i == 5 {
-                s.talks = 6;
+                s.talks = 7;
             }
             assert_eq!(s.bottle(), Some(i));
             assert!(open(&s)[0].place.is_some());
@@ -628,18 +715,19 @@ mod tests {
         }
         assert_eq!((s.bottle(), known(&s)), (None, RECIPES.len() - 1), "all but the hammer");
         s.side_deed(Deed::Met(Who::Bolko));
+        s.side_deed(Deed::Quartz);
         assert_eq!(known(&s), RECIPES.len());
         s.visited = true;
         assert_eq!(open(&s).iter().map(|q| q.goal).collect::<Vec<_>>(), [Goal::Debt]);
-        // Everything stays in the log book: six tasks, the house, the ferryman.
-        assert_eq!(s.quests(&g).iter().filter(|q| q.done && !q.is_side()).count(), 8);
+        // Everything stays in the log book: six tasks, the house, the ferryman, the glass.
+        assert_eq!(s.quests(&g).iter().filter(|q| q.done && !q.is_side()).count(), 9);
     }
 
     #[test]
     fn the_debt_is_paid_and_the_trail_leads_to_the_camp() {
         let g = Generator::new(731, 0);
         let mut s = Story { visited: true, ..Story::after(6) };
-        for id in &TALKS[..6] {
+        for id in &TALKS[..7] {
             assert_eq!(s.listen(9), (*id, 0), "first he tells what for");
         }
         assert_eq!(s.listen(2), ("faehrmann_6", 0), "too few");
@@ -657,6 +745,31 @@ mod tests {
         assert_eq!((s.handed(), s.bottle()), (None, None));
         assert!(s.quests(&g).iter().all(|q| q.done), "to be continued");
         assert_eq!(Story::after(7).handed(), None, "for testing the camp");
+    }
+
+    #[test]
+    fn the_light_of_the_boat_opens_the_worlds_one_after_the_other() {
+        let mut s = Story { sides: 0, ..Story::after(6) };
+        let open =
+            |s: &Story| (-3..=5).filter(|&n: &i32| s.crosses(n - n.signum(), n).is_ok()).collect::<Vec<_>>();
+        assert_eq!(open(&s), [0], "dark");
+        assert!(
+            s.crosses(0, 1).unwrap_err().contains("Ohne Licht") && s.crosses(4, 3).is_ok(),
+            "always back"
+        );
+        while s.listen(0).0 != "faehrmann_licht" {
+            assert!(!s.wants_glass());
+        }
+        assert_eq!(open(&s), [0, 1]);
+        assert!(s.wants_glass() && s.crosses(1, 2).unwrap_err().contains("Bolko"));
+        assert_eq!(s.side_deed(Deed::Quartz).len(), 1);
+        assert_eq!((open(&s), s.wants_glass()), (vec![0, 1, 2, 3], false));
+        assert!(s.crosses(3, 4).unwrap_err().contains("Glutblumen"));
+        while s.listen(DEBT.1).1 == 0 {}
+        assert_eq!(open(&s), [0, 1, 2, 3, 4, 5]);
+        assert!(s.crosses(0, -1).is_err());
+        s.side_deed(Deed::Met(Who::Nimm));
+        assert_eq!(open(&s).len(), 9);
     }
 
     #[test]
@@ -690,6 +803,7 @@ mod tests {
             Goal::Bottle,
             Goal::Ferryman,
             Goal::Debt,
+            Goal::Glass,
             Goal::House,
             Goal::Task(3),
             Goal::Side(12),

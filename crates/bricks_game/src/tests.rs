@@ -217,7 +217,7 @@ fn the_ferryman_comes_at_dusk_and_talks() {
 fn three_flowers_pay_the_ferryman_and_lead_to_the_camp() {
     let mut g = Game::new("time=20");
     g.command("set story 6");
-    g.app.world_mut().resource_mut::<Tale>().story.talks = 5;
+    g.app.world_mut().resource_mut::<Tale>().story.talks = 6;
     let [x, z] = ferryman_place(&g.get::<Blocks>().0.generator);
     let there = format!("teleport {} {}", x + 2.8, z + 4.1);
     let ask = |g: &mut Game| {
@@ -520,6 +520,13 @@ fn swims_rows_and_changes_worlds() {
     g.hold(KeyCode::KeyW, 45);
     let there = g.feet();
     assert!(there.distance(start) > 2.0, "rows {}", there.distance(start));
+    // Without a light the river does not let anybody through.
+    g.tip(KeyCode::KeyX);
+    assert_eq!((g.world(), g.get::<Ship>().lost), (0, 1));
+    g.app.world_mut().resource_mut::<Tale>().story.talks = 4;
+    g.tip(KeyCode::KeyZ);
+    assert_eq!((g.world(), g.get::<Ship>().lost), (0, 2), "not down there yet");
+    let there = g.feet();
     g.tip(KeyCode::KeyX);
     assert!(g.world() == 1 && g.get::<Player>().mode == Mode::Boat && g.feet().distance(there) < 1.0);
     g.tip(KeyCode::KeyZ);
@@ -786,6 +793,13 @@ fn bolko_makes_tools_of_granite() {
     g.press("trade2");
     g.steps(1);
     assert_eq!((g.count("granite_shovel"), g.count("granite")), (1, 0));
+    // Once the lantern of the boat burns he makes clear glass for it.
+    g.app.world_mut().resource_mut::<Tale>().story.talks = 4;
+    assert_eq!(talk(&mut g), bricks_world::story::GLASS_ASKED);
+    g.command("give quartz 7");
+    assert_eq!(talk(&mut g), bricks_world::story::SIDES[1].said);
+    g.steps(1);
+    assert_eq!((g.count("quartz"), g.get::<Tale>().story.reach()), (1, [0, 3]));
 }
 
 #[test]
@@ -803,6 +817,9 @@ fn nimm_likes_light_and_brings_presents() {
     blocks.0.set(x, y, z, Block::BedHead);
     g.steps(40);
     g.press("bar4");
+    assert_eq!(talk(&mut g), bricks_world::story::SIDES[2].said, "light for the boat");
+    g.steps(1);
+    assert!(g.get::<Tale>().story.reach()[0] < 0);
     // The house has a window from the start.
     assert_eq!(talk(&mut g), Who::Nimm.person().thanks);
     assert_eq!(g.count("glowcap"), 4);

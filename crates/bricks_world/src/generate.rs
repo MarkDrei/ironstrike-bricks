@@ -26,8 +26,10 @@ const BUSH_CELL: i32 = 5;
 /// Around the start of the home world so many berries grow that nobody starves.
 const HOME_RADIUS: f32 = 70.0;
 const HOME_BUSHES: f32 = 0.3;
-/// Emberflowers grow from this world on, on this part of all places for bushes.
-const EMBERS: (i32, f32) = (3, 0.05);
+/// Emberflowers grow in these worlds, on this part of all places for bushes.
+const EMBERS: (std::ops::RangeInclusive<i32>, f32) = (2..=3, 0.05);
+/// Quartz lies only on the banks of this world.
+const QUARTZ_WORLD: i32 = 1;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum Biome {
@@ -290,6 +292,12 @@ impl Generator {
             }
             Biome::Mire => (Block::Mud, Block::Mud),
         };
+        if self.world == QUARTZ_WORLD
+            && (0.0..5.0).contains(&c.shore)
+            && value2(self.land ^ 0x9C, x as f32 / 8.0, z as f32 / 8.0) > 0.6
+        {
+            return (Block::Quartz, Block::Quartz);
+        }
         if c.shore < 5.0 && matches!(top, Block::Grass | Block::DryGrass) {
             return (Block::Sand, Block::Sand);
         }
@@ -378,7 +386,7 @@ impl Generator {
                 let bare = c.biome == Biome::River || c.biome == Biome::Mountains && c.height >= TREE_LINE;
                 let growth = c.biome.growth();
                 let bushes = if far < HOME_RADIUS { HOME_BUSHES } else { growth.bushes };
-                let hot = (EMBERS.0..SHOWCASE).contains(&self.world);
+                let hot = EMBERS.0.contains(&self.world);
                 let (glowing, others) =
                     if hot { (Block::Emberflower, EMBERS.1) } else { (Block::Glowcap, growth.glowcaps) };
                 let plant = if chance < bushes { Block::BerryBush } else { glowing };
@@ -607,15 +615,29 @@ mod tests {
     }
 
     #[test]
-    fn emberflowers_grow_only_high_above_home() {
+    fn emberflowers_grow_only_in_two_worlds() {
         let count = |world| {
             let g = Generator::new(731, world);
             let plants = g.trees([-150, 150], [-150, 150]);
             plants.iter().filter(|t| matches!(t.kind, TreeKind::Plant(Block::Emberflower))).count()
         };
-        assert_eq!([-3, 0, 2].map(count), [0; 3]);
-        for world in 3..7 {
+        assert_eq!([-3, 0, 1, 4, 6].map(count), [0; 5]);
+        for world in EMBERS.0 {
             assert!(count(world) > 25, "world {world}: {}", count(world));
+        }
+    }
+
+    #[test]
+    fn quartz_lies_on_the_banks_of_the_first_world() {
+        for seed in [1, 2, 3, 42, 731, 1234] {
+            let [x, z] = crate::story::ferryman_place(&Generator::new(seed, 0)).map(|v| v as i32);
+            let count = |world| {
+                let g = Generator::new(seed, world);
+                let around = (x - 60..x + 60).flat_map(|x| (z - 60..z + 60).map(move |z| (x, z)));
+                around.filter(|&(x, z)| g.surface(x, z, &g.column(x, z)).0 == Block::Quartz).count()
+            };
+            assert_eq!([-1, 0, 2].map(count), [0; 3]);
+            assert!(count(1) > 20, "seed {seed}: {}", count(1));
         }
     }
 }

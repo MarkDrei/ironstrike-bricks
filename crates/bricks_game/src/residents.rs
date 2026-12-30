@@ -10,7 +10,7 @@ use bricks_world::noise::hash2;
 use bricks_world::parts::Aabb;
 use bricks_world::residents::{Place, Resident, Who, feet, newcomer, trade};
 use bricks_world::showcase::SHOWCASE;
-use bricks_world::story::Deed;
+use bricks_world::story::{Deed, GLASS_ASKED, QUARTZ};
 use bricks_world::{Block, Item};
 
 use crate::beasts::{Rig, SkinMaterial};
@@ -459,6 +459,16 @@ fn talk(
             } else if n.place.as_ref().is_none_or(|p| !p.home.is_livable()) {
                 let lacks = n.place.iter().flat_map(|p| &p.home.lacks).map(|l| l.name()).collect::<Vec<_>>();
                 format!("So kann ich hier nicht wohnen. Es fehlt: {}.", lacks.join(", "))
+            } else if r.who == Who::Bolko && tale.story.wants_glass() {
+                if bag.items.count(QUARTZ.0) < QUARTZ.1 {
+                    GLASS_ASKED.into()
+                } else {
+                    bag.items.remove(QUARTZ.0, QUARTZ.1);
+                    let made = Deed::Quartz;
+                    let side = { tale.story }.side_deed(made).pop();
+                    tale.deeds.push(made);
+                    side.map_or(String::new(), |s| s.said.into())
+                }
             } else if r.fulfil(n.place.as_ref(), &mut bag.items) {
                 console.say(format!("Bekommen: {}", things(person.reward)));
                 person.thanks.into()

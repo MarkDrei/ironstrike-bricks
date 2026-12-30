@@ -8,6 +8,7 @@ use bevy::pbr::{DistanceFog, FogFalloff};
 use bevy::prelude::*;
 use bricks_world::CHUNK_SIZE;
 
+use crate::boat::Ship;
 use crate::config::Settings;
 use crate::gfx::Graphics;
 use crate::player::MainCamera;
@@ -140,7 +141,8 @@ fn update(
     gfx: Res<Graphics>,
     blocks: Res<Blocks>,
     progress: Res<WorldProgress>,
-    mut sight: Local<(i32, f32)>,
+    ship: Res<Ship>,
+    mut sight: Local<((i32, u32), f32)>,
     mut painted: Local<Option<[f32; 4]>>,
     mut day: ResMut<DayTime>,
     mut meshes: ResMut<Assets<Mesh>>,
@@ -179,10 +181,11 @@ fn update(
     let view = (gfx.view_chunks() * CHUNK_SIZE as i32) as f32;
     let built = (progress.done as f32 / progress.total.max(1) as f32).sqrt();
     let number = blocks.0.generator.world;
+    let place = (number, ship.lost);
     if settings.test {
-        *sight = (number, 1.0);
-    } else if sight.0 != number {
-        *sight = (number, 0.0);
+        *sight = (place, 1.0);
+    } else if sight.0 != place {
+        *sight = (place, 0.0);
     }
     sight.1 += (built - sight.1) * (1.0 - (-clock.dt * 1.5).exp());
     let clear = sight.1;

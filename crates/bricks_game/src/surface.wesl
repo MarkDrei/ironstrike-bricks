@@ -47,6 +47,7 @@ const PLANKS = 19u;
 const GLOOM_GRASS = 26u;
 const GLOOM_LEAVES = 27u;
 const MUD = 28u;
+const QUARTZ = 33u;
 
 const TEXELS = 16.0;
 // Linear colour of Block::Dirt, for the lower part of grass blocks.
@@ -86,7 +87,7 @@ fn pattern(block: u32, t: vec2<f32>, layer: f32, top: bool, up: f32, base: vec3<
     let fine = hash(vec3(t, layer));
     var soft = 0.0;
     switch block {
-        case GRASS, DRY_GRASS, GLOOM_GRASS, DIRT, SAND, SNOW, GRANITE, MUD, ASH: {
+        case GRASS, DRY_GRASS, GLOOM_GRASS, DIRT, SAND, SNOW, GRANITE, MUD, ASH, QUARTZ: {
             soft = blotch(t, layer, vec2(5.0, 5.0));
         }
         default: {}
@@ -120,6 +121,16 @@ fn pattern(block: u32, t: vec2<f32>, layer: f32, top: bool, up: f32, base: vec3<
             let ripple = 0.5 + 0.5 * sin((t.y + 5.0 * blotch(t, 1.0, vec2(13.0, 13.0))) * 0.9);
             look.tint = vec3(0.88 + 0.12 * fine + 0.08 * soft) + select(0.0, 0.05 * ripple, top);
             look.bump = 0.1;
+        }
+        case QUARTZ: {
+            look.tint = vec3(0.7 + 0.3 * fine + 0.2 * soft);
+            // Grains glitter in turns.
+            let grain = hash(vec3(t, layer + 9.0));
+            if grain > 0.975 {
+                look.roughness = 0.2;
+                look.glow = vec3(0.5, 0.6, 0.8) * pow(0.5 + 0.5 * sin(globals.time * 1.1 + fine * 60.0), 6.0);
+            }
+            look.bump = 0.12;
         }
         case SNOW: {
             look.tint = vec3(0.93 + 0.04 * fine + 0.06 * soft);

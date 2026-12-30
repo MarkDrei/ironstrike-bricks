@@ -125,7 +125,7 @@ impl Sound {
 impl Block {
     pub fn stuff(self) -> Stuff {
         match self {
-            Block::Sand | Block::Gravel | Block::Ash | Block::Mud => Stuff::Sand,
+            Block::Sand | Block::Gravel | Block::Ash | Block::Mud | Block::Quartz => Stuff::Sand,
             Block::Snow => Stuff::Snow,
             Block::Wood
             | Block::Planks

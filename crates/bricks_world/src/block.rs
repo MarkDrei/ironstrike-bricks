@@ -47,12 +47,14 @@ pub enum Block {
     /// Half a bench; two next to each other make a whole one.
     Bench,
     Campfire,
+    /// Clear, glittering sand from the banks of the first world above.
+    Quartz,
 }
 
 impl Block {
     /// The block with this number, the reverse of `block as u8`.
     pub fn from_number(n: u8) -> Option<Block> {
-        const ALL: [Block; 33] = [
+        const ALL: [Block; 34] = [
             Block::Air,
             Block::Grass,
             Block::Dirt,
@@ -86,6 +88,7 @@ impl Block {
             Block::Emberflower,
             Block::Bench,
             Block::Campfire,
+            Block::Quartz,
         ];
         ALL.get(n as usize).copied()
     }
@@ -157,6 +160,7 @@ impl Block {
             Block::Mud => [84, 72, 62],
             Block::Glowcap => [110, 220, 210],
             Block::Emberflower => [255, 130, 50],
+            Block::Quartz => [186, 200, 226],
         }
     }
 
@@ -169,7 +173,7 @@ impl Block {
             Block::Emberflower => 0.3,
             Block::Campfire => 1.0,
             Block::Snow => 0.6,
-            Block::Sand | Block::Ash => 0.8,
+            Block::Sand | Block::Ash | Block::Quartz => 0.8,
             Block::Dirt | Block::Cactus | Block::BerryBush | Block::PickedBush => 0.9,
             Block::Grass | Block::DryGrass | Block::GloomGrass | Block::Mud => 1.0,
             Block::Gravel => 1.3,
@@ -197,7 +201,8 @@ impl Block {
             | Block::Sand
             | Block::Snow
             | Block::Gravel
-            | Block::Ash => Some(Tool::Shovel),
+            | Block::Ash
+            | Block::Quartz => Some(Tool::Shovel),
             Block::Wood
             | Block::Planks
             | Block::Workbench
@@ -226,7 +231,7 @@ mod tests {
     #[test]
     fn numbers_round_trip() {
         let all: Vec<Block> = (0..=255).map_while(Block::from_number).collect();
-        assert_eq!(all.last(), Some(&Block::Campfire), "add new blocks to from_number");
+        assert_eq!(all.last(), Some(&Block::Quartz), "add new blocks to from_number");
         assert!(all.iter().enumerate().all(|(i, &b)| b as usize == i));
     }
 

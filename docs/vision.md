@@ -52,7 +52,8 @@ noch nicht entschieden.
 - [M] Es gibt parallele Welten. Beim Wechsel bleiben die XYZ-Koordinaten erhalten.
 - [M] Wechseln geht nur auf dem Wasser, damit niemand in einer Wand oder über einem Abgrund landet. Das Wasser
   liegt in allen Welten eines Seeds an der gleichen Stelle.
-- [M] Der Wechsel muss erst freigeschaltet werden.
+- [M] Der Wechsel muss erst freigeschaltet werden. Gebaut am 2026-12-30 als Flusslaterne: ruhige Flamme (Fährmann, +1), klares Glas
+  (Bolko, +2 und +3), Glutflamme (drei Glutblumen aus +2 oder +3, ab +4), blaues Licht (Nimm, alle Welten unten).
 - [M] Mitnehmen kann man nur bestimmtes Material (anfangs z. B. nur Holz). Bewohner, Gegenstände oder Ähnliches
   lockern das mit der Zeit.
 - [V] Nur natürliches Wasser zählt, eigene Kanäle nicht. Steht drüben etwas im Fluss (Brücke, Schiff), ist der
@@ -116,7 +117,7 @@ noch nicht entschieden.
 | Welt | endlos | |
 | Wasser und Flüsse | Flussnetz, Seen, Schwimmen, Strömung fürs Boot | |
 | Schiffe | ein Ruderboot, an der Werkbank baubar, Strömung | weitere Typen, Fracht |
-| Parallele Welten | Wechsel im Boot, zum Testen sofort möglich, beliebig viele Welten | Freischalten, Mitnahme-Regeln |
+| Parallele Welten | Wechsel im Boot, beliebig viele Welten, Freischalten über die Flusslaterne in vier Stufen | Mitnahme-Regeln |
 | Klang | Effekte, Fluss, Wind, Vögel, Grillen, Feuer, ruhige Musik | Stimmen |
 | Welten unten | Dämmerwald, Moor, fünf Gegner je nach Gebiet, ab Welt -3 stärkere Leuchtversionen, Schwerter, Leben, böser Traum | Zugang, Geschichte, mehr Gegner und Beute |
 | Geschichte | sechs Briefe als Flaschenpost, vorgelesen, mit Rezepten, Logbuch mit wählbaren Aufgaben, altes Haus; Neben-Aufgaben vorbereitet; Fährmann in der Dämmerung, seine Forderung (drei Glutblumen), Brief 7 und 8, Fietes Lager in Welt +4 | Aufnahmen der neuen Texte, Kapitel davor, Finale mit der echten Trude (`story.md`), weitere Bewohner |

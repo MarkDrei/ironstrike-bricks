@@ -8,6 +8,7 @@ use crate::console::Console;
 use crate::gfx::Graphics;
 use crate::inventory::Bag;
 use crate::player::{Controls, Mode, Player};
+use crate::quests::Tale;
 use crate::save::Loaded;
 use crate::shapes::{self, Wood};
 use crate::sky::{DayTime, sun_direction};
@@ -32,6 +33,8 @@ pub struct Ship {
     pub usable: bool,
     /// A change of worlds is possible here: (one down, one up).
     pub passage: [bool; 2],
+    /// So many times the light did not reach far enough: the fog closes, and it is the same world.
+    pub lost: u32,
 }
 
 /// An oar on this side (-1 left, 1 right).
@@ -41,6 +44,8 @@ struct Oar(f32);
 struct Hull;
 #[derive(Component)]
 struct Lantern;
+#[derive(Component)]
+struct Glass;
 
 impl Ship {
     /// Put the boat on the water in front of the player.
@@ -81,11 +86,7 @@ fn spawn(
     mut meshes: ResMut<Assets<Mesh>>,
     mut materials: ResMut<Assets<StandardMaterial>>,
 ) {
-    let glass = materials.add(StandardMaterial {
-        base_color: Color::BLACK,
-        emissive: LinearRgba::rgb(14.0, 7.0, 1.6),
-        ..default()
-    });
+    let glass = materials.add(StandardMaterial { base_color: Color::BLACK, ..default() });
     let hull = (Mesh3d(meshes.add(shapes::boat())), MeshMaterial3d(wood.0.clone()));
     commands.spawn((hull, Transform::default(), Visibility::Hidden, Hull)).with_children(|hull| {
         hull.spawn((
@@ -93,6 +94,7 @@ fn spawn(
             MeshMaterial3d(glass),
             Transform::from_translation(shapes::LANTERN),
             NotShadowCaster,
+            Glass,
         ));
         let oar = meshes.add(shapes::oar());
         for side in [-1.0, 1.0] {
@@ -121,6 +123,7 @@ fn sail(
     mut ship: ResMut<Ship>,
     mut bag: ResMut<Bag>,
     mut console: ResMut<Console>,
+    tale: Res<Tale>,
 ) {
     let p = &mut *player;
     let world = &mut blocks.0;
@@ -174,6 +177,11 @@ fn sail(
     ship.passage = [-1, 1].map(|d| natural && world.is_clear_in(number + d, x, z));
     let go = controls.travel;
     if go != 0 && ship.passage[(go > 0) as usize] {
+        if let Err(why) = tale.story.crosses(number, number + go) {
+            console.say(why.into());
+            ship.lost += 1;
+            return;
+        }
         world.enter(number + go);
         terrain.clear(&mut commands);
     }
@@ -188,6 +196,11 @@ fn show(
     mut oars: Query<(&Oar, &mut Transform), Without<Hull>>,
     mut stroke: Local<f32>,
     mut lantern: Single<&mut PointLight, With<Lantern>>,
+    blocks: Res<Blocks>,
+    tale: Res<Tale>,
+    glass: Single<&MeshMaterial3d<StandardMaterial>, With<Glass>>,
+    mut materials: ResMut<Assets<StandardMaterial>>,
+    mut flame: Local<Option<LinearRgba>>,
 ) {
     let Some(boat) = ship.boat else { return };
     let (tf, vis) = &mut *hull;
@@ -207,6 +220,21 @@ fn show(
     }
     // Lit from dusk to dawn.
     let dark = sun_direction(day.hours).y < 0.15;
-    lantern.intensity = if dark { 160_000.0 } else { 0.0 };
-    lantern.shadow_maps_enabled = dark && gfx.fire_shadows();
+    // The flame shows how far the boat gets.
+    let (glow, color, power) = match tale.story.reach() {
+        [low, _] if low < 0 && blocks.0.generator.world < 0 => ([0.25, 1.6, 6.0], [0.4, 0.7, 1.0], 200_000.0),
+        [_, 0] => ([0.0; 3], [0.0; 3], 0.0),
+        [_, 1] => ([4.0, 1.7, 0.25], [1.0, 0.7, 0.35], 130_000.0),
+        [_, 3] => ([6.0, 5.2, 3.6], [1.0, 0.88, 0.66], 210_000.0),
+        _ => ([6.0, 0.8, 0.04], [1.0, 0.5, 0.2], 240_000.0),
+    };
+    let glow = LinearRgba::from_f32_array_no_alpha(glow);
+    if *flame != Some(glow)
+        && let Some(mut glass) = materials.get_mut(&glass.0)
+    {
+        (*flame, glass.emissive) = (Some(glow), glow);
+    }
+    lantern.color = Color::srgb_from_array(color);
+    lantern.intensity = if dark { power } else { 0.0 };
+    lantern.shadow_maps_enabled = dark && power > 0.0 && gfx.fire_shadows();
 }

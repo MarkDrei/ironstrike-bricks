@@ -197,7 +197,12 @@ fn tell(
                     // The only task with a place.
                     Goal::Task(_) => tale.deeds.push(Deed::Camped),
                     // He speaks for himself.
-                    Goal::Ferryman | Goal::Debt | Goal::Side(_) | Goal::Guest(_) | Goal::Fireside => {}
+                    Goal::Ferryman
+                    | Goal::Debt
+                    | Goal::Glass
+                    | Goal::Side(_)
+                    | Goal::Guest(_)
+                    | Goal::Fireside => {}
                 }
             }
         }
@@ -210,6 +215,20 @@ fn tell(
         tale.page = Some(Page::Letter(n));
     }
     if *known != Some(tale.story) {
+        let reach = tale.story.reach();
+        if let Some([low, high]) = known.map(|k| k.reach()) {
+            if reach[1] > high {
+                news.push(match reach[1] {
+                    1 => "In deiner Bootslaterne brennt eine ruhige Flamme: Welt +1 ist offen.".into(),
+                    3 => "Klares Glas in deiner Bootslaterne: Welt +2 und +3 sind offen.".into(),
+                    _ => "In deiner Bootslaterne brennt eine Glutflamme: Alle Welten nach oben sind offen."
+                        .into(),
+                });
+            }
+            if reach[0] < low {
+                news.push("Blaues Licht in deiner Bootslaterne: Die Welten nach unten sind offen.".into());
+            }
+        }
         // The places are the same in all worlds, but the ground is that of home.
         let home = bricks_world::Generator::new(blocks.0.generator.seed, 0);
         let quests = tale.story.quests(&home);
