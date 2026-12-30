@@ -278,6 +278,8 @@ async function bench(page) {
 
 // Letters and dreams are really spoken; ends in the gloomy world with a creature to draw.
 async function e2eVoice(page) {
+  // Without waiting for the narrator.
+  await command(page, 'set story 0');
   let s = await run(page, 2);
   await command(page, `teleport ${s.place[0]} ${s.place[1]}`);
   s = await run(page, 3);

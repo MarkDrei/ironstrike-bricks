@@ -19,6 +19,8 @@ use crate::world::{Blocks, Terrain};
 const REACH: f32 = 5.0;
 /// A new boat may appear this far away.
 const LAUNCH_REACH: f32 = 10.0;
+/// A boat further away than this may be replaced by a new one.
+const LEFT_BEHIND: f32 = 40.0;
 /// Standing height in the boat.
 const DECK: f32 = 0.05;
 /// Metres for one unit of practice.
@@ -50,8 +52,9 @@ struct Glass;
 impl Ship {
     /// Put the boat on the water in front of the player.
     pub fn launch(&mut self, player: &Player, world: &World) -> Result<(), String> {
-        // One boat for now: a second one would make the first disappear.
-        if self.boat.is_some() {
+        // One boat for now: the old one disappears, so nobody has to fetch it from far away.
+        let near = |b: Boat| Vec2::from(b.pos).distance(Vec3::from(player.body.pos).xz()) < LEFT_BEHIND;
+        if self.boat.is_some_and(near) {
             return Err("Dein Boot liegt schon im Wasser".into());
         }
         self.place(player, world)

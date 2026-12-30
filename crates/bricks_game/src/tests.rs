@@ -179,7 +179,7 @@ impl Game {
 fn the_ferryman_comes_at_dusk_and_talks() {
     let mut g = Game::new("time=12");
     g.command("set story 6");
-    assert!(g.get::<Tale>().quest().is_none(), "nothing is shown unasked");
+    assert!(g.get::<Tale>().quest().is_some_and(|q| q.goal == Goal::House), "the main story is active");
     for button in ["quests", "quest:ferryman", "follow"] {
         g.press(button);
         g.steps(2);
@@ -536,8 +536,51 @@ fn swims_rows_and_changes_worlds() {
 }
 
 #[test]
+fn the_narrator_speaks_first_then_the_first_quest_comes() {
+    let mut g = Game::new("");
+    g.steps(25 * 30);
+    assert!(g.get::<Voice>().0.is_none() && g.get::<Tale>().quests.is_empty(), "time to look around");
+    g.steps(6 * 30);
+    assert_eq!(g.get::<Voice>().0, Some(Some("erzaehler_ankunft")));
+    assert!(g.get::<Tale>().quests.is_empty(), "he may finish");
+    g.steps(25 * 30);
+    assert_eq!((g.get::<Tale>().story.told, g.get::<Tale>().story.active), (1, Some(Goal::Bottle)));
+    // The next words come with the next event, also when nothing is left of the house.
+    g.command("set story 4");
+    let house = bricks_world::story::house(&g.get::<Blocks>().0.generator);
+    for (c, _) in house.iter().filter(|(c, _)| c[1] >= 0) {
+        g.app.world_mut().resource_mut::<Blocks>().0.set(c[0], c[1], c[2], Block::Air);
+    }
+    let [x, z] = g.get::<Tale>().quests.iter().find(|q| q.goal == Goal::House).unwrap().place.unwrap();
+    g.command(&format!("teleport {x} {z}"));
+    g.steps(15 * 30);
+    assert!(g.get::<Tale>().story.visited);
+    assert_eq!(g.get::<Voice>().0, Some(Some("erzaehler_fiete")));
+}
+
+#[test]
+fn a_boat_left_far_away_can_be_replaced() {
+    let mut g = Game::new("cam=251,3,228,0,0");
+    g.tip(KeyCode::KeyF);
+    g.command("give boat 2");
+    g.tap(0.5, 0.6);
+    g.steps(2);
+    assert_eq!(g.count("boat"), 1);
+    // Boats do not stack: the other one is in the next slot.
+    g.tip(KeyCode::Digit2);
+    g.tap(0.5, 0.6);
+    g.steps(2);
+    assert_eq!(g.count("boat"), 1, "it is right here");
+    g.app.world_mut().resource_mut::<Ship>().boat.as_mut().unwrap().pos[0] += 60.0;
+    g.tap(0.5, 0.6);
+    g.steps(2);
+    assert_eq!(g.count("boat"), 0);
+}
+
+#[test]
 fn letters_are_found_read_and_teach() {
     let mut g = Game::new("");
+    g.command("set story 0");
     let known = |g: &mut Game| {
         g.tip(KeyCode::KeyE);
         g.steps(1);
@@ -565,17 +608,17 @@ fn letters_are_found_read_and_teach() {
     g.steps(3);
     assert_eq!(g.get::<Mining>().placed, 1);
     assert!(g.get::<Tale>().story.bottle() == Some(1), "the task is done, the next bottle waits");
-    assert!(g.get::<Tale>().quest().is_none(), "but only the first is shown unasked");
+    assert_eq!(g.get::<Tale>().story.active, Some(Goal::Bottle), "and is active at once");
     g.press("quests");
     g.steps(2);
     let names: Vec<_> = g.buttons().into_iter().map(|(n, _)| n).filter(|n| n.starts_with("quest:")).collect();
     assert_eq!(names.len(), 2, "the bottle, one done: {names:?}");
     g.press("follow");
     g.steps(2);
-    assert_eq!(g.get::<Tale>().story.active, Some(Goal::Bottle));
+    assert_eq!(g.get::<Tale>().story.active, None, "stays so until something new comes");
     g.press("follow");
     g.steps(2);
-    assert_eq!(g.get::<Tale>().story.active, None);
+    assert_eq!(g.get::<Tale>().story.active, Some(Goal::Bottle));
     g.press("quest:brief_1");
     g.steps(2);
     g.press("letter");
@@ -1027,7 +1070,7 @@ fn worlds_have_names_and_can_be_changed() {
     let mut g = Game::new(query);
     let new = g.get::<SaveState>().slot.clone();
     assert!(new.starts_with("welt-n") && g.get::<SaveState>().name.ends_with('b'), "{new}");
-    assert!(g.count("stone") == 0 && g.get::<Tale>().quest().is_some(), "a game from the beginning");
+    assert!(g.count("stone") == 0 && g.get::<Tale>().story.told == 0, "a game from the beginning");
     list(&mut g);
     g.press("play:welt-4713");
     g.steps(2);
@@ -1202,6 +1245,14 @@ fn marla_waits_at_the_fire_and_gets_a_home() {
     assert_eq!(g.get::<Residents>().0.iter().map(|r| r.who).collect::<Vec<_>>(), [Who::Marla]);
     assert!(g.get::<Tale>().quests.iter().any(|q| q.goal == Goal::Guest(Who::Marla) && q.done));
     assert_eq!(sitting(&mut g), []);
+    // Her home is torn down: she looks for one again, and takes the next.
+    g.app.world_mut().resource_mut::<Blocks>().0.set(x, y, z, Block::Air);
+    g.steps(60);
+    assert!(g.get::<Residents>().0[0].away);
+    assert_eq!(g.get::<Tale>().story.active, Some(Goal::Guest(Who::Marla)));
+    g.app.world_mut().resource_mut::<Blocks>().0.set(x, y, z, Block::BedHead);
+    set_hour(&mut g, 7.0);
+    assert!(!g.get::<Residents>().0[0].away && sitting(&mut g).is_empty());
     // With homes for all three they celebrate, wherever they live.
     for (i, who) in [Who::Bolko, Who::Nimm].into_iter().enumerate() {
         let far = bricks_world::residents::Resident::new(who, 0, [5000, 3, i as i32 * 900]);

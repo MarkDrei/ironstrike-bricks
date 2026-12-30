@@ -210,6 +210,24 @@ const DEMAND: usize = 6;
 /// What the writer owes him.
 pub const DEBT: (Item, u32) = (Item::Block(Block::Emberflower), 3);
 
+/// Something the narrator says once, as soon as this is true (also given: the world where the player is).
+pub struct Narration {
+    pub id: &'static str,
+    when: fn(&Story, i32) -> bool,
+}
+
+/// The first one opens the game: the first bottle floats only after it. Saved games know them by name.
+pub const NARRATIONS: [Narration; 8] = [
+    Narration { id: "erzaehler_ankunft", when: |_, _| true },
+    Narration { id: "erzaehler_fiete", when: |s, _| s.visited },
+    Narration { id: "erzaehler_zuhause", when: |s, _| s.housed },
+    Narration { id: "erzaehler_nachbar", when: |s, _| s.moved != 0 },
+    Narration { id: "erzaehler_welten", when: |_, world| world > 0 },
+    Narration { id: "erzaehler_unten", when: |_, world| world < 0 },
+    Narration { id: "erzaehler_alle", when: |s, _| Who::ALL.iter().all(|w| s.moved & w.bit() != 0) },
+    Narration { id: "erzaehler_lager", when: |s, _| s.has("brief_8") },
+];
+
 /// The words of a section of `docs/story.md`.
 pub fn text(id: &str) -> String {
     let section = TEXTS.split("\n### ").find(|s| s.lines().next() == Some(id)).unwrap_or_default();
@@ -218,7 +236,7 @@ pub fn text(id: &str) -> String {
 }
 
 /// How far the player is in the story.
-#[derive(Clone, Copy, Debug, PartialEq)]
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub struct Story {
     /// One bit per letter that was found.
     pub found: u32,
@@ -230,7 +248,7 @@ pub struct Story {
     pub talks: usize,
     /// One bit per entry of `SIDES` that was done.
     pub sides: u32,
-    /// One bit per `Who`: told at the fire what kind of home it should be, and has moved in since.
+    /// One bit per `Who`: told at the fire what kind of home it should be, and has one now.
     pub met: u32,
     pub moved: u32,
     /// The same for those whose arrival was shown.
@@ -241,27 +259,10 @@ pub struct Story {
     pub party: u32,
     /// What the place at the fire lacks (`beach::lacks`). Seen in the world, not saved.
     pub fire_lacks: u8,
-    /// The quest the player is shown the way to. Only the very first starts active.
+    /// One bit per entry of `NARRATIONS` that was heard.
+    pub told: u32,
+    /// The quest the player is shown the way to.
     pub active: Option<Goal>,
-}
-
-impl Default for Story {
-    fn default() -> Self {
-        Self {
-            found: 0,
-            done: 0,
-            visited: false,
-            talks: 0,
-            sides: 0,
-            met: 0,
-            moved: 0,
-            arrived: 0,
-            housed: false,
-            party: 0,
-            fire_lacks: 0,
-            active: Some(Goal::Bottle),
-        }
-    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -339,6 +340,11 @@ impl Quest {
         matches!(self.goal, Goal::Side(_))
     }
 
+    /// Becomes the active one by itself when it is new: the main story does, but not what was only taken apart.
+    pub fn leads(&self) -> bool {
+        !self.done && !self.is_side() && self.goal != Goal::Fireside
+    }
+
     /// Its part of the log book.
     pub fn chapter(&self) -> &'static str {
         CHAPTERS[match self.goal {
@@ -360,7 +366,7 @@ impl Story {
     pub fn after(letters: usize) -> Self {
         let bottle = |i: usize| LETTERS[i].source == Source::Bottle;
         let all = LETTERS.len();
-        Self {
+        let mut story = Self {
             found: (1 << letters) - 1,
             done: (0..letters).filter(|&i| bottle(i) || i + 1 < letters).fold(0, |d, i| d | 1 << i),
             talks: if letters > 0 && !bottle(letters - 1) { TALKS.len() } else { 0 },
@@ -368,7 +374,21 @@ impl Story {
             sides: if (letters..all).any(bottle) { 0 } else { u32::MAX },
             active: None,
             ..Self::default()
+        };
+        story.skip_narrations();
+        story
+    }
+
+    /// Nothing is told about what happened long ago.
+    pub fn skip_narrations(&mut self) {
+        while let Some(n) = self.narration(self.travelled() as i32) {
+            self.told |= 1 << n;
         }
+    }
+
+    /// What the narrator has to say now.
+    pub fn narration(&self, world: i32) -> Option<usize> {
+        NARRATIONS.iter().enumerate().position(|(i, n)| self.told & 1 << i == 0 && (n.when)(self, world))
     }
 
     fn has(&self, id: &str) -> bool {
@@ -377,6 +397,9 @@ impl Story {
 
     /// Number of the bottle that is waiting at the shore.
     pub fn bottle(&self) -> Option<usize> {
+        if self.told & 1 == 0 {
+            return None;
+        }
         let mut bottles = (0..LETTERS.len()).filter(|&i| LETTERS[i].source == Source::Bottle);
         let next = bottles.find(|i| (self.found & self.done) & 1 << i == 0)?;
         (self.found & 1 << next == 0).then_some(next)
@@ -544,9 +567,13 @@ impl Story {
             add(Goal::Glass, "Klares Glas", text.into(), None, !self.wants_glass(), None);
         }
         if self.talks > DEMAND {
-            let text = "Fiete schuldet dem Fährmann drei Fahrten, er will drei Glutblumen dafür. Sie wachsen nur \
-                        in Welt +2 und +3. Er wartet nachts, nahe bei Fietes Haus.";
-            add(Goal::Debt, "Drei Glutblumen", text.into(), None, self.talks == TALKS.len(), None);
+            let light =
+                if self.reach()[1] < 2 { "So weit kommst du erst mit klarem Glas von Bolko. " } else { "" };
+            let text = format!(
+                "Fiete schuldet dem Fährmann drei Fahrten, er will drei Glutblumen dafür. Sie wachsen nur in Welt +2 \
+                 und +3. {light}Er wartet nachts, nahe bei Fietes Haus."
+            );
+            add(Goal::Debt, "Drei Glutblumen", text, None, self.talks == TALKS.len(), None);
         }
         for who in Who::ALL.into_iter().filter(|w| self.met & w.bit() != 0) {
             let person = who.person();
@@ -563,6 +590,12 @@ impl Story {
         let told = |s: &Side| !s.text.is_empty() && self.found.count_ones() >= s.from;
         for (i, side) in SIDES.iter().enumerate().filter(|(_, s)| told(s)) {
             add(Goal::Side(i), side.title, side.text.into(), None, self.sides & 1 << i != 0, None);
+        }
+        // The light for the first journey is where the ferryman is.
+        if self.ferryman() && !self.is_lit() {
+            for quest in all.iter_mut().filter(|q| !q.done && q.letter == Some(5)) {
+                quest.place = Some(ferryman_place(generator));
+            }
         }
         // The only place in another world.
         for quest in
@@ -683,10 +716,12 @@ mod tests {
     fn one_letter_leads_to_the_next() {
         let g = Generator::new(1234, 0);
         let mut s = Story::default();
+        assert_eq!((s.bottle(), s.narration(0)), (None, Some(0)), "first the narrator");
+        s.told = 1;
         let known = |s: &Story| RECIPES.iter().filter(|r| s.knows(r)).count();
         let open =
             |s: &Story| s.quests(&g).into_iter().filter(|q| !q.done && !q.is_side()).collect::<Vec<_>>();
-        assert_eq!((s.bottle(), known(&s), s.active), (Some(0), 4, Some(Goal::Bottle)));
+        assert_eq!((s.bottle(), known(&s), s.active), (Some(0), 4, None));
         // Done too early still counts.
         assert_eq!(s.deed(Deed::Built(Block::Torch)), None);
         let deeds = [
@@ -770,6 +805,23 @@ mod tests {
         assert!(s.crosses(0, -1).is_err());
         s.side_deed(Deed::Met(Who::Nimm));
         assert_eq!(open(&s).len(), 9);
+    }
+
+    #[test]
+    fn the_narrator_tells_everything_once() {
+        assert!(NARRATIONS.iter().all(|n| text(n.id).len() > 80), "texts");
+        let mut s = Story { visited: true, housed: true, moved: 1, ..Story::default() };
+        let mut heard = Vec::new();
+        for world in [0, 1, -1, 0] {
+            while let Some(n) = s.narration(world) {
+                s.told |= 1 << n;
+                heard.push(n);
+            }
+        }
+        assert_eq!(heard, [0, 1, 2, 3, 4, 5]);
+        s.moved = 7;
+        assert_eq!(s.narration(0), Some(6));
+        assert_eq!([0, 6, 8].map(|n| Story::after(n).narration(1)), [Some(4), None, None], "nothing old");
     }
 
     #[test]

@@ -123,6 +123,11 @@ fn choices(words: &[&str]) -> Vec<Choice> {
     fixed.to_vec()
 }
 
+/// Whether this text was recorded already.
+pub fn has_voice(id: &str) -> bool {
+    VOICES.iter().any(|(v, _)| *v == id)
+}
+
 /// Splits into the complete words and the one being typed.
 fn split(line: &str) -> (Vec<&str>, &str) {
     let line = line.trim_start().trim_start_matches('/');

@@ -261,7 +261,7 @@ fn settle(
             console.say(format!("{} hat kein Bett mehr und zieht aus", r.who.person().name));
         }
     }
-    let moved = residents.0.iter().filter(|r| !r.away).fold(tale.story.moved, |all, r| all | r.who.bit());
+    let moved = residents.0.iter().filter(|r| !r.away).fold(0, |all, r| all | r.who.bit());
     if tale.story.moved != moved {
         tale.story.moved = moved;
     }
@@ -482,6 +482,9 @@ fn talk(
                 chat.turn += 1;
                 let lines = person.talk[1];
                 lines[chat.turn % lines.len()].into()
+            } else if bag.items.slots.iter().all(|s| s.is_some()) {
+                // Or the wish seems to go unnoticed.
+                format!("{} (Deine Tasche ist voll, eine Belohnung passt nicht hinein.)", person.asks)
             } else {
                 person.asks.into()
             };

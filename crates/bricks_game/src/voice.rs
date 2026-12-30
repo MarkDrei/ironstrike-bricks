@@ -47,6 +47,8 @@ fn speak(mut voice: ResMut<Voice>, pause: Res<Pause>, gfx: Res<Graphics>) {
             if let Some(old) = now.take() {
                 let _ = old.pause();
             }
+            // New texts may still be without one.
+            let id = id.filter(|id| bricks_world::console::has_voice(id));
             *now = id.and_then(|id| web_sys::HtmlAudioElement::new_with_src(&format!("voice/{id}.ogg")).ok());
             // Before the first click or key the browser refuses; unlike `play()` this stays quiet then.
             if let Some(new) = now {

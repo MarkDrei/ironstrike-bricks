@@ -198,11 +198,16 @@ features and keep its status table current; brainstorm open points with the user
   put into the edits of a new game (`World::furnish`), without a door but with a doorway (user wish 2026-12-30): with its roof repaired it is a valid home.
   The first home may just as well be built of blocks anywhere; no hammer is needed for it. `quests.rs`: bottle, letter, log book (J, book button). The writer is
   Fiete Kiesel (user decision).
-- Quests are unobtrusive offers (user decision 2026-12-29, open world): nothing is on the screen unless the player makes a
-  quest active in the log book (`Story::active`, at most one); only the very first starts active. New ones only give a short line
-  and a dot on the button. `Story::quests` lists open and done ones. Quests besides the story go into `story::SIDES` (append
+- Quests are offers (open world), at most one is active (`Story::active`). New ones of the main story become active at once (user
+  decision 2026-12-30, `Quest::leads`), and when one is done the next open one follows; the player can switch or stop that in the log book.
+  Side quests only give a short line and a dot on the button. `Story::quests` lists open and done ones. Quests besides the story go into `story::SIDES` (append
   only, never needed to go on, optional reward and recipes; without a text they are not listed). First one: the first talk with Bolko gives the hammer and its
   recipe (user decision 2026-12-29); old saves know it already: those with a hammer in the bag or without any part. The book is drawn in `style.wesl` (`book`).
+- Narrator (user wish 2026-12-30, `narrator.rs`, `story::NARRATIONS`, texts `erzaehler_*`): a few words once per event, never while others
+  speak. The first comes after 30 s; only then the first bottle floats and the first quest starts (`/set story 0` skips it, for tests).
+- No dead ends (user wish 2026-12-30): whatever the player takes apart must be replaceable: build it again, collect it again, or the quest opens
+  again (`Story::moved` is who has a home now). Places of quests count by position, whatever stands there. Unbreakable blocks only as a
+  last resort, none so far. Check this for every new quest. A boat more than 40 m away can be replaced by a new one.
 - `guide.rs` shows the way to the active quest without disturbing (user wish): mark with the distance, pillar of light at the place, a swarm of lights that
   flies ahead every 8 s, but not while the player already walks there. Option "Wegweiser" turns it down.
 - Ferryman (`ferryman.rs`, `story::TALKS`): from dusk to dawn, near the place of the house, in every world but the

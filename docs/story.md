@@ -107,6 +107,51 @@ Regie: „Warm.“ wie ein Aufatmen, danach fast heiter; „Zweimal nicht.“ mi
 > Warm. ... Dann sind wir quitt, er und ich. Das hier hat er als Pfand dagelassen. Ich habe es nicht gelesen. ...
 > Zweimal nicht.
 
+## Erzähler (Sprecher: erzaehler)
+Vom Nutzer am 2026-12-30 gewünscht: kurze Texte an festen Punkten, die erzählen, was man gerade erlebt hat. Jeder kommt einmal,
+nie während jemand anderes spricht. Wann: `NARRATIONS` in `crates/bricks_world/src/story.rs`.
+- **erzaehler**: ruhig, warm, mit trockenem Humor. Spricht den Spieler mit „du“ an, wie ein guter Freund, der zusieht.
+
+### erzaehler_ankunft
+Regie: 30 Sekunden nach dem Start. Gemütlich; am Ende neugierig machen. Danach erscheint die erste Aufgabe.
+> Da bist du also. Nasse Füße, leere Taschen und keine Ahnung, wie du hierhergekommen bist. Der Fluss rauscht, der Wald
+> steht herum, und beide tun, als wäre das ganz normal. Schau dich in Ruhe um. Und dann schau mal ans Ufer. Da glitzert
+> etwas.
+
+### erzaehler_fiete
+Regie: bei Fietes Haus. Nachdenklich, nicht traurig.
+> Hier hat er also gewohnt, der mit den Briefen. Weggelaufen ist er nicht. Er ist aufgebrochen. Das ist ein Unterschied,
+> auch wenn das Haus danach genauso leer ist.
+
+### erzaehler_zuhause
+Regie: sobald es ein bewohnbares Haus gibt. Zufrieden.
+> Ein Dach, ein Bett, ein Licht. Mehr braucht ein Zuhause nicht. Der Wind probiert noch, ob er irgendwo hineinkommt. Und
+> irgendwo da draußen spricht es sich schon herum.
+
+### erzaehler_nachbar
+Regie: wenn der erste Bewohner eingezogen ist. Warm.
+> Seit heute brennt hier auch Licht, wenn du nicht da bist. So fängt es an. Erst ein Nachbar, dann ein Weg zwischen zwei
+> Türen, und irgendwann nennt es jemand ein Dorf.
+
+### erzaehler_welten
+Regie: beim ersten Mal in einer Welt über der Heimat. Staunend, leise.
+> Derselbe Fluss, dieselbe Biegung. Nur das Ufer hat sich umgezogen. Dein Zuhause liegt genau hier und ist trotzdem eine
+> ganze Welt entfernt.
+
+### erzaehler_unten
+Regie: beim ersten Mal in einer Welt unter der Heimat. Gedämpft, ernst, ohne Drohung.
+> Hier unten ist es still. Nicht die gute Stille, die nach Feierabend. Die andere. Bleib beim Licht, und merk dir den Weg
+> zum Boot.
+
+### erzaehler_alle
+Regie: wenn Marla, Bolko und Nimm ein Zuhause haben. Vorfreude.
+> Drei Betten, drei Lichter, drei Leute, die nirgends hingehörten. Bis jetzt. Geh heute Abend ruhig mal ans Feuer. Es
+> klingt, als würde dort jemand Bänke rücken.
+
+### erzaehler_lager
+Regie: nach dem Brief in Fietes Lager. Ruhig; der letzte Satz mit einem Lächeln.
+> Zwei Becher an einem Feuer, das noch brennt. Weit kann er nicht sein. Das denkt man auf diesem Fluss allerdings öfter.
+
 ## Ideen, noch nicht gebaut
 - **Dunkle Seite:** In den Welten unten ist derselbe Fährmann ein anderer. Er redet, als hätte *der Spieler* noch
   nicht bezahlt.

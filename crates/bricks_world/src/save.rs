@@ -10,7 +10,7 @@ use crate::residents::{PEOPLE, Resident};
 use crate::showcase::SHOWCASE;
 use crate::skills::SKILLS;
 use crate::store::ChunkEdits;
-use crate::story::{Goal, LETTERS, TALKS, letter_bits};
+use crate::story::{Goal, LETTERS, NARRATIONS, TALKS, letter_bits};
 use crate::{Block, ChunkPos, Inventory, Item, Needs, Parts, Skills, Story};
 
 /// Changes per parallel world and chunk.
@@ -95,6 +95,8 @@ impl Save {
                 out += "housed yes\n";
             }
             let _ = writeln!(out, "party {}", s.party);
+            let told = NARRATIONS.iter().enumerate().filter(|(i, _)| s.told & 1 << i != 0);
+            let _ = writeln!(out, "told {}", told.map(|(_, n)| n.id).collect::<Vec<_>>().join(" "));
             let _ = writeln!(out, "sides {}", s.sides);
             let _ = writeln!(out, "active {}", s.active.map_or("-".into(), |g| g.id()));
         }
@@ -135,6 +137,7 @@ impl Save {
             return None;
         }
         let (mut save, mut edits) = (Save::default(), Edits::new());
+        let mut narrated = false;
         for line in lines {
             let (key, rest) = line.split_once(' ')?;
             match key {
@@ -159,6 +162,12 @@ impl Save {
                 "moved" => save.story.get_or_insert_default().moved = who_bits(rest),
                 "arrived" => save.story.get_or_insert_default().arrived = who_bits(rest),
                 "housed" => save.story.get_or_insert_default().housed = true,
+                "told" => {
+                    narrated = true;
+                    let has = |n: &str| rest.split(' ').any(|id| id == n);
+                    let bits = NARRATIONS.iter().enumerate().filter(|(_, n)| has(n.id));
+                    save.story.get_or_insert_default().told = bits.fold(0, |all, (i, _)| all | 1 << i);
+                }
                 "party" => save.story.get_or_insert_default().party = rest.parse().ok()?,
                 // Until 2026-12-29: numbers of the first six letters and four talks.
                 "story" => {
@@ -224,6 +233,10 @@ impl Save {
         let old = save.old && (save.buildings.is_empty() || save.inventory.count(Item::Hammer) > 0);
         if let Some(story) = save.story.as_mut().filter(|_| old) {
             story.sides |= 1;
+        }
+        // From the time before the narrator.
+        if let Some(story) = save.story.as_mut().filter(|_| !narrated) {
+            story.skip_narrations();
         }
         Some((save, edits))
     }
@@ -292,6 +305,7 @@ mod tests {
                 housed: true,
                 party: 3,
                 fire_lacks: 0,
+                told: 0b1011,
                 active: Some(Goal::House),
             }),
             old: false,
@@ -377,5 +391,6 @@ mod tests {
         let (save, _) = Save::read("bricks 1\nseed 1\nstory 6 63 1\ntalks 9\n").expect("a save");
         let story = save.story.expect("a story");
         assert_eq!((story.found, story.done, story.visited, story.talks), (63, 63, true, 4));
+        assert_eq!((story.narration(0), story.narration(1)), (None, None), "all of that is long ago");
     }
 }

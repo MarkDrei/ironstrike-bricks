@@ -5,6 +5,7 @@ use bevy::prelude::*;
 use bevy::text::{FontWeight, Strikethrough};
 use bevy::window::{CursorOptions, PrimaryWindow};
 use bricks_world::Story;
+use bricks_world::camp::CAMP_WORLD;
 use bricks_world::sound::Sound;
 use bricks_world::story::{CHAPTERS, Deed, Goal, LETTERS, Quest, bottle_place, text};
 
@@ -140,7 +141,7 @@ fn spawn(mut commands: Commands, wood: Res<Wood>, style: Res<Style>, mut meshes:
 }
 
 /// Finds bottles and places, and notices finished tasks.
-fn tell(
+pub fn tell(
     clock: Res<SimClock>,
     settings: Res<Settings>,
     player: Res<Player>,
@@ -191,11 +192,11 @@ fn tell(
                 match quest.goal {
                     Goal::Bottle => letter = tale.story.bottle(),
                     Goal::House => {
+                        // The place counts, whatever became of the house; the narrator says the rest.
                         tale.story.visited = true;
-                        news.push("Hier hat jemand gewohnt. Das Bett ist noch gemacht.".into());
                     }
-                    // The only task with a place.
-                    Goal::Task(_) => tale.deeds.push(Deed::Camped),
+                    Goal::Task(_) if world == CAMP_WORLD => tale.deeds.push(Deed::Camped),
+                    Goal::Task(_) => {}
                     // He speaks for himself.
                     Goal::Ferryman
                     | Goal::Debt
@@ -232,16 +233,25 @@ fn tell(
         // The places are the same in all worlds, but the ground is that of home.
         let home = bricks_world::Generator::new(blocks.0.generator.seed, 0);
         let quests = tale.story.quests(&home);
-        // New ones wait in the log book until the player wants them.
+        // New ones of the main story are active at once, others wait in the log book.
         let old = std::mem::replace(&mut tale.quests, quests);
-        let mut new =
-            tale.quests.iter().filter(|q| !q.done && !old.iter().any(|o| !o.done && o.goal == q.goal));
-        if let Some(quest) = new.next().filter(|_| known.is_some()) {
+        let mut new: Vec<_> = tale
+            .quests
+            .iter()
+            .filter(|q| !q.done && !old.iter().any(|o| !o.done && o.goal == q.goal))
+            .collect();
+        new.sort_by_key(|q| !q.leads());
+        if let Some(quest) = new.first().filter(|_| known.is_some()) {
             tale.fresh = true;
-            news.push(format!("Neu im Logbuch: {}", quest.title));
+            let what = if quest.leads() { "Neue Aufgabe" } else { "Neu im Logbuch" };
+            news.push(format!("{what}: {}", quest.title));
+            if quest.leads() {
+                tale.story.active = Some(quest.goal);
+            }
         }
-        if tale.quest().is_none() {
-            tale.story.active = None;
+        // Done: on with another one, unless the player wanted none.
+        if tale.story.active.is_some() && tale.quest().is_none() {
+            tale.story.active = tale.quests.iter().find(|q| q.leads()).map(|q| q.goal);
         }
         *known = Some(tale.story);
     }

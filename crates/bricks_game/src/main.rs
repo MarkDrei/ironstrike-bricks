@@ -22,6 +22,7 @@ mod icons;
 mod inventory;
 mod leaves;
 mod mining;
+mod narrator;
 mod needs;
 mod orbit;
 mod passes;
@@ -100,7 +101,7 @@ fn game(settings: Settings, engine: impl PluginGroup) -> App {
             needs::NeedsPlugin,
             (beasts::BeastsPlugin, critters::CrittersPlugin),
             quests::QuestsPlugin,
-            guide::GuidePlugin,
+            (guide::GuidePlugin, narrator::NarratorPlugin),
             sound::SoundPlugin,
             gfx::GraphicsPlugin,
             (hotbar::HotbarPlugin, building::BuildingPlugin),
