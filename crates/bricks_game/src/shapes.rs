@@ -18,9 +18,9 @@ const STONE: Color = Color::srgb(0.55, 0.56, 0.58);
 const GRANITE: Color = Color::srgb(0.62, 0.42, 0.36);
 const IRON: Color = Color::srgb(0.3, 0.31, 0.34);
 
-/// Material of all models: wood grain that is tinted by the vertex colours.
+/// Material of all models: wood grain that is tinted by the vertex colours; and the same for shining metal.
 #[derive(Resource, Clone)]
-pub struct Wood(pub Handle<StandardMaterial>);
+pub struct Wood(pub Handle<StandardMaterial>, pub Handle<StandardMaterial>);
 
 pub struct ShapesPlugin;
 
@@ -61,14 +61,16 @@ fn make_wood(
         address_mode_v: ImageAddressMode::MirrorRepeat,
         ..ImageSamplerDescriptor::linear()
     });
-    commands.insert_resource(Wood(materials.add(StandardMaterial {
+    let plain = StandardMaterial {
         base_color_texture: Some(images.add(image)),
         perceptual_roughness: 0.75,
         reflectance: 0.3,
         double_sided: true,
         cull_mode: None,
         ..default()
-    })));
+    };
+    let shiny = StandardMaterial { perceptual_roughness: 0.42, reflectance: 0.55, ..plain.clone() };
+    commands.insert_resource(Wood(materials.add(plain), materials.add(shiny)));
 }
 
 #[derive(Clone)]
@@ -1313,6 +1315,7 @@ pub fn tool(tool: Tool, stuff: Stuff) -> Mesh {
         Stuff::Wood => (LIGHT_WOOD, true),
         Stuff::Stone => (STONE, false),
         Stuff::Granite => (GRANITE, false),
+        metal => (Color::srgb_from_array(metal.shine().unwrap_or([0.5; 3])), false),
     };
     match tool {
         Tool::Sword => {

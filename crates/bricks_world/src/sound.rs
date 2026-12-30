@@ -125,7 +125,9 @@ impl Sound {
 impl Block {
     pub fn stuff(self) -> Stuff {
         match self {
-            Block::Sand | Block::Gravel | Block::Ash | Block::Mud | Block::Quartz => Stuff::Sand,
+            Block::Sand | Block::Gravel | Block::Ash | Block::Mud | Block::Quartz | Block::WhiteSand => {
+                Stuff::Sand
+            }
             Block::Snow => Stuff::Snow,
             Block::Wood
             | Block::Planks
@@ -148,7 +150,17 @@ impl Block {
             | Block::Darkstone
             | Block::Redstone
             | Block::Nightstone
-            | Block::Runestone => Stuff::Stone,
+            | Block::Runestone
+            | Block::Chalk
+            | Block::CrystalRose
+            | Block::CrystalBlue
+            | Block::CrystalMint
+            | Block::Coal
+            | Block::CopperOre
+            | Block::IronOre
+            | Block::SilverOre
+            | Block::DiamondOre
+            | Block::StarOre => Stuff::Stone,
             _ => Stuff::Grass,
         }
     }

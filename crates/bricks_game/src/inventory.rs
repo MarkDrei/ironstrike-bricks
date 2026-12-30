@@ -277,15 +277,18 @@ fn draw_bag(c: &mut ChildSpawnerCommands, view: &View, icons: &Icons) {
 
 fn draw_crafting(c: &mut ChildSpawnerCommands, view: &View, icons: &Icons) {
     c.spawn(label("Herstellen", 18.0, TEXT));
+    let listed = |r: &Recipe| view.story.knows(r) && r.is_listed(&view.items);
+    // With many ores in the bag there are many recipes.
+    let width = if RECIPES.iter().filter(|r| listed(r)).count() > 20 { 11.8 } else { 17.5 };
     c.spawn(Node { flex_wrap: FlexWrap::Wrap, column_gap: Val::Px(4.0), row_gap: Val::Px(4.0), ..default() })
         .with_children(|tiles| {
-            for (i, recipe) in RECIPES.iter().enumerate().filter(|(_, r)| view.story.knows(r)) {
+            for (i, recipe) in RECIPES.iter().enumerate().filter(|(_, r)| listed(r)) {
                 let possible = view.items.can_craft(recipe, view.bench);
                 let edge = if view.recipe == i { ACCENT } else { Color::NONE };
                 tiles
                     .spawn((
                         Node {
-                            width: Val::Percent(17.5),
+                            width: Val::Percent(width),
                             aspect_ratio: Some(1.0),
                             border: UiRect::all(Val::Px(2.0)),
                             border_radius: BorderRadius::all(Val::Px(11.0)),

@@ -124,6 +124,9 @@ features and keep its status table current; brainstorm open points with the user
   lavender hills (+3), giant forest (+4), crystal land (+5), blue lagoon (+6); about half of the land there that is no mountain. `Biome::cover`: small
   plants and crystals on the ground. Pools of the lagoon are natural water without a passage; `world.rs` makes them turquoise. A fairy land with castles, fairies and
   unicorns is an idea for later, not to be built yet. `flutter.rs`: butterflies, fireflies and petals, only drawn, near the player.
+- Ores (user decision 2026-12-30): `generate::ORES`, small veins in the rock: coal and copper from home on, iron from +2, silver and single diamonds
+  from +4, star ore from +6. Each gets more from world to world (up to `RICHEST`) and is a little more frequent deep down. Worlds below have the same as home.
+  Tools of copper, iron, silver, diamond and star: workbench, ore, one coal, sticks. Such recipes are only listed while the ore is in the bag (`Recipe::is_listed`).
 - Felled trees (user wish 2026-12-29): once the last block of a trunk is gone (a giant: once its trunk is cut through at one height), the crown comes down over 30 s (`World::loose_leaves`,
   `leaves.rs`). Known from the generator, nothing extra is saved: after loading or a change of worlds the rest goes on falling.
   Leaves that a neighbour tree holds or the player placed stay.

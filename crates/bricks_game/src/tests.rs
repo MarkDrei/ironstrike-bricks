@@ -351,6 +351,22 @@ fn crafts_in_the_bag_and_at_the_workbench() {
 }
 
 #[test]
+fn ore_is_forged_at_the_workbench() {
+    let mut g = Game::new("");
+    for thing in ["workbench 1", "coal 1", "stick 2"] {
+        g.command(&format!("give {thing}"));
+    }
+    g.tip(KeyCode::Digit1);
+    g.tap(0.5, 0.7);
+    assert_eq!(g.count("workbench"), 0, "placed");
+    g.command("give iron_ore 3");
+    g.tip(KeyCode::KeyE);
+    g.press("recipe:iron_pickaxe");
+    g.press("craft");
+    assert_eq!(["iron_pickaxe", "iron_ore", "coal", "stick"].map(|i| g.count(i)), [1, 0, 0, 0]);
+}
+
+#[test]
 fn eats_plants_and_sleeps() {
     let mut g = Game::new("");
     let (bush, bed) = ([0.52, 0.75], [0.66, 0.66]);

@@ -62,6 +62,8 @@ const MOSS_GRASS = 51u;
 const CHALK = 53u;
 const WHITE_SAND = 57u;
 const PALM_LEAVES = 58u;
+const COAL = 59u;
+const STAR_ORE = 64u;
 
 const TEXELS = 16.0;
 // Linear colour of Block::Dirt, for the lower part of grass blocks.
@@ -138,12 +140,42 @@ fn pattern(block: u32, t: vec2<f32>, layer: f32, top: bool, up: f32, base: vec3<
             look.tint = vec3(0.75 + 0.25 * fine + 0.3 * soft) + pebble * vec3(0.35, 0.4, 0.45);
             look.bump = 0.2;
         }
-        case STONE, BEDROCK: {
+        case STONE, BEDROCK, 59u, 60u, 61u, 62u, 63u, 64u: {
             let bands = blotch(t, layer, vec2(9.0, 3.0));
             let crack = step(abs(blotch(t, layer + 5.0, vec2(8.0, 6.0)) - 0.5), 0.022);
             look.tint = vec3(0.78 + 0.1 * fine + 0.32 * bands) * (1.0 - 0.32 * crack);
             look.bump = 0.14;
             look.roughness = 0.9;
+            if block >= COAL && block <= STAR_ORE {
+                // Round lumps of different sizes with a dark edge, lit from above.
+                let c = floor(t / 5.0);
+                var near = 9.0;
+                var above = 0.0;
+                for (var i = 0; i < 9; i++) {
+                    let k = c + vec2(f32(i % 3) - 1.0, f32(i / 3) - 1.0);
+                    let r = hash(vec3(k, layer + 30.0));
+                    let middle = (k + 0.2 + 0.6 * vec2(r, fract(r * 47.0))) * 5.0;
+                    let off = t + 0.5 - middle;
+                    let far = length(off) / (1.4 + 1.5 * fract(r * 113.0));
+                    if far < near { near = far; above = off.y; }
+                }
+                if near < 1.0 {
+                    var colors = array(vec3(0.012, 0.012, 0.015), vec3(0.62, 0.17, 0.06), vec3(0.58, 0.33, 0.2),
+                        vec3(0.72, 0.78, 0.9), vec3(0.1, 0.72, 0.85), vec3(0.4, 0.14, 0.95));
+                    let kind = block - COAL;
+                    look.tint = colors[kind] / base * (0.75 + 0.3 * fine + 0.12 * above);
+                    var rough = array(0.6, 0.45, 0.55, 0.3, 0.12, 0.15);
+                    look.roughness = rough[kind];
+                    look.bump = 0.35;
+                    // Diamonds and star ore glint in turns.
+                    if kind >= 4u && fine > 0.55 {
+                        let glint = pow(0.5 + 0.5 * sin(globals.time * 1.3 + fine * 60.0), 5.0);
+                        look.glow = colors[kind] * (0.12 + 0.7 * glint) * f32(kind - 3u);
+                    }
+                } else if near < 1.45 {
+                    look.tint *= 0.6;
+                }
+            }
         }
         case SAND, WHITE_SAND: {
             let ripple = 0.5 + 0.5 * sin((t.y + 5.0 * blotch(t, 1.0, vec2(13.0, 13.0))) * 0.9);
@@ -481,5 +513,6 @@ fn block_color(block: u32) -> vec3<f32> {
     if block == LAVENDER_GRASS { return vec3(0.209, 0.270, 0.107); }
     if block == MOSS_GRASS { return vec3(0.054, 0.195, 0.030); }
     if block == DRY_GRASS { return vec3(0.413, 0.371, 0.089); }
+    if block >= COAL && block <= STAR_ORE { return vec3(0.205); }
     return vec3(0.112, 0.337, 0.034);
 }

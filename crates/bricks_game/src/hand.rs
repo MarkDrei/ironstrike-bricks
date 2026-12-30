@@ -48,7 +48,11 @@ fn hold(
     mut meshes: ResMut<Assets<Mesh>>,
     mut made: Local<HashMap<Item, Handle<Mesh>>>,
     mut swing: Local<f32>,
-    mut hand: Single<(&mut Mesh3d, &mut Transform, &mut Visibility), With<Hand>>,
+    wood: Res<Wood>,
+    mut hand: Single<
+        (&mut Mesh3d, &mut MeshMaterial3d<StandardMaterial>, &mut Transform, &mut Visibility),
+        With<Hand>,
+    >,
 ) {
     if made.is_empty() {
         for (item, ..) in ITEMS {
@@ -58,14 +62,17 @@ fn hold(
         }
         made.insert(Item::Hammer, meshes.add(shapes::hammer()));
     }
-    let (mesh, tf, visible) = &mut *hand;
-    let Some(m) = bar.held(&bag).and_then(|item| made.get(&item)) else {
+    let (mesh, material, tf, visible) = &mut *hand;
+    let held = bar.held(&bag);
+    let Some(m) = held.and_then(|item| made.get(&item)) else {
         **visible = Visibility::Hidden;
         return;
     };
     **visible = Visibility::Inherited;
     if mesh.0 != *m {
         mesh.0 = m.clone();
+        let shines = matches!(held, Some(Item::Tool(_, stuff)) if stuff.shine().is_some());
+        material.0 = if shines { wood.1.clone() } else { wood.0.clone() };
     }
     // Finish a swing that has begun, then rest.
     if mining.working || *swing > 0.0 {

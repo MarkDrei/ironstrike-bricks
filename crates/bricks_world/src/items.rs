@@ -16,6 +16,12 @@ pub enum Material {
     Stone,
     /// Only from Bolko.
     Granite,
+    // From ores, each better than the one before.
+    Copper,
+    Iron,
+    Silver,
+    Diamond,
+    Star,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
@@ -40,7 +46,7 @@ use Material as M;
 use Tool as T;
 
 /// Every item with the word used in saves and the console, and its display name.
-pub const ITEMS: [(Item, &str, &str); 70] = [
+pub const ITEMS: [(Item, &str, &str); 96] = [
     (Item::Block(Block::Wood), "wood", "Holz"),
     (Item::Block(Block::Planks), "planks", "Bretter"),
     (Stick, "stick", "Stock"),
@@ -57,6 +63,32 @@ pub const ITEMS: [(Item, &str, &str); 70] = [
     (Item::Tool(T::Shovel, M::Granite), "granite_shovel", "Granitschaufel"),
     (Item::Tool(T::Axe, M::Granite), "granite_axe", "Granitaxt"),
     (Item::Tool(T::Sword, M::Granite), "granite_sword", "Granitschwert"),
+    (Item::Tool(T::Pickaxe, M::Copper), "copper_pickaxe", "Kupferspitzhacke"),
+    (Item::Tool(T::Shovel, M::Copper), "copper_shovel", "Kupferschaufel"),
+    (Item::Tool(T::Axe, M::Copper), "copper_axe", "Kupferaxt"),
+    (Item::Tool(T::Sword, M::Copper), "copper_sword", "Kupferschwert"),
+    (Item::Tool(T::Pickaxe, M::Iron), "iron_pickaxe", "Eisenspitzhacke"),
+    (Item::Tool(T::Shovel, M::Iron), "iron_shovel", "Eisenschaufel"),
+    (Item::Tool(T::Axe, M::Iron), "iron_axe", "Eisenaxt"),
+    (Item::Tool(T::Sword, M::Iron), "iron_sword", "Eisenschwert"),
+    (Item::Tool(T::Pickaxe, M::Silver), "silver_pickaxe", "Silberspitzhacke"),
+    (Item::Tool(T::Shovel, M::Silver), "silver_shovel", "Silberschaufel"),
+    (Item::Tool(T::Axe, M::Silver), "silver_axe", "Silberaxt"),
+    (Item::Tool(T::Sword, M::Silver), "silver_sword", "Silberschwert"),
+    (Item::Tool(T::Pickaxe, M::Diamond), "diamond_pickaxe", "Diamantspitzhacke"),
+    (Item::Tool(T::Shovel, M::Diamond), "diamond_shovel", "Diamantschaufel"),
+    (Item::Tool(T::Axe, M::Diamond), "diamond_axe", "Diamantaxt"),
+    (Item::Tool(T::Sword, M::Diamond), "diamond_sword", "Diamantschwert"),
+    (Item::Tool(T::Pickaxe, M::Star), "star_pickaxe", "Sternspitzhacke"),
+    (Item::Tool(T::Shovel, M::Star), "star_shovel", "Sternschaufel"),
+    (Item::Tool(T::Axe, M::Star), "star_axe", "Sternaxt"),
+    (Item::Tool(T::Sword, M::Star), "star_sword", "Sternschwert"),
+    (Item::Block(Block::Coal), "coal", "Kohle"),
+    (Item::Block(Block::CopperOre), "copper_ore", "Kupfererz"),
+    (Item::Block(Block::IronOre), "iron_ore", "Eisenerz"),
+    (Item::Block(Block::SilverOre), "silver_ore", "Silbererz"),
+    (Item::Block(Block::DiamondOre), "diamond_ore", "Diamanterz"),
+    (Item::Block(Block::StarOre), "star_ore", "Sternerz"),
     (Boat, "boat", "Ruderboot"),
     (Hammer, "hammer", "Bauhammer"),
     (Tallow, "tallow", "Talgklumpen"),
@@ -132,6 +164,11 @@ impl Item {
             Some(Item::Tool(T::Sword, M::Wood)) => 16.0,
             Some(Item::Tool(T::Sword, M::Stone)) => 24.0,
             Some(Item::Tool(T::Sword, M::Granite)) => 34.0,
+            Some(Item::Tool(T::Sword, M::Copper)) => 40.0,
+            Some(Item::Tool(T::Sword, M::Iron)) => 48.0,
+            Some(Item::Tool(T::Sword, M::Silver)) => 57.0,
+            Some(Item::Tool(T::Sword, M::Diamond)) => 68.0,
+            Some(Item::Tool(T::Sword, M::Star)) => 82.0,
             Some(Item::Tool(T::Axe, _)) => 12.0,
             Some(Item::Tool(..)) => 9.0,
             _ => 6.0,
@@ -160,7 +197,24 @@ impl Material {
             Material::Wood => 2.5,
             Material::Stone => 4.5,
             Material::Granite => 7.0,
+            Material::Copper => 9.0,
+            Material::Iron => 12.0,
+            Material::Silver => 15.0,
+            Material::Diamond => 20.0,
+            Material::Star => 28.0,
         }
+    }
+
+    /// sRGB colour of metals and gems.
+    pub fn shine(self) -> Option<[f32; 3]> {
+        Some(match self {
+            Material::Wood | Material::Stone | Material::Granite => return None,
+            Material::Copper => [0.86, 0.5, 0.32],
+            Material::Iron => [0.74, 0.76, 0.8],
+            Material::Silver => [0.93, 0.95, 1.0],
+            Material::Diamond => [0.45, 0.9, 0.96],
+            Material::Star => [0.72, 0.5, 1.0],
+        })
     }
 }
 
@@ -172,6 +226,15 @@ pub struct Recipe {
     pub workbench: bool,
 }
 
+impl Recipe {
+    /// Whether the menu shows it: what is made of ore appears with the ore.
+    pub fn is_listed(&self, bag: &Inventory) -> bool {
+        let ore = |item| matches!(item, Item::Block(b) if b.is_ore());
+        self.needs.iter().find(|(i, _)| ore(*i)).is_none_or(|(i, _)| bag.count(*i) > 0)
+    }
+}
+
+const COAL: Item = Item::Block(Block::Coal);
 const WOOD: Item = Item::Block(Block::Wood);
 const PLANKS: Item = Item::Block(Block::Planks);
 const STONE: Item = Item::Block(Block::Stone);
@@ -185,7 +248,7 @@ const fn bench(result: Item, needs: &'static [(Item, u32)]) -> Recipe {
     Recipe { result, count: 1, needs, workbench: true }
 }
 
-pub const RECIPES: [Recipe; 20] = [
+pub const RECIPES: [Recipe; 41] = [
     hand(PLANKS, 4, &[(WOOD, 1)]),
     hand(Stick, 4, &[(PLANKS, 2)]),
     hand(Hammer, 1, &[(PLANKS, 1), (Stick, 2)]),
@@ -211,6 +274,28 @@ pub const RECIPES: [Recipe; 20] = [
         Item::Block(Block::SkyTree),
         &[(SkyShard, 3), (ToughRoot, 2), (BogPearl, 1), (Item::Block(Block::Emberflower), 1)],
     ),
+    // Forged with coal; only listed while the ore is in the bag.
+    hand(Item::Block(Block::Torch), 8, &[(COAL, 1), (Stick, 2)]),
+    bench(Item::Tool(T::Pickaxe, M::Copper), &[(Item::Block(Block::CopperOre), 3), (COAL, 1), (Stick, 2)]),
+    bench(Item::Tool(T::Shovel, M::Copper), &[(Item::Block(Block::CopperOre), 2), (COAL, 1), (Stick, 2)]),
+    bench(Item::Tool(T::Axe, M::Copper), &[(Item::Block(Block::CopperOre), 3), (COAL, 1), (Stick, 2)]),
+    bench(Item::Tool(T::Sword, M::Copper), &[(Item::Block(Block::CopperOre), 2), (COAL, 1), (Stick, 1)]),
+    bench(Item::Tool(T::Pickaxe, M::Iron), &[(Item::Block(Block::IronOre), 3), (COAL, 1), (Stick, 2)]),
+    bench(Item::Tool(T::Shovel, M::Iron), &[(Item::Block(Block::IronOre), 2), (COAL, 1), (Stick, 2)]),
+    bench(Item::Tool(T::Axe, M::Iron), &[(Item::Block(Block::IronOre), 3), (COAL, 1), (Stick, 2)]),
+    bench(Item::Tool(T::Sword, M::Iron), &[(Item::Block(Block::IronOre), 2), (COAL, 1), (Stick, 1)]),
+    bench(Item::Tool(T::Pickaxe, M::Silver), &[(Item::Block(Block::SilverOre), 3), (COAL, 1), (Stick, 2)]),
+    bench(Item::Tool(T::Shovel, M::Silver), &[(Item::Block(Block::SilverOre), 2), (COAL, 1), (Stick, 2)]),
+    bench(Item::Tool(T::Axe, M::Silver), &[(Item::Block(Block::SilverOre), 3), (COAL, 1), (Stick, 2)]),
+    bench(Item::Tool(T::Sword, M::Silver), &[(Item::Block(Block::SilverOre), 2), (COAL, 1), (Stick, 1)]),
+    bench(Item::Tool(T::Pickaxe, M::Diamond), &[(Item::Block(Block::DiamondOre), 3), (COAL, 1), (Stick, 2)]),
+    bench(Item::Tool(T::Shovel, M::Diamond), &[(Item::Block(Block::DiamondOre), 2), (COAL, 1), (Stick, 2)]),
+    bench(Item::Tool(T::Axe, M::Diamond), &[(Item::Block(Block::DiamondOre), 3), (COAL, 1), (Stick, 2)]),
+    bench(Item::Tool(T::Sword, M::Diamond), &[(Item::Block(Block::DiamondOre), 2), (COAL, 1), (Stick, 1)]),
+    bench(Item::Tool(T::Pickaxe, M::Star), &[(Item::Block(Block::StarOre), 3), (COAL, 1), (Stick, 2)]),
+    bench(Item::Tool(T::Shovel, M::Star), &[(Item::Block(Block::StarOre), 2), (COAL, 1), (Stick, 2)]),
+    bench(Item::Tool(T::Axe, M::Star), &[(Item::Block(Block::StarOre), 3), (COAL, 1), (Stick, 2)]),
+    bench(Item::Tool(T::Sword, M::Star), &[(Item::Block(Block::StarOre), 2), (COAL, 1), (Stick, 1)]),
 ];
 
 /// Slots of the bar at the bottom of the screen; they are the first ones of the inventory.
@@ -376,6 +461,22 @@ mod tests {
         inv.add(STONE, 3);
         assert!(make(&mut inv, "stone_axe", true));
         assert_eq!((inv.count(Stick), inv.count(STONE)), (0, 0));
+    }
+
+    #[test]
+    fn ore_and_coal_become_tools() {
+        let recipe = RECIPES.iter().find(|r| r.result.id() == "iron_pickaxe").unwrap();
+        let mut inv = Inventory::default();
+        inv.add(COAL, 1);
+        inv.add(Stick, 2);
+        assert!(!recipe.is_listed(&inv) && RECIPES[0].is_listed(&inv));
+        inv.add(Item::Block(Block::IronOre), 3);
+        assert!(recipe.is_listed(&inv) && inv.craft(recipe, true));
+        assert_eq!(inv.slots.iter().flatten().count(), 1, "all used up");
+        // Every kind is better than the one before.
+        let kinds = [M::Wood, M::Stone, M::Granite, M::Copper, M::Iron, M::Silver, M::Diamond, M::Star];
+        let sword = |m| Item::damage(Some(Item::Tool(T::Sword, m)));
+        assert!(kinds.windows(2).all(|k| k[0].speed() < k[1].speed() && sword(k[0]) < sword(k[1])));
     }
 
     #[test]

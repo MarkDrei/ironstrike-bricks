@@ -943,7 +943,9 @@ mod tests {
         let mut s = Story::default();
         assert_eq!((s.bottle(), s.narration(0)), (None, Some(0)), "first the narrator");
         s.told = 1;
-        let known = |s: &Story| RECIPES.iter().filter(|r| s.knows(r)).count();
+        // Without those that wait for ore in the bag.
+        let plain = || RECIPES.iter().filter(|r| r.is_listed(&Default::default()));
+        let (known, all) = (|s: &Story| plain().filter(|r| s.knows(r)).count(), plain().count());
         let open =
             |s: &Story| s.quests(&g).into_iter().filter(|q| !q.done && !q.is_side()).collect::<Vec<_>>();
         assert_eq!((s.bottle(), known(&s), s.active), (Some(0), 4, None));
@@ -973,13 +975,13 @@ mod tests {
                 assert_eq!((s.deed(deed), s.deed(deed)), (Some(i), None));
             }
         }
-        assert_eq!((s.bottle(), known(&s)), (None, RECIPES.len() - 2), "all but hammer and sky tree");
+        assert_eq!((s.bottle(), known(&s)), (None, all - 2), "all but hammer and sky tree");
         s.side_deed(Deed::Met(Who::Bolko));
         s.side_deed(Deed::Quartz);
-        assert_eq!(known(&s), RECIPES.len() - 1);
+        assert_eq!(known(&s), all - 1);
         s.side_deed(Deed::Sky);
         s.below = true;
-        assert_eq!(known(&s), RECIPES.len());
+        assert_eq!(known(&s), all);
         s.visited = true;
         assert_eq!(open(&s).iter().map(|q| q.goal).collect::<Vec<_>>(), [Goal::Debt]);
         // Everything stays in the log book: six tasks, the house, the ferryman, the glass, the sky.

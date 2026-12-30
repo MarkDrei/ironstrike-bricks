@@ -55,6 +55,40 @@ pub enum Biome {
     Lagoon,
 }
 
+/// Something that lies in veins in the rock. User wish 2026-12-30: the higher the world, the more valuable; every ore
+/// gets more from world to world, and is a little more frequent deep down.
+pub struct Ore {
+    pub block: Block,
+    /// The first world that has it. Worlds below home have the same as home.
+    first: i32,
+    /// Part of the cells with a vein there, and the factor for each world further up.
+    share: f32,
+    growth: f32,
+    /// Half the width of the largest veins.
+    radius: f32,
+}
+
+/// The rarest first, so that common ones never take their place.
+pub const ORES: [Ore; 6] = [
+    Ore { block: Block::StarOre, first: 6, share: 0.008, growth: 1.7, radius: 1.1 },
+    Ore { block: Block::DiamondOre, first: 4, share: 0.015, growth: 1.7, radius: 1.3 },
+    Ore { block: Block::SilverOre, first: 4, share: 0.06, growth: 1.25, radius: 1.6 },
+    Ore { block: Block::IronOre, first: 2, share: 0.08, growth: 1.2, radius: 1.8 },
+    Ore { block: Block::CopperOre, first: 0, share: 0.09, growth: 1.08, radius: 1.8 },
+    Ore { block: Block::Coal, first: 0, share: 0.12, growth: 1.06, radius: 2.0 },
+];
+/// At most one vein in a cube of rock of this size.
+const VEIN_CELL: i32 = 6;
+/// The provisional upper end; further up it does not get more.
+const RICHEST: i32 = 7;
+
+impl Ore {
+    fn share_in(&self, world: i32) -> f32 {
+        let up = world.clamp(0, RICHEST) - self.first;
+        if up < 0 { 0.0 } else { self.share * self.growth.powi(up) }
+    }
+}
+
 /// Biomes of the worlds above, and the first world that has them.
 const HIGH_LANDS: [(i32, Biome); 5] =
     [(2, Biome::Cherry), (3, Biome::Lavender), (4, Biome::Giants), (5, Biome::Crystal), (6, Biome::Lagoon)];
@@ -148,6 +182,8 @@ pub struct Generator {
     /// Seed of everything on land.
     land: u64,
     rivers: Rivers,
+    /// Part of the cells with a vein, for each of `ORES`.
+    ores: [f32; ORES.len()],
     /// The land around the start of the home world, and the start.
     lowland: Option<[i32; 2]>,
     home: Option<[i32; 2]>,
@@ -291,7 +327,8 @@ fn smoothstep(a: f32, b: f32, x: f32) -> f32 {
 impl Generator {
     pub fn new(seed: u64, world: i32) -> Self {
         let land = hash64(seed ^ hash64(world as u32 as u64));
-        let mut g = Self { seed, world, land, rivers: Rivers::new(seed), lowland: None, home: None };
+        let ores = ORES.map(|o| o.share_in(world));
+        let mut g = Self { seed, world, land, rivers: Rivers::new(seed), ores, lowland: None, home: None };
         if world == 0 {
             let [x, z] = g.banks().next().unwrap_or_default();
             g.lowland = Some(g.rivers.plot(x, z).0);
@@ -443,6 +480,25 @@ impl Generator {
         (top, soil)
     }
 
+    /// The ore at a place in the rock, `depth` below the surface.
+    fn ore(&self, x: i32, y: i32, z: i32, depth: i32) -> Option<Block> {
+        let [cx, cy, cz] = [x, y, z].map(|v| v.div_euclid(VEIN_CELL));
+        let r = |salt: u64| hash2(self.land ^ hash64(salt << 32 | cy as u32 as u64), cx, cz);
+        let mut left = r(0x0E) / (0.7 + 0.6 * (depth as f32 / 50.0).min(1.0));
+        let i = self.ores.iter().position(|share| {
+            left -= share;
+            left < 0.0
+        })?;
+        let ore = &ORES[i];
+        let radius = ore.radius * (0.7 + 0.3 * r(0x0F));
+        let from = |v: i32, salt: u64| {
+            let middle = 1.5 + r(salt) * (VEIN_CELL - 3) as f32;
+            v.rem_euclid(VEIN_CELL) as f32 + 0.5 - middle
+        };
+        let [dx, dy, dz] = [from(x, 0x10), from(y, 0x11), from(z, 0x12)];
+        (dx * dx + dy * dy + dz * dz < radius * radius).then_some(ore.block)
+    }
+
     /// Ground, water or air, without trees.
     fn ground(&self, x: i32, y: i32, z: i32, c: &Column) -> Block {
         if y > c.height {
@@ -468,6 +524,9 @@ impl Generator {
         }
         if c.biome == Biome::Crystal && y > 0 {
             return Block::Chalk;
+        }
+        if let Some(ore) = self.ore(x, y, z, depth) {
+            return ore;
         }
         let (fx, fy, fz) = (x as f32, y as f32, z as f32);
         if value3(self.land ^ 0x6A4E, fx / 7.0, fy / 5.0, fz / 7.0) > 0.8 {
@@ -809,6 +868,34 @@ mod tests {
             let bushes = all.iter().filter(|t| matches!(t.kind, TreeKind::Plant(_))).count();
             assert!(bushes > 30 && all.len() - bushes > 60, "seed {seed}: {bushes} of {}", all.len());
         }
+    }
+
+    #[test]
+    fn ores_get_more_from_world_to_world_and_deeper_down() {
+        let count = |world: i32, depth: i32| {
+            let g = Generator::new(1234, world);
+            let mut found = [0; ORES.len()];
+            for x in 0..150 {
+                for y in -40..0 {
+                    for z in 0..150 {
+                        if let Some(b) = g.ore(x, y, z, depth) {
+                            found[ORES.iter().position(|o| o.block == b).unwrap()] += 1;
+                        }
+                    }
+                }
+            }
+            found
+        };
+        let worlds: Vec<_> = (0..=RICHEST).map(|w| count(w, 25)).collect();
+        for (i, ore) in ORES.iter().enumerate() {
+            let of: Vec<_> = worlds.iter().map(|w| w[i]).collect();
+            assert!(of[..ore.first as usize].iter().all(|&n| n == 0), "{:?}: {of:?}", ore.block);
+            assert!(of[ore.first as usize] > 0, "{:?}: {of:?}", ore.block);
+            // Neighbouring worlds may differ by chance, two steps never do.
+            assert!(of[ore.first as usize..].windows(3).all(|w| w[2] > w[0]), "{:?}: {of:?}", ore.block);
+        }
+        assert!(count(3, 60).iter().sum::<i32>() > count(3, 5).iter().sum::<i32>() * 5 / 4);
+        assert_eq!(count(-2, 25)[..4], [0; 4], "below as at home");
     }
 
     #[test]

@@ -82,12 +82,19 @@ pub enum Block {
     CrystalMint,
     WhiteSand,
     PalmLeaves,
+    // Veins in the rock, see `generate::ORES`.
+    Coal,
+    CopperOre,
+    IronOre,
+    SilverOre,
+    DiamondOre,
+    StarOre,
 }
 
 impl Block {
     /// The block with this number, the reverse of `block as u8`.
     pub fn from_number(n: u8) -> Option<Block> {
-        const ALL: [Block; 59] = [
+        const ALL: [Block; 65] = [
             Block::Air,
             Block::Grass,
             Block::Dirt,
@@ -147,6 +154,12 @@ impl Block {
             Block::CrystalMint,
             Block::WhiteSand,
             Block::PalmLeaves,
+            Block::Coal,
+            Block::CopperOre,
+            Block::IronOre,
+            Block::SilverOre,
+            Block::DiamondOre,
+            Block::StarOre,
         ];
         ALL.get(n as usize).copied()
     }
@@ -198,6 +211,10 @@ impl Block {
             && !matches!(self, Block::Glowcap | Block::Emberflower | Block::Campfire | Block::Skyflower)
             && !matches!(self, Block::Darkflame | Block::Lavender | Block::Fern)
             && !self.is_crystal()
+    }
+
+    pub fn is_ore(self) -> bool {
+        crate::generate::ORES.iter().any(|o| o.block == self)
     }
 
     pub fn is_crystal(self) -> bool {
@@ -261,6 +278,13 @@ impl Block {
             Block::CrystalMint => [120, 240, 200],
             Block::WhiteSand => [248, 242, 226],
             Block::PalmLeaves => [92, 168, 58],
+            // The ore itself is drawn into the stone.
+            Block::Coal
+            | Block::CopperOre
+            | Block::IronOre
+            | Block::SilverOre
+            | Block::DiamondOre
+            | Block::StarOre => [125, 125, 125],
         }
     }
 
@@ -293,6 +317,12 @@ impl Block {
             Block::Stone | Block::Ashlar | Block::Sunstone | Block::Mossstone => 6.0,
             Block::Darkstone | Block::Redstone => 7.0,
             Block::Granite => 8.0,
+            Block::Coal => 7.0,
+            Block::CopperOre => 9.0,
+            Block::IronOre => 12.0,
+            Block::SilverOre => 15.0,
+            Block::DiamondOre => 20.0,
+            Block::StarOre => 28.0,
             Block::Slate => 9.0,
         })
     }
@@ -311,6 +341,12 @@ impl Block {
             | Block::Darkstone
             | Block::Redstone
             | Block::Chalk
+            | Block::Coal
+            | Block::CopperOre
+            | Block::IronOre
+            | Block::SilverOre
+            | Block::DiamondOre
+            | Block::StarOre
             | Block::CrystalRose
             | Block::CrystalBlue
             | Block::CrystalMint => Some(Tool::Pickaxe),
@@ -357,7 +393,7 @@ mod tests {
     #[test]
     fn numbers_round_trip() {
         let all: Vec<Block> = (0..=255).map_while(Block::from_number).collect();
-        assert_eq!(all.last(), Some(&Block::PalmLeaves), "add new blocks to from_number");
+        assert_eq!(all.last(), Some(&Block::StarOre), "add new blocks to from_number");
         assert!(all.iter().enumerate().all(|(i, &b)| b as usize == i));
     }
 

@@ -392,6 +392,19 @@ fn cube(block: Block, p: Vec2) -> Option<Vec3> {
             c = base * if edge < 0.07 || (0.17..0.23).contains(&edge) { 0.72 } else { 1.0 };
         }
         Block::Nightstone | Block::Runestone => c = base,
+        b if b.is_ore() => {
+            let lumps = [(0.28, 0.28, 0.17), (0.72, 0.24, 0.12), (0.64, 0.64, 0.19), (0.24, 0.76, 0.13)];
+            if lumps.into_iter().any(|(x, y, r)| uv.distance(Vec2::new(x, y)) < r) {
+                c = Vec3::from(match b {
+                    Block::Coal => [0.13, 0.13, 0.15],
+                    Block::CopperOre => [0.85, 0.47, 0.28],
+                    Block::IronOre => [0.82, 0.64, 0.5],
+                    Block::SilverOre => [0.92, 0.94, 1.0],
+                    Block::DiamondOre => [0.4, 0.92, 0.98],
+                    _ => [0.74, 0.46, 1.0],
+                }) * (0.85 + 0.3 * speck);
+            }
+        }
         Block::Planks if (uv.y * 4.0).fract() < 0.12 => c *= 0.65,
         Block::Wood if face == 0 => {
             let ring = ((uv - 0.5).length() * 14.0) as i32 % 2;
@@ -593,6 +606,7 @@ fn tool_at(tool: Tool, stuff: Stuff, p: Vec2) -> Option<Vec3> {
         Stuff::Wood => LIGHT,
         Stuff::Stone => Vec3::new(0.62, 0.64, 0.67),
         Stuff::Granite => Vec3::new(0.68, 0.47, 0.4),
+        metal => metal.shine().unwrap_or_default().into(),
     };
     let head = match tool {
         Tool::Sword => {

@@ -68,7 +68,8 @@ noch nicht entschieden.
   (Schildkröte, Flamingo).
 - [M] Später, noch nicht bauen: ein Feenland mit Schlössern, Feen und Einhörnern.
 - [M] Je höher die Welt, desto wertvoller die Rohstoffe (Nutzer, 2026-12-30): Diamanten und Erze für besseres Werkzeug gibt es
-  erst weiter oben oder dort in größerer Menge.
+  erst weiter oben oder dort in größerer Menge. Gebaut: Kohle und Kupfer ab der Heimat, Eisen ab +2, Silber und einzelne Diamanten ab
+  +4, Sternerz ab +6; jedes Erz wird von Welt zu Welt mehr und ist in der Tiefe etwas häufiger. Dazu fünf Stufen Werkzeug.
 - [M] Welt +7 ist vorerst das obere Ende, später geht es weiter (Nutzer, 2026-12-30).
 
 ## Überleben (Nutzer, 2026-12-28)
@@ -129,7 +130,7 @@ noch nicht entschieden.
 | Licht | Tag/Nacht, Fackeln, Lagerfeuer als Deko | Lampen |
 | Überleben | Hunger, Beeren, Unbehagen (nur Anzeige), Bett | Wirkung des Unbehagens, warme Kleidung, mehr Essen |
 | Speichern | automatisch, je Seed ein Spielstand | Neue Welt im Menü (bisher Befehl `/new`) |
-| Biome | Steppe, Wald, Berge, Schneeland, Sandmeer; weit unten Eisfeld; oben Kirschhain, Lavendelhügel, Riesenwald, Kristallland, Blaue Lagune | Erze, Hürden, später Feenland |
+| Biome | Steppe, Wald, Berge, Schneeland, Sandmeer; weit unten Eisfeld; oben Kirschhain, Lavendelhügel, Riesenwald, Kristallland, Blaue Lagune | Hürden, später Feenland |
 | Tiere | zwanzig freundliche Arten, dazu Schmetterlinge und Leuchtkäfer, je nach Biom, grasen, streifen umher, scheue laufen weg, haben Stimmen, werden durch Beeren zahm und begleiten einen | zahme Tiere speichern, Nutzen |
 | Bewohner | Einzug von Marla, Bolko und Nimm, je ein Wunsch, Gespräche, Tausch, Geschenke; Bolko schenkt den Bauhammer | weitere Nebenquests, Marlas Kapitel, Tagesablauf, Stimmen |
 | Welt | endlos | |
