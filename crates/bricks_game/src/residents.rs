@@ -528,6 +528,10 @@ fn talk(
                     tale.deeds.push(Deed::Lamp);
                     side.map_or(String::new(), |s| s.said.into())
                 }
+            } else if r.who == Who::Fenn && r.happy && tale.story.wants_star() {
+                let side = { tale.story }.side_deed(Deed::Star).pop();
+                tale.deeds.push(Deed::Star);
+                side.map_or(String::new(), |s| s.said.into())
             } else if r.fulfil(n.place.as_ref(), &mut bag.items) {
                 console.say(format!("Bekommen: {}", things(person.reward)));
                 person.thanks.into()

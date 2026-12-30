@@ -30,6 +30,7 @@ pub enum Site {
     Gate,
     Mine,
     Cave,
+    Crater,
 }
 
 /// Drawn on a boulder that shows the way.
@@ -86,12 +87,13 @@ const LANDMARKS: usize = 5;
 
 impl Site {
     /// The ones with seals first, in the order of the bits in `Story::seals`.
-    pub const ALL: [Site; 6] = [Site::Fortress, Site::Tomb, Site::Temple, Site::Gate, Site::Mine, Site::Cave];
+    pub const ALL: [Site; 7] =
+        [Site::Fortress, Site::Tomb, Site::Temple, Site::Gate, Site::Mine, Site::Cave, Site::Crater];
 
     pub fn world(self) -> i32 {
         match self {
             Site::Mine => MINE_WORLD,
-            Site::Cave => CAVE_WORLD,
+            Site::Cave | Site::Crater => CAVE_WORLD,
             _ => RUINS_WORLD,
         }
     }
@@ -102,7 +104,7 @@ impl Site {
             Site::Tomb => Biome::Desert,
             Site::Temple => Biome::Mire,
             Site::Gate | Site::Mine => Biome::Mountains,
-            Site::Cave => Biome::Ice,
+            Site::Cave | Site::Crater => Biome::Ice,
         }
     }
 
@@ -113,6 +115,7 @@ impl Site {
             Site::Tomb => [26.0, 40.0],
             Site::Temple => [33.0, 44.0],
             Site::Gate | Site::Mine | Site::Cave => [30.0, 44.0],
+            Site::Crater => [22.0, 36.0],
         }
     }
 
@@ -199,6 +202,10 @@ pub struct Ruin {
     /// Middle of the wheel in the winding tower, and how long its rope is.
     pub wheel: Option<([i32; 3], i32)>,
     pub pictures: Vec<Canvas>,
+    /// The closed chamber, from corner to corner.
+    pub vault: Option<[[i32; 3]; 2]>,
+    /// The stone that the star hammer sticks in.
+    pub hammer: Option<[i32; 3]>,
 }
 
 /// In the mine: where Lumm is stuck, in the cave: where Fenn hides, and the bench at the camp outside (from their place).
@@ -273,6 +280,8 @@ impl Ruin {
             wagon: None,
             wheel: None,
             pictures: Vec::new(),
+            vault: None,
+            hammer: None,
         };
         ruin.level(g);
         match site {
@@ -287,6 +296,7 @@ impl Ruin {
                 ruin.mine();
                 ruin.arrows(g);
             }
+            Site::Crater => ruin.crater(),
             Site::Cave => {
                 ruin.cave();
                 ruin.landmarks(g);
@@ -405,11 +415,28 @@ impl Ruin {
         self.put([x, y + 1, z - 3], seal);
     }
 
-    /// A closed one: what is in there waits for whoever can break the stone. The signs are on its front (+z).
-    fn vault(&mut self, [x, y, z]: [i32; 3], inside: Block) {
+    /// A closed one with treasure along its walls, for whoever can break the stone. The signs are on its front (+z).
+    fn vault(&mut self, [x, y, z]: [i32; 3], treasure: &[Block]) {
         self.solid([x - 3, y - 1, z - 4], [x + 3, y + 5, z], Nightstone);
-        self.solid([x - 2, y, z - 3], [x + 2, y + 3, z - 1], inside);
+        self.solid([x - 2, y, z - 3], [x + 2, y + 3, z - 1], Air);
         self.solid([x - 1, y, z], [x + 1, y + 2, z], Runestone);
+        let places = [
+            [0, 0, -3],
+            [-1, 0, -3],
+            [1, 0, -3],
+            [-2, 0, -3],
+            [2, 0, -3],
+            [0, 1, -3],
+            [-2, 0, -2],
+            [2, 0, -2],
+            [-2, 1, -3],
+            [2, 1, -3],
+        ];
+        for (at, &block) in places.iter().zip(treasure) {
+            self.put([x + at[0], y + at[1], z + at[2]], block);
+        }
+        self.all(&[[x - 2, y, z - 1], [x + 2, y, z - 1]], Glowcap);
+        self.vault = Some([self.cell([x - 3, y - 1, z - 4]), self.cell([x + 3, y + 5, z])]);
     }
 
     fn fortress(&mut self) {
@@ -515,7 +542,7 @@ impl Ruin {
             self.solid([-7, 1, -6 - i], [-6, 1 + i, -6 - i], Ashlar);
         }
         self.solid([-7, 8, -12], [-6, 8, -6], Air);
-        self.vault([1, 1, -11], Air);
+        self.vault([1, 1, -11], &[SilverOre; 10]);
         self.shrine([1, 9, -10], SealFrost, Air);
         self.all(&[[-3, 4, 22], [3, 4, 22], [-3, 4, -3], [3, 4, -3], [-1, 4, -7], [6, 11, -5]], Torch);
         self.put([0, 1, 6], Campfire);
@@ -580,7 +607,7 @@ impl Ruin {
             }
         }
         self.shrine([0, DEEP + 1, -38], SealSun, Air);
-        self.vault([-6, DEEP + 1, -38], Air);
+        self.vault([-6, DEEP + 1, -38], &[DiamondOre; 6]);
         self.all(&[[-1, 4, 16], [1, 4, 16], [1, -2, 5], [-1, -8, -1], [1, -14, -7]], Torch);
         let caps = [[-7, -15], [7, -20], [-7, -27], [7, -31], [3, -25], [-3, -18], [4, -36], [6, -40]];
         self.all(&caps.map(|[x, z]| [x, DEEP + 1, z]), Glowcap);
@@ -651,7 +678,7 @@ impl Ruin {
             }
         }
         self.shrine([0, -12, -10], SealFlood, Water);
-        self.vault([5, -12, 0], Air);
+        self.vault([5, -12, 0], &[StarOre; 3]);
         let caps = [[-3, 2, 5], [8, 2, 0], [-8, 2, -6], [4, 2, -2], [-4, 2, -11], [4, 2, -12], [8, 2, -12]];
         self.all(&caps, Glowcap);
         self.all(&[[-2, 5, 3], [2, 5, 3]], Torch);
@@ -888,6 +915,60 @@ impl Ruin {
         self.guards.push((self.cell([-14, 1, 24]), Kind::Golem));
     }
 
+    /// Where a star fell into the ice: burnt ground, and in the middle what is left of it, with the hammer.
+    fn crater(&mut self) {
+        const R: f32 = 15.0;
+        self.round([0, 0], 20.0, [-10, 6], |x, y, z, d| {
+            let rough = 1.2 * hash2(51, x.div_euclid(2), z.div_euclid(2));
+            // A bowl with a raised rim.
+            let top = if d < R {
+                -7.0 * (1.0 - (d / R).powi(2)) + 2.0 * (d / R).powi(4)
+            } else {
+                2.0 * (1.0 - (d - R) / 5.0)
+            };
+            let y = y as f32;
+            Some(match () {
+                _ if y > top.round() => Air,
+                _ if d < 5.0 + rough => Ash,
+                _ if d < R + 1.0 + rough => Slate,
+                _ => Ice,
+            })
+        });
+        // Its rays run into points, the longest one is half in the ground behind it.
+        const RAYS: [[f32; 3]; 6] = [
+            [6.0, 5.0, -2.0],
+            [-5.5, 7.0, -2.5],
+            [-7.0, 1.5, 3.5],
+            [1.0, 9.0, -6.0],
+            [7.0, 0.5, 4.0],
+            [-1.0, 1.0, -9.0],
+        ];
+        self.fill([-9, -8, -10], [9, 3, 6], |x, y, z| {
+            let p = [x as f32, y as f32 + 6.0, z as f32];
+            RAYS.iter().find_map(|r| {
+                let long = r.iter().map(|v| v * v).sum::<f32>();
+                let t = (0..3).map(|i| p[i] * r[i]).sum::<f32>() / long;
+                let off = (0..3).map(|i| (p[i] - r[i] * t).powi(2)).sum::<f32>().sqrt();
+                ((0.0..1.0).contains(&t) && off < 2.0 * (1.0 - t) + 0.35)
+                    .then_some(if (0.45..0.62).contains(&t) { Runestone } else { Nightstone })
+            })
+        });
+        // Room to stand in front of the hammer.
+        self.solid([-1, -8, -1], [1, -6, 1], Nightstone);
+        self.solid([-1, -4, 0], [1, 0, 3], Air);
+        self.put([0, -5, 0], Runestone);
+        self.hammer = Some(self.cell([0, -5, 0]));
+        for [x, z] in [[7, 6], [-8, 3], [1, -9]] {
+            let high = (-6..3).find(|&y| {
+                y as f32
+                    > (-7.0 * (1.0 - (x as f32).hypot(z as f32).powi(2) / R / R)
+                        + 2.0 * ((x as f32).hypot(z as f32) / R).powi(4))
+                    .round()
+            });
+            self.guards.push((self.cell([x, high.unwrap_or(1), z]), Kind::Golem));
+        }
+    }
+
     /// Stones that nobody forgets: an arch, two needles, three balancing stones, a claw and a face.
     fn landmark(&mut self, kind: usize, [x0, y0, z0]: [i32; 3]) {
         let ball = |x: f32, y: f32, z: f32, r: [f32; 2]| {
@@ -1079,6 +1160,18 @@ impl World {
         })
     }
 
+    /// Whether the star hammer sticks here.
+    pub fn is_hammer(&self, cell: [i32; 3]) -> bool {
+        self.ruins.iter().filter_map(|r| r.hammer).any(|h| (0..3).all(|a| (h[a] - cell[a]).abs() <= 1))
+    }
+
+    /// Number of the closed chamber that this block belongs to, in the order of `Site::ALL`.
+    pub fn vault_at(&self, cell: [i32; 3]) -> Option<usize> {
+        let inside =
+            |r: &Ruin| r.vault.is_some_and(|[a, b]| (0..3).all(|i| (a[i]..=b[i]).contains(&cell[i])));
+        self.ruins.iter().find(|r| inside(r)).map(|r| r.site as usize)
+    }
+
     /// The picture on this block of a wall.
     pub fn picture(&self, cell: [i32; 3]) -> Option<Canvas> {
         self.ruins
@@ -1139,6 +1232,7 @@ impl World {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::Item;
     use std::collections::{HashSet, VecDeque};
 
     /// The world around one of them.
@@ -1315,5 +1409,42 @@ mod tests {
             .windows(2)
             .map(|p| ((p[0].cell[0] - p[1].cell[0]) as f32).hypot((p[0].cell[2] - p[1].cell[2]) as f32));
         assert!(steps.fold(0.0, f32::max) < 200.0);
+    }
+
+    #[test]
+    fn the_star_hammer_can_be_reached_and_opens_the_vaults() {
+        let w = visit(Site::Crater);
+        let [ox, oy, oz] = Site::Crater.place(731);
+        let crater = w.ruins.iter().find(|r| r.site == Site::Crater).unwrap();
+        let [x, y, z] = crater.hammer.unwrap();
+        assert!(w.is_hammer([x, y - 1, z]) && !w.is_hammer([x, y + 3, z]));
+        let all = reached(&w, [ox, oy + 4, oz + 24]);
+        assert!((-3..=3).any(|a| (-3..=3).any(|b| (-2..=1).any(|c| all.contains(&[x + a, y + c, z + b])))));
+        for (post, _) in &crater.guards {
+            assert!(all.contains(post), "{post:?}");
+        }
+        for (i, site, ore) in
+            [(0, Site::Fortress, SilverOre), (1, Site::Tomb, DiamondOre), (2, Site::Temple, StarOre)]
+        {
+            let mut w = visit(site);
+            let [a, b] = w.ruins[i].vault.unwrap();
+            let front = [(a[0] + b[0]) / 2, a[1] + 1, b[2]];
+            assert_eq!(
+                (w.vault_at(front), w.block(front[0], front[1], front[2])),
+                (Some(i), Some(Runestone))
+            );
+            assert!(
+                Runestone.hand_seconds().is_none()
+                    && Runestone.seconds_with(Some(Item::StarHammer)).is_some()
+            );
+            // Two blocks taken out, and one stands in front of the treasure.
+            let ([ox, oy, oz], up) = (site.place(731), if site == Site::Temple { 27 } else { 29 });
+            for y in 0..2 {
+                w.set(front[0], front[1] + y, front[2], Air);
+            }
+            let all = reached(&w, [ox, oy + 3, oz + up]);
+            assert!(all.contains(&[front[0], front[1], front[2] - 1]), "{site:?}");
+            assert_eq!(w.block(front[0], front[1], front[2] - 3), Some(ore), "{site:?}");
+        }
     }
 }

@@ -187,8 +187,8 @@ features and keep its status table current; brainstorm open points with the user
   three open the gate (mountains). They follow from the seed (`Site::place`; without the right land somewhere else) and are laid over the land in
   `World::insert`, nothing is saved but what the player changes. Seals are bits in `Story::seals`, never items, so nobody loses one; the gate keeps them as blocks.
   Dressed stones, never blocks mixed at random (user wish: nothing speckled), but not dull either: masonry of different stone sizes, and a second
-  stone (`Darkstone`, `Redstone`) in order at plinths, corners, bands and frames (`trimmed`). `Nightstone` and `Runestone` are unbreakable until a tool from a deeper world comes
-  (user wish; planned: star hammer from about world -3, then the closed `vault`s get treasures). Tests walk and dive to every seal, and to the flame only through the door.
+  stone (`Darkstone`, `Redstone`) in order at plinths, corners, bands and frames (`trimmed`). `Nightstone` and `Runestone` are broken only
+  by the star hammer from world -3 (user wish). Tests walk and dive to every seal, and to the flame only through the door.
   Guards stand at posts (`creatures::Home::Post`), by day too, once a day; nobody else is settled there. Pillars there carry no fires: lights cost too much.
 - Nimm's siblings Lumm, Fenn and Ilk (names approved) are told of from the blue light on and are found one by one in ever deeper worlds. Looks chosen by the user
   (`people.rs`, `sibling`): scout with a crystal lamp, painter, furs. Built: Lumm in the mine of world -2 (`Site::Mine`, game side `lumm.rs`): knocks behind the
@@ -196,7 +196,10 @@ features and keep its status table current; brainstorm open points with the user
   below home under a sky tree. Trades dressed stones. Then Lumm's lamp (3 `StoneHeart` of golems, `Goal::Lamp`) opens world -3, where Fenn hides in the painted
   cave (`Site::Cave`, user decision 2026-12-30): pictures (`Picture`, drawn as glowing strokes in `paint.rs`) in front of landmarks show the next one
   (`Story::trail`, not saved), of five painted doors only the one with four hands opens (`World::open_door`), three faded pictures are painted again with
-  glowcaps (`Story::painted`, saved; one whose wall is gone does not count). Fenn follows without light. The hammer in the star there points to the star hammer (not built).
+  glowcaps (`Story::painted`, saved; one whose wall is gone does not count). Fenn follows without light. The hammer in the star there points to the star hammer:
+  Fenn at home tells of it (`Goal::Hammer`), it sticks in a fallen star (`Site::Crater`, world -3; who has none finds one there again) and alone breaks `Nightstone` and
+  `Runestone` (`Block::seconds_with`, not the star tools from above). The three closed `vault`s of world -1 hold silver, diamond and star ore (`Goal::Vaults`, `INSCRIPTIONS`).
+ 
   Signs on boulders (`Ruin::signs`) lead there; rails and wagon are only drawn (`Decor`).
 - Models: distance functions in `crates/bricks_world/examples/creatures` (no slimes and nothing low-poly: user wish), made with
   `cargo run --release -p bricks_world --example creatures [-- name]` into `crates/bricks_game/creatures/*.bin`

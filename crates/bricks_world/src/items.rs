@@ -41,6 +41,8 @@ pub enum Item {
     BogPearl,
     /// Of a golem, for a light that reaches deeper.
     StoneHeart,
+    /// From a fallen star. Nothing else breaks nightstone.
+    StarHammer,
 }
 
 use Item::{Berries, Boat, BogPearl, Hammer, SkyShard, Stick, Tallow, ToughRoot};
@@ -48,7 +50,7 @@ use Material as M;
 use Tool as T;
 
 /// Every item with the word used in saves and the console, and its display name.
-pub const ITEMS: [(Item, &str, &str); 97] = [
+pub const ITEMS: [(Item, &str, &str); 98] = [
     (Item::Block(Block::Wood), "wood", "Holz"),
     (Item::Block(Block::Planks), "planks", "Bretter"),
     (Stick, "stick", "Stock"),
@@ -98,6 +100,7 @@ pub const ITEMS: [(Item, &str, &str); 97] = [
     (ToughRoot, "tough_root", "Zähe Wurzel"),
     (BogPearl, "bog_pearl", "Moorperle"),
     (Item::StoneHeart, "stone_heart", "Steinherz"),
+    (Item::StarHammer, "star_hammer", "Sternhammer"),
     (Item::Block(Block::SkyTree), "sky_tree", "Himmelsbaum"),
     (Item::Block(Block::Skyflower), "skyflower", "Himmelsblume"),
     (Item::Block(Block::GloomGrass), "gloom_grass", "Dämmergras"),
@@ -172,6 +175,7 @@ impl Item {
             Some(Item::Tool(T::Sword, M::Silver)) => 57.0,
             Some(Item::Tool(T::Sword, M::Diamond)) => 68.0,
             Some(Item::Tool(T::Sword, M::Star)) => 82.0,
+            Some(Item::StarHammer) => 40.0,
             Some(Item::Tool(T::Axe, _)) => 12.0,
             Some(Item::Tool(..)) => 9.0,
             _ => 6.0,
@@ -189,7 +193,7 @@ impl Item {
 
     /// How many fit into one slot.
     pub fn stack(self) -> u32 {
-        if matches!(self, Item::Tool(..) | Boat | Hammer) { 1 } else { 99 }
+        if matches!(self, Item::Tool(..) | Boat | Hammer | Item::StarHammer) { 1 } else { 99 }
     }
 }
 

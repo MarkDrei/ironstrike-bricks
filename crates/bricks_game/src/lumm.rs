@@ -3,15 +3,18 @@
 //! again. Then they wait at the fire outside for a home. Also the rails, the wagon, the signs and the pictures.
 
 use bevy::prelude::*;
+use bricks_world::Item;
 use bricks_world::residents::Who;
 use bricks_world::ruins::{MEMORIES, Picture, Sign};
 use bricks_world::sound::{Sound, Stuff};
 use bricks_world::story::{Deed, HIDING, RESCUE};
 use std::collections::VecDeque;
+use std::f32::consts::PI;
 
 use crate::console::Console;
 use crate::fire::Flicker;
 use crate::guests::Evening;
+use crate::inventory::Bag;
 use crate::player::Player;
 use crate::quests::Tale;
 use crate::residents::{Bodies, Neighbour, Residents};
@@ -38,11 +41,15 @@ const LEFT: f32 = 45.0;
 #[derive(Component)]
 struct Decor(Option<[i32; 3]>, Option<(u32, bool)>);
 
+/// The hammer in the fallen star, seen while the player has none.
+#[derive(Component)]
+struct Stuck;
+
 pub struct LummPlugin;
 
 impl Plugin for LummPlugin {
     fn build(&self, app: &mut App) {
-        app.add_systems(Update, (wait_and_follow.after(crate::residents::settle), decorate));
+        app.add_systems(Update, (wait_and_follow.after(crate::residents::settle), decorate, stuck));
     }
 }
 
@@ -164,6 +171,14 @@ fn wait_and_follow(
     }
 }
 
+/// Only who has none finds one in the star.
+fn stuck(bag: Res<Bag>, mut all: Query<&mut Visibility, With<Stuck>>) {
+    let gone = bag.items.count(Item::StarHammer) > 0;
+    for mut visible in &mut all {
+        visible.set_if_neq(if gone { Visibility::Hidden } else { Visibility::Inherited });
+    }
+}
+
 /// Puts up what is no block, on every visit of a world, and takes signs away whose stone is gone.
 fn decorate(
     mut commands: Commands,
@@ -231,6 +246,19 @@ fn decorate(
             let at = Vec3::from(cell.map(|v| v as f32)) + Vec3::new(0.5, 0.0, 0.5);
             put(shapes::wagon(), Transform::from_translation(at), Some(cell));
         }
+    }
+    for cell in world.ruins.iter().filter_map(|r| r.hammer) {
+        // The head is deep in the stone, the handle stands up. Larger than in the hand.
+        let at = Vec3::from(cell.map(|v| v as f32)) + Vec3::new(0.5, 2.45, 0.5);
+        let mesh = meshes.add(shapes::star_hammer());
+        let tf = Transform::from_translation(at)
+            .with_rotation(Quat::from_euler(EulerRot::YXZ, 0.6, 0.0, PI + 0.22))
+            .with_scale(Vec3::splat(2.6));
+        commands.spawn((Mesh3d(mesh), MeshMaterial3d(wood.1.clone()), tf, Decor(None, None), Stuck));
+        // What is left of its light; without shadows, so it costs little.
+        let glow =
+            PointLight { color: Color::srgb(0.72, 0.5, 1.0), intensity: 450_000.0, range: 16.0, ..default() };
+        commands.spawn((glow, Transform::from_translation(at + Vec3::Y * 1.5), Decor(None, None)));
     }
     let paint = paint.get_or_insert_with(|| materials.add(StandardMaterial { unlit: true, ..default() }));
     for canvas in world.ruins.iter().flat_map(|r| &r.pictures) {

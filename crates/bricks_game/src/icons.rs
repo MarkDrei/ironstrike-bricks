@@ -124,6 +124,18 @@ fn color_at(item: Item, p: Vec2) -> Option<Vec3> {
                 (d < thick).then(|| DARK * (1.25 + side * 6.0))
             })
         }
+        Item::StarHammer => {
+            let (head, side) = bar(p, Vec2::new(0.4, 0.14), Vec2::new(0.84, 0.46));
+            let star = (p - Vec2::new(0.62, 0.3)).abs();
+            if star.x.sqrt() + star.y.sqrt() < 0.36 {
+                return Some(Vec3::new(1.0, 0.9, 0.6));
+            }
+            if head < 0.13 {
+                return Some(Vec3::new(0.72, 0.5, 1.0) * (0.95 - side * 3.0));
+            }
+            let (d, side) = bar(p, Vec2::new(0.18, 0.88), Vec2::new(0.6, 0.34));
+            (d < 0.045).then(|| Vec3::new(0.36, 0.3, 0.5) * (1.0 + side * 7.0))
+        }
         Item::StoneHeart => {
             // Two humps and a tip, with a crack that glows.
             let q = Vec2::new((p.x - 0.5).abs(), p.y - 0.42);

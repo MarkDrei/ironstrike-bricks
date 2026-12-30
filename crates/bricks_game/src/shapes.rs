@@ -1303,6 +1303,35 @@ pub fn hammer() -> Mesh {
     s.build()
 }
 
+/// Made from a fallen star, held like the tools: a heavy head with a star on both cheeks.
+pub fn star_hammer() -> Mesh {
+    let mut s = Shape::new();
+    (s.color, s.grain) = (Color::srgb(0.2, 0.17, 0.3), false);
+    s.tube(&[(Vec3::Y * -0.16, 0.022), (Vec3::Y * 0.46, 0.019)]);
+    // Gold where the hand holds it, and at the end.
+    s.color = Color::srgb(0.95, 0.72, 0.3);
+    for y in [-0.17, -0.08, -0.04, 0.0, 0.04, 0.33] {
+        s.tube(&[(Vec3::Y * (y - 0.008), 0.027), (Vec3::Y * (y + 0.008), 0.027)]);
+    }
+    s.color = Color::srgb_from_array(Stuff::Star.shine().unwrap_or([0.7; 3]));
+    let head = |z: f32| Vec3::new(0.0, 0.42, z);
+    s.rounded_box(head(0.0), Vec3::new(0.1, 0.11, 0.24), 0.02);
+    for side in [-1.0, 1.0] {
+        s.rounded_box(head(side * 0.13), Vec3::new(0.145, 0.155, 0.1), 0.028);
+        s.rounded_box(head(side * 0.185), Vec3::new(0.11, 0.12, 0.03), 0.012);
+    }
+    s.color = Color::srgb(1.0, 0.9, 0.6);
+    for side in [-1.0, 1.0] {
+        for i in 0..4 {
+            let a = i as f32 * PI / 4.0;
+            let ray = Vec3::new(0.0, a.sin(), a.cos()) * if i % 2 == 0 { 0.075 } else { 0.045 };
+            let middle = head(0.0) + Vec3::X * side * 0.05;
+            s.tube(&[(middle - ray, 0.002), (middle, 0.013), (middle + ray, 0.002)]);
+        }
+    }
+    s.build()
+}
+
 /// A tool; the hand holds it at the origin, the handle points up, the working end to -z.
 pub fn tool(tool: Tool, stuff: Stuff) -> Mesh {
     let mut s = Shape::new();

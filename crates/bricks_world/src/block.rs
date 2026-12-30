@@ -1,3 +1,4 @@
+use crate::Item;
 use crate::items::Tool;
 
 /// One block type. Stored as a single byte per block.
@@ -57,7 +58,7 @@ pub enum Block {
     Ashlar,
     Sunstone,
     Mossstone,
-    /// Nothing the player has breaks it so far; `Runestone` is the same with glowing signs.
+    /// Only the star hammer breaks it (`seconds_with`); `Runestone` is the same with glowing signs.
     Nightstone,
     Runestone,
     /// The three seals, and the flame behind the gate that they open.
@@ -286,6 +287,12 @@ impl Block {
             | Block::DiamondOre
             | Block::StarOre => [125, 125, 125],
         }
+    }
+
+    /// How long it takes to break with this in the hand, before skill and the speed of a tool. None: not at all.
+    pub fn seconds_with(self, held: Option<Item>) -> Option<f32> {
+        let hard = matches!(self, Block::Nightstone | Block::Runestone);
+        if hard && held == Some(Item::StarHammer) { Some(4.0) } else { self.hand_seconds() }
     }
 
     /// Seconds to break it with bare hands; `None` = unbreakable.

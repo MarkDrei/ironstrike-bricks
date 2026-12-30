@@ -21,7 +21,7 @@ use bricks_world::items::Item;
 use bricks_world::parts::Kind;
 use bricks_world::residents::{Resident, Who};
 use bricks_world::ruins::Site;
-use bricks_world::story::{Goal, ferryman_place};
+use bricks_world::story::{Deed, Goal, ferryman_place};
 
 use crate::beasts::Beast;
 use crate::boat::Ship;
@@ -1114,6 +1114,49 @@ fn fenn_comes_out_once_the_pictures_are_painted_again() {
     g.app.world_mut().resource_mut::<Player>().body.pos = outside;
     g.steps(60);
     assert!(g.get::<Tale>().story.is_free(Who::Fenn) && fenn(&mut g).unwrap().1);
+}
+
+#[test]
+fn the_star_hammer_breaks_what_nothing_else_does() {
+    let mut g = Game::new("seed=731&world=-3&time=10&fly");
+    let go = |g: &mut Game, site: Site, [x, y, z]: [f32; 3], [yaw, pitch]: [f32; 2]| {
+        let [ox, oy, oz] = site.place(731).map(|v| v as f32 + 0.5);
+        g.command(&format!("teleport {} {} {}", ox + x, oy + y, oz + z));
+        g.steps(60);
+        let mut player = g.app.world_mut().resource_mut::<Player>();
+        (player.yaw, player.pitch) = (yaw, pitch);
+        g.steps(2);
+    };
+    go(&mut g, Site::Crater, [0.0, -5.0, 3.6], [0.0, -0.3]);
+    g.tap(0.5, 0.5);
+    g.steps(2);
+    assert_eq!(g.count("star_hammer"), 1);
+    g.tap(0.5, 0.5);
+    g.steps(2);
+    assert_eq!(g.count("star_hammer"), 1, "one is enough");
+    // The closed chamber in the fortress.
+    g.command("world -1");
+    g.steps(120);
+    go(&mut g, Site::Fortress, [1.0, 1.0, -8.0], [0.0, 0.0]);
+    let [x, y, z] = Site::Fortress.place(731);
+    // At the height of the eyes.
+    let wall = |g: &Game| g.get::<Blocks>().0.block(x + 1, y + 3, z - 11);
+    assert_eq!(wall(&g), Some(Block::Runestone));
+    let dig = |g: &mut Game| {
+        g.touch(TouchPhase::Started, 0.5, 0.5);
+        g.steps(260);
+        g.touch(TouchPhase::Ended, 0.5, 0.5);
+        g.steps(3);
+    };
+    g.press("bar1");
+    dig(&mut g);
+    assert_eq!(wall(&g), Some(Block::Runestone), "not by hand");
+    let slot = g.get::<Bag>().items.slots.iter().position(|s| s.is_some_and(|(i, _)| i == Item::StarHammer));
+    g.press(&format!("bar{}", slot.unwrap()));
+    dig(&mut g);
+    assert_eq!(wall(&g), Some(Block::Air));
+    assert!(!g.get::<Tale>().story.side_deed_is_new(Deed::Vault(0)));
+    assert!(g.get::<Tale>().story.side_deed_is_new(Deed::Vault(1)));
 }
 
 #[test]

@@ -12,7 +12,7 @@ use bricks_world::physics::raycast;
 use bricks_world::residents::feet;
 use bricks_world::ruins::{HANDS, Picture, SEALS, Site};
 use bricks_world::sound::{Sound, Stuff};
-use bricks_world::story::{Deed, MEMORIES};
+use bricks_world::story::{Deed, INSCRIPTIONS, MEMORIES};
 use bricks_world::{Block, Generator, Item, Skill, World};
 
 use crate::beasts::{Beast, BeastParts, Fading, Land, Motion};
@@ -348,7 +348,7 @@ fn mine(
     tf.translation = Vec3::new(t[0] as f32 + 0.5, t[1] as f32 + 0.5, t[2] as f32 + 0.5);
 
     let block = blocks.0.block(t[0], t[1], t[2]).unwrap_or_default();
-    let need = block.hand_seconds();
+    let need = block.seconds_with(hands.hotbar.held(&hands.bag));
     let skill = block.tool().map(Skill::from);
     let tool = match hands.bag.items.slots[hands.hotbar.selected] {
         Some((Item::Tool(t, stuff), _)) if block.tool() == Some(t) => stuff.speed(),
@@ -378,6 +378,14 @@ fn mine(
         }
         if let (Some(skill), Some(work)) = (skill, need) {
             hands.bag.practise(skill, work, &mut hands.console);
+        }
+        if let Some(i) = blocks.0.vault_at(t)
+            && hands.tale.story.side_deed_is_new(Deed::Vault(i))
+            && matches!(block, Block::Nightstone | Block::Runestone)
+        {
+            hands.tale.deeds.push(Deed::Vault(i));
+            hands.sounds.play(Sound::LevelUp);
+            hands.console.say(INSCRIPTIONS[i].into());
         }
         for part in blocks.0.bed_partner(t).into_iter().chain([t]) {
             for cell in blocks.0.dig(part) {
@@ -535,6 +543,19 @@ fn use_item(
 ) {
     if let Some((at @ [x, y, z], _)) = hit {
         if look_at_picture(hands, at, world, terrain) {
+            return;
+        }
+        if world.is_hammer(at) && hands.bag.items.count(Item::StarHammer) == 0 {
+            if hands.bag.items.add(Item::StarHammer, 1) > 0 {
+                hands.console.say("Die Tasche ist voll".into());
+                return;
+            }
+            hands.tale.deeds.push(Deed::Hammer);
+            hands.sounds.play(Sound::LevelUp);
+            hands.console.say(
+                "Du hast den Sternhammer. Er zerbricht Nachtstein, den schwarzen Stein der alten Bauten"
+                    .into(),
+            );
             return;
         }
         match world.block(x, y, z) {

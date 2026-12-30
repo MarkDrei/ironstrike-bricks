@@ -35,6 +35,10 @@ pub enum Deed {
     Freed(Who),
     /// Brought Lumm what the light for world -3 needs.
     Lamp,
+    /// Fenn told where the star fell; took the hammer out of it; broke open one of the closed chambers.
+    Star,
+    Hammer,
+    Vault(usize),
 }
 
 /// How a letter gets to the player.
@@ -172,6 +176,53 @@ pub const SIDES: &[Side] = &[
         teaches: &[],
         said: "",
     },
+    Side {
+        title: "Der Hammer im Stern",
+        text: "",
+        from: 0,
+        goal: |d| d == Deed::Star,
+        reward: None,
+        teaches: &[],
+        said: "In meiner Höhle habe ich einen Hammer in einem Stern gemalt. Den gibt es wirklich! In Welt -3 ist ein Stern ins Eis \
+               gefallen, und in ihm steckt der Sternhammer. Er zerbricht sogar Nachtstein. Aus Nachtstein sind die drei \
+               verschlossenen Kammern in den alten Bauten von Welt -1. Ich hätte ihn ja geholt. Aber da stehen Steinlinge.",
+    },
+    Side {
+        title: "Der Sternhammer",
+        text: "",
+        from: 0,
+        goal: |d| d == Deed::Hammer,
+        reward: None,
+        teaches: &[],
+        said: "",
+    },
+    Side {
+        title: "Die Kammer der Festung",
+        text: "",
+        from: 0,
+        goal: |d| d == Deed::Vault(0),
+        reward: None,
+        teaches: &[],
+        said: "",
+    },
+    Side {
+        title: "Die Kammer des Grabmals",
+        text: "",
+        from: 0,
+        goal: |d| d == Deed::Vault(1),
+        reward: None,
+        teaches: &[],
+        said: "",
+    },
+    Side {
+        title: "Die Kammer des Tempels",
+        text: "",
+        from: 0,
+        goal: |d| d == Deed::Vault(2),
+        reward: None,
+        teaches: &[],
+        said: "",
+    },
 ];
 /// The numbers of the two that belong to the lantern of the boat.
 const GLASS: usize = 1;
@@ -182,6 +233,18 @@ const FLAME: usize = 5;
 const LUMM: usize = 6;
 const LAMP: usize = 7;
 const FENN: usize = 8;
+const STAR: usize = 9;
+const HAMMER: usize = 10;
+/// And two more for the others.
+const VAULT: usize = 11;
+/// On the walls of the closed chambers, in the order of `Site::ALL`.
+pub const INSCRIPTIONS: [&str; 3] = [
+    "In der Kammer der Festung steht: „Hier liegt unser Silber. Die Himmelsfresser holen alles, was glänzt. Darum haben wir es \
+     eingemauert.“",
+    "In der Kammer des Grabmals steht: „Die Himmelsfresser finden jedes Licht. Aber sie sind taub. Wer im Dunkeln singt, den \
+     finden nur Freunde.“",
+    "In der Kammer des Tempels steht: „Nachtstein war einmal Himmel. Was herunterfällt, fressen die Himmelsfresser nicht mehr.“",
+];
 /// What Lumm needs for the light, and how Lumm asks for it.
 pub const HEARTS: (Item, u32) = (Item::StoneHeart, 3);
 pub const HEARTS_ASKED: &str = "Fenn ist noch tiefer, und so weit reicht deine dunkle Flamme nicht. Aber meine Stirnlampe schafft das, \
@@ -417,6 +480,9 @@ pub enum Goal {
     /// Something for Lumm's lamp, and where it leads: Fenn's pictures.
     Lamp,
     Cave,
+    /// The star hammer, and what it opens.
+    Hammer,
+    Vaults,
 }
 
 impl Goal {
@@ -438,6 +504,8 @@ impl Goal {
             Self::Mine => "mine".into(),
             Self::Lamp => "lamp".into(),
             Self::Cave => "cave".into(),
+            Self::Hammer => "hammer".into(),
+            Self::Vaults => "vaults".into(),
         }
     }
 
@@ -456,6 +524,8 @@ impl Goal {
             "mine" => Some(Self::Mine),
             "lamp" => Some(Self::Lamp),
             "cave" => Some(Self::Cave),
+            "hammer" => Some(Self::Hammer),
+            "vaults" => Some(Self::Vaults),
             _ => {
                 let guest = PEOPLE.iter().find(|p| p.id == id).map(|p| Self::Guest(p.who));
                 let task = LETTERS.iter().position(|l| l.id == id).map(Self::Task);
@@ -499,7 +569,14 @@ impl Quest {
     pub fn chapter(&self) -> &'static str {
         CHAPTERS[match self.goal {
             Goal::Side(_) => 3,
-            Goal::Siblings | Goal::Seal(_) | Goal::Gate | Goal::Mine | Goal::Lamp | Goal::Cave => 2,
+            Goal::Siblings
+            | Goal::Seal(_)
+            | Goal::Gate
+            | Goal::Mine
+            | Goal::Lamp
+            | Goal::Cave
+            | Goal::Hammer
+            | Goal::Vaults => 2,
             Goal::Guest(who) if Who::SIBLINGS.contains(&who) => 2,
             Goal::Guest(_) | Goal::Fireside | Goal::Sky => 1,
             _ => 0,
@@ -591,6 +668,11 @@ impl Story {
         finished
     }
 
+    /// Whether this would finish one of them for the first time.
+    pub fn side_deed_is_new(mut self, deed: Deed) -> bool {
+        !self.side_deed(deed).is_empty()
+    }
+
     /// He comes to those who have rowed a boat after the letter about it.
     pub fn ferryman(&self) -> bool {
         self.found & self.done & letter_bits(["brief_5"].into_iter()) != 0
@@ -663,6 +745,11 @@ impl Story {
     /// This one of Nimm's siblings was led to the open.
     pub fn is_free(&self, who: Who) -> bool {
         self.sides & 1 << if who == Who::Fenn { FENN } else { LUMM } != 0
+    }
+
+    /// Fenn lives below and tells about the last picture.
+    pub fn wants_star(&self) -> bool {
+        self.moved & Who::Fenn.bit() != 0 && self.sides & 1 << STAR == 0
     }
 
     /// Lumm lives below and thinks of Fenn.
@@ -873,6 +960,32 @@ impl Story {
             let place = Some([x as f32 + 0.5, z as f32 + 0.5]);
             add(Goal::Cave, "Die gemalte Höhle", text.into(), place, self.is_free(Who::Fenn), None);
         }
+        let has_hammer = self.sides & 1 << HAMMER != 0;
+        if has_hammer || self.sides & 1 << STAR != 0 {
+            let text = "In Welt -3 ist ein Stern ins Eis gefallen. In ihm steckt der Sternhammer, das einzige Werkzeug, das Nachtstein \
+                        zerbricht. Steinlinge bewachen den Krater. Sie sind stark, aber langsam.";
+            let [x, _, z] = Site::Crater.place(generator.seed);
+            add(
+                Goal::Hammer,
+                "Der Hammer im Stern",
+                text.into(),
+                Some([x as f32 + 0.5, z as f32 + 0.5]),
+                has_hammer,
+                None,
+            );
+        }
+        if has_hammer {
+            let closed: Vec<_> = (0..3).filter(|i| self.sides & 1 << (VAULT + i) == 0).collect();
+            let text = format!(
+                "In Welt -1 ist in der Festung, im Grabmal und im Tempel je eine Kammer aus Nachtstein verschlossen. Nimm den \
+                 Sternhammer in die Hand und brich die Wand mit den leuchtenden Zeichen auf. Geöffnet: {} von 3. Hast du den \
+                 Sternhammer verloren, liegt im Krater in Welt -3 wieder einer.",
+                3 - closed.len()
+            );
+            let place = closed.first().map(|&i| Site::ALL[i].place(generator.seed));
+            let place = place.map(|[x, _, z]| [x as f32 + 0.5, z as f32 + 0.5]);
+            add(Goal::Vaults, "Drei verschlossene Kammern", text, place, closed.is_empty(), None);
+        }
         if self.fire_lacks != 0 {
             let text = format!(
                 "Abends kommen Reisende ans Feuer, wenn sie irgendwo in der Heimat einen Platz dafür finden. Es fehlt: {}.",
@@ -895,6 +1008,8 @@ impl Story {
                 Goal::Seal(_) | Goal::Gate => Site::Gate.world(),
                 Goal::Mine => Site::Mine.world(),
                 Goal::Cave => Site::Cave.world(),
+                Goal::Hammer => Site::Crater.world(),
+                Goal::Vaults => Site::Fortress.world(),
                 _ => quest.world,
             };
         }
@@ -1258,7 +1373,22 @@ mod tests {
         assert_eq!((cave.world, cave.place, cave.done), (-3, Some([40.5, 50.5]), false));
         s.side_deed(Deed::Freed(Who::Fenn));
         assert!(s.is_free(Who::Fenn) && quests(&s).contains(&(Goal::Cave, true, true)));
-        assert!([Goal::Lamp, Goal::Cave].iter().all(|g| Goal::from_id(&g.id()) == Some(*g)));
+        // Fenn at home tells about the hammer, and that opens three chambers.
+        assert!(!s.wants_star());
+        s.moved |= Who::Fenn.bit();
+        assert!(s.wants_star() && s.side_deed(Deed::Star).len() == 1 && !s.wants_star());
+        assert_eq!(quests(&s).last(), Some(&(Goal::Hammer, false, true)));
+        s.side_deed(Deed::Hammer);
+        for i in 0..3 {
+            assert_eq!(quests(&s).last(), Some(&(Goal::Vaults, false, true)));
+            s.side_deed(Deed::Vault(i));
+        }
+        assert_eq!(quests(&s).last(), Some(&(Goal::Vaults, true, false)));
+        assert!(
+            [Goal::Lamp, Goal::Cave, Goal::Hammer, Goal::Vaults]
+                .iter()
+                .all(|g| Goal::from_id(&g.id()) == Some(*g))
+        );
     }
 
     #[test]

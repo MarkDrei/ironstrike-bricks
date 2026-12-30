@@ -222,7 +222,8 @@ Die meisten Hauptkapitel findet man als vollständige Flaschenpost; Bruchstücke
 - Fenn (Nutzer, 2026-12-30: Vorschlag A „Die gemalte Höhle“): Lumm setzt die eigene Stirnlampe in die Bootslaterne (3 Steinherzen von
   Steinlingen), das öffnet Welt -3. Leuchtende Bilder zeigen von Landmarke zu Landmarke den Weg zu einer Höhle im Eis. Von fünf gemalten
   Türen ist nur die mit vier Händen echt. Fenn kommt erst heraus, wenn drei verblasste Bilder mit Leuchtpilzen nachgemalt sind. Das Bild
-  vom Hammer im Stern führt danach zum Sternhammer (beschlossen, noch nicht gebaut). Ilk ist noch tiefer.
+  vom Hammer im Stern führt danach zum Sternhammer: Er steckt in einem gefallenen Stern in Welt -3 und zerbricht als Einziges Nachtstein.
+  Damit öffnet man die drei verschlossenen Kammern in Welt -1 (Silber, Diamant, Sternerz, je eine Inschrift; die im Grabmal deutet auf Ilk). Ilk ist noch tiefer.
 - Bogen: flüstert am Anfang, spricht am Ende frei. Das Unbehagen könnte das widerspiegeln.
 
 ## Nach dem Tod

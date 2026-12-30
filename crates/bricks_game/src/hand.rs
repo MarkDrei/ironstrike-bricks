@@ -61,6 +61,7 @@ fn hold(
             }
         }
         made.insert(Item::Hammer, meshes.add(shapes::hammer()));
+        made.insert(Item::StarHammer, meshes.add(shapes::star_hammer()));
     }
     let (mesh, material, tf, visible) = &mut *hand;
     let held = bar.held(&bag);
@@ -71,7 +72,10 @@ fn hold(
     **visible = Visibility::Inherited;
     if mesh.0 != *m {
         mesh.0 = m.clone();
-        let shines = matches!(held, Some(Item::Tool(_, stuff)) if stuff.shine().is_some());
+        let shines = match held {
+            Some(Item::Tool(_, stuff)) => stuff.shine().is_some(),
+            held => held == Some(Item::StarHammer),
+        };
         material.0 = if shines { wood.1.clone() } else { wood.0.clone() };
     }
     // Finish a swing that has begun, then rest.

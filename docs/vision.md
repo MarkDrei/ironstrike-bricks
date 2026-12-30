@@ -111,7 +111,7 @@ noch nicht entschieden.
 - [M] Später: gespiegelte Aufgabenreihen, unten düster, oben heiter. 
 - [M] Drei Siegel (Nutzer, 2026-12-30, gebaut): Festung, Grabmal und Tempel in anderen Biomen von Welt -1 öffnen ein Tor, dahinter
   liegt das Licht für Welt -2. Jede tiefere Welt bekommt ihre eigene Aufgabe, dort findet man nach und nach Nimms Geschwister.
-- [M] Nachtstein (Nutzer, 2026-12-30): lässt sich erst mit etwas aus einer noch tieferen Welt abbauen (Sternhammer, noch nicht gebaut).
+- [M] Nachtstein (Nutzer, 2026-12-30): lässt sich erst mit etwas aus einer noch tieferen Welt abbauen (Sternhammer aus Welt -3, gebaut).
 
 ## Offene Fragen
 1. Was macht man in den ersten 30 Minuten?
@@ -138,7 +138,7 @@ noch nicht entschieden.
 | Schiffe | ein Ruderboot, an der Werkbank baubar, Strömung | weitere Typen, Fracht |
 | Parallele Welten | Wechsel im Boot, beliebig viele Welten, Freischalten über die Flusslaterne in vier Stufen | Mitnahme-Regeln |
 | Klang | Effekte, Fluss, Wind, Vögel, Grillen, Feuer, ruhige Musik | Stimmen |
-| Welten unten | Dämmerwald, Moor, fünf Gegner je nach Gebiet, ab Welt -3 stärkere Leuchtversionen, Schwerter, Leben, böser Traum, Himmelsbaum mit friedlichem Land, drei alte Bauten mit Siegeln und Wachen, Tor zu Welt -2, Bergwerk mit Lumm, gemalte Höhle mit Fenn | Ilk, Sternhammer, gespiegelte Aufgaben |
+| Welten unten | Dämmerwald, Moor, fünf Gegner je nach Gebiet, ab Welt -3 stärkere Leuchtversionen, Schwerter, Leben, böser Traum, Himmelsbaum mit friedlichem Land, drei alte Bauten mit Siegeln und Wachen, Tor zu Welt -2, Bergwerk mit Lumm, gemalte Höhle mit Fenn, Sternhammer und Kammern | Ilk, gespiegelte Aufgaben |
 | Geschichte | sechs Briefe als Flaschenpost, vorgelesen, mit Rezepten, Logbuch mit wählbaren Aufgaben, altes Haus; Neben-Aufgaben vorbereitet; Erzähler an acht Stellen; neue Hauptaufgaben gleich aktiv; Fährmann in der Dämmerung, seine Forderung (drei Glutblumen), Brief 7 und 8, Fietes Lager in Welt +4 | Aufnahmen der neuen Texte, Kapitel davor, Finale mit der echten Trude (`story.md`), weitere Bewohner |
 | Druck durch Klima | nichts | Temperatur, Ausrüstung |
 | Fliegen | immer möglich, zum Testen | Kreativmodus davon trennen |

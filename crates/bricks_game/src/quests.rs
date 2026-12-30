@@ -210,7 +210,9 @@ pub fn tell(
                     | Goal::Gate
                     | Goal::Mine
                     | Goal::Lamp
-                    | Goal::Cave => {}
+                    | Goal::Cave
+                    | Goal::Hammer
+                    | Goal::Vaults => {}
                 }
             }
         }
