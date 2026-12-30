@@ -5,6 +5,7 @@ use crate::beach;
 use crate::camp::{CAMP_WORLD, camp_place};
 use crate::items::{Material, Recipe, Tool};
 use crate::residents::{PEOPLE, Who};
+use crate::ruins::{RUINS_WORLD, Site};
 use crate::{Block, Generator, Item};
 
 const TEXTS: &str = include_str!("../../../docs/story.md");
@@ -26,6 +27,10 @@ pub enum Deed {
     Quartz,
     /// Nimm asked for a sky in the worlds below.
     Sky,
+    /// Nimm asked for the seals.
+    Seals,
+    /// Took a light from the flame behind the gate.
+    Flame,
 }
 
 /// How a letter gets to the player.
@@ -100,8 +105,9 @@ pub const SIDES: &[Side] = &[
         goal: |d| d == Deed::Met(Who::Nimm),
         reward: None,
         teaches: &[],
-        said: "Nimm hat etwas für dein Boot. Einen Pilz von unten. Er leuchtet blau. ... Damit findet dich der Fluss auch \
-           dort, wo Nimm herkommt. Du musst nicht hin. Aber du kannst.",
+        said: "Drei waren bei Nimm. Lumm, Fenn und Ilk, die Geschwister. Dann kamen die Himmelsfresser, und alle sind \
+               gerannt. ... Hier, ein Pilz von unten, für deine Laterne. Sein blaues Licht bringt dich eine Welt tiefer. \
+               Suchst du sie? Nimm traut sich noch nicht.",
     },
     Side {
         title: "Ein Himmel für unten",
@@ -113,11 +119,42 @@ pub const SIDES: &[Side] = &[
         said: "Unten gab es auch einmal einen Himmel. ... Sie haben ihn gegessen, Stück für Stück. Die Schatten tragen \
                die Splitter noch in sich. Hol sie zurück. Einen Himmel kann man pflanzen. Nimm hat dir aufgemalt, wie.",
     },
+    Side {
+        title: "Drei Siegel",
+        text: "",
+        from: 0,
+        goal: |d| d == Deed::Seals,
+        reward: None,
+        teaches: &[],
+        said: "Nimm hat ihre Spur gefunden. Sie sind durch ein Tor gegangen, irgendwo hier. Dann hat es jemand hinter ihnen \
+               versiegelt. ... Drei Siegel. Eins liegt im Schnee, eins im Sand, eins im Moor. Hol sie. Wo das Tor steht, \
+               weiß Nimm nicht. Aber die drei sind neugierig. Sie haben bestimmt etwas dagelassen.",
+    },
+    Side {
+        title: "Die dunkle Flamme",
+        text: "",
+        from: 0,
+        goal: |d| d == Deed::Flame,
+        reward: None,
+        teaches: &[],
+        said: "",
+    },
 ];
 /// The numbers of the two that belong to the lantern of the boat.
 const GLASS: usize = 1;
 const BLUE: usize = 2;
 const SKY: usize = 3;
+const SEALS: usize = 4;
+const FLAME: usize = 5;
+/// What Nimm's siblings left where the seals were, in the order of `Site::ALL`. Together they tell where the gate is.
+const TRACES: [&str; 3] = [
+    "Neben dem Frostsiegel lag ein kleiner Schal. Er gehört Lumm. In die Wand ist geritzt: „Das Tor steckt im Fels, in \
+     den Bergen.“",
+    "Über dem Sonnensiegel hat Fenn etwas gemalt: vier kleine Gestalten vor einem runden Tor. Darunter steht: „Zwischen \
+     zwei Reihen toter Feuer hindurch.“",
+    "Beim Flutsiegel steht ein Lied, das Ilk immer gesummt hat: „Vom Anfang aus nach WAY, dann leuchtet der schwarze \
+     Stein.“",
+];
 /// What Bolko needs for the glass, and how he asks for it.
 pub const QUARTZ: (Item, u32) = (Item::Block(Block::Quartz), 6);
 pub const GLASS_ASKED: &str = "Deine Bootslaterne ist ja ganz trüb! Bring mir 6 Quarzsand, dann mache ich dir klares \
@@ -277,6 +314,8 @@ pub struct Story {
     pub below: bool,
     /// One bit per entry of `NARRATIONS` that was heard.
     pub told: u32,
+    /// One bit per seal that was found, in the order of `Site::ALL`.
+    pub seals: u32,
     /// The quest the player is shown the way to.
     pub active: Option<Goal>,
 }
@@ -300,6 +339,11 @@ pub enum Goal {
     Fireside,
     /// A tree and a home below, for Nimm.
     Sky,
+    /// Lumm, Fenn and Ilk.
+    Siblings,
+    /// Number of a seal, and what they open.
+    Seal(usize),
+    Gate,
 }
 
 impl Goal {
@@ -315,6 +359,9 @@ impl Goal {
             Self::Guest(who) => who.person().id.into(),
             Self::Fireside => "fireside".into(),
             Self::Sky => "sky".into(),
+            Self::Siblings => "siblings".into(),
+            Self::Seal(n) => format!("seal{n}"),
+            Self::Gate => "gate".into(),
         }
     }
 
@@ -328,10 +375,14 @@ impl Goal {
             "house" => Some(Self::House),
             "fireside" => Some(Self::Fireside),
             "sky" => Some(Self::Sky),
+            "siblings" => Some(Self::Siblings),
+            "gate" => Some(Self::Gate),
             _ => {
                 let guest = PEOPLE.iter().find(|p| p.id == id).map(|p| Self::Guest(p.who));
                 let task = LETTERS.iter().position(|l| l.id == id).map(Self::Task);
-                task.or(guest).or(number("side").map(Self::Side))
+                task.or(guest)
+                    .or(number("side").map(Self::Side))
+                    .or(number("seal").filter(|n| *n < 3).map(Self::Seal))
             }
         }
     }
@@ -351,8 +402,8 @@ pub struct Quest {
     pub letter: Option<usize>,
 }
 
-/// The first two belong to the main story and go on side by side.
-pub const CHAPTERS: [&str; 3] = ["Fietes Spur", "Die Reisenden", "Am Wegesrand"];
+/// All but the last belong to the main story and go on side by side.
+pub const CHAPTERS: [&str; 4] = ["Fietes Spur", "Die Reisenden", "Nimms Geschwister", "Am Wegesrand"];
 
 impl Quest {
     /// Not part of the story.
@@ -362,13 +413,14 @@ impl Quest {
 
     /// Becomes the active one by itself when it is new: the main story does, but not what was only taken apart.
     pub fn leads(&self) -> bool {
-        !self.done && !self.is_side() && self.goal != Goal::Fireside
+        !self.done && !self.is_side() && !matches!(self.goal, Goal::Fireside | Goal::Siblings)
     }
 
     /// Its part of the log book.
     pub fn chapter(&self) -> &'static str {
         CHAPTERS[match self.goal {
-            Goal::Side(_) => 2,
+            Goal::Side(_) => 3,
+            Goal::Siblings | Goal::Seal(_) | Goal::Gate => 2,
             Goal::Guest(_) | Goal::Fireside | Goal::Sky => 1,
             _ => 0,
         }]
@@ -480,7 +532,11 @@ impl Story {
             _ if self.sides & 1 << GLASS != 0 => 3,
             _ => self.is_lit() as i32,
         };
-        [if self.sides & 1 << BLUE != 0 { i32::MIN } else { 0 }, up]
+        let low = match () {
+            _ if self.sides & 1 << FLAME != 0 => -2,
+            _ => -((self.sides >> BLUE & 1) as i32),
+        };
+        [low, up]
     }
 
     /// Whether the boat gets from one world to the next, or why not. Homewards it always does.
@@ -490,6 +546,10 @@ impl Story {
             return Ok(());
         }
         Err(match () {
+            _ if to < -2 => "So tief reicht auch die dunkle Flamme nicht. Darunter ist es noch dunkler.",
+            _ if to < 0 && low < 0 => {
+                "So tief reicht das blaue Licht nicht. Nimm weiß vielleicht, wohin die Geschwister gegangen sind."
+            }
             _ if to < 0 => "Unten bleibt alles schwarz. Das Licht dafür kennt nur, wer von dort kommt.",
             _ if high == 0 => {
                 "Der Nebel lässt dich nicht durch. Ohne Licht am Boot findet der Fluss dich nicht."
@@ -511,6 +571,28 @@ impl Story {
 
     pub fn knows_sky(&self) -> bool {
         self.sides & 1 << SKY != 0
+    }
+
+    /// Nimm lives below and looks for the others.
+    pub fn wants_seals(&self) -> bool {
+        self.below && self.sides & 1 << SEALS == 0
+    }
+
+    /// What was found next to this seal.
+    pub fn trace(&self, seal: usize, generator: &Generator) -> String {
+        let [x, _, z] = Site::Gate.place(generator.seed);
+        let [sx, sz] = generator.start();
+        let [dx, dz] = [(x - sx) as f32, (z - sz) as f32];
+        // North is -z.
+        const WINDS: [&str; 8] =
+            ["Norden", "Nordosten", "Osten", "Südosten", "Süden", "Südwesten", "Westen", "Nordwesten"];
+        let wind = (dx.atan2(-dz) / std::f32::consts::FRAC_PI_4).round() as i32;
+        let way = format!(
+            "{}, {} mal hundert Schritte",
+            WINDS[wind.rem_euclid(8) as usize],
+            (dx.hypot(dz) / 100.0).round()
+        );
+        TRACES[seal].replace("WAY", &way)
     }
 
     /// The next words of the ferryman to a player with this many flowers, and how many he takes.
@@ -624,6 +706,52 @@ impl Story {
             };
             add(Goal::Sky, "Ein Himmel für unten", text, None, self.below, None);
         }
+        if self.sides & 1 << BLUE != 0 {
+            let text = "Lumm, Fenn und Ilk sind mit Nimm vor den Himmelsfressern geflohen und irgendwo unten verloren \
+                        gegangen. Gefunden: 0 von 3.";
+            add(Goal::Siblings, "Lumm, Fenn und Ilk", text.into(), None, false, None);
+        }
+        for (i, site) in Site::ALL.into_iter().enumerate().take(3) {
+            let found = self.seals & 1 << i != 0;
+            if self.sides & 1 << SEALS == 0 && !found {
+                continue;
+            }
+            let (title, text) = [
+                (
+                    "Das Frostsiegel",
+                    "Im Schnee von Welt -1 steht eine alte Festung. Das Siegel liegt oben im Bergfried, in einer Kammer aus \
+                     schwarzem Stein. Kapuzenwachen gehen dort um, auch am Tag.",
+                ),
+                (
+                    "Das Sonnensiegel",
+                    "In der Wüste von Welt -1 führt eine Pyramide tief unter den Sand. Unten ist es immer Nacht. Nimm Fackeln \
+                     mit: Die Schatten meiden das Licht.",
+                ),
+                (
+                    "Das Flutsiegel",
+                    "Im Moor von Welt -1 steht ein Tempel in einem Teich. Das Becken in seinem Boden führt in eine geflutete \
+                     Kammer. Man muss tauchen, und dort unten ist jemand.",
+                ),
+            ][i];
+            let text = if found { self.trace(i, generator) } else { text.into() };
+            let [x, _, z] = site.place(generator.seed);
+            add(Goal::Seal(i), title, text, Some([x as f32 + 0.5, z as f32 + 0.5]), found, None);
+        }
+        if self.seals != 0 {
+            let traces: Vec<_> =
+                (0..3).filter(|i| self.seals & 1 << i != 0).map(|i| self.trace(i, generator)).collect();
+            let all = self.seals == 7;
+            let text = if all {
+                "Setz die drei Siegel in das Tor ein. ".into()
+            } else {
+                format!("Es fehlen noch {} von 3 Siegeln. ", 3 - self.seals.count_ones())
+            };
+            // Only who has read everything knows where it is.
+            let [x, _, z] = Site::Gate.place(generator.seed);
+            let place = all.then_some([x as f32 + 0.5, z as f32 + 4.5]);
+            let done = self.sides & 1 << FLAME != 0;
+            add(Goal::Gate, "Das versiegelte Tor", text + &traces.join(" "), place, done, None);
+        }
         if self.fire_lacks != 0 {
             let text = format!(
                 "Abends kommen Reisende ans Feuer, wenn sie irgendwo in der Heimat einen Platz dafür finden. Es fehlt: {}.",
@@ -641,7 +769,9 @@ impl Story {
                 quest.place = Some(ferryman_place(generator));
             }
         }
-        // The only place in another world.
+        for quest in all.iter_mut().filter(|q| matches!(q.goal, Goal::Seal(_) | Goal::Gate)) {
+            quest.world = RUINS_WORLD;
+        }
         for quest in
             all.iter_mut().filter(|q| !q.done && q.letter.is_some_and(|i| LETTERS[i].id == "brief_7"))
         {
@@ -826,7 +956,8 @@ mod tests {
         s.find(7);
         assert_eq!((s.handed(), s.bottle()), (None, None));
         s.below = true;
-        assert!(s.quests(&g).iter().all(|q| q.done), "to be continued");
+        s.seals = 7;
+        assert!(s.quests(&g).iter().all(|q| q.done || q.goal == Goal::Siblings), "to be continued");
         assert_eq!(Story::after(7).handed(), None, "for testing the camp");
     }
 
@@ -852,7 +983,11 @@ mod tests {
         assert_eq!(open(&s), [0, 1, 2, 3, 4, 5]);
         assert!(s.crosses(0, -1).is_err());
         s.side_deed(Deed::Met(Who::Nimm));
-        assert_eq!(open(&s).len(), 9);
+        assert_eq!(open(&s), [-1, 0, 1, 2, 3, 4, 5]);
+        assert!(s.crosses(-1, -2).unwrap_err().contains("blaue") && s.crosses(-5, -4).is_ok());
+        s.side_deed(Deed::Flame);
+        assert_eq!(open(&s), [-2, -1, 0, 1, 2, 3, 4, 5]);
+        assert!(s.crosses(-2, -3).unwrap_err().contains("dunkle Flamme"));
     }
 
     #[test]
@@ -941,6 +1076,40 @@ mod tests {
             assert!(house.iter().all(|(_, b)| *b != Block::Workbench));
             assert!(house.len() < 1200, "seed {seed}: {} blocks", house.len());
         }
+    }
+
+    #[test]
+    fn three_seals_lead_to_the_gate() {
+        let g = Generator::new(731, 0);
+        let mut s = Story { sides: 1 << BLUE | 1 << SKY, ..Story::default() };
+        let quests = |s: &Story| {
+            let all = s.quests(&g).into_iter().filter(|q| q.chapter() == CHAPTERS[2]);
+            all.map(|q| (q.goal, q.done, q.place.is_some())).collect::<Vec<_>>()
+        };
+        assert_eq!(quests(&s), [(Goal::Siblings, false, false)], "known from the beginning");
+        assert!(!s.wants_seals());
+        s.below = true;
+        assert!(s.wants_seals());
+        assert_eq!(s.side_deed(Deed::Seals).len(), 1);
+        assert!(!s.wants_seals());
+        assert_eq!(quests(&s)[1..], [0, 1, 2].map(|i| (Goal::Seal(i), false, true)));
+        s.seals = 0b100;
+        assert_eq!(quests(&s)[3..], [(Goal::Seal(2), true, true), (Goal::Gate, false, false)]);
+        s.seals = 7;
+        let gate = s.quests(&g).into_iter().find(|q| q.goal == Goal::Gate).unwrap();
+        assert!(gate.place.is_some() && gate.world == RUINS_WORLD && gate.leads());
+        assert!(
+            ["Lumm", "Fenn", "Ilk", "hundert Schritte"].iter().all(|w| gate.text.contains(w)),
+            "{}",
+            gate.text
+        );
+        println!("{}", gate.text);
+        s.side_deed(Deed::Flame);
+        assert!(quests(&s).last().unwrap().1);
+        for goal in [Goal::Siblings, Goal::Seal(2), Goal::Gate] {
+            assert_eq!(Goal::from_id(&goal.id()), Some(goal));
+        }
+        assert_eq!(Goal::from_id("seal3"), None);
     }
 
     #[test]

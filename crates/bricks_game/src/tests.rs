@@ -16,9 +16,11 @@ use bevy::winit::{WinitPlugin, WinitSettings};
 use bricks_world::Block;
 use bricks_world::animals::{Doing, Species};
 use bricks_world::camp::camp_place;
+use bricks_world::creatures::Kind as Creatures;
 use bricks_world::items::Item;
 use bricks_world::parts::Kind;
 use bricks_world::residents::{Resident, Who};
+use bricks_world::ruins::Site;
 use bricks_world::story::{Goal, ferryman_place};
 
 use crate::beasts::Beast;
@@ -909,6 +911,12 @@ fn a_sky_tree_brings_peace_and_nimm_moves_below() {
     let ground = |dx: i32| blocks.block(x + dx, blocks.generator.height(x + dx, z), z);
     assert!((10..24).all(|dx| ![Some(Block::GloomGrass), Some(Block::Mud)].contains(&ground(dx))));
 
+    // Then the search for the others begins.
+    g.steps(2);
+    assert_eq!(talk(&mut g), bricks_world::story::SIDES[4].said);
+    g.steps(2);
+    assert!(g.get::<Tale>().quests.iter().any(|q| q.goal == Goal::Seal(2)));
+
     // At night they keep away.
     g.command("set time 22");
     for _ in 0..400 {
@@ -918,6 +926,47 @@ fn a_sky_tree_brings_peace_and_nimm_moves_below() {
         let peace = &world.resource::<Blocks>().0.peace;
         assert!(all.iter().all(|p| peace.depth([p[0], p[2]]) < 0.5), "{all:?}");
     }
+}
+
+#[test]
+fn seals_are_guarded_and_open_the_gate() {
+    let mut g = Game::new("seed=731&world=-1&time=10");
+    let visit = |g: &mut Game, site: Site, [dx, dy, dz]: [f32; 3], [yaw, pitch]: [f32; 2]| {
+        let [x, y, z] = site.place(731).map(|v| v as f32 + 0.5);
+        g.command(&format!("teleport {} {} {}", x + dx, y + dy, z + dz));
+        g.steps(60);
+        let mut player = g.app.world_mut().resource_mut::<Player>();
+        (player.yaw, player.pitch) = (yaw, pitch);
+        g.steps(2);
+    };
+    // By day, and seen from a distance.
+    visit(&mut g, Site::Fortress, [0.0, 1.0, 42.0], [0.0, 0.0]);
+    let world = g.app.world_mut();
+    let guards = world.query::<&Beast>().iter(world).filter(|b| b.0.kind == Creatures::Hooded).count();
+    assert!(guards >= 3, "{guards}");
+    let seals = |g: &Game| g.get::<Tale>().story.seals;
+    visit(&mut g, Site::Fortress, [1.0, 9.0, -11.0], [0.0, -0.1]);
+    g.tap(0.5, 0.5);
+    g.steps(2);
+    assert_eq!(seals(&g), 1);
+    let [x, y, z] = Site::Fortress.place(731);
+    assert_eq!(g.get::<Blocks>().0.block(x + 1, y + 10, z - 13), Some(Block::Air));
+
+    // The gate keeps what it has got, and opens with all three.
+    visit(&mut g, Site::Gate, [0.0, 1.0, 0.0], [0.0, 0.0]);
+    let [x, y, z] = Site::Gate.place(731);
+    let door = |g: &Game| g.get::<Blocks>().0.block(x, y + 2, z - 3);
+    g.tap(0.5, 0.5);
+    g.steps(200);
+    assert_eq!(door(&g), Some(Block::Runestone));
+    g.app.world_mut().resource_mut::<Tale>().story.seals = 7;
+    g.tap(0.5, 0.5);
+    g.steps(200);
+    assert_eq!(door(&g), Some(Block::Air));
+    visit(&mut g, Site::Gate, [0.0, 1.0, -7.5], [0.0, 0.25]);
+    g.tap(0.5, 0.5);
+    g.steps(2);
+    assert_eq!(g.get::<Tale>().story.reach()[0], -2);
 }
 
 #[test]

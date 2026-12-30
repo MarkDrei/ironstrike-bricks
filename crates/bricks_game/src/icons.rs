@@ -377,6 +377,18 @@ fn cube(block: Block, p: Vec2) -> Option<Vec3> {
         Block::Grass | Block::DryGrass if face > 0 && uv.y > 0.2 + 0.12 * speck => {
             c = Vec3::new(0.52, 0.37, 0.26) * (0.85 + 0.25 * speck);
         }
+        Block::Ashlar | Block::Sunstone | Block::Mossstone => {
+            let row = (uv.y * 3.0).floor();
+            let across = uv.x * 1.5 + 0.5 * (row % 2.0);
+            let joint = (uv.y * 3.0).fract() < 0.12 || across.fract() < 0.08;
+            c = base
+                * if joint { 0.66 } else { 0.94 + 0.1 * hash2(3, (across + 9.0 * row) as i32, face as i32) };
+        }
+        Block::Darkstone | Block::Redstone => {
+            let edge = uv.min(1.0 - uv).min_element();
+            c = base * if edge < 0.07 || (0.17..0.23).contains(&edge) { 0.72 } else { 1.0 };
+        }
+        Block::Nightstone | Block::Runestone => c = base,
         Block::Planks if (uv.y * 4.0).fract() < 0.12 => c *= 0.65,
         Block::Wood if face == 0 => {
             let ring = ((uv - 0.5).length() * 14.0) as i32 % 2;

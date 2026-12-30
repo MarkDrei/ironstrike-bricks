@@ -480,6 +480,10 @@ fn talk(
                 let side = { tale.story }.side_deed(Deed::Sky).pop();
                 tale.deeds.push(Deed::Sky);
                 side.map_or(String::new(), |s| s.said.into())
+            } else if r.who == Who::Nimm && tale.story.wants_seals() {
+                let side = { tale.story }.side_deed(Deed::Seals).pop();
+                tale.deeds.push(Deed::Seals);
+                side.map_or(String::new(), |s| s.said.into())
             } else if r.who == Who::Bolko && tale.story.wants_glass() {
                 if bag.items.count(QUARTZ.0) < QUARTZ.1 {
                     GLASS_ASKED.into()

@@ -173,18 +173,26 @@ features and keep its status table current; brainstorm open points with the user
   Made of loot of world -1 (`Creature::drops`: shard, root, pearl) and an emberflower; nothing of it can be bought. Taking it away gives it back.
   Nothing but the tree is saved: `World::insert` repaints natural land, changed columns wait in `World::stale` and are built again from the tree outwards.
   Quest `Goal::Sky` from Nimm, done once Nimm lives below (`residents::returns`). What asks for the biome of a place for its mood uses `World::land`.
+- Old buildings (user wish 2026-12-30, `bricks_world::ruins`): in world -1 a fortress (snow), a tomb (desert) and a temple (mire) keep one seal each, the
+  three open the gate (mountains). They follow from the seed (`Site::place`; without the right land somewhere else) and are laid over the land in
+  `World::insert`, nothing is saved but what the player changes. Seals are bits in `Story::seals`, never items, so nobody loses one; the gate keeps them as blocks.
+  Dressed stones, never blocks mixed at random (user wish: nothing speckled), but not dull either: masonry of different stone sizes, and a second
+  stone (`Darkstone`, `Redstone`) in order at plinths, corners, bands and frames (`trimmed`). `Nightstone` and `Runestone` are unbreakable until a tool from a deeper world comes
+  (user wish; planned: star hammer from about world -3, then the closed `vault`s get treasures). Tests walk and dive to every seal, and to the flame only through the door.
+  Guards stand at posts (`creatures::Home::Post`), by day too, once a day; nobody else is settled there. Pillars there carry no fires: lights cost too much.
+- Nimm's siblings Lumm, Fenn and Ilk (names approved) are told of from the blue light on and are found one by one in ever deeper worlds, Lumm in -2 (not built).
 - Models: distance functions in `crates/bricks_world/examples/creatures` (no slimes and nothing low-poly: user wish), made with
   `cargo run --release -p bricks_world --example creatures [-- name]` into `crates/bricks_game/creatures/*.bin`
   (18,000 triangles each, with bones; about 2 MB of the download together). Skin and hit flash: `beasts.wesl`.
 - Every surface has a kind (`.of(SKIN)`, CLOTH, HAIR, WOOD, else HIDE) with its own fine pattern in `beasts.wesl`. Bumps there need
   exact slopes (`waves`), never `dpdx` of a computed height: that gives 2x2 pixel blocks. Faces need a part with a finer grid.
-- `hooded.bin` and `river_spirit.bin` are finished models for later enemies, liked by the user; not in the game yet
-  (no kind, no spawning, not in the download). Their forms are in `examples/creatures/ferrymen.rs`.
+- `hooded.bin` and `river_spirit.bin` guard the old buildings (`Kind::Hooded`, `Kind::Spirit`, three bones). Their forms are in
+  `examples/creatures/ferrymen.rs`.
 - Fighting is in `mining.rs` (`strike`): a creature in reach comes before blocks. Every swing is heard, also a miss, and lands
   0.13 s later; hits flash, throw splinters and show a cross; the crosshair is red when one is in reach. Attacks of
   creatures wind up for 0.45 s and can be dodged. Sword recipes, skill "Kampf".
   At 0 life the player wakes at the start in world 0 and keeps everything (user decision). Creatures ignore flyers.
-- Access is open for now via `/world -1` and the boat; `/spawn toad|crawler|crab|shade|golem` for testing (strong ones in world -3 and below).
+- Access is open for now via `/world -1` and the boat; `/spawn toad|crawler|crab|shade|golem|hooded|spirit` for testing (strong ones in world -3 and below).
 - Story texts and voice scripts: `docs/story.md` (draft); the TextToSpeech session makes the recordings.
 
 ## Animals
@@ -231,7 +239,7 @@ features and keep its status table current; brainstorm open points with the user
   The finale is decided, see `docs/story.md`. Shown texts are approved by the user first.
 - River lantern (user decision 2026-12-30): the light of the boat opens the worlds (`Story::reach`, `crosses`; follows from talks and
   sides, nothing extra saved): calm flame from the ferryman (`faehrmann_licht`): +1; clear glass from Bolko for 6 quartz (`Block::Quartz`, banks
-  of world 1 only): +2, +3; ember flame once the debt is paid: all above; blue light from Nimm, living in a home: all below. Homewards always
+  of world 1 only): +2, +3; ember flame once the debt is paid: all above; blue light from Nimm, living in a home: -1; dark flame behind the gate: -2 (each deeper world gets its own quest). Homewards always
   works, too far closes the fog (`Ship::lost`). `/world` ignores it. Its colour shows the stage (`boat.rs`), roman
   numerals in the glass the world (nothing at home, red below) and smaller how far it gets (`bricks_world::boat::engraving`; ∞ = no end). Look chosen by the
   user from six (2026-12-30): letters with serifs, forged (ridge and dents, `shapes::numerals`), a bar between world and reach.

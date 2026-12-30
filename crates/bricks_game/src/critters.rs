@@ -216,8 +216,12 @@ fn appear(
     }
     for home in land.due([me.x, me.z], clock.seconds, false) {
         let seed = world.generator.seed ^ clock.steps;
-        let r = |salt: u64| hash2(seed ^ (salt << 32), home.0[0], home.0[1]);
+        let Home::Land(square, _) = home else { continue };
+        let r = |salt: u64| hash2(seed ^ (salt << 32), square[0], square[1]);
         let [x, z] = Habitat::place(home, [r(1), r(2)]).map(|v| v.floor() as i32);
+        if world.ruin_at([x as f32, z as f32]).is_some() {
+            continue;
+        }
         if world.block(x, world.generator.height(x, z) + 1, z).is_none() {
             // Not built yet.
             land.free(home);
@@ -243,7 +247,7 @@ fn appear(
                 continue;
             }
             if air(y) && air(y + 1) {
-                let animal = Animal::new(*species, at, seed ^ hash_seed(home, i));
+                let animal = Animal::new(*species, at, seed ^ hash_seed(square, i));
                 parts.spawn(&mut commands, &beasts, animal, Some(home), r(3));
                 count += 1;
             }
@@ -251,7 +255,7 @@ fn appear(
     }
 }
 
-fn hash_seed(([x, z], _): Home, i: usize) -> u64 {
+fn hash_seed([x, z]: [i32; 2], i: usize) -> u64 {
     ((x as u32 as u64) << 32 | z as u32 as u64).wrapping_mul(31) + i as u64
 }
 

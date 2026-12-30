@@ -289,7 +289,7 @@ impl Generator {
     }
 
     /// Surface block and the soil below it.
-    fn surface(&self, x: i32, z: i32, c: &Column) -> (Block, Block) {
+    pub(crate) fn surface(&self, x: i32, z: i32, c: &Column) -> (Block, Block) {
         let ragged = c.height + (hash2(self.land ^ 0x3A, x, z) * 5.0) as i32;
         let (top, soil) = match c.biome {
             Biome::River if value2(self.seed ^ 0xBED, x as f32 / 9.0, z as f32 / 9.0) > 0.6 => {

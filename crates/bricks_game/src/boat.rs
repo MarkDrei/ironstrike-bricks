@@ -290,6 +290,7 @@ fn show(
     let dark = sun_direction(day.hours).y < 0.15;
     // The flame shows how far the boat gets.
     let (glow, color, power) = match tale.story.reach() {
+        [-2, _] if blocks.0.generator.world < 0 => ([2.0, 0.5, 6.0], [0.72, 0.5, 1.0], 200_000.0),
         [low, _] if low < 0 && blocks.0.generator.world < 0 => ([0.25, 1.6, 6.0], [0.4, 0.7, 1.0], 200_000.0),
         [_, 0] => ([0.0; 3], [0.0; 3], 0.0),
         [_, 1] => ([4.0, 1.7, 0.25], [1.0, 0.7, 0.35], 130_000.0),

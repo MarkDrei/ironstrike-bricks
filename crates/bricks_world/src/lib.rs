@@ -25,6 +25,7 @@ pub mod residents;
 pub mod river;
 pub mod rooms;
 pub mod round;
+pub mod ruins;
 pub mod save;
 pub mod showcase;
 pub mod skills;

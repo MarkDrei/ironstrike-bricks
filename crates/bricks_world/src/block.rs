@@ -53,12 +53,27 @@ pub enum Block {
     SkyTree,
     /// Grows around sky trees.
     Skyflower,
+    // Dressed stones of the old buildings below home (`ruins.rs`), all with calm joints.
+    Ashlar,
+    Sunstone,
+    Mossstone,
+    /// Nothing the player has breaks it so far; `Runestone` is the same with glowing signs.
+    Nightstone,
+    Runestone,
+    /// The three seals, and the flame behind the gate that they open.
+    SealFrost,
+    SealSun,
+    SealFlood,
+    Darkflame,
+    /// Large hewn blocks for plinths, corners and bands of the same buildings.
+    Darkstone,
+    Redstone,
 }
 
 impl Block {
     /// The block with this number, the reverse of `block as u8`.
     pub fn from_number(n: u8) -> Option<Block> {
-        const ALL: [Block; 36] = [
+        const ALL: [Block; 47] = [
             Block::Air,
             Block::Grass,
             Block::Dirt,
@@ -95,6 +110,17 @@ impl Block {
             Block::Quartz,
             Block::SkyTree,
             Block::Skyflower,
+            Block::Ashlar,
+            Block::Sunstone,
+            Block::Mossstone,
+            Block::Nightstone,
+            Block::Runestone,
+            Block::SealFrost,
+            Block::SealSun,
+            Block::SealFlood,
+            Block::Darkflame,
+            Block::Darkstone,
+            Block::Redstone,
         ];
         ALL.get(n as usize).copied()
     }
@@ -106,6 +132,11 @@ impl Block {
                 self,
                 Block::Workbench | Block::BedHead | Block::BedFoot | Block::Bench | Block::SkyTree
             )
+            && !self.is_seal()
+    }
+
+    pub fn is_seal(self) -> bool {
+        matches!(self, Block::SealFrost | Block::SealSun | Block::SealFlood)
     }
 
     /// Whether something can be built here.
@@ -136,6 +167,7 @@ impl Block {
         !self.is_free()
             && !matches!(self, Block::BerryBush | Block::PickedBush | Block::Torch)
             && !matches!(self, Block::Glowcap | Block::Emberflower | Block::Campfire | Block::Skyflower)
+            && self != Block::Darkflame
     }
 
     /// Base colour in sRGB, 0..=255.
@@ -173,6 +205,16 @@ impl Block {
             Block::Quartz => [186, 200, 226],
             Block::SkyTree => [70, 110, 210],
             Block::Skyflower => [240, 220, 235],
+            Block::Ashlar => [122, 130, 144],
+            Block::Sunstone => [214, 178, 122],
+            Block::Mossstone => [112, 126, 110],
+            Block::Nightstone | Block::Runestone => [46, 43, 64],
+            Block::SealFrost => [128, 170, 215],
+            Block::SealSun => [226, 170, 60],
+            Block::SealFlood => [70, 160, 126],
+            Block::Darkflame => [150, 80, 230],
+            Block::Darkstone => [70, 74, 90],
+            Block::Redstone => [168, 94, 64],
         }
     }
 
@@ -180,6 +222,10 @@ impl Block {
     pub fn hand_seconds(self) -> Option<f32> {
         Some(match self {
             Block::Air | Block::Bedrock | Block::Water => return None,
+            // A tap takes seals and the flame.
+            Block::SealFrost | Block::SealSun | Block::SealFlood | Block::Darkflame => return None,
+            // Until there is a tool for it, from a deeper world.
+            Block::Nightstone | Block::Runestone => return None,
             Block::Torch | Block::Skyflower => 0.1,
             Block::Leaves | Block::Needles | Block::GloomLeaves | Block::Glowcap => 0.3,
             Block::Emberflower => 0.3,
@@ -193,7 +239,8 @@ impl Block {
             Block::Planks => 2.0,
             Block::Wood | Block::Ice | Block::SkyTree => 3.0,
             Block::Sandstone => 4.0,
-            Block::Stone => 6.0,
+            Block::Stone | Block::Ashlar | Block::Sunstone | Block::Mossstone => 6.0,
+            Block::Darkstone | Block::Redstone => 7.0,
             Block::Granite => 8.0,
             Block::Slate => 9.0,
         })
@@ -202,9 +249,16 @@ impl Block {
     /// The tool that helps, and the skill that breaking it trains.
     pub fn tool(self) -> Option<Tool> {
         match self {
-            Block::Stone | Block::Granite | Block::Slate | Block::Sandstone | Block::Ice => {
-                Some(Tool::Pickaxe)
-            }
+            Block::Stone
+            | Block::Granite
+            | Block::Slate
+            | Block::Sandstone
+            | Block::Ice
+            | Block::Ashlar
+            | Block::Sunstone
+            | Block::Mossstone
+            | Block::Darkstone
+            | Block::Redstone => Some(Tool::Pickaxe),
             Block::Dirt
             | Block::Grass
             | Block::DryGrass
@@ -244,7 +298,7 @@ mod tests {
     #[test]
     fn numbers_round_trip() {
         let all: Vec<Block> = (0..=255).map_while(Block::from_number).collect();
-        assert_eq!(all.last(), Some(&Block::Skyflower), "add new blocks to from_number");
+        assert_eq!(all.last(), Some(&Block::Redstone), "add new blocks to from_number");
         assert!(all.iter().enumerate().all(|(i, &b)| b as usize == i));
     }
 

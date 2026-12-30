@@ -136,9 +136,19 @@ impl Block {
             | Block::Campfire
             | Block::Torch
             | Block::Cactus => Stuff::Wood,
-            Block::Stone | Block::Granite | Block::Slate | Block::Bedrock | Block::Sandstone | Block::Ice => {
-                Stuff::Stone
-            }
+            Block::Stone
+            | Block::Granite
+            | Block::Slate
+            | Block::Bedrock
+            | Block::Sandstone
+            | Block::Ice
+            | Block::Ashlar
+            | Block::Sunstone
+            | Block::Mossstone
+            | Block::Darkstone
+            | Block::Redstone
+            | Block::Nightstone
+            | Block::Runestone => Stuff::Stone,
             _ => Stuff::Grass,
         }
     }

@@ -98,6 +98,7 @@ impl Save {
             let told = NARRATIONS.iter().enumerate().filter(|(i, _)| s.told & 1 << i != 0);
             let _ = writeln!(out, "told {}", told.map(|(_, n)| n.id).collect::<Vec<_>>().join(" "));
             let _ = writeln!(out, "sides {}", s.sides);
+            let _ = writeln!(out, "seals {}", s.seals);
             let _ = writeln!(out, "active {}", s.active.map_or("-".into(), |g| g.id()));
         }
         for (i, slot) in self.inventory.slots.iter().enumerate() {
@@ -186,6 +187,7 @@ impl Save {
                     save.story.get_or_insert_default().talks = rest.parse::<usize>().ok()?.min(4);
                 }
                 "sides" => save.story.get_or_insert_default().sides = rest.parse().ok()?,
+                "seals" => save.story.get_or_insert_default().seals = rest.parse().ok()?,
                 "active" => save.story.get_or_insert_default().active = Goal::from_id(rest),
                 "item" => {
                     let [slot, id, n] = rest.split(' ').collect::<Vec<_>>().try_into().ok()?;
@@ -308,6 +310,7 @@ mod tests {
                 grove: false,
                 below: false,
                 told: 0b1011,
+                seals: 0b101,
                 active: Some(Goal::House),
             }),
             old: false,

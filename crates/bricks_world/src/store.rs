@@ -3,6 +3,7 @@ use std::collections::{BTreeMap, HashMap, HashSet, VecDeque};
 use crate::generate::{BEDROCK_Y, MAX_LAYER, MIN_LAYER, TREE_RADIUS, Tree};
 use crate::parts::{NOTHING, Parts};
 use crate::peace::Peace;
+use crate::ruins::{RUINS_WORLD, Ruin, Site};
 use crate::save::Edits;
 use crate::showcase::SHOWCASE;
 use crate::{Block, CHUNK_SIZE, Chunk, ChunkPos, Generator};
@@ -29,6 +30,8 @@ pub struct World {
     pub grove: bool,
     /// Loaded columns that a sky tree changed: `load` them again.
     pub stale: VecDeque<[i32; 2]>,
+    /// The old buildings of this world.
+    pub ruins: Vec<Ruin>,
 }
 
 impl World {
@@ -44,6 +47,7 @@ impl World {
             peace: Peace::default(),
             grove: false,
             stale: VecDeque::new(),
+            ruins: Vec::new(),
         }
     }
 
@@ -54,6 +58,10 @@ impl World {
         self.columns.clear();
         self.stale.clear();
         self.find_trees();
+        self.ruins.clear();
+        if world == RUINS_WORLD {
+            self.ruins.extend(Site::ALL.map(|site| Ruin::new(&self.generator, site)));
+        }
         if world == SHOWCASE && !self.buildings.contains_key(&world) {
             let (parts, blocks) = crate::showcase::build();
             self.buildings.insert(world, parts);
@@ -204,7 +212,7 @@ impl World {
         }
         for y in MIN_LAYER..=MAX_LAYER {
             let pos = ChunkPos::new(cx, y, cz);
-            if self.chunk_edits(pos).is_some() {
+            if self.chunk_edits(pos).is_some() || self.ruins.iter().any(|r| r.blocks.contains_key(&pos)) {
                 self.ensure(pos);
             }
         }
@@ -223,7 +231,8 @@ impl World {
 
     fn insert(&mut self, pos: ChunkPos, mut chunk: Chunk) {
         self.turn_green(pos, &mut chunk);
-        for (&i, &b) in self.chunk_edits(pos).into_iter().flatten() {
+        let ruins = self.ruins.iter().filter_map(|r| r.blocks.get(&pos));
+        for (&i, &b) in ruins.chain(self.chunk_edits(pos)).flatten() {
             let [x, y, z] = Chunk::local(i as usize);
             chunk.set(x, y, z, b);
         }

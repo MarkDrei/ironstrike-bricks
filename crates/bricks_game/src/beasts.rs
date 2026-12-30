@@ -142,8 +142,13 @@ pub struct BeastParts {
 }
 
 impl BeastParts {
+    /// Guards have no stronger version.
+    fn model(&self, c: &Creature) -> &Model {
+        self.models.get(&(c.kind, c.strong)).unwrap_or(&self.models[&(c.kind, false)])
+    }
+
     pub fn spawn(&self, commands: &mut Commands, creature: Creature, home: Option<Home>) {
-        let model = &self.models[&(creature.kind, creature.strong)];
+        let model = self.model(&creature);
         let strong = creature.strong;
         let root = commands
             .spawn((
@@ -170,7 +175,7 @@ impl BeastParts {
 
     /// Splinters fly away from a hit.
     pub fn burst(&self, commands: &mut Commands, creature: &Creature, at: Vec3, count: usize) {
-        let material = &self.models[&(creature.kind, creature.strong)].chips;
+        let material = &self.model(creature).chips;
         for i in 0..count as i32 {
             let r = |salt: u64| hash2(salt, i, (at.x * 977.0) as i32 ^ (at.z * 991.0) as i32) - 0.5;
             commands.spawn((
@@ -251,6 +256,8 @@ fn setup(
         (Kind::Crab, false, file!("crab_a"), Color::srgb(0.72, 0.67, 0.54), dust),
         (Kind::Shade, false, file!("shade_a"), Color::srgb(0.16, 0.14, 0.21), dust),
         (Kind::Golem, false, file!("golem_a"), Color::srgb(0.42, 0.4, 0.41), dust),
+        (Kind::Hooded, false, file!("hooded"), Color::srgb(0.2, 0.32, 0.32), dust),
+        (Kind::Spirit, false, file!("river_spirit"), Color::srgb(0.3, 0.55, 0.5), dust),
         (Kind::Toad, true, file!("toad_c"), Color::BLACK, cyan),
         (Kind::Crawler, true, file!("crawler_c"), Color::BLACK, LinearRgba::rgb(0.2, 2.6, 1.9)),
         (Kind::Crab, true, file!("crab_c"), Color::BLACK, cyan),
@@ -306,7 +313,7 @@ fn appear(
             if let Some(home) = home {
                 land.0.free(*home);
             }
-        } else if home.is_some() && !awake(number, c.kind, night)
+        } else if matches!(home, Some(Home::Land(..))) && !awake(number, c.kind, night)
             || world.peace.depth([c.body.pos[0], c.body.pos[2]]) > 0.0
         {
             // By day, or a sky tree was planted here.
@@ -318,13 +325,28 @@ fn appear(
         return;
     }
     *wait = 0.0;
+    let mut count = beasts.iter().len();
+    // Those who guard old buildings are there by day too.
+    for &(post, kind) in world.ruins.iter().flat_map(|r| &r.guards) {
+        let [x, y, z] = post;
+        let at = [x as f32 + 0.5, y as f32, z as f32 + 0.5];
+        if world.block(x, y, z).is_none_or(|b| b.is_solid())
+            || world.peace.depth([at[0], at[2]]) > -3.0
+            || beasts.iter().any(|(_, b)| b.1 == Some(Home::Post(post)))
+            || !land.0.post_due(post, [me.x, me.z], clock.seconds)
+        {
+            continue;
+        }
+        let creature = Creature::new(kind, false, at, number, clock.steps ^ count as u64);
+        parts.spawn(&mut commands, creature, Some(Home::Post(post)));
+        count += 1;
+    }
     if !night && number == -1 {
         return;
     }
-    let mut count = beasts.iter().len();
     for home in land.0.due([me.x, me.z], clock.seconds, night) {
-        let r =
-            |salt: u64| hash2(world.generator.seed ^ salt, home.0[0] * 7919 + home.0[1], clock.steps as i32);
+        let Home::Land([i, j], dark) = home else { continue };
+        let r = |salt: u64| hash2(world.generator.seed ^ salt, i * 7919 + j, clock.steps as i32);
         let [x, z] = Habitat::place(home, [r(1), r(2)]).map(|v| v.floor() as i32);
         let column = world.generator.column(x, z);
         let y = column.height + 1;
@@ -340,6 +362,7 @@ fn appear(
         if y < 0
             || !free
             || settled
+            || world.ruin_at([at.x, at.z]).is_some()
             || peaceful
             || count >= MOST
             || r(3) > density(number)
@@ -347,7 +370,7 @@ fn appear(
         {
             continue;
         }
-        if let Some(kind) = pick(number, night && home.1, column.biome, column.shore, r(4)) {
+        if let Some(kind) = pick(number, night && dark, column.biome, column.shore, r(4)) {
             let strong = is_strong(number, r(5));
             let creature = Creature::new(kind, strong, at.to_array(), number, clock.steps ^ count as u64);
             parts.spawn(&mut commands, creature, Some(home));
@@ -466,6 +489,18 @@ fn pose(
                     leg(-1.0),
                     foot(1.0),
                     foot(-1.0),
+                ]
+            }
+            // Legs, chest with arms and staff, head.
+            Kind::Hooded | Kind::Spirit => {
+                let floats = c.kind == Kind::Spirit;
+                up = if floats { 0.06 * (t * 1.6).sin() } else { 0.03 * (step * 2.0).sin().abs() * walk };
+                lean -= 0.1 * walk;
+                vec![
+                    rz(0.05 * swing) * rx(0.08 * walk * (step * 2.0).sin()),
+                    rx(0.45 * raise - 0.7 * slam + 0.02 * breath)
+                        * ry(0.35 * raise - 0.45 * slam + 0.06 * swing),
+                    rx(0.25 * slam - 0.2 * raise) * ry(0.25 * (t * 0.7).sin() * (1.0 - walk)),
                 ]
             }
             Kind::Shade => {

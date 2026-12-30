@@ -205,7 +205,8 @@ pub const PEOPLE: [Person; 3] = [
         id: "nimm",
         name: "Nimm",
         seeks: [
-            "... Nicht erschrecken. Nimm sitzt nur hier. Das Feuer ist nett.",
+            "... Nicht erschrecken. Nimm sitzt nur hier. Nimm ist nicht allein losgegangen. ... Nur allein \
+             angekommen.",
             "Du warst woanders. Nimm riecht das. ... Gibt es bei dir ein Haus mit viel Licht? Vier Lichter. Dann hat \
              die Dunkelheit keinen Platz zum Sitzen.",
         ],

@@ -701,6 +701,96 @@ pub fn emberflower_petals() -> Shape {
     s
 }
 
+/// A seal (0 frost, 1 sun, 2 flood): a round plate that stands upright in the middle of its cell, seen from both sides.
+pub fn seal(kind: usize, level: usize) -> Shape {
+    let mut s = Shape::at_level(level);
+    s.grain = false;
+    let [r, g, b] = [[0.46, 0.58, 0.72], [0.85, 0.58, 0.2], [0.24, 0.5, 0.4]][kind];
+    s.color = Color::srgb(r, g, b);
+    // Its outline, from the middle of the front over the rim to the middle of the back.
+    const LINE: [[f32; 2]; 14] = [
+        [0.0, 0.05],
+        [0.31, 0.05],
+        [0.335, 0.055],
+        [0.35, 0.08],
+        [0.385, 0.092],
+        [0.42, 0.08],
+        [0.435, 0.03],
+        [0.435, -0.03],
+        [0.42, -0.08],
+        [0.385, -0.092],
+        [0.35, -0.08],
+        [0.335, -0.055],
+        [0.31, -0.05],
+        [0.0, -0.05],
+    ];
+    let columns = [40, 20, 10][level];
+    s.surface(LINE.len(), columns + 1, |i, j| {
+        let a = (j % columns) as f32 / columns as f32 * TAU;
+        let [r, z] = LINE[i];
+        // Worn by the years.
+        let r = r * (1.0 + 0.012 * (a * 3.0 + kind as f32).sin() + 0.008 * (a * 7.0).cos());
+        Vec3::new(0.5 + r * a.cos(), 0.5 + r * a.sin(), 0.5 + z)
+    });
+    s
+}
+
+/// The glowing sign on both sides of a seal.
+pub fn seal_sign(kind: usize) -> Shape {
+    let mut s = Shape::at_level(1);
+    s.grain = false;
+    let [r, g, b] = [[0.5, 0.8, 1.0], [1.0, 0.75, 0.3], [0.4, 1.0, 0.75]][kind];
+    s.color = Color::srgb(r, g, b);
+    let at = |x: f32, y: f32| Vec3::new(x, y, 0.052);
+    let polar = |r: f32, a: f32| at(r * a.cos(), r * a.sin());
+    for back in [0.0, PI] {
+        s.place = Transform::from_xyz(0.5, 0.5, 0.5).with_rotation(Quat::from_rotation_y(back));
+        match kind {
+            0 => {
+                for i in 0..6 {
+                    let a = i as f32 * TAU / 6.0 + TAU / 12.0;
+                    s.tube(&[(polar(0.0, a), 0.014), (polar(0.28, a), 0.012)]);
+                    for (from, long) in [(0.12, 0.09), (0.19, 0.075)] {
+                        for side in [-0.8, 0.8] {
+                            let foot = polar(from, a);
+                            s.tube(&[(foot, 0.012), (foot + polar(long, a + side) - at(0.0, 0.0), 0.009)]);
+                        }
+                    }
+                }
+            }
+            1 => {
+                s.tube(&curve(33, |t| (polar(0.14, t * TAU), 0.012)));
+                for i in 0..12 {
+                    let a = i as f32 * TAU / 12.0;
+                    let far = if i % 2 == 0 { 0.29 } else { 0.24 };
+                    s.tube(&[(polar(0.17, a), 0.024), (polar(far, a), 0.003)]);
+                }
+                // The eye.
+                for side in [-1.0, 1.0] {
+                    s.tube(&curve(17, |t| (at(0.22 * (t - 0.5), side * 0.055 * (t * PI).sin()), 0.009)));
+                }
+                s.blob(at(0.0, 0.0), 0.028, [6, 9], 0.0);
+            }
+            _ => {
+                for i in 0..3 {
+                    let y = -0.2 + 0.09 * i as f32;
+                    let wide = 0.2 + 0.03 * i as f32;
+                    s.tube(&curve(33, |t| {
+                        let x = (t * 2.0 - 1.0) * wide;
+                        (at(x, y + 0.022 * (x * 26.0 + i as f32).sin()), 0.012)
+                    }));
+                }
+                // A crescent.
+                s.tube(&curve(25, |t| {
+                    let a = PI * (0.3 + 1.3 * t);
+                    (at(0.075 * a.cos(), 0.16 + 0.075 * a.sin()), 0.004 + 0.02 * (t * PI).sin())
+                }));
+            }
+        }
+    }
+    s
+}
+
 /// Three small flowers of one colour.
 pub fn skyflower(kind: usize, level: usize) -> Shape {
     const COLORS: [[f32; 3]; 4] = [[1.0, 0.95, 0.92], [1.0, 0.8, 0.3], [0.97, 0.55, 0.74], [0.6, 0.7, 1.0]];

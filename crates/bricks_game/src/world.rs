@@ -12,6 +12,7 @@ use bevy::platform::time::Instant;
 use bevy::prelude::*;
 use bricks_world::noise::hash2;
 use bricks_world::parts::Kind;
+use bricks_world::sound::{Sound, Stuff};
 use bricks_world::{Block, Body, CHUNK_SIZE, ChunkPos, Generator, MeshData, World, mesh_chunk};
 
 use crate::config::Settings;
@@ -21,7 +22,9 @@ use crate::player::{Mode, Player};
 use crate::save::{Loaded, load_game};
 use crate::shadows::ONLY_SHADOW;
 use crate::shapes::{self, Shape, Wood};
+use crate::sound::Sounds;
 use crate::surface::SurfaceMaterial;
+use crate::testhook::SimClock;
 
 /// Time spent on building per frame before handing back to rendering.
 const FRAME_BUDGET: Duration = Duration::from_millis(8);
@@ -97,7 +100,7 @@ pub struct Terrain {
     pub levels: HashMap<ChunkPos, usize>,
     wood: Wood,
     /// The glowing parts of plants.
-    glow: [(Block, Shape, Handle<StandardMaterial>); 2],
+    glow: Vec<(Block, Shape, Handle<StandardMaterial>)>,
     materials: [Handle<SurfaceMaterial>; 2],
     /// Any opaque material: only depths are drawn with it.
     shadow: Handle<StandardMaterial>,
@@ -192,6 +195,9 @@ fn setup(
             (Block::Campfire, [0, 1, 2].map(shapes::campfire)),
             (Block::Glowcap, [0, 1, 2].map(shapes::glowcap_stems)),
             (Block::Emberflower, [0, 1, 2].map(shapes::emberflower_stem)),
+            (Block::SealFrost, [0, 1, 2].map(|level| shapes::seal(0, level))),
+            (Block::SealSun, [0, 1, 2].map(|level| shapes::seal(1, level))),
+            (Block::SealFlood, [0, 1, 2].map(|level| shapes::seal(2, level))),
         ]),
         bushes: [true, false].map(|berries| [0, 1, 2].map(|level| shapes::bush(berries, level))),
         flowers: [0, 1, 2, 3].map(|kind| [0, 1, 2].map(|level| shapes::skyflower(kind, level))),
@@ -201,10 +207,14 @@ fn setup(
         glow: [
             (Block::Glowcap, shapes::glowcap_caps(), LinearRgba::rgb(0.25, 1.9, 1.7)),
             (Block::Emberflower, shapes::emberflower_petals(), LinearRgba::rgb(4.5, 0.95, 0.1)),
+            (Block::SealFrost, shapes::seal_sign(0), LinearRgba::rgb(0.35, 1.3, 2.8)),
+            (Block::SealSun, shapes::seal_sign(1), LinearRgba::rgb(3.2, 1.3, 0.2)),
+            (Block::SealFlood, shapes::seal_sign(2), LinearRgba::rgb(0.3, 2.4, 1.4)),
         ]
         .map(|(block, shape, emissive)| {
             (block, shape, glow.add(StandardMaterial { emissive, cull_mode: None, ..default() }))
-        }),
+        })
+        .into(),
         materials: [ground, water].map(|base| materials.add(SurfaceMaterial { base, extension: default() })),
     });
 }
@@ -221,7 +231,10 @@ fn build_chunks(
     start: Res<Start>,
     fire: Res<FireParts>,
     time: Res<Time<Real>>,
+    clock: Res<SimClock>,
+    mut sounds: ResMut<Sounds>,
     mut next: Local<usize>,
+    mut door: Local<f32>,
 ) {
     let terrain = &mut *terrain;
     let world = &mut blocks.0;
@@ -256,6 +269,16 @@ fn build_chunks(
         }
     }
 
+    // The door of the gate sinks row by row once all seals are in it.
+    *door += clock.dt;
+    if *door > 0.45 && !world.ruins.is_empty() {
+        *door = 0.0;
+        let gone = world.sink_door();
+        if !gone.is_empty() {
+            sounds.play_as(Sound::Break(Stuff::Stone), 0.9, 0.5);
+        }
+        gone.into_iter().for_each(|c| terrain.changed(c));
+    }
     // Land that a sky tree changed, from the tree outwards.
     if let Some(c) = world.stale.pop_front().filter(|c| world.is_loaded(*c)) {
         world.load(c);
@@ -349,6 +372,12 @@ fn model_place(world: &World, [x, y, z]: [i32; 3], block: Block) -> Transform {
             let turn = Quat::from_rotation_y(((fx - x) as f32).atan2((fz - z) as f32));
             Transform::from_translation(middle - turn * middle).with_rotation(turn)
         }
+        // On a stone it is as small as a plate, in the wide hollow of the gate it fills it.
+        Block::SealFrost | Block::SealSun | Block::SealFlood => {
+            let hangs = !world.block(x, y - 1, z).is_some_and(|b| b.is_solid());
+            let size = if hangs { 3.1 } else { 1.0 };
+            Transform::from_translation(Vec3::splat(0.5) * (1.0 - size)).with_scale(Vec3::splat(size))
+        }
         // Along x, with its open end at the other half; half of one along z is turned.
         Block::Bench => {
             let next = |[dx, dz]: &[i32; 2]| world.block(x + dx, y, z + dz) == Some(Block::Bench);
@@ -421,8 +450,8 @@ fn set_models(
         commands.entity(e).despawn();
     }
     let mut group = Shape::new();
-    let mut glowing = [Shape::new(), Shape::new()];
-    let (mut torches, mut fires) = (Vec::new(), Vec::new());
+    let mut glowing = vec![Shape::new(); terrain.glow.len()];
+    let (mut torches, mut fires, mut dark) = (Vec::new(), Vec::new(), Vec::new());
     for ([x, y, z], block) in world.models(pos) {
         let cell = [ox + x as i32, oy + y as i32, oz + z as i32];
         let at = Transform::from_xyz(x as f32, y as f32, z as f32) * model_place(world, cell, block);
@@ -447,11 +476,14 @@ fn set_models(
         if block == Block::Torch {
             torches.push((at * shapes::TORCH_TIP, IVec3::from(cell).as_vec3()));
         }
+        if block == Block::Darkflame {
+            dark.push((at * Vec3::new(0.5, 0.1, 0.5), IVec3::from(cell).as_vec3()));
+        }
         if block == Block::Campfire {
             fires.push((at * Vec3::new(0.5, 0.0, 0.5), IVec3::from(cell).as_vec3()));
         }
     }
-    if !group.is_empty() {
+    if !group.is_empty() || !dark.is_empty() {
         terrain.levels.insert(pos, level);
         let mut group = commands.spawn((
             Mesh3d(meshes.add(group.build())),
@@ -467,6 +499,9 @@ fn set_models(
             }
             for (foot, seed) in fires {
                 fire.light_campfire(g, foot, seed);
+            }
+            for (foot, seed) in dark {
+                fire.light_dark(g, foot, seed);
             }
         });
         slots[2] = Some(group.id());

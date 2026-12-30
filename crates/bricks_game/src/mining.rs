@@ -10,9 +10,10 @@ use bricks_world::noise::hash2;
 use bricks_world::parts::{Look, cell_distance};
 use bricks_world::physics::raycast;
 use bricks_world::residents::feet;
+use bricks_world::ruins::{SEALS, Site};
 use bricks_world::sound::{Sound, Stuff};
 use bricks_world::story::Deed;
-use bricks_world::{Block, Item, Skill, World};
+use bricks_world::{Block, Generator, Item, Skill, World};
 
 use crate::beasts::{Beast, BeastParts, Fading, Land, Motion};
 use crate::boat::Ship;
@@ -449,6 +450,8 @@ fn strike(commands: &mut Commands, hands: &mut Hands, foe: Entity, at: Vec3, now
         Kind::Crab => (Sound::Break(Stuff::Stone), 0.6, 1.7),
         Kind::Shade => (Sound::Break(Stuff::Snow), 0.7, 0.7),
         Kind::Golem => (Sound::Break(Stuff::Stone), 0.8, 0.9),
+        Kind::Hooded => (Sound::Break(Stuff::Snow), 0.7, 0.9),
+        Kind::Spirit => (Sound::Splash, 0.5, 1.2),
     };
     sounds.play_as(sound, volume, speed);
     parts.burst(commands, c, at, if last { 24 } else { 9 });
@@ -524,6 +527,38 @@ fn use_item(
                         console.say(format!("{problem}. {}", home.unwrap_or_default()));
                     }
                 }
+                return;
+            }
+            Some(b) if let Some(i) = SEALS.iter().position(|s| *s == b) => {
+                // Those in the gate stay there.
+                let gate = world.ruin_at([x as f32, z as f32]).is_some_and(|r| r.site == Site::Gate);
+                if !gate && world.set(x, y, z, Block::Air) {
+                    terrain.changed(at);
+                    hands.tale.story.seals |= 1 << i;
+                    hands.sounds.play(Sound::LevelUp);
+                    let words = hands.tale.story.trace(i, &Generator::new(world.generator.seed, 0));
+                    hands.console.say(words);
+                }
+                return;
+            }
+            Some(Block::Nightstone | Block::Runestone)
+                if world.ruin_at([x as f32, z as f32]).is_some_and(|r| r.site == Site::Gate) =>
+            {
+                let set = world.set_seals(hands.tale.story.seals);
+                if !set.is_empty() {
+                    hands.sounds.play(Sound::Place);
+                    hands.sounds.play(Sound::LevelUp);
+                    set.into_iter().for_each(|c| terrain.changed(c));
+                } else if hands.tale.story.seals != 7 {
+                    hands
+                        .console
+                        .say("Schwarzer Stein, und darin runde Fassungen. Hier fehlen Siegel".into());
+                }
+                return;
+            }
+            Some(Block::Darkflame) => {
+                hands.sounds.play(Sound::Sleep);
+                hands.tale.deeds.push(Deed::Flame);
                 return;
             }
             _ => {}

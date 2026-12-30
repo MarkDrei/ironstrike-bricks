@@ -16,7 +16,7 @@ const HANDS: [f32; 2] = [1.36, 1.04];
 /// Figures of one or more parts, each with its number of triangles: they are seen from close by, and
 /// only one at a time.
 pub fn all() -> Vec<Vec<(Part, usize)>> {
-    vec![vec![(hooded(), 40_000)], vec![(spirit(), 40_000)]]
+    vec![vec![(hooded(), 18_000)], vec![(spirit(), 18_000)]]
 }
 
 pub fn pole(p: V) -> S {

@@ -204,7 +204,10 @@ pub fn tell(
                     | Goal::Side(_)
                     | Goal::Guest(_)
                     | Goal::Fireside
-                    | Goal::Sky => {}
+                    | Goal::Sky
+                    | Goal::Siblings
+                    | Goal::Seal(_)
+                    | Goal::Gate => {}
                 }
             }
         }
@@ -228,7 +231,10 @@ pub fn tell(
                 });
             }
             if reach[0] < low {
-                news.push("Blaues Licht in deiner Bootslaterne: Die Welten nach unten sind offen.".into());
+                news.push(match reach[0] {
+                    -1 => "Blaues Licht in deiner Bootslaterne: Welt -1 ist offen.".into(),
+                    _ => "In deiner Bootslaterne brennt eine dunkle Flamme: Welt -2 ist offen.".into(),
+                });
             }
         }
         // The places are the same in all worlds, but the ground is that of home.

@@ -48,6 +48,13 @@ const GLOOM_GRASS = 26u;
 const GLOOM_LEAVES = 27u;
 const MUD = 28u;
 const QUARTZ = 33u;
+const ASHLAR = 36u;
+const SUNSTONE = 37u;
+const MOSSSTONE = 38u;
+const NIGHTSTONE = 39u;
+const RUNESTONE = 40u;
+const DARKSTONE = 45u;
+const REDSTONE = 46u;
 
 const TEXELS = 16.0;
 // Linear colour of Block::Dirt, for the lower part of grass blocks.
@@ -190,6 +197,85 @@ fn pattern(block: u32, t: vec2<f32>, layer: f32, top: bool, up: f32, base: vec3<
             look.tint = vec3(0.4 + 0.85 * leaf + 0.2 * fine) * mix(vec3(0.85, 0.95, 1.0), vec3(1.15, 1.05, 0.9), leaf);
             look.bump = 0.4;
         }
+        case ASHLAR, SUNSTONE, MOSSSTONE: {
+            // Hewn stones of different sizes: in every metre one tall stone, two flat ones or four small ones.
+            let pair = floor(t.y / 16.0);
+            let x = t.x + 11.0 * (pair % 2.0) + floor(7.0 * hash(vec3(pair, layer, 2.0)));
+            let column = floor(x / 22.0);
+            let kind = hash(vec3(column, pair, layer + 6.0));
+            var size = vec2(22.0, 8.0);
+            if kind < 0.3 { size.y = 16.0; } else if kind > 0.65 { size.x = 11.0; }
+            let cell = floor(vec2(x, t.y) / size);
+            let at = vec2(x, t.y) - cell * size;
+            let stone = hash(vec3(cell, layer + 3.0 * kind));
+            let hue = hash(vec3(cell, layer + 11.0));
+            let wide = blotch(t, layer, vec2(61.0, 43.0));
+            look.tint = (0.72 + 0.36 * stone + 0.16 * wide) * mix(vec3(0.93, 0.98, 1.07), vec3(1.08, 1.0, 0.9), hue);
+            look.bump = 0.09;
+            look.roughness = 0.85;
+            // Marks of the chisel run slanting over some, others are worn in soft hollows.
+            if hue > 0.45 {
+                look.tint *= 0.93 + 0.12 * hash(vec3(floor((t.x + t.y * select(1.0, -1.0, stone > 0.5)) / 2.0), cell.y, layer));
+            } else {
+                look.tint *= 0.88 + 0.2 * blotch(t, layer + 2.0, vec2(4.0, 3.0));
+            }
+            if block == MOSSSTONE {
+                let moss = smoothstep(0.56, 0.7, blotch(t, layer, vec2(17.0, 12.0)) + 0.12 * step(at.y, 1.5));
+                look.tint = mix(look.tint, vec3(0.5, 0.86, 0.36) * (0.85 + 0.3 * fine), 0.8 * moss);
+                look.bump += 0.12 * moss;
+            }
+            // Joints, chipped corners, and edges that catch the light.
+            let rim = min(at, size - 1.0 - at);
+            let chipped = rim.x + rim.y < 3.0 && hash(vec3(cell, layer + 17.0)) > 0.6;
+            if at.x < 1.0 || at.y < 1.0 || chipped {
+                look.tint *= 0.58;
+            } else if at.y > size.y - 1.5 || at.x > size.x - 1.5 {
+                look.tint *= 1.14;
+            } else if at.y < 2.0 {
+                look.tint *= 0.86;
+            }
+        }
+        case DARKSTONE, REDSTONE: {
+            // One smooth block each with a chiselled frame.
+            let at = fract(t / TEXELS) * TEXELS;
+            let rim = min(min(at.x, at.y), min(15.0 - at.x, 15.0 - at.y));
+            let stone = hash(vec3(floor(t / TEXELS), layer));
+            look.tint = vec3(0.86 + 0.2 * stone + 0.14 * blotch(t, layer, vec2(6.0, 4.0)));
+            look.bump = 0.05;
+            look.roughness = 0.7;
+            if rim < 1.0 {
+                look.tint *= 0.66;
+            } else if rim > 2.5 && rim < 3.5 {
+                look.tint *= select(0.7, 1.35, at.y < 3.5 || at.x > 11.5);
+            }
+        }
+        case NIGHTSTONE, RUNESTONE: {
+            // Polished black with a few fine veins that glow faintly and breathe.
+            let wide = blotch(t, layer, vec2(37.0, 31.0));
+            look.tint = vec3(0.8 + 0.4 * wide + 0.05 * fine);
+            look.roughness = 0.3;
+            look.bump = 0.02;
+            let breath = 0.65 + 0.35 * sin(globals.time * 0.8 + 9.0 * wide);
+            let vein = abs(blotch(t + 7.0 * wide, layer + 5.0, vec2(23.0, 17.0)) - 0.5);
+            look.glow = vec3(0.16, 0.07, 0.42) * smoothstep(0.012, 0.003, vein) * breath;
+            if block == RUNESTONE {
+                // One sign for each block: rhombs, angles and hourglasses.
+                let c = (t % vec2(TEXELS) + TEXELS) % vec2(TEXELS);
+                let x = abs(c.x - 7.5) - 0.5;
+                let y = c.y - 7.5;
+                let kind = u32(5.0 * hash(vec3(floor(t / TEXELS), layer + 1.0)));
+                let up = select(y, -y, kind == 2u);
+                var line = false;
+                switch kind {
+                    case 0u: { line = abs(x + abs(y) - 5.0) < 0.6 || x + abs(y) < 1.6; }
+                    case 1u, 2u: { line = abs(up + x - 4.5) < 0.6 || abs(up + x - 0.5) < 0.6; }
+                    case 3u: { line = abs(x - abs(y) + 0.5) < 0.6 || abs(abs(y) - 5.5) < 0.6; }
+                    default: { line = abs(x + abs(y) - 5.0) < 0.6 || (abs(x - abs(y) + 0.5) < 0.6 && abs(y) > 2.6); }
+                }
+                line = line && x < 5.5;
+                if line { look.glow = vec3(0.75, 0.35, 2.1) * breath; }
+            }
+        }
         case CACTUS: {
             let rib = (t.x % 4.0 + 4.0) % 4.0;
             look.tint = vec3(select(1.02, 0.7, rib < 1.0) + 0.1 * fine);
@@ -295,7 +381,9 @@ fn fragment(vertex: VertexOutput, @builtin(front_facing) is_front: bool) -> Frag
 
     // Patterns fade out before they get smaller than a pixel.
     let pixel = length(fwidth(p)) * TEXELS;
-    let detail = surface.detail * (1.0 - smoothstep(0.7, 2.6, pixel));
+    // Hewn stones are large, so they stay visible further away.
+    let coarse = select(1.0, 2.0, (block >= ASHLAR && block <= MOSSSTONE) || block == DARKSTONE || block == REDSTONE);
+    let detail = surface.detail * (1.0 - smoothstep(0.7, 2.6, pixel / coarse));
     let is_water = block == WATER;
 
     if is_water {
@@ -328,6 +416,11 @@ fn fragment(vertex: VertexOutput, @builtin(front_facing) is_front: bool) -> Frag
         // Three numbers from one hash.
         let tilt = fract(hash(vec3(t, layer + 20.0)) * vec3(1.0, 256.0, 65536.0)) - 0.5;
         pbr.N = normalize(n + tilt * 2.0 * look.bump * detail);
+    }
+
+    if block == RUNESTONE {
+        // The signs shine as far as one can see.
+        pbr.material.emissive += vec4(vec3(0.11, 0.05, 0.31) * (surface.detail - detail), 0.0);
     }
 
     var out: FragmentOutput;

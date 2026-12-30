@@ -82,6 +82,8 @@ fn choices(words: &[&str]) -> Vec<Choice> {
             ("crab", "Schädelkrabbe"),
             ("shade", "Schatten"),
             ("golem", "Steinling"),
+            ("hooded", "Kapuzenwache"),
+            ("spirit", "Flussgeist"),
             ("stag", "Hirsch"),
             ("doe", "Reh"),
             ("fawn", "Kitz"),
@@ -194,6 +196,8 @@ pub fn parse(line: &str) -> Result<Command, String> {
         ["spawn", "crab"] => Ok(Command::SpawnCreature(Kind::Crab)),
         ["spawn", "shade"] => Ok(Command::SpawnCreature(Kind::Shade)),
         ["spawn", "golem"] => Ok(Command::SpawnCreature(Kind::Golem)),
+        ["spawn", "hooded"] => Ok(Command::SpawnCreature(Kind::Hooded)),
+        ["spawn", "spirit"] => Ok(Command::SpawnCreature(Kind::Spirit)),
         ["spawn", id] if let Some(s) = Species::ALL.into_iter().find(|s| s.traits().id == id) => {
             Ok(Command::SpawnAnimal(s))
         }
@@ -283,8 +287,9 @@ mod tests {
             ]
         );
         assert_eq!(words("/s"), ["spawn", "set"]);
-        assert_eq!(words("/spawn ")[..7], ["boat", "fire", "toad", "crawler", "crab", "shade", "golem"]);
-        assert_eq!(words("/spawn ")[7..], Species::ALL.map(|s| s.traits().id));
+        let monsters = ["boat", "fire", "toad", "crawler", "crab", "shade", "golem", "hooded", "spirit"];
+        assert_eq!(words("/spawn ")[..9], monsters);
+        assert_eq!(words("/spawn ")[9..], Species::ALL.map(|s| s.traits().id));
         assert_eq!(words("/spawn fi"), ["fire"]);
         assert!(words("/spawn x").is_empty() && words("/spawn boat ").is_empty());
     }

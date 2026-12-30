@@ -40,7 +40,7 @@ use Material as M;
 use Tool as T;
 
 /// Every item with the word used in saves and the console, and its display name.
-pub const ITEMS: [(Item, &str, &str); 51] = [
+pub const ITEMS: [(Item, &str, &str); 58] = [
     (Item::Block(Block::Wood), "wood", "Holz"),
     (Item::Block(Block::Planks), "planks", "Bretter"),
     (Stick, "stick", "Stock"),
@@ -86,6 +86,13 @@ pub const ITEMS: [(Item, &str, &str); 51] = [
     (Item::Block(Block::Gravel), "gravel", "Kies"),
     (Item::Block(Block::Granite), "granite", "Granit"),
     (Item::Block(Block::Slate), "slate", "Schiefer"),
+    (Item::Block(Block::Ashlar), "ashlar", "Mauerstein"),
+    (Item::Block(Block::Sunstone), "sunstone", "Sonnenstein"),
+    (Item::Block(Block::Mossstone), "mossstone", "Moosstein"),
+    (Item::Block(Block::Darkstone), "darkstone", "Dunkelstein"),
+    (Item::Block(Block::Redstone), "redstone", "Rotstein"),
+    (Item::Block(Block::Nightstone), "nightstone", "Nachtstein"),
+    (Item::Block(Block::Runestone), "runestone", "Runenstein"),
     (Item::Block(Block::Snow), "snow", "Schnee"),
     (Item::Block(Block::Ice), "ice", "Eis"),
     (Item::Block(Block::Ash), "ash", "Asche"),

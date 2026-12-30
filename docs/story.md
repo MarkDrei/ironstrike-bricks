@@ -203,6 +203,10 @@ Die meisten Hauptkapitel findet man als vollständige Flaschenpost; Bruchstücke
 - Gibt: kleine Geschenke von unten, Wissen über Parallelwelten und Gegner.
 - Auftrag „Ein Himmel für unten“ (nach dem blauen Licht, Nutzer 2026-12-30), Text in `story::SIDES`: „Unten gab es auch einmal
   einen Himmel. ... Sie haben ihn gegessen, Stück für Stück.“ Nimm zieht in ein helles Haus mit Fenster unter dem Himmelsbaum.
+- Geschwister (Nutzer, 2026-12-30): Lumm, Fenn und Ilk. Auf der Flucht vor den Himmelsfressern getrennt. Nimm deutet es am Feuer
+  an, erzählt es mit dem blauen Licht und sucht sie ab dem Umzug nach Welt -1: „Drei Siegel“. Spuren bei den Siegeln: Lumms Schal
+  (Festung), Fenns Zeichnung (Grabmal), Ilks Lied (Tempel); zusammen verraten sie, wo das Tor steht. Texte in `story::SIDES`, `TRACES`.
+  Hinter dem Tor brennt die dunkle Flamme für die Laterne: Welt -2. Dort wartet Lumm (noch nicht gebaut), die anderen tiefer.
 - Bogen: flüstert am Anfang, spricht am Ende frei. Das Unbehagen könnte das widerspiegeln.
 
 ## Nach dem Tod

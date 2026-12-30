@@ -49,6 +49,7 @@ pub struct FireParts {
     logs: Handle<Mesh>,
     flame: Handle<Mesh>,
     glow: [Handle<StandardMaterial>; 3],
+    dark: Handle<StandardMaterial>,
 }
 
 fn seed_at(at: Vec3) -> u64 {
@@ -89,6 +90,29 @@ impl FireParts {
                 ));
                 self.light_campfire(fire, Vec3::ZERO, at);
             });
+    }
+
+    /// The dark flame behind the gate: burns without wood.
+    pub fn light_dark(&self, parent: &mut ChildSpawnerCommands, foot: Vec3, world: Vec3) {
+        let seed = seed_at(world);
+        for k in 0..5 {
+            let turn = Quat::from_rotation_y(k as f32 * 1.256);
+            parent
+                .spawn((Transform::from_translation(foot + turn * Vec3::X * 0.12), Visibility::default()))
+                .with_child((
+                    Mesh3d(self.flame.clone()),
+                    MeshMaterial3d(self.dark.clone()),
+                    NotShadowCaster,
+                    Flame { seed: seed.wrapping_add(k) },
+                ));
+        }
+        let base = foot + Vec3::Y * 0.6;
+        parent.spawn((
+            PointLight { color: Color::srgb(0.6, 0.35, 1.0), range: 24.0, radius: 0.1, ..default() },
+            casts_all(),
+            Transform::from_translation(base),
+            Flicker { seed, lumens: LUMENS * 0.9, base },
+        ));
     }
 
     /// Flames and light above the logs, whose middle on the ground is `foot`.
@@ -133,6 +157,11 @@ fn spawn(
         flame: meshes.add(shapes::flame()),
         glow: colors
             .map(|e| materials.add(StandardMaterial { base_color: Color::BLACK, emissive: e, ..default() })),
+        dark: materials.add(StandardMaterial {
+            base_color: Color::BLACK,
+            emissive: LinearRgba::rgb(2.4, 0.5, 9.0),
+            ..default()
+        }),
     };
     commands.insert_resource(parts);
 }

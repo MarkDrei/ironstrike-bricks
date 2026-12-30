@@ -20,6 +20,9 @@ pub enum Kind {
     Shade,
     /// Slow and heavy, from the second world down.
     Golem,
+    /// These two guard old buildings (`ruins.rs`) and live nowhere else.
+    Hooded,
+    Spirit,
 }
 
 pub struct Traits {
@@ -40,7 +43,8 @@ pub struct Traits {
 }
 
 impl Kind {
-    pub const ALL: [Kind; 5] = [Kind::Toad, Kind::Crawler, Kind::Crab, Kind::Shade, Kind::Golem];
+    pub const ALL: [Kind; 7] =
+        [Kind::Toad, Kind::Crawler, Kind::Crab, Kind::Shade, Kind::Golem, Kind::Hooded, Kind::Spirit];
 
     pub fn traits(self) -> Traits {
         match self {
@@ -104,6 +108,30 @@ impl Kind {
                 drop: Some((Item::Block(Block::Granite), 3)),
                 treasure: None,
             },
+            Kind::Hooded => Traits {
+                name: "Kapuzenwache",
+                strong_name: "Kapuzenwache",
+                life: 60.0,
+                damage: 13.0,
+                speed: 2.9,
+                sight: 10.0,
+                half: 0.4,
+                height: 1.95,
+                drop: Some((Item::Tallow, 2)),
+                treasure: Some((Item::SkyShard, 0.5)),
+            },
+            Kind::Spirit => Traits {
+                name: "Flussgeist",
+                strong_name: "Flussgeist",
+                life: 60.0,
+                damage: 11.0,
+                speed: 2.4,
+                sight: 11.0,
+                half: 0.45,
+                height: 1.95,
+                drop: None,
+                treasure: Some((Item::BogPearl, 1.0)),
+            },
         }
     }
 }
@@ -142,8 +170,14 @@ const FURTHEST: f32 = 66.0;
 /// After this time (one day) a square may be settled again.
 const QUIET_SECONDS: f32 = 600.0;
 
-/// A square of land, and whether it is about its night creatures.
-pub type Home = ([i32; 2], bool);
+/// Where a creature belongs to.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum Home {
+    /// A square of land, and whether it is about its night creatures.
+    Land([i32; 2], bool),
+    /// A guard at its post in an old building, by day too.
+    Post([i32; 3]),
+}
 
 /// Remembers which squares had their creatures, so that a cleared place stays quiet to work in.
 #[derive(Default)]
@@ -160,9 +194,9 @@ impl Habitat {
         for cell in (-reach..=reach).flat_map(|i| (-reach..=reach).map(move |j| [cx + i, cz + j])) {
             let [mx, mz] = cell.map(|c| (c as f32 + 0.5) * CELL);
             let far = (mx - x).hypot(mz - z);
-            for home in [(cell, false), (cell, true)] {
+            for (home, dark) in [(Home::Land(cell, false), false), (Home::Land(cell, true), true)] {
                 let quiet = self.quiet_until.get(&home).is_some_and(|&until| now < until);
-                if far > FURTHEST || quiet || (home.1 && !night) {
+                if far > FURTHEST || quiet || (dark && !night) {
                     continue;
                 }
                 self.quiet_until.insert(home, now + QUIET_SECONDS);
@@ -175,9 +209,23 @@ impl Habitat {
         due
     }
 
+    /// Whether a guard comes to its post now: also once a day, and not in front of the player.
+    pub fn post_due(&mut self, post: [i32; 3], [x, z]: [f32; 2], now: f32) -> bool {
+        let far = (post[0] as f32 - x).hypot(post[2] as f32 - z);
+        let quiet = self.quiet_until.get(&Home::Post(post)).is_some_and(|&until| now < until);
+        let due = (NEAREST..FURTHEST).contains(&far) && !quiet;
+        if due {
+            self.quiet_until.insert(Home::Post(post), now + QUIET_SECONDS);
+        }
+        due
+    }
+
     /// A place in the square, from two random numbers (0..1).
-    pub fn place(([i, j], _): Home, r: [f32; 2]) -> [f32; 2] {
-        [(i as f32 + r[0]) * CELL, (j as f32 + r[1]) * CELL]
+    pub fn place(home: Home, r: [f32; 2]) -> [f32; 2] {
+        match home {
+            Home::Land([i, j], _) => [(i as f32 + r[0]) * CELL, (j as f32 + r[1]) * CELL],
+            Home::Post([x, _, z]) => [x as f32 + 0.5, z as f32 + 0.5],
+        }
     }
 
     /// The creature went out of sight unbeaten (or the land was not loaded yet): it can come again.
@@ -190,7 +238,7 @@ impl Habitat {
         let [cx, cz] = [x, z].map(|v| (v / CELL).floor() as i32);
         for cell in (-1..=1).flat_map(|i| (-1..=1).map(move |j| [cx + i, cz + j])) {
             for night in [false, true] {
-                self.quiet_until.insert((cell, night), now + QUIET_SECONDS);
+                self.quiet_until.insert(Home::Land(cell, night), now + QUIET_SECONDS);
             }
         }
     }
@@ -331,7 +379,9 @@ impl Creature {
         if self.stagger > 0.0 {
             wish = self.push;
         }
-        self.body.step_among(MoveInput { wish, jump, water_depth, dive: false }, dt, solid, boxes);
+        // The river spirit follows to the ground and rests there.
+        let dive = self.kind == Kind::Spirit && seen.is_none_or(|d| d[1] < -0.3);
+        self.body.step_among(MoveInput { wish, jump, water_depth, dive }, dt, solid, boxes);
 
         let within = |reach: f32| seen.is_some_and(|d| d[0].hypot(d[2]) < reach && d[1].abs() < 1.7);
         if afraid || self.stagger > 0.0 {
@@ -423,7 +473,10 @@ mod tests {
         let [x, z] = Habitat::place(first[0], [0.5; 2]);
         land.beaten([x, z], 300.0);
         let dusk = land.due(me, 310.0, true);
-        assert!(!dusk.is_empty() && dusk.iter().all(|h| h.1 && h.0 != first[0].0));
+        assert!(
+            !dusk.is_empty()
+                && dusk.iter().all(|h| matches!(h, Home::Land(c, true) if Home::Land(*c, false) != first[0]))
+        );
         // One that was left behind is there again.
         land.free(first[1]);
         assert_eq!(land.due(me, 320.0, false), [first[1]]);
