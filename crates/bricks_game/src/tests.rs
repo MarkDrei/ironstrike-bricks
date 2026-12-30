@@ -538,9 +538,9 @@ fn letters_are_found_read_and_teach() {
         g.tip(KeyCode::KeyE);
         n
     };
-    assert_eq!(known(&mut g), 3, "only planks, sticks and benches");
+    assert_eq!(known(&mut g), 4, "only planks, sticks, benches and campfires");
     let world = &g.get::<Blocks>().0;
-    let benches = bricks_world::beach::benches(&world.generator);
+    let benches = bricks_world::beach::camp(&world.generator);
     assert!(benches.iter().all(|([x, y, z], b)| world.block(*x, *y, *z) == Some(*b)), "a new game has them");
     let [x, z] = g.get::<Tale>().quest().and_then(|q| q.place).expect("the bottle at the bank");
     g.command(&format!("teleport {x} {z}"));
@@ -550,7 +550,7 @@ fn letters_are_found_read_and_teach() {
     g.press("close");
     g.steps(1);
     assert!(!g.get::<Tale>().open() && g.get::<Voice>().0 == Some(None), "silent when closed");
-    assert_eq!(known(&mut g), 4, "and the workbench");
+    assert_eq!(known(&mut g), 5, "and the workbench");
     g.command("respawn");
     g.command("give workbench 1");
     g.steps(5);
@@ -562,7 +562,7 @@ fn letters_are_found_read_and_teach() {
     g.press("quests");
     g.steps(2);
     let names: Vec<_> = g.buttons().into_iter().map(|(n, _)| n).filter(|n| n.starts_with("quest:")).collect();
-    assert_eq!(names.len(), 3, "the bottle, Bolko, one done: {names:?}");
+    assert_eq!(names.len(), 2, "the bottle, one done: {names:?}");
     g.press("follow");
     g.steps(2);
     assert_eq!(g.get::<Tale>().story.active, Some(Goal::Bottle));
@@ -588,8 +588,6 @@ fn building_site(query: &str) -> Game {
     let [x, _, z] = g.feet().to_array().map(|v| v.floor() as i32);
     let mut blocks = g.app.world_mut().resource_mut::<Blocks>();
     let y = blocks.0.generator.height(x, z) + 1;
-    // Without the door of the writer's house.
-    blocks.0.parts_mut().0.clear();
     for (dx, dz) in (-9..9).flat_map(|x| (-9..9).map(move |z| (x, z))) {
         for h in -3..12 {
             blocks.0.set(x + dx, y + h, z + dz, if h < 0 { Block::Dirt } else { Block::Air });
@@ -683,6 +681,8 @@ fn a_house_becomes_a_home() {
 /// A small house of boards with these things in it (x and height from its corner, along the back
 /// wall), and where that corner is.
 fn furnished(g: &mut Game, things: &[(i32, i32, Block)]) -> [i32; 3] {
+    // As if they had told what they are looking for.
+    g.app.world_mut().resource_mut::<Tale>().story.met = 7;
     g.press("part8");
     g.tap(0.5, 0.6);
     g.steps(2);
@@ -1101,4 +1101,100 @@ fn leaves_come_down_after_the_trunk_is_gone() {
     assert_eq!(world.query::<&crate::leaves::Leaf>().iter(world).count(), 0);
     let file = std::env::current_exe().unwrap().with_file_name("welt-4717.txt");
     std::fs::remove_file(file).unwrap();
+}
+
+/// Goes to somebody who sits at the fire and taps; returns the answer.
+fn ask_at_the_fire(g: &mut Game, who: Who) -> String {
+    if g.get::<Chat>().with.is_some() {
+        g.press("bye");
+        g.steps(2);
+    }
+    let world = g.app.world_mut();
+    let mut all = world.query::<(&Neighbour, &Transform)>();
+    let at = |(n, tf): (&Neighbour, &Transform)| (n.who == who).then_some((tf.translation, n.seat?.1));
+    let (at, yaw) = all.iter(world).find_map(at).unwrap_or_else(|| panic!("no {who:?} at the fire"));
+    // From in front of the bench, next to the fire.
+    let front = at - Vec3::new(yaw.sin(), 0.0, yaw.cos()) * 1.2;
+    let mut player = world.resource_mut::<Player>();
+    player.body.pos = [front.x, (at.y + 0.5).floor(), front.z];
+    (player.yaw, player.pitch) = (yaw + std::f32::consts::PI, -0.35);
+    g.steps(2);
+    g.tap(0.5, 0.5);
+    g.steps(2);
+    assert_eq!(g.get::<Chat>().with, Some(who), "nobody answers");
+    g.get::<Chat>().line.clone()
+}
+
+fn sitting(g: &mut Game) -> Vec<Who> {
+    let world = g.app.world_mut();
+    let all = world.query::<&Neighbour>().iter(world).filter(|n| n.seat.is_some()).map(|n| n.who).collect();
+    all
+}
+
+#[test]
+fn marla_waits_at_the_fire_and_gets_a_home() {
+    let mut g = building_site("time=17");
+    let (marla, set_hour) = (Who::Marla.person(), |g: &mut Game, hour: f32| {
+        g.app.world_mut().resource_mut::<DayTime>().hours = hour;
+        g.steps(60);
+    });
+    let [x, y, z] = furnished(&mut g, &[(3, 1, Block::Torch)]);
+    // A new game: she lives nowhere and has told nothing.
+    g.app.world_mut().resource_mut::<Residents>().0.clear();
+    let mut tale = g.app.world_mut().resource_mut::<Tale>();
+    (tale.story.met, tale.story.moved, tale.story.housed) = (0, 0, false);
+    g.steps(60);
+    assert!(g.get::<Residents>().0.is_empty() && g.get::<Tale>().story.housed, "a home, but nobody knows it");
+    // She and not Bolko, who might come too with a home there.
+    g.app.world_mut().resource_mut::<Tale>().story.housed = false;
+    assert_eq!(sitting(&mut g), []);
+    // Not the hammer.
+    g.press("bar4");
+    g.app.world_mut().resource_mut::<Blocks>().0.set(x + 3, y + 1, z, Block::Air);
+    g.command("respawn");
+    set_hour(&mut g, 18.5);
+    assert_eq!(sitting(&mut g), [Who::Marla]);
+    assert_eq!(ask_at_the_fire(&mut g, Who::Marla), marla.seeks[0]);
+    assert_eq!(g.get::<Tale>().story.met, 0, "not told yet");
+    g.press("more");
+    g.steps(2);
+    assert_eq!(g.get::<Chat>().line, marla.seeks[1]);
+    assert!(g.get::<Tale>().quests.iter().any(|q| q.goal == Goal::Guest(Who::Marla) && !q.done));
+    assert_eq!(ask_at_the_fire(&mut g, Who::Marla), marla.again);
+    // Without its benches nobody comes, and the log book tells why.
+    let place = g.get::<Blocks>().0.fireside();
+    for [x, y, z] in &place.seats {
+        g.app.world_mut().resource_mut::<Blocks>().0.set(*x, *y, *z, Block::Air);
+    }
+    g.steps(60);
+    assert_eq!(sitting(&mut g), []);
+    assert!(g.get::<Tale>().quests.iter().any(|q| q.goal == Goal::Fireside));
+    for [x, y, z] in &place.seats {
+        g.app.world_mut().resource_mut::<Blocks>().0.set(*x, *y, *z, Block::Bench);
+    }
+    g.steps(60);
+    assert_eq!(sitting(&mut g), [Who::Marla]);
+    assert!(!g.get::<Tale>().quests.iter().any(|q| q.goal == Goal::Fireside));
+    // She moves in the next morning.
+    g.app.world_mut().resource_mut::<Blocks>().0.set(x + 3, y + 1, z, Block::Torch);
+    g.steps(60);
+    assert!(g.get::<Residents>().0.is_empty(), "not at night");
+    set_hour(&mut g, 7.0);
+    assert_eq!(g.get::<Residents>().0.iter().map(|r| r.who).collect::<Vec<_>>(), [Who::Marla]);
+    assert!(g.get::<Tale>().quests.iter().any(|q| q.goal == Goal::Guest(Who::Marla) && q.done));
+    assert_eq!(sitting(&mut g), []);
+    // With homes for all three they celebrate, wherever they live.
+    for (i, who) in [Who::Bolko, Who::Nimm].into_iter().enumerate() {
+        let far = bricks_world::residents::Resident::new(who, 0, [5000, 3, i as i32 * 900]);
+        g.app.world_mut().resource_mut::<Residents>().0.push(far);
+    }
+    set_hour(&mut g, 18.5);
+    assert_eq!(sitting(&mut g).len(), 3);
+    assert_eq!(ask_at_the_fire(&mut g, Who::Nimm), Who::Nimm.person().party);
+    let world = g.app.world_mut();
+    assert_eq!(world.query::<&Neighbour>().iter(world).count(), 3, "nobody is at home");
+    set_hour(&mut g, 7.0);
+    assert_eq!(sitting(&mut g), []);
+    set_hour(&mut g, 18.5);
+    assert_eq!(sitting(&mut g), [], "not every evening");
 }

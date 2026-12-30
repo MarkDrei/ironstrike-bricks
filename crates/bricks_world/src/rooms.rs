@@ -363,7 +363,9 @@ impl<'a> Plan<'a> {
             }
             match block {
                 Some(Block::BedHead) => home.beds += 1,
-                Some(Block::Torch | Block::Glowcap | Block::Emberflower) => home.lights += 1,
+                Some(Block::Torch | Block::Glowcap | Block::Emberflower | Block::Campfire) => {
+                    home.lights += 1
+                }
                 _ => {}
             }
         }
@@ -688,7 +690,7 @@ mod tests {
             let bed = [x + 5, y + 1, z + 1];
             _ = w.set(x + 1, y + 1, z + 1, Block::Workbench);
             let place = w.place(bed).expect("a way to the bed");
-            assert_eq!(newcomer(0, bed, &place, &[]), Some(Who::Bolko), "seed {seed}");
+            assert_eq!(newcomer(0, bed, &place, &[], u32::MAX), Some(Who::Bolko), "seed {seed}");
             assert_eq!(home.text(), "Zuhause: 31 m², 1 Bett, 1 Licht, bewohnbar", "seed {seed}");
         }
     }

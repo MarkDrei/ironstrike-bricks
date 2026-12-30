@@ -55,7 +55,7 @@ impl Plugin for GuidePlugin {
 }
 
 /// A flat mesh of rows and columns with its own brightness at every point.
-fn veil(rows: usize, columns: usize, at: impl Fn(f32, f32) -> (Vec3, f32)) -> Mesh {
+pub fn veil(rows: usize, columns: usize, at: impl Fn(f32, f32) -> (Vec3, f32)) -> Mesh {
     let points = (0..rows).flat_map(|i| (0..columns).map(move |j| (i, j)));
     let (positions, colors): (Vec<_>, Vec<_>) = points
         .map(|(i, j)| at(i as f32 / (rows - 1) as f32, j as f32 / (columns - 1) as f32))

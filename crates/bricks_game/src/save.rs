@@ -191,6 +191,7 @@ fn autosave(
         skills: bag.skills,
         needs: condition.needs,
         story: Some(tale.story),
+        old: false,
         buildings: blocks.0.buildings.clone(),
         residents: residents.0.clone(),
     };

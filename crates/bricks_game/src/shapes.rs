@@ -414,14 +414,18 @@ pub fn flame() -> Mesh {
     s.build()
 }
 
-/// A log of a campfire along x.
-pub fn log() -> Mesh {
-    let mut s = Shape::new();
+/// The two logs of a campfire in the cell 0..1.
+pub fn campfire(level: usize) -> Shape {
+    let mut s = Shape::at_level(level);
     s.color = DARK_WOOD;
-    s.tube(&curve(6, |t| {
-        (Vec3::new(t - 0.5, 0.01 * (t * 9.0).sin(), 0.0), 0.075 + 0.012 * (t * 12.0).sin())
-    }));
-    s.build()
+    for turn in [0.6, -0.6] {
+        let turn = Quat::from_rotation_y(turn);
+        s.tube(&curve(6, |t| {
+            let at = Vec3::new(t - 0.5, 0.01 * (t * 9.0).sin(), 0.0);
+            (Vec3::new(0.5, 0.08, 0.5) + turn * at, 0.075 + 0.012 * (t * 12.0).sin())
+        }));
+    }
+    s
 }
 
 /// Berry bush in the middle of the cell floor (origin), with or without berries.

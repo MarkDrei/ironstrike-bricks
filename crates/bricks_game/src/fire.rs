@@ -1,8 +1,7 @@
-//! Campfires near the start and torches: glowing flames and flickering, shadow-casting point lights.
+//! Campfires and torches: glowing flames and flickering, shadow-casting point lights.
 
 use bevy::light::NotShadowCaster;
 use bevy::prelude::*;
-use bricks_world::Generator;
 use bricks_world::noise::value2;
 
 use crate::gfx::Graphics;
@@ -47,7 +46,7 @@ impl Plugin for FirePlugin {
 /// Meshes and materials of a campfire.
 #[derive(Resource)]
 pub struct FireParts {
-    log: Handle<Mesh>,
+    logs: Handle<Mesh>,
     flame: Handle<Mesh>,
     glow: [Handle<StandardMaterial>; 3],
 }
@@ -76,67 +75,65 @@ impl FireParts {
         ));
     }
 
-    /// Put a fire on the ground at this point of a parallel world.
+    /// Put a fire on the ground at this point of a parallel world, one that is no block.
     pub fn spawn(&self, commands: &mut Commands, wood: &Wood, at: Vec3, world: i32) {
-        let seed = seed_at(at);
         commands
             .spawn((Transform::from_translation(at), Visibility::default(), Campfire(world)))
             .with_children(|fire| {
-                for angle in [0.6f32, -0.6] {
-                    fire.spawn((
-                        Mesh3d(self.log.clone()),
-                        MeshMaterial3d(wood.0.clone()),
-                        Transform::from_xyz(0.0, 0.08, 0.0).with_rotation(Quat::from_rotation_y(angle)),
-                        NotShadowCaster,
-                    ));
-                }
-                for (k, m) in self.glow.iter().enumerate() {
-                    let off = Vec3::new((k as f32 - 1.0) * 0.13, 0.28, (k % 2) as f32 * 0.12 - 0.05);
-                    fire.spawn((
-                        Mesh3d(self.flame.clone()),
-                        MeshMaterial3d(m.clone()),
-                        Transform::from_translation(off),
-                        NotShadowCaster,
-                        Flame { seed: seed.wrapping_add(k as u64 + 1) },
-                    ));
-                }
-                let base = Vec3::new(0.0, 0.7, 0.0);
+                let corner = Transform::from_xyz(-0.5, 0.0, -0.5);
                 fire.spawn((
-                    PointLight {
-                        color: Color::srgb(1.0, 0.55, 0.2),
-                        intensity: LUMENS,
-                        range: 24.0,
-                        radius: 0.15,
-                        shadow_maps_enabled: true,
-                        ..default()
-                    },
-                    casts_all(),
-                    Transform::from_translation(base),
-                    Flicker { seed, lumens: LUMENS, base },
+                    Mesh3d(self.logs.clone()),
+                    MeshMaterial3d(wood.0.clone()),
+                    corner,
+                    NotShadowCaster,
                 ));
+                self.light_campfire(fire, Vec3::ZERO, at);
             });
+    }
+
+    /// Flames and light above the logs, whose middle on the ground is `foot`.
+    pub fn light_campfire(&self, parent: &mut ChildSpawnerCommands, foot: Vec3, world: Vec3) {
+        let seed = seed_at(world);
+        for (k, m) in self.glow.iter().enumerate() {
+            let off = Vec3::new((k as f32 - 1.0) * 0.13, 0.28, (k % 2) as f32 * 0.12 - 0.05);
+            parent.spawn((
+                Mesh3d(self.flame.clone()),
+                MeshMaterial3d(m.clone()),
+                Transform::from_translation(foot + off),
+                NotShadowCaster,
+                Flame { seed: seed.wrapping_add(k as u64 + 1) },
+            ));
+        }
+        let base = foot + Vec3::Y * 0.7;
+        parent.spawn((
+            PointLight {
+                color: Color::srgb(1.0, 0.55, 0.2),
+                intensity: LUMENS,
+                range: 24.0,
+                radius: 0.15,
+                shadow_maps_enabled: true,
+                ..default()
+            },
+            casts_all(),
+            Transform::from_translation(base),
+            Flicker { seed, lumens: LUMENS, base },
+        ));
     }
 }
 
 fn spawn(
     mut commands: Commands,
-    blocks: Res<Blocks>,
-    wood: Res<Wood>,
     mut meshes: ResMut<Assets<Mesh>>,
     mut materials: ResMut<Assets<StandardMaterial>>,
 ) {
     let colors =
         [LinearRgba::rgb(12.0, 3.0, 0.4), LinearRgba::rgb(16.0, 7.0, 1.0), LinearRgba::rgb(10.0, 2.0, 0.2)];
     let parts = FireParts {
-        log: meshes.add(shapes::log()),
+        logs: meshes.add(shapes::campfire(0).build()),
         flame: meshes.add(shapes::flame()),
         glow: colors
             .map(|e| materials.add(StandardMaterial { base_color: Color::BLACK, emissive: e, ..default() })),
     };
-    let generator = Generator::new(blocks.0.generator.seed, 0);
-    for [x, y, z] in bricks_world::beach::fires(&generator) {
-        parts.spawn(&mut commands, &wood, Vec3::new(x as f32 + 0.5, y as f32, z as f32 + 0.5), 0);
-    }
     commands.insert_resource(parts);
 }
 

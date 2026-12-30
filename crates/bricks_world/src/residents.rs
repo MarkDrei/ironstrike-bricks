@@ -6,7 +6,7 @@ use std::collections::{BTreeMap, VecDeque};
 use crate::items::{Material as M, Tool as T};
 use crate::parts::{Aabb, Kind, boxes};
 use crate::rooms::Home;
-use crate::{Block, Inventory, Item, World};
+use crate::{Block, Inventory, Item, Story, World};
 
 /// Residents stay this close to their bed.
 const ROAM: i32 = 8;
@@ -172,6 +172,11 @@ pub struct Person {
     pub who: Who,
     pub id: &'static str,
     pub name: &'static str,
+    /// At the fire: greeting and what is needed, a reminder, at the party, and the note in the log book.
+    pub seeks: [&'static str; 2],
+    pub again: &'static str,
+    pub party: &'static str,
+    pub needs: &'static str,
     /// Said when moving in.
     pub hello: &'static str,
     pub wish: Wish,
@@ -196,6 +201,15 @@ pub const PEOPLE: [Person; 3] = [
         who: Who::Nimm,
         id: "nimm",
         name: "Nimm",
+        seeks: [
+            "... Nicht erschrecken. Nimm sitzt nur hier. Das Feuer ist nett.",
+            "Du warst woanders. Nimm riecht das. ... Gibt es bei dir ein Haus mit viel Licht? Vier Lichter. Dann hat \
+             die Dunkelheit keinen Platz zum Sitzen.",
+        ],
+        again: "Nimm wartet. Nimm kann das gut.",
+        party: "So viele Stimmen. Und keine davon ist eine Fackel.",
+        needs: "Nimm sucht ein helles Haus: Wände, Dach, eine Tür oder einen Durchgang, ein Bett und vier Lichter. \
+                Wo es steht, ist egal.",
         hello: "... hell. Hier ist es hell. Darf Nimm bleiben?",
         wish: Wish::Window,
         asks: "Nimm hat den Himmel noch nie gesehen. Ein Fenster wäre schön. Ein kleines. Zum Schauen.",
@@ -221,6 +235,15 @@ pub const PEOPLE: [Person; 3] = [
         who: Who::Bolko,
         id: "bolko",
         name: "Bolko",
+        seeks: [
+            "Ah, da bist du ja! Kennen wir uns? Nein? Gut, dann habe ich nichts vergessen.",
+            "Jemand hier baut Häuser, habe ich gehört. Ich brauche nur Bett, Licht und eine Werkbank. Dafür bekommst \
+             du meinen Hammer. Sobald ich ihn finde.",
+        ],
+        again: "Bett, Licht, Werkbank. Ich habe es mir aufgeschrieben. Auf der Hand. Von jemand anderem.",
+        party: "Ich habe etwas für das Fest gebaut! Es ist noch im Test. Geh lieber einen Schritt zurück.",
+        needs: "Bolko sucht ein Haus mit Bett, Licht und Werkbank. Wo es steht, ist egal. Dafür verspricht er seinen \
+                Bauhammer, mit dem man ganze Wände setzt.",
         hello: "Eine Werkbank! Und ein Bett daneben! Ich nehme es. Wo war ich? Egal, ich fange neu an.",
         wish: Wish::Bring(&[(GRANITE, 6), (Item::Stick, 4)]),
         asks: "Ich baue etwas Großes. Was, sehe ich dann. Bring mir 6 Granit und 4 Stöcke, ja?",
@@ -250,6 +273,15 @@ pub const PEOPLE: [Person; 3] = [
         who: Who::Marla,
         id: "marla",
         name: "Marla",
+        seeks: [
+            "Setz dich. Die Bank ist trocken, das ist mehr, als ich von meinem letzten Schiff sagen kann.",
+            "Ich suche was Festes. Vier Wände, Dach, ein Loch zum Rausgehen, Bett und Licht. Wo, ist mir egal. \
+             Hauptsache, es schwimmt nicht.",
+        ],
+        again: "Und? Steht schon was? Ich frage nicht aus Ungeduld. Doch, eigentlich schon.",
+        party: "Musik, Feuer, trockene Füße. Sag dem Meer, es ist nicht eingeladen.",
+        needs: "Marla sucht ein Zuhause: Wände, Dach, eine Tür oder einen Durchgang von zwei Blöcken Höhe, 12 m² Platz, \
+                ein Bett und ein Licht. Wo es steht, ist egal.",
         hello: "Dach, Bett, Licht. Drei mehr als auf meinem letzten Schiff. Ich bleibe.",
         wish: Wish::EntranceTorch,
         asks: "Häng mir eine Fackel draußen neben den Eingang. Ich bin nachts schon gegen genug Türen gelaufen.",
@@ -277,6 +309,21 @@ pub const PEOPLE: [Person; 3] = [
 ];
 
 impl Who {
+    pub const ALL: [Who; 3] = [Who::Marla, Who::Bolko, Who::Nimm];
+
+    pub fn bit(self) -> u32 {
+        1 << self as u32
+    }
+
+    fn is_homeless(self, residents: &[Resident]) -> bool {
+        residents.iter().all(|r| r.who != self || r.away)
+    }
+
+    /// Has told what kind of home it should be.
+    pub fn is_known(self, residents: &[Resident], met: u32) -> bool {
+        met & self.bit() != 0 || residents.iter().any(|r| r.who == self)
+    }
+
     pub fn person(self) -> &'static Person {
         PEOPLE.iter().find(|p| p.who == self).unwrap_or(&PEOPLE[0])
     }
@@ -306,12 +353,42 @@ pub struct Resident {
     pub away: bool,
 }
 
-/// Who moves in at this bed now.
-pub fn newcomer(world: i32, bed: Cell, place: &Place, residents: &[Resident]) -> Option<Who> {
+/// Who moves in at this bed now. Only those who are known: they told about it at the fire (`met`, one bit each) or have
+/// lived somewhere before.
+pub fn newcomer(world: i32, bed: Cell, place: &Place, residents: &[Resident], met: u32) -> Option<Who> {
     let taken = residents.iter().any(|r| !r.away && (r.world, r.bed) == (world, bed));
-    let free = |w: Who| residents.iter().all(|r| r.who != w || r.away);
     let fits = !taken && place.home.is_livable();
-    PEOPLE.iter().map(|p| p.who).find(|&w| fits && free(w) && w.likes(place))
+    let mut all = PEOPLE.iter().map(|p| p.who);
+    all.find(|&w| fits && w.is_homeless(residents) && w.is_known(residents, met) && w.likes(place))
+}
+
+/// Evenings from one party to the next.
+const PARTY_EVERY: u32 = 7;
+
+/// Who sits at the fire this night, if anybody still needs a home. Those who have not told yet come first, then they take turns.
+pub fn guest(night: u32, story: &Story, residents: &[Resident]) -> Option<Who> {
+    let comes = |w: &Who| {
+        let free = match w {
+            Who::Marla => true,
+            Who::Bolko => story.housed,
+            Who::Nimm => story.travelled(),
+        };
+        w.is_homeless(residents) && (free || w.is_known(residents, story.met))
+    };
+    let (known, new): (Vec<Who>, Vec<Who>) =
+        Who::ALL.into_iter().filter(comes).partition(|w| w.is_known(residents, story.met));
+    let turn = if new.is_empty() { known } else { new };
+    turn.get(night as usize % turn.len().max(1)).copied()
+}
+
+/// Asked once every evening: once everybody has a home they celebrate, and again every few days.
+pub fn party(story: &mut Story, residents: &[Resident]) -> bool {
+    if Who::ALL.iter().any(|w| w.is_homeless(residents)) {
+        return false;
+    }
+    let now = story.party == 0;
+    story.party = if now { PARTY_EVERY } else { story.party } - 1;
+    now
 }
 
 impl Resident {
@@ -378,7 +455,7 @@ mod tests {
     }
 
     fn comes(w: &World, residents: &[Resident]) -> Option<Who> {
-        newcomer(SHOWCASE, BED, &w.place(BED).unwrap(), residents)
+        newcomer(SHOWCASE, BED, &w.place(BED).unwrap(), residents, u32::MAX)
     }
 
     fn living(who: Who, bed: Cell) -> Resident {
@@ -414,6 +491,42 @@ mod tests {
         w.set(3, G + 1, 5, Block::Torch);
         assert!(w.place(BED).unwrap().entrance_lit);
         assert_eq!(comes(&w, &[]), Some(Who::Marla));
+    }
+
+    #[test]
+    fn strangers_do_not_move_in() {
+        let (w, away) = (hut(), Resident { away: true, ..living(Who::Marla, BED) });
+        let place = w.place(BED).unwrap();
+        let comes = |met, residents: &[Resident]| newcomer(SHOWCASE, BED, &place, residents, met);
+        assert_eq!(comes(Who::Bolko.bit() | Who::Nimm.bit(), &[]), None);
+        assert_eq!(comes(Who::Marla.bit(), &[]), Some(Who::Marla));
+        assert_eq!(comes(0, &[away]), Some(Who::Marla), "lived here before");
+    }
+
+    #[test]
+    fn travellers_come_one_after_the_other_and_celebrate_together() {
+        use crate::story::Deed;
+        let mut s = Story::default();
+        let nights = |s: &Story, r: &[Resident]| (0..4).map(|n| guest(n, s, r)).collect::<Vec<_>>();
+        let (marla, bolko, nimm) = (Some(Who::Marla), Some(Who::Bolko), Some(Who::Nimm));
+        assert_eq!(nights(&s, &[]), [marla; 4], "from the first evening on");
+        s.met |= Who::Marla.bit();
+        assert_eq!(nights(&s, &[]), [marla; 4], "until she has a home");
+        s.housed = true;
+        assert_eq!(nights(&s, &[]), [bolko; 4], "new ones first");
+        s.deed(Deed::Entered(-1));
+        assert_eq!(nights(&s, &[]), [bolko, nimm, bolko, nimm]);
+        s.met = 7;
+        assert_eq!(nights(&s, &[]), [marla, bolko, nimm, marla]);
+        let mut all = vec![living(Who::Marla, BED), living(Who::Nimm, [9, G, 9])];
+        assert_eq!(nights(&s, &all), [bolko; 4]);
+        assert!(!party(&mut s, &all));
+        all.push(living(Who::Bolko, [90, G, 90]));
+        assert_eq!(nights(&s, &all), [None; 4]);
+        let parties: Vec<_> = (0..15).filter(|_| party(&mut s, &all)).collect();
+        assert_eq!(parties, [0, 7, 14]);
+        all[0].away = true;
+        assert_eq!((guest(0, &s, &all), party(&mut s, &all)), (marla, false));
     }
 
     #[test]

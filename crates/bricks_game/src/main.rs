@@ -12,6 +12,7 @@ mod critters;
 mod ferryman;
 mod fire;
 mod gfx;
+mod guests;
 mod guide;
 mod hand;
 mod hotbar;
@@ -82,7 +83,7 @@ fn game(settings: Settings, engine: impl PluginGroup) -> App {
             mining::MiningPlugin,
             sky::SkyPlugin,
             (passes::PassesPlugin, shadows::ShadowsPlugin, fire::FirePlugin),
-            (ferryman::FerrymanPlugin, residents::ResidentsPlugin),
+            (ferryman::FerrymanPlugin, residents::ResidentsPlugin, guests::GuestsPlugin),
             surface::SurfacePlugin,
         ))
         .add_plugins((

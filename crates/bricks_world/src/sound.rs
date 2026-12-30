@@ -133,6 +133,7 @@ impl Block {
             | Block::BedHead
             | Block::BedFoot
             | Block::Bench
+            | Block::Campfire
             | Block::Torch
             | Block::Cactus => Stuff::Wood,
             Block::Stone | Block::Granite | Block::Slate | Block::Bedrock | Block::Sandstone | Block::Ice => {

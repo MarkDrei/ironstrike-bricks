@@ -37,6 +37,8 @@ pub struct Save {
     pub needs: Needs,
     /// `None` in a new game (and in saves older than the story).
     pub story: Option<Story>,
+    /// From before the camp at the beach was built of blocks (2026-12-30).
+    pub old: bool,
     /// Board parts per parallel world.
     pub buildings: BTreeMap<i32, Parts>,
     pub residents: Vec<Resident>,
@@ -82,6 +84,14 @@ impl Save {
             if s.talks > 0 {
                 let _ = writeln!(out, "heard {}", TALKS[s.talks - 1]);
             }
+            for (key, bits) in [("met", s.met), ("moved", s.moved)].into_iter().filter(|(_, b)| *b != 0) {
+                let names: Vec<_> = PEOPLE.iter().filter(|p| bits & p.who.bit() != 0).map(|p| p.id).collect();
+                let _ = writeln!(out, "{key} {}", names.join(" "));
+            }
+            if s.housed {
+                out += "housed yes\n";
+            }
+            let _ = writeln!(out, "party {}", s.party);
             let _ = writeln!(out, "sides {}", s.sides);
             let _ = writeln!(out, "active {}", s.active.map_or("-".into(), |g| g.id()));
         }
@@ -142,10 +152,15 @@ impl Save {
                     let last = TALKS.iter().position(|id| *id == rest);
                     save.story.get_or_insert_default().talks = last.map_or(0, |i| i + 1);
                 }
+                "met" => save.story.get_or_insert_default().met = who_bits(rest),
+                "moved" => save.story.get_or_insert_default().moved = who_bits(rest),
+                "housed" => save.story.get_or_insert_default().housed = true,
+                "party" => save.story.get_or_insert_default().party = rest.parse().ok()?,
                 // Until 2026-12-29: numbers of the first six letters and four talks.
                 "story" => {
                     let [found, done, visited] = numbers::<u32, 3>(rest)?;
                     let found = (1 << found.min(6)) - 1;
+                    save.old = true;
                     save.story = Some(Story {
                         found,
                         done: done & 63,
@@ -201,8 +216,8 @@ impl Save {
             }
         }
         // From the time when everybody knew how to make a hammer. Without any part there is no door
-        // either (new games start with that of the writer's house), so nobody could move in to teach it.
-        let old = save.buildings.is_empty() || save.inventory.count(Item::Hammer) > 0;
+        // either, so nobody could move in to teach it.
+        let old = save.old && (save.buildings.is_empty() || save.inventory.count(Item::Hammer) > 0);
         if let Some(story) = save.story.as_mut().filter(|_| old) {
             story.sides |= 1;
         }
@@ -230,6 +245,11 @@ impl Save {
         let rest: String = lines.flat_map(|l| [l, "\n"]).collect();
         format!("{first}\nname {name}\n{rest}")
     }
+}
+
+/// One bit for each of these residents.
+fn who_bits(ids: &str) -> u32 {
+    PEOPLE.iter().filter(|p| ids.split(' ').any(|id| id == p.id)).fold(0, |all, p| all | p.who.bit())
 }
 
 /// Exactly N numbers separated by spaces.
@@ -262,8 +282,14 @@ mod tests {
                 visited: true,
                 talks: 2,
                 sides: 1,
+                met: 5,
+                moved: 4,
+                housed: true,
+                party: 3,
+                fire_lacks: 0,
                 active: Some(Goal::House),
             }),
+            old: false,
             world: -2,
             player: Some([1.5, -0.25, 100_000.1, 0.6, -0.15]),
             hours: Some(13.37),
@@ -325,7 +351,16 @@ mod tests {
             if let Some(i) = item {
                 save.inventory.add(i, 1);
             }
-            Save::read(&save.write(&Edits::new())).unwrap().0.story.unwrap().sides
+            // As it was written then.
+            let text = save.write(&Edits::new());
+            let new = Save::read(&text).unwrap().0;
+            assert_eq!((new.old, new.story.unwrap().sides), (false, 0), "a new game never knows it");
+            Save::read(&text.replace("\nletters \n", "\nstory 0 0 0\n").replace("\ndone \n", "\n"))
+                .unwrap()
+                .0
+                .story
+                .unwrap()
+                .sides
         };
         assert_eq!(sides(&[(slot, door)], None), 0, "a new game");
         assert_eq!(sides(&[(slot, door)], Some(Item::Hammer)), 1);

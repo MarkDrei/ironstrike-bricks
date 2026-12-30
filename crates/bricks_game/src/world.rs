@@ -136,7 +136,14 @@ impl Plugin for WorldPlugin {
         world.enter(save.world);
         if save.story.is_none() {
             world.furnish(0, bricks_world::story::house(&home));
-            world.furnish(0, bricks_world::beach::benches(&home));
+        }
+        if save.story.is_none() || save.old {
+            let built = world.edits.get(&0).cloned().unwrap_or_default();
+            let free = |[x, y, z]: [i32; 3]| {
+                let (pos, [x, y, z]) = World::split(x, y, z);
+                built.get(&pos).is_none_or(|b| !b.contains_key(&(bricks_world::Chunk::index(x, y, z) as u16)))
+            };
+            world.furnish(0, bricks_world::beach::camp(&home).into_iter().filter(|(c, _)| free(*c)));
         }
         app.init_resource::<WorldProgress>()
             .insert_resource(Blocks(world))
@@ -180,6 +187,7 @@ fn setup(
             (Block::Torch, [0, 1, 2].map(shapes::torch)),
             (Block::BedHead, [0, 1, 2].map(shapes::bed)),
             (Block::Bench, [0, 1, 2].map(shapes::bench)),
+            (Block::Campfire, [0, 1, 2].map(shapes::campfire)),
             (Block::Glowcap, [0, 1, 2].map(shapes::glowcap_stems)),
             (Block::Emberflower, [0, 1, 2].map(shapes::emberflower_stem)),
         ]),
@@ -404,7 +412,7 @@ fn set_models(
     }
     let mut group = Shape::new();
     let mut glowing = [Shape::new(), Shape::new()];
-    let mut torches = Vec::new();
+    let (mut torches, mut fires) = (Vec::new(), Vec::new());
     for ([x, y, z], block) in world.models(pos) {
         let cell = [ox + x as i32, oy + y as i32, oz + z as i32];
         let at = Transform::from_xyz(x as f32, y as f32, z as f32) * model_place(world, cell, block);
@@ -424,6 +432,9 @@ fn set_models(
         if block == Block::Torch {
             torches.push((at * shapes::TORCH_TIP, IVec3::from(cell).as_vec3()));
         }
+        if block == Block::Campfire {
+            fires.push((at * Vec3::new(0.5, 0.0, 0.5), IVec3::from(cell).as_vec3()));
+        }
     }
     if !group.is_empty() {
         terrain.levels.insert(pos, level);
@@ -438,6 +449,9 @@ fn set_models(
             }
             for (tip, seed) in torches {
                 fire.light_torch(g, tip, seed);
+            }
+            for (foot, seed) in fires {
+                fire.light_campfire(g, foot, seed);
             }
         });
         slots[2] = Some(group.id());

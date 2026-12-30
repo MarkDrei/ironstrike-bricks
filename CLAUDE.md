@@ -149,9 +149,11 @@ features and keep its status table current; brainstorm open points with the user
   with a finer grid; patterns finer than about 1 cm on the body smear. A little light of their own (`friendly`) keeps
   them clear in torch light. New styles: show pictures first, then build.
 
-- Meeting place (user wish 2026-12-30): the beach camp at the start (`bricks_world::beach`: fires, benches as `Block::Bench`, two halves
-  side by side join). Residents may live far apart and shall meet there. It can be taken apart; then a quest asks to build such a place
-  again, anywhere (not built yet, plan in `docs/story.md`).
+- Travellers (user wish 2026-12-30), second line of the main story: from dusk to dawn one who needs a home sits at the fire (`guests.rs`;
+  who comes: `residents::guest`), with smoke and one short line per evening. Only who told there what he needs moves in, by day
+  (`Story::met`). Once all have a home they celebrate every seventh evening (`residents::party`).
+- The place is any campfire with benches and free ground in the home world (`bricks_world::beach`, `World::fireside`), at first the
+  camp at the start. It may be taken apart; then the quest `Goal::Fireside` names what is missing. Fires and benches are blocks.
 
 ## Worlds below home
 - Negative worlds: gloomy light (`sky.rs`), biomes Gloomwood and Mire, creatures (`bricks_world::creatures`, game side
@@ -197,7 +199,7 @@ features and keep its status table current; brainstorm open points with the user
 - Quests are unobtrusive offers (user decision 2026-12-29, open world): nothing is on the screen unless the player makes a
   quest active in the log book (`Story::active`, at most one); only the very first starts active. New ones only give a short line
   and a dot on the button. `Story::quests` lists open and done ones. Quests besides the story go into `story::SIDES` (append
-  only, never needed to go on, optional reward and recipes). First one: the first talk with Bolko gives the hammer and its
+  only, never needed to go on, optional reward and recipes; without a text they are not listed). First one: the first talk with Bolko gives the hammer and its
   recipe (user decision 2026-12-29); old saves know it already: those with a hammer in the bag or without any part. The book is drawn in `style.wesl` (`book`).
 - `guide.rs` shows the way to the active quest without disturbing (user wish): mark with the distance, pillar of light at the place, a swarm of lights that
   flies ahead every 8 s, but not while the player already walks there. Option "Wegweiser" turns it down.
@@ -217,8 +219,8 @@ features and keep its status table current; brainstorm open points with the user
 ## Lighting
 - Day/night (`sky.rs`, 10 min per day, T fast-forwards, `time=` sets the start hour): one
   shadow-casting directional light is sun or moon; sky, fog and ambient follow the sun height
-  (warm and long shadows at dawn and dusk). HDR + bloom. Campfires (`fire.rs`): flickering
-  shadow-casting point lights. Fires are decoration entities, not blocks (yet).
+  (warm and long shadows at dawn and dusk). HDR + bloom. Campfires (`fire.rs`, `Block::Campfire`): flickering
+  shadow-casting point lights.
 
 ## Graphics options
 - `gfx.rs`, menu button or G: resolution, shadows, anti-aliasing, bloom, view distance, textures. Level 0 of every row is the

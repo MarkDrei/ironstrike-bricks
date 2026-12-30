@@ -1,9 +1,10 @@
 //! Letters in bottles that tell a story, teach recipes and set the next task. The texts are in
 //! `docs/story.md`, which is also the script for the recorded voices.
 
+use crate::beach;
 use crate::camp::{CAMP_WORLD, camp_place};
 use crate::items::{Material, Recipe, Tool};
-use crate::residents::Who;
+use crate::residents::{PEOPLE, Who};
 use crate::{Block, Generator, Item};
 
 const TEXTS: &str = include_str!("../../../docs/story.md");
@@ -55,6 +56,7 @@ impl Letter {
 /// Something that may be done besides the story, for a small reward. Never needed to go on.
 pub struct Side {
     pub title: &'static str,
+    /// Empty: not in the log book, as another quest tells about it.
     pub text: &'static str,
     /// Offered after this many letters.
     from: u32,
@@ -68,9 +70,8 @@ pub struct Side {
 /// Only append: saved games know them by their number.
 pub const SIDES: &[Side] = &[Side {
     title: "Bolkos Hammer",
-    text: "Bolko, ein Tüftler, baut Häuser aus fertigen Teilen. Er zieht ein, wo Bett, Licht und Werkbank \
-           stehen. Flussabwärts gibt es ein altes Haus, dem fehlt nur ein Stück Dach und Wand.",
-    from: 1,
+    text: "",
+    from: 0,
     goal: |d| d == Deed::Met(Who::Bolko),
     reward: Some((Item::Hammer, 1)),
     teaches: &[Item::Hammer],
@@ -195,13 +196,34 @@ pub struct Story {
     pub talks: usize,
     /// One bit per entry of `SIDES` that was done.
     pub sides: u32,
+    /// One bit per `Who`: told at the fire what kind of home it should be, and has moved in since.
+    pub met: u32,
+    pub moved: u32,
+    /// There is a home that somebody could live in.
+    pub housed: bool,
+    /// Evenings until the next party.
+    pub party: u32,
+    /// What the place at the fire lacks (`beach::lacks`). Seen in the world, not saved.
+    pub fire_lacks: u8,
     /// The quest the player is shown the way to. Only the very first starts active.
     pub active: Option<Goal>,
 }
 
 impl Default for Story {
     fn default() -> Self {
-        Self { found: 0, done: 0, visited: false, talks: 0, sides: 0, active: Some(Goal::Bottle) }
+        Self {
+            found: 0,
+            done: 0,
+            visited: false,
+            talks: 0,
+            sides: 0,
+            met: 0,
+            moved: 0,
+            housed: false,
+            party: 0,
+            fire_lacks: 0,
+            active: Some(Goal::Bottle),
+        }
     }
 }
 
@@ -216,6 +238,10 @@ pub enum Goal {
     Task(usize),
     /// Number in `SIDES`.
     Side(usize),
+    /// A home for somebody who asked at the fire.
+    Guest(Who),
+    /// A place where they can come to.
+    Fireside,
 }
 
 impl Goal {
@@ -227,6 +253,8 @@ impl Goal {
             Self::House => "house".into(),
             Self::Task(n) => LETTERS[n].id.into(),
             Self::Side(n) => format!("side{n}"),
+            Self::Guest(who) => who.person().id.into(),
+            Self::Fireside => "fireside".into(),
         }
     }
 
@@ -237,7 +265,12 @@ impl Goal {
             "ferryman" => Some(Self::Ferryman),
             "debt" => Some(Self::Debt),
             "house" => Some(Self::House),
-            _ => LETTERS.iter().position(|l| l.id == id).map(Self::Task).or(number("side").map(Self::Side)),
+            "fireside" => Some(Self::Fireside),
+            _ => {
+                let guest = PEOPLE.iter().find(|p| p.id == id).map(|p| Self::Guest(p.who));
+                let task = LETTERS.iter().position(|l| l.id == id).map(Self::Task);
+                task.or(guest).or(number("side").map(Self::Side))
+            }
         }
     }
 }
@@ -256,10 +289,22 @@ pub struct Quest {
     pub letter: Option<usize>,
 }
 
+/// The first two belong to the main story and go on side by side.
+pub const CHAPTERS: [&str; 3] = ["Fietes Spur", "Die Reisenden", "Am Wegesrand"];
+
 impl Quest {
     /// Not part of the story.
     pub fn is_side(&self) -> bool {
         matches!(self.goal, Goal::Side(_))
+    }
+
+    /// Its part of the log book.
+    pub fn chapter(&self) -> &'static str {
+        CHAPTERS[match self.goal {
+            Goal::Side(_) => 2,
+            Goal::Guest(_) | Goal::Fireside => 1,
+            _ => 0,
+        }]
     }
 }
 
@@ -335,6 +380,11 @@ impl Story {
         self.found & self.done & letter_bits(["brief_5"].into_iter()) != 0
     }
 
+    /// Has been in another parallel world, also before the letter about it.
+    pub fn travelled(&self) -> bool {
+        self.done & letter_bits(["brief_6"].into_iter()) != 0
+    }
+
     /// The next words of the ferryman to a player with this many flowers, and how many he takes.
     pub fn listen(&mut self, flowers: u32) -> (&'static str, u32) {
         let (say, takes) = match self.talks {
@@ -408,7 +458,20 @@ impl Story {
                         Welt +3. Im Boot wechselst du die Welt. Er wartet nachts, nahe bei Fietes Haus.";
             add(Goal::Debt, "Drei Glutblumen", text.into(), None, self.talks == TALKS.len(), None);
         }
-        for (i, side) in SIDES.iter().enumerate().filter(|(_, s)| self.found.count_ones() >= s.from) {
+        for who in Who::ALL.into_iter().filter(|w| self.met & w.bit() != 0) {
+            let person = who.person();
+            let title = format!("Ein Zuhause für {}", person.name);
+            add(Goal::Guest(who), &title, person.needs.into(), None, self.moved & who.bit() != 0, None);
+        }
+        if self.fire_lacks != 0 {
+            let text = format!(
+                "Abends kommen Reisende ans Feuer, wenn sie irgendwo in der Heimat einen Platz dafür finden. Es fehlt: {}.",
+                beach::lacks(self.fire_lacks)
+            );
+            add(Goal::Fireside, "Ein Platz am Feuer", text, None, false, None);
+        }
+        let told = |s: &Side| !s.text.is_empty() && self.found.count_ones() >= s.from;
+        for (i, side) in SIDES.iter().enumerate().filter(|(_, s)| told(s)) {
             add(Goal::Side(i), side.title, side.text.into(), None, self.sides & 1 << i != 0, None);
         }
         // The only place in another world.
@@ -533,7 +596,7 @@ mod tests {
         let known = |s: &Story| RECIPES.iter().filter(|r| s.knows(r)).count();
         let open =
             |s: &Story| s.quests(&g).into_iter().filter(|q| !q.done && !q.is_side()).collect::<Vec<_>>();
-        assert_eq!((s.bottle(), known(&s), s.active), (Some(0), 3, Some(Goal::Bottle)));
+        assert_eq!((s.bottle(), known(&s), s.active), (Some(0), 4, Some(Goal::Bottle)));
         // Done too early still counts.
         assert_eq!(s.deed(Deed::Built(Block::Torch)), None);
         let deeds = [
@@ -594,22 +657,42 @@ mod tests {
     }
 
     #[test]
-    fn side_quests_wait_and_are_done_once() {
-        let g = Generator::new(1234, 0);
+    fn a_side_quest_is_done_once() {
         let mut s = Story::default();
-        let side = |s: &Story| s.quests(&g).into_iter().find(Quest::is_side).map(|q| q.done);
         let met = Deed::Met(Who::Bolko);
-        assert!(s.side_deed(met).is_empty() && side(&s).is_none(), "not offered yet");
-        s.find(0);
-        assert_eq!(side(&s), Some(false));
         assert_eq!(s.side_deed(met)[0].reward, Some((Item::Hammer, 1)));
-        assert!(s.side_deed(met).is_empty() && side(&s) == Some(true));
-        assert!(s.deed(met).is_none(), "the story does not care");
+        assert!(s.side_deed(met).is_empty() && s.sides == 1);
+        assert!(s.deed(met).is_none(), "the letters do not care");
+    }
+
+    #[test]
+    fn those_who_asked_are_in_the_log_book() {
+        let g = Generator::new(1234, 0);
+        let mut s =
+            Story { met: Who::Marla.bit() | Who::Nimm.bit(), moved: Who::Nimm.bit(), ..Story::default() };
+        let listed = |s: &Story| {
+            let all = s.quests(&g).into_iter().filter(|q| q.chapter() == CHAPTERS[1]);
+            all.map(|q| (q.goal, q.done)).collect::<Vec<_>>()
+        };
+        let guests = [(Goal::Guest(Who::Marla), false), (Goal::Guest(Who::Nimm), true)];
+        assert_eq!(listed(&s), guests);
+        s.fire_lacks = 2;
+        assert_eq!(listed(&s)[2], (Goal::Fireside, false));
+        assert!(s.quests(&g).last().unwrap().text.ends_with("Es fehlt: Sitzbänke für vier rund ums Feuer."));
     }
 
     #[test]
     fn goals_are_saved_by_name() {
-        for goal in [Goal::Bottle, Goal::Ferryman, Goal::Debt, Goal::House, Goal::Task(3), Goal::Side(12)] {
+        for goal in [
+            Goal::Bottle,
+            Goal::Ferryman,
+            Goal::Debt,
+            Goal::House,
+            Goal::Task(3),
+            Goal::Side(12),
+            Goal::Guest(Who::Nimm),
+            Goal::Fireside,
+        ] {
             assert_eq!(Goal::from_id(&goal.id()), Some(goal));
         }
         assert_eq!(Goal::from_id("-"), None);

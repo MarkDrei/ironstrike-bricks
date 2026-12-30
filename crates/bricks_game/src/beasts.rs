@@ -107,6 +107,11 @@ impl Rig {
         Self { mesh: meshes.add(mesh), joints, bindposes: bindposes.add(inverse) }
     }
 
+    /// Height of the joint of a leg.
+    pub fn hip(&self) -> f32 {
+        self.joints[5].1.y
+    }
+
     /// Gives an entity this body and returns its joints.
     pub fn dress(&self, commands: &mut Commands, root: Entity, skin: &Handle<SkinMaterial>) -> Vec<Entity> {
         let mut joints: Vec<Entity> = vec![];

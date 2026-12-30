@@ -46,12 +46,13 @@ pub enum Block {
     Emberflower,
     /// Half a bench; two next to each other make a whole one.
     Bench,
+    Campfire,
 }
 
 impl Block {
     /// The block with this number, the reverse of `block as u8`.
     pub fn from_number(n: u8) -> Option<Block> {
-        const ALL: [Block; 32] = [
+        const ALL: [Block; 33] = [
             Block::Air,
             Block::Grass,
             Block::Dirt,
@@ -84,6 +85,7 @@ impl Block {
             Block::Glowcap,
             Block::Emberflower,
             Block::Bench,
+            Block::Campfire,
         ];
         ALL.get(n as usize).copied()
     }
@@ -120,7 +122,7 @@ impl Block {
     pub fn is_solid(self) -> bool {
         !self.is_free()
             && !matches!(self, Block::BerryBush | Block::PickedBush | Block::Torch)
-            && !matches!(self, Block::Glowcap | Block::Emberflower)
+            && !matches!(self, Block::Glowcap | Block::Emberflower | Block::Campfire)
     }
 
     /// Base colour in sRGB, 0..=255.
@@ -149,7 +151,7 @@ impl Block {
                 [176, 130, 80]
             }
             Block::BerryBush | Block::PickedBush => [70, 130, 52],
-            Block::Torch => [255, 190, 90],
+            Block::Torch | Block::Campfire => [255, 190, 90],
             Block::GloomGrass => [74, 88, 92],
             Block::GloomLeaves => [92, 58, 104],
             Block::Mud => [84, 72, 62],
@@ -165,6 +167,7 @@ impl Block {
             Block::Torch => 0.1,
             Block::Leaves | Block::Needles | Block::GloomLeaves | Block::Glowcap => 0.3,
             Block::Emberflower => 0.3,
+            Block::Campfire => 1.0,
             Block::Snow => 0.6,
             Block::Sand | Block::Ash => 0.8,
             Block::Dirt | Block::Cactus | Block::BerryBush | Block::PickedBush => 0.9,
@@ -223,7 +226,7 @@ mod tests {
     #[test]
     fn numbers_round_trip() {
         let all: Vec<Block> = (0..=255).map_while(Block::from_number).collect();
-        assert_eq!(all.last(), Some(&Block::Bench), "add new blocks to from_number");
+        assert_eq!(all.last(), Some(&Block::Campfire), "add new blocks to from_number");
         assert!(all.iter().enumerate().all(|(i, &b)| b as usize == i));
     }
 

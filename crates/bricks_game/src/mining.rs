@@ -235,7 +235,11 @@ fn mine(
         let near = near.filter_map(|(n, tf)| Some((n.hit_by(tf.translation, o, d)?, n.who)));
         let (far, who) = near.min_by(|a, b| a.0.total_cmp(&b.0))?;
         let (o, d) = (o.to_array(), d.to_array());
-        let clear = raycast(o, d, far, |x, y, z| blocks.solid(x, y, z)).is_none()
+        let clear = raycast(o, d, far, |x, y, z| {
+            // Whoever sits on a bench is not behind it.
+            blocks.solid(x, y, z) && blocks.0.block(x, y, z) != Some(Block::Bench)
+        })
+        .is_none()
             && blocks.0.parts().hit(o, d, far).is_none();
         (far < REACH && clear).then_some(who)
     });

@@ -6,7 +6,7 @@ use bevy::text::{FontWeight, Strikethrough};
 use bevy::window::{CursorOptions, PrimaryWindow};
 use bricks_world::Story;
 use bricks_world::sound::Sound;
-use bricks_world::story::{Deed, Goal, LETTERS, Quest, bottle_place, text};
+use bricks_world::story::{CHAPTERS, Deed, Goal, LETTERS, Quest, bottle_place, text};
 
 use crate::boat::Ship;
 use crate::config::Settings;
@@ -197,7 +197,7 @@ fn tell(
                     // The only task with a place.
                     Goal::Task(_) => tale.deeds.push(Deed::Camped),
                     // He speaks for himself.
-                    Goal::Ferryman | Goal::Debt | Goal::Side(_) => {}
+                    Goal::Ferryman | Goal::Debt | Goal::Side(_) | Goal::Guest(_) | Goal::Fireside => {}
                 }
             }
         }
@@ -470,8 +470,8 @@ fn draw_book(root: &mut ChildSpawnerCommands, tale: &Tale, only_done: bool, styl
         book.spawn(page(true)).with_children(|p| {
             p.spawn(written(style, if only_done { "Erledigt" } else { "Logbuch" }, 30.0, BROWN));
             if !only_done {
-                for (name, side) in [("Fietes Spur", false), ("Am Wegesrand", true)] {
-                    let mut open = tale.quests.iter().filter(|q| !q.done && q.is_side() == side).peekable();
+                for name in CHAPTERS {
+                    let mut open = tale.quests.iter().filter(|q| !q.done && q.chapter() == name).peekable();
                     if open.peek().is_some() {
                         heading(p, name);
                         open.for_each(|q| line(p, q));
@@ -501,7 +501,7 @@ fn draw_book(root: &mut ChildSpawnerCommands, tale: &Tale, only_done: bool, styl
         book.spawn(page(false)).with_children(|p| {
             let Some(quest) = picked else { return };
             p.spawn(written(style, &quest.title, 28.0, BROWN));
-            let kind = if quest.is_side() { "Am Wegesrand" } else { "Fietes Spur" };
+            let kind = quest.chapter();
             let kind = if quest.done { format!("{kind}  ·  erledigt") } else { kind.into() };
             p.spawn(written(style, kind, 18.0, BROWN.with_alpha(0.9)));
             let words = Node { margin: UiRect::vertical(Val::Px(8.0)), flex_grow: 1.0, ..default() };

@@ -109,15 +109,19 @@ Regie: „Warm.“ wie ein Aufatmen, danach fast heiter; „Zweimal nicht.“ mi
   er sie vermisst hat. Am Ende des Flusses sitzen beide vor dem Haus, und sie schimpft: „Ein *Boot*? Du hast ein *Boot*
   nach mir benannt?“ Vor den Kapiteln mit Schuld und Lager sollen später noch neue Kapitel eingefügt werden.
 
-## Zweite Hauptreihe: Die Reisenden (in Arbeit, noch nicht gebaut)
+## Zweite Hauptreihe: Die Reisenden
 Vom Nutzer am 2026-12-30 gewählt: Leute, die ein Zuhause suchen, trifft man selbst an einem Lagerfeuer und hört ihnen zu.
-- Beginnt nach Brief 4, läuft neben der Flaschenpost, zählt zur Hauptgeschichte. Reihenfolge der Bewohner ist frei.
-- Häuser dürfen überall stehen, auch weit auseinander; das erste muss nicht Fietes Haus sein.
-- Treffpunkt ist zuerst das Strandlager am Start (Feuer, Sitzbänke). Abbauen ist erlaubt; dann kommt eine Aufgabe, wieder
-  so einen Platz zu bauen. Es zählt jeder Ort, der bestimmte Bedingungen erfüllt.
-- Dort fragen Reisende nach einem Zuhause, und dort feiern die Bewohner eine Strandparty.
-- Offen: wann und wie die Reisenden auftauchen, welche Bedingungen der Platz hat.
-- Vorschlag für das Ende: „Ein Haus für zwei“ am Fluss, in dem im Finale Fiete und Trude sitzen.
+Läuft neben der Flaschenpost und zählt zur Hauptgeschichte. Texte in `crates/bricks_world/src/residents.rs` (`seeks`, `again`,
+`party`, `needs`), Entwurf, vom Nutzer noch nicht abgenommen.
+- **Wer:** Marla ab dem ersten Abend, Bolko nach dem ersten bewohnbaren Haus, Nimm nach der ersten Reise in eine andere Welt,
+  egal in welche Richtung. Immer nur einer; wer noch nichts erzählt hat, kommt zuerst, danach wechseln sie sich ab.
+- **Wann:** von 18 bis 6 Uhr. Rauch mit Funken, solange jemand da ist, und jeden Abend einmal eine kurze Zeile.
+- **Einziehen:** tagsüber, und nur wer am Feuer erzählt hat, was er sucht. Häuser dürfen überall stehen.
+- **Treffpunkt:** zuerst das Strandlager am Start. Abbauen ist erlaubt; dann nennt die Aufgabe „Ein Platz am Feuer“, was fehlt.
+  Es zählt jeder Platz in der Heimatwelt mit Lagerfeuer, vier halben Bänken und etwas freiem Boden.
+- **Strandparty:** am ersten Abend, wenn alle drei ein Zuhause haben, danach jeden siebten.
+- Ideen, noch nicht gebaut: Ankunft (Marla auf einer Planke, Bolko mit zu viel Gepäck), Nimm sitzt erst abseits. Vorschlag für
+  das Ende: „Ein Haus für zwei“ am Fluss, in dem im Finale Fiete und Trude sitzen.
 
 ## Bewohner
 Richtung vom Nutzer am 2026-12-29 im Gespräch angenommen; Namen und Texte sind Entwürfe von Claude. Jeder Bewohner hat
