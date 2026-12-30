@@ -63,6 +63,14 @@ pub struct Fireside {
     pub lacks: u8,
 }
 
+impl Fireside {
+    /// From a seat one step towards the fire.
+    pub fn front(&self, [x, y, z]: [i32; 3]) -> [i32; 3] {
+        let (dx, dz) = (self.fire[0] - x, self.fire[2] - z);
+        if dx.abs() > dz.abs() { [x + dx.signum(), y, z] } else { [x, y, z + dz.signum()] }
+    }
+}
+
 impl World {
     /// Works from every world and without loaded chunks. A complete place comes first, then the one next to the start.
     pub fn fireside(&self) -> Fireside {

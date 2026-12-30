@@ -4,6 +4,7 @@
 //! turns [`MeshData`] into GPU meshes; everything here can be tested on its own.
 
 pub mod animals;
+pub mod arrival;
 pub mod beach;
 pub mod block;
 pub mod boat;

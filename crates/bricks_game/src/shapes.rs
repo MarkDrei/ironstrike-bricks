@@ -702,6 +702,86 @@ pub fn bench(level: usize) -> Shape {
     s
 }
 
+/// A broad plank with a stick to paddle, along z; the water is at its origin.
+pub fn raft() -> Mesh {
+    let mut s = Shape::new();
+    s.color = WOOD;
+    s.rounded_box(Vec3::new(0.0, 0.03, 0.0), Vec3::new(0.62, 0.11, 2.1), 0.035);
+    s.color = DARK_WOOD;
+    // Once a part of a ship.
+    for z in [-0.72, 0.78] {
+        s.rounded_box(Vec3::new(0.0, 0.1, z), Vec3::new(0.7, 0.05, 0.12), 0.02);
+    }
+    s.color = LIGHT_WOOD;
+    s.tube(&curve(10, |t| (Vec3::new(0.4 + 0.02 * (t * 7.0).sin(), 0.13, 0.9 - 1.7 * t), 0.022)));
+    (s.color, s.grain) = (IRON, false);
+    for (x, z) in [(-0.2, -0.72), (0.2, -0.72), (-0.2, 0.78), (0.2, 0.78)] {
+        s.tube(&[(Vec3::new(x, 0.12, z), 0.02), (Vec3::new(x, 0.135, z), 0.012)]);
+    }
+    s.build()
+}
+
+/// Much too much luggage: a bag with a rolled plan and a bed roll, a kettle, a cog wheel and a ladder. Stands on its
+/// origin; the back of the one who carries it is at -z.
+pub fn pack() -> Mesh {
+    let mut s = Shape::new();
+    s.grain = false;
+    s.color = Color::srgb(0.5, 0.34, 0.2);
+    s.rounded_box(Vec3::new(0.0, 0.33, 0.06), Vec3::new(0.5, 0.66, 0.32), 0.1);
+    s.color = Color::srgb(0.36, 0.46, 0.34);
+    s.rounded_box(Vec3::new(0.0, 0.62, 0.07), Vec3::new(0.54, 0.16, 0.38), 0.07);
+    s.color = Color::srgb(0.3, 0.2, 0.12);
+    for x in [-0.14, 0.14] {
+        s.rounded_box(Vec3::new(x, 0.4, 0.225), Vec3::new(0.05, 0.5, 0.02), 0.008);
+    }
+    s.color = Color::srgb(0.44, 0.3, 0.18);
+    s.rounded_box(Vec3::new(0.0, 0.2, 0.25), Vec3::new(0.3, 0.22, 0.12), 0.04);
+    // The bed roll across the top, its ends in spirals.
+    s.color = Color::srgb(0.7, 0.3, 0.22);
+    s.tube(&curve(12, |t| (Vec3::new((t - 0.5) * 0.76, 0.8, 0.06), 0.115 + 0.006 * (t * 40.0).sin())));
+    s.color = Color::srgb(0.9, 0.8, 0.6);
+    for x in [-0.385, 0.385f32] {
+        s.tube(&[(Vec3::new(x, 0.8, 0.06), 0.085), (Vec3::new(x + 0.012 * x.signum(), 0.8, 0.06), 0.05)]);
+    }
+    // A plan that sticks out far too high.
+    s.color = Color::srgb(0.9, 0.86, 0.72);
+    s.tube(&[(Vec3::new(-0.16, 0.6, 0.0), 0.045), (Vec3::new(-0.27, 1.42, -0.03), 0.045)]);
+    s.color = Color::srgb(0.25, 0.42, 0.7);
+    s.tube(&[(Vec3::new(-0.222, 1.06, -0.015), 0.05), (Vec3::new(-0.23, 1.12, -0.018), 0.05)]);
+    // The cog wheel at the side.
+    s.color = Color::srgb(0.78, 0.58, 0.24);
+    let hub = Vec3::new(0.3, 0.42, 0.06);
+    s.tube(&curve(28, |t| (hub + Quat::from_rotation_x(t * TAU) * Vec3::Y * 0.15, 0.03)));
+    for i in 0..10 {
+        let out = Quat::from_rotation_x(i as f32 * TAU / 10.0) * Vec3::Y;
+        s.tube(&[(hub + out * 0.16, 0.026), (hub + out * 0.225, 0.02)]);
+    }
+    for i in 0..4 {
+        let out = Quat::from_rotation_x(i as f32 * TAU / 4.0 + 0.4) * Vec3::Y;
+        s.tube(&[(hub, 0.02), (hub + out * 0.15, 0.016)]);
+    }
+    // The kettle dangles on the other side.
+    s.color = Color::srgb(0.22, 0.22, 0.25);
+    let pot = [(0.1, 0.05), (0.12, 0.1), (0.2, 0.13), (0.29, 0.11), (0.31, 0.12), (0.32, 0.1), (0.35, 0.03)];
+    s.tube(&pot.map(|(y, r)| (Vec3::new(-0.37, y, 0.08), r)));
+    s.tube(&curve(12, |t| {
+        let a = t * PI;
+        (Vec3::new(-0.37, 0.3 + 0.13 * a.sin(), 0.08 + 0.11 * a.cos()), 0.01)
+    }));
+    s.grain = true;
+    // A ladder, higher than its owner.
+    s.color = LIGHT_WOOD;
+    for x in [0.02, 0.26] {
+        s.tube(&[(Vec3::new(x, 0.3, 0.27), 0.02), (Vec3::new(x + 0.06, 1.62, 0.2), 0.018)]);
+    }
+    for i in 0..6 {
+        let t = 0.08 + 0.17 * i as f32;
+        let at = Vec3::new(0.02 + 0.06 * t, 0.3 + 1.32 * t, 0.27 - 0.07 * t);
+        s.tube(&[(at, 0.014), (at + Vec3::X * 0.24, 0.014)]);
+    }
+    s.build()
+}
+
 /// Workbench standing in the cell 0..1.
 pub fn workbench(level: usize) -> Shape {
     let mut s = Shape::at_level(level);

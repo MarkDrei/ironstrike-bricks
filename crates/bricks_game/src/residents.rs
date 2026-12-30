@@ -1,7 +1,7 @@
 //! Residents in the game: they move in, stroll through their room and talk. Who comes, their wishes
 //! and texts are in `bricks_world::residents`.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, VecDeque};
 
 use bevy::mesh::skinning::SkinnedMeshInverseBindposes;
 use bevy::prelude::*;
@@ -29,6 +29,8 @@ use crate::world::Blocks;
 /// One home is looked at this often, and only if something was built.
 const LOOK_SECONDS: f32 = 0.5;
 const STROLL_SPEED: f32 = 0.9;
+/// On the way to the fire.
+const HIKE_SPEED: f32 = 1.9;
 /// Turn of the legs on a bench.
 const SITTING: f32 = 1.3;
 /// They stop and look at the player this close.
@@ -43,29 +45,68 @@ const SIGHT: f32 = 60.0;
 #[derive(Resource)]
 pub struct Residents(pub Vec<Resident>);
 
+/// A point on the way to a seat, with a rest there and something to say.
+pub struct Stop {
+    pub at: Vec3,
+    pub rest: f32,
+    pub say: Option<&'static str>,
+}
+
 /// A resident in the world.
 #[derive(Component)]
 pub struct Neighbour {
     pub who: Who,
-    place: Option<Place>,
+    pub place: Option<Place>,
     /// Where this one stands or goes to.
     cell: [i32; 3],
     rest: f32,
     turns: i32,
     /// Of the steps, and how much the legs swing.
-    phase: f32,
-    walk: f32,
+    pub phase: f32,
+    pub walk: f32,
     joints: Vec<Entity>,
     /// Sits here at the fire (`guests.rs`), turned like this.
     pub seat: Option<(Vec3, f32)>,
+    /// First walks there on this way (`arrivals.rs`).
+    pub trail: VecDeque<Stop>,
+    /// Sits on something that moves.
+    pub ride: Option<(Vec3, f32)>,
+    /// Just said on the way.
+    pub said: Option<&'static str>,
+    /// Is on the seat.
+    settled: bool,
 }
 
 impl Neighbour {
-    fn new(who: Who, cell: [i32; 3], place: Option<Place>, seat: Option<(Vec3, f32)>) -> Self {
-        Self { who, place, cell, rest: 1.0, turns: 0, phase: 0.0, walk: 0.0, joints: vec![], seat }
+    pub fn new(who: Who, cell: [i32; 3], place: Option<Place>, seat: Option<(Vec3, f32)>) -> Self {
+        Self {
+            who,
+            place,
+            cell,
+            rest: if seat.is_some() { 0.0 } else { 1.0 },
+            turns: 0,
+            phase: 0.0,
+            walk: 0.0,
+            joints: vec![],
+            seat,
+            trail: VecDeque::new(),
+            ride: None,
+            said: None,
+            settled: false,
+        }
+    }
+
+    pub fn sits(&self) -> bool {
+        self.settled || self.ride.is_some()
     }
 
     fn goal(&self) -> Vec3 {
+        if let Some((at, _)) = self.ride {
+            return at;
+        }
+        if let Some(stop) = self.trail.front() {
+            return stop.at;
+        }
         if let Some((at, _)) = self.seat {
             return at;
         }
@@ -117,12 +158,8 @@ impl Bodies {
         self.0[&who][0].hip()
     }
 
-    pub fn seat(&self, commands: &mut Commands, who: Who, seat: (Vec3, f32)) {
-        self.spawn(commands, Neighbour::new(who, [0; 3], None, Some(seat)));
-    }
-
-    fn spawn(&self, commands: &mut Commands, n: Neighbour) {
-        let turn = Quat::from_rotation_y(n.seat.map_or(0.0, |s| s.1));
+    pub fn spawn(&self, commands: &mut Commands, n: Neighbour) {
+        let turn = Quat::from_rotation_y(n.ride.or(n.seat).map_or(0.0, |s| s.1));
         let place = Transform::from_translation(n.goal()).with_rotation(turn);
         let root = commands.spawn((place, Visibility::default())).id();
         let joints = self.0[&n.who][0].dress(commands, root, &self.1);
@@ -263,7 +300,7 @@ fn settle(
     bodies.spawn(&mut commands, Neighbour::new(who, entry.unwrap_or(bed), place, None));
 }
 
-fn stroll(
+pub fn stroll(
     clock: Res<SimClock>,
     player: Res<Player>,
     chat: Res<Chat>,
@@ -286,12 +323,24 @@ fn stroll(
             n.cell = other;
             tf.translation = n.goal();
         }
-        let way = n.goal() - tf.translation;
+        if n.ride.is_some() {
+            tf.translation = n.goal();
+        }
+        if n.rest <= 0.0 && n.ride.is_none() && n.goal().distance(tf.translation) < 0.02 {
+            if let Some(stop) = n.trail.pop_front() {
+                (n.rest, n.said) = (stop.rest, stop.say);
+            } else if n.seat.is_some() {
+                n.settled = true;
+            }
+        }
+        let on_the_way = !n.trail.is_empty() || n.seat.is_some() && !n.sits();
+        // Stands still for a moment on the way.
+        let way = if on_the_way && n.rest > 0.0 { Vec3::ZERO } else { n.goal() - tf.translation };
         // Nobody stops in the wall between two cells.
         let arrived = way.length() < 0.02;
-        let greets = arrived && (chat.with == Some(n.who) || to_me.length() < NOTICE);
+        let greets = arrived && !on_the_way && (chat.with == Some(n.who) || to_me.length() < NOTICE);
         if !arrived {
-            tf.translation += way.clamp_length_max(STROLL_SPEED * dt);
+            tf.translation += way.clamp_length_max(if on_the_way { HIKE_SPEED } else { STROLL_SPEED } * dt);
         } else if !greets {
             n.rest -= dt;
         }
@@ -309,9 +358,14 @@ fn stroll(
         let yaw = tf.rotation.to_euler(EulerRot::YXZ).0;
         let turn = look.map_or(yaw, |d| (-d.x).atan2(-d.z));
         // Whoever sits only turns the head.
-        let body = n.seat.map_or(turn, |s| s.1);
+        let body = n.ride.or(n.seat).filter(|_| n.sits()).map_or(turn, |s| s.1);
         tf.rotation = tf.rotation.slerp(Quat::from_rotation_y(body), (dt * 5.0).min(1.0));
-        let sits = if n.seat.is_some() { SITTING } else { 0.0 };
+        let sits = match () {
+            // The legs lie flat on the plank.
+            _ if n.ride.is_some() => 1.62,
+            _ if n.sits() => SITTING,
+            _ => 0.0,
+        };
 
         // Legs and arms swing while walking; the head is faster than the body.
         n.walk += ((!arrived) as u8 as f32 - n.walk) * (dt * 8.0).min(1.0);

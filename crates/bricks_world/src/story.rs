@@ -199,6 +199,8 @@ pub struct Story {
     /// One bit per `Who`: told at the fire what kind of home it should be, and has moved in since.
     pub met: u32,
     pub moved: u32,
+    /// The same for those whose arrival was shown.
+    pub arrived: u32,
     /// There is a home that somebody could live in.
     pub housed: bool,
     /// Evenings until the next party.
@@ -219,6 +221,7 @@ impl Default for Story {
             sides: 0,
             met: 0,
             moved: 0,
+            arrived: 0,
             housed: false,
             party: 0,
             fire_lacks: 0,

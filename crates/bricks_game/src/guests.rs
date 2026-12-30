@@ -12,7 +12,7 @@ use bricks_world::residents::{Who, guest, party};
 use crate::config::Settings;
 use crate::console::Console;
 use crate::guide::veil;
-use crate::player::MainCamera;
+use crate::player::{MainCamera, Player};
 use crate::quests::Tale;
 use crate::residents::{Bodies, Neighbour, Residents};
 use crate::sky::DayTime;
@@ -21,11 +21,13 @@ use crate::world::Blocks;
 
 const LOOK_SECONDS: f32 = 0.5;
 /// Height of the boards of a bench.
-const BENCH: f32 = 0.485;
-const PUFFS: usize = 28;
+pub const BENCH: f32 = 0.485;
+/// An arrival is only shown to somebody this close to the fire.
+const NEAR: f32 = 60.0;
+const PUFFS: usize = 34;
 const SPARKS: usize = 16;
 /// How opaque the smoke is on its way up.
-const THICK: [f32; 5] = [0.2, 0.55, 0.42, 0.24, 0.08];
+const THICK: [f32; 5] = [0.13, 0.3, 0.36, 0.24, 0.08];
 
 #[derive(Resource, Default)]
 pub struct Evening {
@@ -36,10 +38,28 @@ pub struct Evening {
     /// Who sits at the fire now.
     pub sitting: Vec<Who>,
     announced: bool,
-    place: Fireside,
+    /// Tonight by command: one of them, or all.
+    pub forced: Option<Option<Who>>,
+    /// Who is there gets up, and everything starts again.
+    pub again: bool,
+    /// Comes for the first time, to this seat (`arrivals.rs`).
+    pub expected: Option<(Who, [i32; 3])>,
+    /// The player is at home and close to the fire, and the world there is loaded.
+    pub is_near: bool,
+    pub place: Fireside,
     /// State of the world that `place` was found in.
     seen: Option<u64>,
     wait: f32,
+}
+
+impl Evening {
+    /// Where the feet of somebody are who sits there, and the direction to the fire.
+    pub fn seat(&self, bodies: &Bodies, who: Who, seat @ [x, y, z]: [i32; 3]) -> (Vec3, f32) {
+        let front = self.place.front(seat);
+        let ahead = Vec3::new((front[0] - x) as f32, 0.0, (front[2] - z) as f32);
+        let at = Vec3::new(x as f32 + 0.5, y as f32 + BENCH - bodies.hip(who), z as f32 + 0.5);
+        (at + ahead * 0.08, (-ahead.x).atan2(-ahead.z))
+    }
 }
 
 #[derive(Component)]
@@ -96,7 +116,7 @@ fn spawn(
 }
 
 /// Who comes and goes.
-fn evening(
+pub fn evening(
     mut commands: Commands,
     clock: Res<SimClock>,
     settings: Res<Settings>,
@@ -104,6 +124,7 @@ fn evening(
     blocks: Res<Blocks>,
     bodies: Res<Bodies>,
     residents: Res<Residents>,
+    player: Res<Player>,
     mut now: ResMut<Evening>,
     mut tale: ResMut<Tale>,
     mut console: ResMut<Console>,
@@ -129,45 +150,63 @@ fn evening(
         now.night += dark as u32;
         now.party = dark && before.is_some() && complete && party(&mut tale.story, &residents.0);
     }
-    now.sitting = match () {
+    if !dark {
+        now.forced = None;
+    }
+    now.party |= now.forced == Some(None);
+    now.sitting = match now.forced {
         _ if !dark || !complete => vec![],
+        Some(Some(who)) => vec![who],
         _ if now.party => Who::ALL.to_vec(),
         // The first night is number 1.
         _ => guest(now.night - 1, &tale.story, &residents.0).into_iter().collect(),
     };
     let home = world.generator.world == 0;
+    let [fx, _, fz] = now.place.fire;
+    let loaded = [-1, 0, 1]
+        .iter()
+        .all(|a| [-1, 0, 1].iter().all(|b| world.is_loaded([fx.div_euclid(32) + a, fz.div_euclid(32) + b])));
+    let far = Vec2::new(player.body.pos[0], player.body.pos[2]).distance(Vec2::new(fx as f32, fz as f32));
+    now.is_near = home && loaded && far < NEAR;
+    let story = tale.story;
+    let is_new = |w: Who| (story.arrived | story.met) & w.bit() == 0;
+    let first = now.sitting.first().copied().filter(|w| !now.party && is_new(*w));
     if home && !now.announced && !now.sitting.is_empty() {
         now.announced = true;
         let beach = fires(&Generator::new(world.generator.seed, 0)).contains(&now.place.fire);
         let place = if beach { "Am Strand" } else { "An deinem Feuer" };
         console.say(match now.party {
             true => format!("{place} wird gefeiert"),
+            false if first == Some(Who::Nimm) => format!("{place} schaut jemand aus dem Dunkeln"),
+            false if first.is_some() && now.is_near => format!("{place} kommt jemand an"),
             false => format!("{place} sitzt jemand"),
         });
     }
-    // Everybody has an own seat and looks at the fire.
-    let [fx, _, fz] = now.place.fire;
-    let seats: Vec<_> = now
-        .sitting
-        .iter()
-        .zip(&now.place.seats)
-        .filter(|_| home)
-        .map(|(&who, &[x, y, z])| {
-            let (dx, dz) = (fx - x, fz - z);
-            let ahead =
-                if dx.abs() > dz.abs() { Vec3::X * dx.signum() as f32 } else { Vec3::Z * dz.signum() as f32 };
-            let at = Vec3::new(x as f32 + 0.5, y as f32 + BENCH - bodies.hip(who), z as f32 + 0.5);
-            (who, (at + ahead * 0.08, (-ahead.x).atan2(-ahead.z)))
-        })
-        .collect();
+    // Everybody has an own seat.
+    let seats: Vec<_> = now.sitting.iter().copied().zip(now.place.seats.iter().copied()).collect();
+    let is_there = |n: &Neighbour, (who, seat): (Who, [i32; 3])| {
+        home && n.who == who && n.seat == Some(now.seat(&bodies, who, seat))
+    };
     for (e, n) in present.iter().filter(|(_, n)| n.seat.is_some()) {
-        if !seats.iter().any(|s| s.0 == n.who && Some(s.1) == n.seat) {
+        if now.again || !seats.iter().any(|s| is_there(n, *s)) {
             commands.entity(e).despawn();
         }
     }
-    for (who, seat) in seats {
-        if !present.iter().any(|(_, n)| n.who == who && n.seat == Some(seat)) {
-            bodies.seat(&mut commands, who, seat);
+    let missing: Vec<_> = seats
+        .iter()
+        .copied()
+        .filter(|s| home && (now.again || !present.iter().any(|(_, n)| is_there(n, *s))))
+        .collect();
+    (now.again, now.expected) = (false, None);
+    for (who, seat) in missing {
+        if first != Some(who) {
+            let seat = now.seat(&bodies, who, seat);
+            bodies.spawn(&mut commands, Neighbour::new(who, [0; 3], None, Some(seat)));
+        } else if now.is_near {
+            now.expected = Some((who, seat));
+        } else if who != Who::Nimm && loaded {
+            // Nobody saw it.
+            tale.story.arrived |= who.bit();
         }
     }
 }
@@ -195,10 +234,12 @@ fn smoke(
         let up = (t / 26.0 + puff.0 as f32 / PUFFS as f32).fract();
         // The wind takes it along further up.
         let sway = Vec3::new((up * 7.0 + r(1) * 3.0 + t * 0.1).sin(), 0.0, (up * 6.0 + r(2) * 3.0).cos());
-        let at = foot + Vec3::new(9.0 * up * up, 46.0 * up, 5.0 * up * up) + sway * 1.6 * up;
+        // Close together above the fire, so that no single puff is seen.
+        let high = 46.0 * up.powf(1.6);
+        let at = foot + Vec3::new(9.0 * up * up, high, 5.0 * up * up) + sway * 1.6 * up;
         *tf = Transform::from_translation(at)
             .with_rotation(turn * Quat::from_rotation_z(r(3) * 6.0))
-            .with_scale(Vec3::splat(0.45 + 5.5 * up + r(4) * up));
+            .with_scale(Vec3::splat(0.6 + 5.5 * up + r(4) * up));
         let stage = &smoke.0[((up * THICK.len() as f32) as usize).min(THICK.len() - 1)];
         if mesh.0 != *stage {
             mesh.0 = stage.clone();

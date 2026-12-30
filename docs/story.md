@@ -120,8 +120,10 @@ Läuft neben der Flaschenpost und zählt zur Hauptgeschichte. Texte in `crates/b
 - **Treffpunkt:** zuerst das Strandlager am Start. Abbauen ist erlaubt; dann nennt die Aufgabe „Ein Platz am Feuer“, was fehlt.
   Es zählt jeder Platz in der Heimatwelt mit Lagerfeuer, vier halben Bänken und etwas freiem Boden.
 - **Strandparty:** am ersten Abend, wenn alle drei ein Zuhause haben, danach jeden siebten.
-- Ideen, noch nicht gebaut: Ankunft (Marla auf einer Planke, Bolko mit zu viel Gepäck), Nimm sitzt erst abseits. Vorschlag für
-  das Ende: „Ein Haus für zwei“ am Fluss, in dem im Finale Fiete und Trude sitzen.
+- **Erste Ankunft** (einmal je Figur, nur wenn der Spieler in der Nähe ist): Marla treibt auf einer Planke an und schimpft, Bolko
+  kommt mit zu viel Gepäck aus dem Wald und kehrt unterwegs um, von Nimm sieht man erst nur zwei Augen. Nimm kommt heraus, wenn zwei
+  Fackeln am Feuer stehen oder der Spieler dort zwölf Sekunden ruhig bleibt. Auslösen: `/guest marla|bolko|nimm|party`.
+- Idee, noch nicht gebaut: Vorschlag für das Ende: „Ein Haus für zwei“ am Fluss, in dem im Finale Fiete und Trude sitzen.
 
 ## Bewohner
 Richtung vom Nutzer am 2026-12-29 im Gespräch angenommen; Namen und Texte sind Entwürfe von Claude. Jeder Bewohner hat

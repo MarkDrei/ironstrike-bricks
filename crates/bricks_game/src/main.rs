@@ -1,6 +1,7 @@
 #![cfg_attr(all(windows, not(debug_assertions)), windows_subsystem = "windows")]
 //! Ironstrike Bricks: Bevy shell around the engine-free `bricks_world` crate.
 
+mod arrivals;
 mod beasts;
 mod boards;
 mod boat;
@@ -83,7 +84,12 @@ fn game(settings: Settings, engine: impl PluginGroup) -> App {
             mining::MiningPlugin,
             sky::SkyPlugin,
             (passes::PassesPlugin, shadows::ShadowsPlugin, fire::FirePlugin),
-            (ferryman::FerrymanPlugin, residents::ResidentsPlugin, guests::GuestsPlugin),
+            (
+                ferryman::FerrymanPlugin,
+                residents::ResidentsPlugin,
+                guests::GuestsPlugin,
+                arrivals::ArrivalsPlugin,
+            ),
             surface::SurfacePlugin,
         ))
         .add_plugins((

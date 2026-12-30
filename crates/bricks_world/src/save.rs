@@ -84,7 +84,10 @@ impl Save {
             if s.talks > 0 {
                 let _ = writeln!(out, "heard {}", TALKS[s.talks - 1]);
             }
-            for (key, bits) in [("met", s.met), ("moved", s.moved)].into_iter().filter(|(_, b)| *b != 0) {
+            for (key, bits) in [("met", s.met), ("moved", s.moved), ("arrived", s.arrived)]
+                .into_iter()
+                .filter(|(_, b)| *b != 0)
+            {
                 let names: Vec<_> = PEOPLE.iter().filter(|p| bits & p.who.bit() != 0).map(|p| p.id).collect();
                 let _ = writeln!(out, "{key} {}", names.join(" "));
             }
@@ -154,6 +157,7 @@ impl Save {
                 }
                 "met" => save.story.get_or_insert_default().met = who_bits(rest),
                 "moved" => save.story.get_or_insert_default().moved = who_bits(rest),
+                "arrived" => save.story.get_or_insert_default().arrived = who_bits(rest),
                 "housed" => save.story.get_or_insert_default().housed = true,
                 "party" => save.story.get_or_insert_default().party = rest.parse().ok()?,
                 // Until 2026-12-29: numbers of the first six letters and four talks.
@@ -284,6 +288,7 @@ mod tests {
                 sides: 1,
                 met: 5,
                 moved: 4,
+                arrived: 6,
                 housed: true,
                 party: 3,
                 fire_lacks: 0,

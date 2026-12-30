@@ -5,6 +5,7 @@ use crate::Item;
 use crate::animals::Species;
 use crate::creatures::Kind;
 use crate::items::ITEMS;
+use crate::residents::Who;
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Command {
@@ -32,6 +33,8 @@ pub enum Command {
     World(i32),
     /// Go to the world with finished buildings.
     Showcase,
+    /// Somebody comes to the fire as if for the first time, or all for the party.
+    Guest(Option<Who>),
     /// Speak a text.
     Voice(&'static str),
 }
@@ -68,6 +71,7 @@ fn choices(words: &[&str]) -> Vec<Choice> {
             ("teleport", "zu einem Ort: X Z oder X Y Z"),
             ("world", "in eine andere Welt, 0 = Heimat"),
             ("bauten", "Ausstellung fertiger Häuser und Türme, zurück mit /respawn"),
+            ("guest", "Besuch am Lagerfeuer, sofort und wie beim ersten Mal"),
             ("voice", "Sprachaufnahme abspielen"),
         ],
         ["spawn"] => &[
@@ -104,6 +108,12 @@ fn choices(words: &[&str]) -> Vec<Choice> {
         ["set", "story"] => &[("0", "von vorn"), ("6", "alle Rezepte"), ("7", "bezahlt")],
         ["teleport"] => &[("0 0", "Mitte der Welt"), ("1000 0", "nach Osten"), ("0 1000", "nach Süden")],
         ["world"] => &[("0", "Heimat"), ("1", ""), ("2", ""), ("-1", ""), ("-2", "")],
+        ["guest"] => &[
+            ("marla", "treibt auf einer Planke an"),
+            ("bolko", "kommt mit zu viel Gepäck"),
+            ("nimm", "schaut erst aus dem Dunkeln"),
+            ("party", "Strandparty mit allen dreien"),
+        ],
         ["voice"] => VOICES,
         ["set", "time"] => &[("6.5", "Morgen"), ("12", "Mittag"), ("18", "Abend"), ("22", "Nacht")],
         ["set", "timespeed"] => &[("0", "steht"), ("1", "normal"), ("20", ""), ("60", "")],
@@ -200,6 +210,10 @@ pub fn parse(line: &str) -> Result<Command, String> {
             Ok(n) if (-1000..=1000).contains(&n) => Ok(Command::World(n)),
             _ => Err(format!("{n}: ganze Zahl erwartet, z. B. -1")),
         },
+        ["guest", "party"] => Ok(Command::Guest(None)),
+        ["guest", id] if let Some(w) = Who::ALL.into_iter().find(|w| w.person().id == id) => {
+            Ok(Command::Guest(Some(w)))
+        }
         ["voice", id] => match VOICES.iter().find(|(v, _)| *v == id) {
             Some(&(id, _)) => Ok(Command::Voice(id)),
             None => Err(format!("{id}: keine Aufnahme")),
@@ -258,7 +272,10 @@ mod tests {
     fn options_follow_the_typing() {
         assert_eq!(
             words("/"),
-            ["help", "spawn", "set", "give", "respawn", "new", "teleport", "world", "bauten", "voice"]
+            [
+                "help", "spawn", "set", "give", "respawn", "new", "teleport", "world", "bauten", "guest",
+                "voice"
+            ]
         );
         assert_eq!(words("/s"), ["spawn", "set"]);
         assert_eq!(words("/spawn ")[..7], ["boat", "fire", "toad", "crawler", "crab", "shade", "golem"]);
@@ -297,6 +314,8 @@ mod tests {
         assert!(parse("/set mining NaN").is_err());
         assert!(parse("/spawn").unwrap_err().contains("boat"));
         assert_eq!(parse("/voice traum"), Ok(Command::Voice("traum")));
+        assert_eq!(parse("/guest nimm"), Ok(Command::Guest(Some(Who::Nimm))));
+        assert_eq!(parse("/guest party"), Ok(Command::Guest(None)));
         assert!(parse("/voice brief_9").is_err());
         assert!(parse("/fly").unwrap_err().contains("unbekannt"));
         assert!(parse("/").is_err());

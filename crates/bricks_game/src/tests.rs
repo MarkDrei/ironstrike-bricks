@@ -1154,6 +1154,8 @@ fn marla_waits_at_the_fire_and_gets_a_home() {
     g.command("respawn");
     set_hour(&mut g, 18.5);
     assert_eq!(sitting(&mut g), [Who::Marla]);
+    // She still drifts on the river.
+    g.steps(900);
     assert_eq!(ask_at_the_fire(&mut g, Who::Marla), marla.seeks[0]);
     assert_eq!(g.get::<Tale>().story.met, 0, "not told yet");
     g.press("more");
@@ -1197,4 +1199,64 @@ fn marla_waits_at_the_fire_and_gets_a_home() {
     assert_eq!(sitting(&mut g), []);
     set_hour(&mut g, 18.5);
     assert_eq!(sitting(&mut g), [], "not every evening");
+}
+
+/// Whether this one is there and sits on the bench already, and where.
+fn guest(g: &mut Game, who: Who) -> Option<(bool, Vec3)> {
+    let world = g.app.world_mut();
+    let mut all = world.query::<(&Neighbour, &Transform)>();
+    all.iter(world).find(|(n, _)| n.who == who).map(|(n, tf)| (n.sits() && n.ride.is_none(), tf.translation))
+}
+
+#[test]
+fn everyone_arrives_in_an_own_way() {
+    let mut g = Game::new("seed=731&time=12");
+    let to_fire = |g: &Game, at: Vec3| {
+        at.xz().distance(Vec3::from(g.get::<Blocks>().0.fireside().fire.map(|v| v as f32)).xz())
+    };
+    g.command("guest marla");
+    g.steps(30);
+    let (sits, at) = guest(&mut g, Who::Marla).expect("on the river");
+    assert!(!sits && to_fire(&g, at) > 15.0, "{at}");
+    assert_eq!(g.get::<Blocks>().0.block(at.x.floor() as i32, -1, at.z.floor() as i32), Some(Block::Water));
+    g.steps(900);
+    assert!(guest(&mut g, Who::Marla).unwrap().0);
+    assert_eq!(g.get::<Tale>().story.arrived, Who::Marla.bit());
+    // Bolko on foot, and back again on the way.
+    g.command("guest bolko");
+    g.steps(30);
+    assert_eq!(sitting(&mut g), [Who::Bolko], "and Marla is gone");
+    let mut far = vec![];
+    while !guest(&mut g, Who::Bolko).unwrap().0 {
+        let at = guest(&mut g, Who::Bolko).unwrap().1;
+        far.push(to_fire(&g, at));
+        assert!(far.len() < 200, "never arrives: {at}");
+        g.steps(10);
+    }
+    assert!(far[0] > 12.0 && far.windows(2).any(|f| f[1] > f[0] + 0.4), "{far:?}");
+    // Nimm only watches as long as somebody runs about without a light.
+    g.command("guest nimm");
+    g.steps(60);
+    assert!(guest(&mut g, Who::Nimm).is_none());
+    let eyes = |g: &Game| g.get::<crate::arrivals::Arrivals>().eyes.map(|e| e.0);
+    let hidden = eyes(&g).expect("two eyes in the dark");
+    let [x, y, z] = hidden.map(|v| v as f32);
+    let back = g.feet();
+    g.app.world_mut().resource_mut::<Player>().body.pos = [x + 0.5, y, z + 3.5];
+    g.steps(30);
+    assert!(eyes(&g).is_some_and(|c| c != hidden), "hides somewhere else");
+    g.app.world_mut().resource_mut::<Player>().body.pos = back.to_array();
+    let [x, y, z] = g.get::<Blocks>().0.fireside().fire;
+    for dx in [1, -1] {
+        g.app.world_mut().resource_mut::<Blocks>().0.set(x + dx, y, z + 1, Block::Torch);
+    }
+    g.steps(200);
+    assert!(guest(&mut g, Who::Nimm).is_some() && eyes(&g).is_none(), "comes to the light");
+    g.steps(900);
+    assert!(guest(&mut g, Who::Nimm).unwrap().0);
+    // Everybody at once, by command.
+    g.command("guest party");
+    g.steps(60);
+    assert_eq!(sitting(&mut g).len(), 3);
+    assert!(Who::ALL.into_iter().all(|w| guest(&mut g, w).unwrap().0));
 }

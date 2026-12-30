@@ -15,6 +15,7 @@ use crate::boat::Ship;
 use crate::config::Settings;
 use crate::critters::CritterParts;
 use crate::fire::FireParts;
+use crate::guests::Evening;
 use crate::inventory::Bag;
 use crate::mining::Mining;
 use crate::needs::Condition;
@@ -191,7 +192,7 @@ fn run(
     ),
     mut bag: ResMut<Bag>,
     mut condition: ResMut<Condition>,
-    (mut save, mut voice): (ResMut<SaveState>, ResMut<Voice>),
+    (mut save, mut voice, mut evening): (ResMut<SaveState>, ResMut<Voice>, ResMut<Evening>),
 ) {
     let (world, player) = (&travel.blocks.0, &*travel.player);
     let [x, y, z] = player.body.pos;
@@ -267,6 +268,25 @@ fn run(
         Ok(Command::Give(item, n)) => {
             let left = bag.items.add(item, n);
             (format!("{}x {} in der Tasche", n - left, item.name()), true)
+        }
+        Ok(Command::Guest(who)) => {
+            let place = world.fireside();
+            if place.lacks == 0 {
+                let [fx, fy, fz] = place.fire;
+                if (6.0..18.2).contains(&day.hours) {
+                    day.hours = 18.2;
+                }
+                (evening.forced, evening.again) = (Some(who), true);
+                let again = !who.map_or(0, |w| w.bit());
+                tale.story.arrived &= again;
+                tale.story.met &= again;
+                travel.go(0, [fx as f32 + 1.5, fz as f32 + 1.5], Some(fy as f32));
+                // Up the river.
+                (travel.player.yaw, travel.player.pitch) = (0.0, 0.0);
+                ("Es wird Abend ...".into(), true)
+            } else {
+                (format!("Am Feuer fehlt: {}", bricks_world::beach::lacks(place.lacks)), false)
+            }
         }
         Ok(Command::Voice(id)) => {
             voice.say(id);

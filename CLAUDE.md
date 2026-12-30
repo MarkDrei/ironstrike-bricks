@@ -152,6 +152,8 @@ features and keep its status table current; brainstorm open points with the user
 - Travellers (user wish 2026-12-30), second line of the main story: from dusk to dawn one who needs a home sits at the fire (`guests.rs`;
   who comes: `residents::guest`), with smoke and one short line per evening. Only who told there what he needs moves in, by day
   (`Story::met`). Once all have a home they celebrate every seventh evening (`residents::party`).
+- First arrivals (`arrivals.rs`, ways in `bricks_world::arrival`, shown once: `Story::arrived`): Marla on a plank, Bolko with his luggage (stays
+  with him), Nimm's eyes in the dark until there are two torches or 12 calm seconds. `/guest marla|bolko|nimm|party` starts them at once.
 - The place is any campfire with benches and free ground in the home world (`bricks_world::beach`, `World::fireside`), at first the
   camp at the start. It may be taken apart; then the quest `Goal::Fireside` names what is missing. Fires and benches are blocks.
 
