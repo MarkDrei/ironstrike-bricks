@@ -109,6 +109,32 @@ Regie: „Warm.“ wie ein Aufatmen, danach fast heiter; „Zweimal nicht.“ mi
 > Drei Glutblumen. ... Warm. ... Damit sind Fietes drei Fahrten bezahlt. Diesen Brief hat er als Pfand dagelassen.
 > Ich habe ihn nicht gelesen. ... Zweimal nicht.
 
+## Fährmann unten, das Spiegelbild (Sprecher: faehrmann_unten)
+Vom Nutzer am 2026-12-31 abgenommen. Er weiß nichts vom oberen Fährmann und ist überzeugt, dass der Spieler ihm etwas schuldet. Nach dem
+fünften Satz beginnt er von vorn; für die Geschichte ändert sich dabei nichts. Eigene Stimme, noch nicht aufgenommen.
+
+### faehrmann_unten_1
+Regie: erste Begegnung unten; mustert das Boot, langsam.
+> Du fährst auf meinem Fluss, und du hast ein eigenes Boot. ... Das hatte hier unten noch keiner.
+
+### faehrmann_unten_2
+Regie: sachlich wie ein Buchhalter; „Ich schreibe mit.“ leise.
+> Jede Fahrt auf diesem Fluss kostet etwas. Deine Fahrten sind alle noch offen. ... Ich schreibe mit.
+
+### faehrmann_unten_3
+Regie: müde, ohne Klage.
+> Ich bin dem Fluss sehr lange nach unten gefolgt, von Welt zu Welt. Ein Ende habe ich nicht gefunden. Nur immer
+> weniger Licht.
+
+### faehrmann_unten_4
+Regie: abweisend; der letzte Satz verrät Sehnsucht.
+> Wo ein Himmelsbaum steht, wird es hier unten hell. Ich lege dort nicht an. ... Ich schaue nur manchmal hinüber.
+
+### faehrmann_unten_5
+Regie: ruhig, ohne Drohung; lange Pause vor „Es eilt nicht“.
+> Du willst wissen, was du mir für deine Fahrten schuldest? Ein Licht, das nicht ausgeht. ... Es eilt nicht. Hier unten
+> eilt nichts.
+
 ## Erzähler (Sprecher: erzaehler)
 Vom Nutzer am 2026-12-30 gewünscht: kurze Texte an festen Punkten, die erzählen, was man gerade erlebt hat. Jeder kommt einmal,
 nie während jemand anderes spricht. Wann: `NARRATIONS` in `crates/bricks_world/src/story.rs`.
@@ -156,8 +182,7 @@ Regie: nach dem Brief in Fietes Lager. Ruhig; der letzte Satz mit einem Lächeln
 > auf diesem Fluss allerdings öfter.
 
 ## Ideen, noch nicht gebaut
-- **Dunkle Seite:** In den Welten unten ist derselbe Fährmann ein anderer. Er redet, als hätte *der Spieler* noch
-  nicht bezahlt.
+- **Aufgabe des unteren Fährmanns:** Er will für die Fahrten „ein Licht, das nicht ausgeht“. Bisher nur eine Andeutung.
 - **Finale (Nutzer, 2026-12-30, ersetzt die Szene am Ende des Flusses):** Es gibt unendlich viele Welten, der Fluss hat kein Ende.
   Fiete und Trude suchen es beide und führen ewig aneinander vorbei. Nur der Spieler kennt beide Seiten (Fietes Briefe, Trudes
   Nachricht aus Marlas Schuh). Nacheinander:

@@ -209,15 +209,18 @@ fn the_ferryman_comes_at_dusk_and_talks() {
     g.steps(1);
     assert_eq!(g.get::<Tale>().story.talks, 2);
     assert!(g.get::<DayTime>().hours > 20.0);
-    // He is in the worlds below too, there with his other look.
+    // Below is his mirror image, with words of his own that change nothing in the story.
     g.command("world -1");
     g.command(&there);
     g.steps(130);
-    g.command(&there);
-    g.tap(0.5, 0.5);
-    g.steps(1);
-    assert_eq!((g.world(), g.get::<Tale>().story.talks), (-1, 3));
-    assert_eq!(g.get::<Voice>().0, Some(Some("faehrmann_3_unten")));
+    assert_eq!(g.get::<Voice>().0, Some(Some("faehrmann_unten_1")), "he greets");
+    for n in [2, 3, 4, 5, 1] {
+        g.command(&there);
+        g.tap(0.5, 0.5);
+        g.steps(1);
+        assert_eq!(g.get::<Voice>().0.flatten(), Some(format!("faehrmann_unten_{n}").as_str()));
+    }
+    assert_eq!((g.world(), g.get::<Tale>().story.talks), (-1, 2));
 }
 
 #[test]

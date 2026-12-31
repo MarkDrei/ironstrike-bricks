@@ -147,8 +147,8 @@ noch nicht entschieden.
 - [E] Die Spiegelbilder und ihre Gegenstücke wissen nichts voneinander: Es ist einfach eine parallele Wirklichkeit. Kein Text, in dem
   eine Figur von der anderen spricht, und keine Aufgabe zwischen beiden (Nutzer, 2026-12-31).
 - [M] Jedes Spiegelbild bekommt eine eigene Stimme, also nicht die der Figur von oben.
-- Stand: Marla hat eins (`Who::Mirror`), der Fährmann nur ein dunkles Aussehen, seine Worte und Stimme sind noch überall gleich. Bolko
-  zieht noch selbst nach unten; er braucht ein Spiegelbild. Der Magier kommt gleich in zwei Fassungen.
+- Stand: Marla (`Who::Mirror`), Bolko (`Who::Iron`) und der Fährmann (eigene Worte, `story::DEEP_TALKS`, vom Nutzer am 2026-12-31 abgenommen) haben
+  eins. Der Magier kommt gleich in zwei Fassungen.
 - [E] Bolko bekommt ein Spiegelbild, Fiete und Trude nicht (Nutzer, 2026-12-31). Offen: der Erzähler.
 - [E] Bolko unten: sein einziges fertiges Projekt ist er selbst. Arm und Bein aus Metall, Linse als Auge, Zahnräder in der Brust,
   Aufziehschlüssel im Rücken; schaut wach, nicht traurig (Nutzer, 2026-12-31). Er steht still in Welt -1, bis man ihm den Schlüssel aus seiner

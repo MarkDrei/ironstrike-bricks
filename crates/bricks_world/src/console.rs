@@ -67,11 +67,11 @@ const VOICES: &[Choice] = &[
     ("faehrmann_5", "Fietes Schulden"),
     ("faehrmann_6", "drei Glutblumen"),
     ("faehrmann_7", "Pfand"),
-    ("faehrmann_3_unten", "Weltwechsel, düster"),
-    ("faehrmann_4_unten", "Warnung, düster"),
-    ("faehrmann_5_unten", "Fietes Schulden, düster"),
-    ("faehrmann_6_unten", "drei Glutblumen, düster"),
-    ("faehrmann_7_unten", "Pfand, düster"),
+    ("faehrmann_unten_1", "unten: eigenes Boot"),
+    ("faehrmann_unten_2", "unten: offene Fahrten"),
+    ("faehrmann_unten_3", "unten: kein Ende"),
+    ("faehrmann_unten_4", "unten: Himmelsbaum"),
+    ("faehrmann_unten_5", "unten: ein Licht"),
     ("erzaehler_ankunft", "ganz am Anfang"),
     ("erzaehler_fiete", "bei Fietes Haus"),
     ("erzaehler_zuhause", "das erste Zuhause"),
@@ -90,11 +90,6 @@ fn voices() -> impl Iterator<Item = Choice> {
         .copied()
         .chain(LINES.iter().map(move |(id, _)| (*id, name(id))))
         .filter(|(id, _)| !is_missing(id))
-}
-
-/// How the recording sounds in the worlds below.
-pub fn below(id: &'static str) -> &'static str {
-    voices().map(|v| v.0).find(|v| v.strip_suffix("_unten") == Some(id)).unwrap_or(id)
 }
 
 /// What can follow these complete words.
@@ -420,7 +415,6 @@ mod tests {
         for id in NARRATIONS.iter().map(|n| n.id).chain(TALKS).chain(LETTERS.iter().map(|l| l.id)) {
             assert!(has_voice(id), "{id}");
         }
-        assert_eq!((below("faehrmann_6"), below("faehrmann_1")), ("faehrmann_6_unten", "faehrmann_1"));
     }
 
     #[test]

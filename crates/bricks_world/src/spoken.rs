@@ -74,9 +74,11 @@ pub static LINES: LazyLock<Vec<(&str, &str)>> = LazyLock::new(|| {
     all.into_iter().map(|(id, words)| (&*id.leak(), words)).collect()
 });
 
-/// These have words but are not recorded yet, and stay silent: all of Bolko's mirror image, and what changed for Marla's.
+/// These have words but are not recorded yet, and stay silent: all of the mirror images of Bolko
+/// and the ferryman, and what changed for Marla's.
 pub fn is_missing(id: &str) -> bool {
     id.starts_with("iron_")
+        || id.starts_with("faehrmann_unten_")
         || ["mirror_tafel_wunsch", "mirror_plaudern_1", "mirror_plaudern_2", "mirror_plaudern_3"]
             .contains(&id)
 }

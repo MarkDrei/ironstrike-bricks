@@ -271,8 +271,8 @@ features and keep its status table current; brainstorm open points with the user
   the log book (`Goal::Start`, user wish 2026-12-31), works from every world, and gives way to the quest before once the player is there.
 - Ferryman (`ferryman.rs`, `story::TALKS`): from dusk to dawn, near the place of the house, in every world but the
   showcase, once the player has rowed after letter 5; the quest leads to him at home. Friendly and colourful with warm
-  light in worlds >= 0, gloomy with glowing eyes and cold light below (user decision 2026-12-29); his words are the same
-  everywhere so far. Rises from the water, at dawn drives off along the river, away from the player, and fades (user wish 2026-12-31); greets within 9 m, each tap / right click gives the next line (panel + voice).
+  light in worlds >= 0, gloomy with glowing eyes and cold light below (user decision 2026-12-29). The one below is a
+  mirror image with five lines of his own (`story::DEEP_TALKS`, approved 2026-12-31), over and over, that change nothing in the story. Rises from the water, at dawn drives off along the river, away from the player, and fades (user wish 2026-12-31); greets within 9 m, each tap / right click gives the next line (panel + voice).
 - Progress is saved by the names of letters and talks (`Save`, lines `letters`, `done`, `heard`), so new chapters can be
   inserted in `LETTERS` / `TALKS` before existing ones, which the user plans (2026-12-29); in memory they are bits and numbers.
   Letters come from a `Source`: bottle, ferryman (when paid) or camp. A `Quest` has the number of the world its place is in.
@@ -287,8 +287,8 @@ features and keep its status table current; brainstorm open points with the user
   user from six (2026-12-30): letters with serifs, forged (ridge and dents, `shapes::numerals`), a bar between world and reach.
 - `/set story 6` gives all recipes for testing, 7 the way to the camp. Voices: `voice.rs`, `Voice::say(<id>)` plays `assets/voice/<id>.ogg`
   (made by the TextToSpeech session; loudness follows "Klang"); letters are read aloud while open, `/voice <id>` for all.
-  Residents: `bricks_world::spoken` finds the recording by the words, so whoever changes a line needs a new recording. `<id>_unten`: how the
-  ferryman sounds below home. The exe takes every file in the folder (`build.rs`).
+  Residents: `bricks_world::spoken` finds the recording by the words, so whoever changes a line needs a new recording. Texts
+  without a recording stay silent (`spoken::is_missing`). The exe takes every file in the folder (`build.rs`).
 
 ## Lighting
 - Day/night (`sky.rs`, 10 min per day, T fast-forwards, `time=` sets the start hour): one

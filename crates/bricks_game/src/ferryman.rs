@@ -8,10 +8,9 @@ use bevy::mesh::MeshTag;
 use bevy::mesh::skinning::SkinnedMeshInverseBindposes;
 use bevy::prelude::*;
 use bricks_world::Generator;
-use bricks_world::console::below;
 use bricks_world::showcase::SHOWCASE;
 use bricks_world::sound::Sound;
-use bricks_world::story::{DEBT, ferryman_place, text};
+use bricks_world::story::{DEBT, DEEP_TALKS, ferryman_place, text};
 
 use crate::beasts::{Rig, SkinMaterial};
 use crate::config::Settings;
@@ -45,6 +44,8 @@ pub struct Ferryman {
     at: Option<Vec3>,
     /// The player tapped him.
     pub asked: bool,
+    /// How many lines his mirror image below has said; not saved, he just begins again.
+    said: usize,
 }
 
 impl Ferryman {
@@ -299,13 +300,18 @@ fn talk(
         && player.mode != Mode::Fly
         && !settings.orbit_view;
     let asked = std::mem::take(&mut ferryman.asked);
-    if near && !tale.open() && (asked || tale.story.talks == 0) {
-        let (id, takes) = tale.story.listen(bag.items.count(DEBT.0));
+    let dark = blocks.0.generator.world < 0;
+    if near && !tale.open() && (asked || if dark { ferryman.said == 0 } else { tale.story.talks == 0 }) {
+        let (id, takes) = if dark {
+            ferryman.said += 1;
+            (DEEP_TALKS[(ferryman.said - 1) % DEEP_TALKS.len()], 0)
+        } else {
+            tale.story.listen(bag.items.count(DEBT.0))
+        };
         if takes > 0 {
             bag.items.remove(DEBT.0, takes);
         }
-        let dark = blocks.0.generator.world < 0;
-        voice.say(if dark { below(id) } else { id });
+        voice.say(id);
         let words = text(id);
         // Longer than the recordings; below he speaks more slowly.
         *until = clock.seconds + (3.0 + words.len() as f32 / 16.0) * if dark { 1.5 } else { 1.0 };

@@ -443,6 +443,9 @@ pub const TALKS: [&str; 8] = [
     // Paid.
     "faehrmann_7",
 ];
+/// What his mirror image in the worlds below says, over and over. He knows nothing of the one above.
+pub const DEEP_TALKS: [&str; 5] =
+    ["faehrmann_unten_1", "faehrmann_unten_2", "faehrmann_unten_3", "faehrmann_unten_4", "faehrmann_unten_5"];
 /// The river ends here for now.
 const END: i32 = 7;
 /// With this one he lights the lantern of the player's boat.
@@ -1405,7 +1408,7 @@ mod tests {
                 l.id
             );
         }
-        assert!(TALKS.iter().all(|id| text(id).len() > 40));
+        assert!(TALKS.iter().chain(&DEEP_TALKS).all(|id| text(id).len() > 40));
         assert!(text("traum").starts_with("Ganz ruhig"));
         assert_eq!(text("nichts"), "");
     }
