@@ -231,6 +231,13 @@ Die meisten Hauptkapitel findet man als vollständige Flaschenpost; Bruchstücke
   Ilks Summen führt nach Gehör zu einer Halle aus Eis, kleine Noten fliegen mit. Dort spielt man Ilks Lied auf fünf Kristallen nach, in drei
   Runden; dann zerspringt die Wand. Hinweis für später: Himmelsfresser sind taub, Ilk ging singend an einem schlafenden vorbei (Idee für
   das Finale mit allen vier Geschwistern: „Der Schlaf der Himmelsfresser“).
+- Welt -5 (Nutzer, 2026-12-31: bleibt offen, nur Ideen, nichts davon bauen). Vorher Bilder vom Himmelsfresser in mehreren Varianten zeigen.
+  A „Der Schlaf der Himmelsfresser“: kein Himmel mehr, nur Schwarz. Ein Himmelsfresser, groß wie ein Berg, schläft schlecht, in seinem
+  Bauch schimmern verschluckte Sterne. Er wird beruhigt statt bekämpft: Lumm klopft, Fenn malt, Ilk summt, Nimm bringt Licht; taub, wie er
+  ist, spürt er das Lied nur durch den Boden. Am Ende atmet er die Sterne aus, und die Welt bekommt ihren Himmel zurück.
+  B „Die Sternenspur“: kleine Himmelsfresser fressen jede Fackel. Man lockt sie mit Licht zu ihrem Nest; es sind Junge, die ihre Mutter suchen.
+  C „Der gestohlene Himmel“: hinein in einen schlafenden Himmelsfresser, ein Labyrinth aus Himmelsstücken mit Tag, Nacht und Abendrot;
+  verschluckte Sterne zurückbringen. Am meisten Arbeit. A und B passen zusammen: erst die Jungen, dann die Mutter als Finale.
 - Bogen: flüstert am Anfang, spricht am Ende frei. Das Unbehagen könnte das widerspiegeln.
 
 ## Nach dem Tod
