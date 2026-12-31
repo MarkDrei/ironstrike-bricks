@@ -6,7 +6,7 @@ use crate::animals::Species;
 use crate::creatures::Kind;
 use crate::items::ITEMS;
 use crate::residents::{PEOPLE, Who};
-use crate::spoken::LINES;
+use crate::spoken::{LINES, is_missing};
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Command {
@@ -28,6 +28,7 @@ pub enum Command {
     /// This many pieces of Marla's ship hang on the board.
     Marla(usize),
     Deep(usize),
+    Iron(usize),
     Respawn,
     /// Start a new game, with this seed or a random one.
     New(Option<u64>),
@@ -82,7 +83,11 @@ const VOICES: &[Choice] = &[
 
 fn voices() -> impl Iterator<Item = Choice> {
     let name = |id: &str| PEOPLE.iter().find(|p| id.starts_with(p.id)).map_or("", |p| p.name);
-    VOICES.iter().copied().chain(LINES.iter().map(move |(id, _)| (*id, name(id))))
+    VOICES
+        .iter()
+        .copied()
+        .chain(LINES.iter().map(move |(id, _)| (*id, name(id))))
+        .filter(|(id, _)| !is_missing(id))
 }
 
 /// How the recording sounds in the worlds below.
@@ -144,6 +149,7 @@ fn choices(words: &[&str]) -> Vec<Choice> {
             ("food", "Wie satt du bist, 0 bis 100"),
             ("marla", "Fundstücke von Marlas Schiff, 0 bis 8"),
             ("deep", "Marlas gesunkene Fundstücke, 0 bis 4"),
+            ("bolko", "Der andere Bolko: 1 = Schlüssel gefunden, 2 = aufgezogen"),
             ("story", "Gefundene Briefe, 6 = alle Rezepte"),
             ("time", "Uhrzeit, 0 bis 24"),
             ("timespeed", "Tempo der Tageszeit, 1 = normal, 0 = steht"),
@@ -157,6 +163,7 @@ fn choices(words: &[&str]) -> Vec<Choice> {
         ["set", "deep"] => {
             &[("0", "Tafel hängt"), ("1", "Uhr"), ("2", "Anker"), ("3", "Bertas Schatten"), ("4", "alles")]
         }
+        ["set", "bolko"] => &[("0", "von vorn"), ("1", "Schlüssel"), ("2", "aufgezogen")],
         ["set", "story"] => &[("0", "von vorn"), ("6", "alle Rezepte"), ("7", "bezahlt")],
         ["teleport"] => &[("0 0", "Mitte der Welt"), ("1000 0", "nach Osten"), ("0 1000", "nach Süden")],
         ["world"] => &[("0", "Heimat"), ("1", ""), ("2", ""), ("-1", ""), ("-2", "")],
@@ -279,6 +286,7 @@ pub fn parse(line: &str) -> Result<Command, String> {
         ["set", "food", n] => number(n, 100.0).map(Command::Food),
         ["set", "marla", n] => number(n, 8.0).map(|n| Command::Marla(n as usize)),
         ["set", "deep", n] => number(n, 4.0).map(|n| Command::Deep(n as usize)),
+        ["set", "bolko", n] => number(n, 2.0).map(|n| Command::Iron(n as usize)),
         ["set", "story", n] => number(n, 8.0).map(|n| Command::Story(n as usize)),
         ["give", id, n] => {
             let item = Item::from_id(id).ok_or(format!("{id}: kein Gegenstand"))?;

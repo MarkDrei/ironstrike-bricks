@@ -22,6 +22,7 @@ mod hud;
 mod icons;
 mod ilk;
 mod inventory;
+mod iron;
 mod leaves;
 mod lumm;
 mod mining;
@@ -110,7 +111,7 @@ fn game(settings: Settings, engine: impl PluginGroup) -> App {
             needs::NeedsPlugin,
             (beasts::BeastsPlugin, critters::CrittersPlugin, flutter::FlutterPlugin),
             quests::QuestsPlugin,
-            (guide::GuidePlugin, narrator::NarratorPlugin, wreck::WreckPlugin),
+            (guide::GuidePlugin, narrator::NarratorPlugin, wreck::WreckPlugin, iron::IronPlugin),
             sound::SoundPlugin,
             gfx::GraphicsPlugin,
             (hotbar::HotbarPlugin, building::BuildingPlugin),

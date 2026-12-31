@@ -175,6 +175,8 @@ pub enum Who {
     Ilk,
     /// Marla's mirror image: for her the shipwreck ended worse (user decision 2026-12-31). Lives below home only.
     Mirror,
+    /// Bolko's: the one project he finished is himself (`iron.rs`). Lives below home only too.
+    Iron,
 }
 
 /// What a resident asks for once living there.
@@ -220,7 +222,7 @@ pub const GIFT: &str = "Das ist für dich.";
 pub const STAYS: &str = "Ein Himmel. Hier unten. ... Nimm bleibt.";
 
 /// The most demanding first: who moves in depends on what is in the house.
-pub const PEOPLE: [Person; 7] = [
+pub const PEOPLE: [Person; 8] = [
     Person {
         who: Who::Mirror,
         id: "mirror",
@@ -236,17 +238,53 @@ pub const PEOPLE: [Person; 7] = [
         thanks: "Ein Licht am Eingang. ... Lass es brennen. Ich mache keins mehr aus. Hier, Treibholz. Es ist von meinem Schiff.",
         reward: (PLANKS, 16),
         talk: [
+            &["Ich heiße Marla. Ich hatte mal ein Schiff. Jetzt habe ich zwei Krücken."],
             &[
-                "Ja, ich heiße auch Marla. Oben am Fluss lebt eine, die lacht. Ich bin die, für die der Schiffbruch schlimmer ausging.",
-            ],
-            &[
-                "Ja, ich heiße auch Marla. Oben am Fluss lebt eine, die lacht. Ich bin die, für die der Schiffbruch schlimmer ausging.",
-                "Mein linkes Bein hat das Meer behalten. Der Marla oben fehlt nur ein Schuh. Grüß sie nicht von mir.",
-                "Die Marla oben sammelt, was das Meer ihr schuldet. Bei mir ist es andersherum.",
+                "Ich heiße Marla. Ich hatte mal ein Schiff. Jetzt habe ich zwei Krücken.",
+                "Mein linkes Bein hat das Meer behalten. Ich habe nicht danach gefragt.",
+                "Andere sagen, das Meer schuldet ihnen etwas. Bei mir ist es andersherum.",
                 "Der Himmelsbaum macht es hell hier. Daran muss ich mich erst gewöhnen.",
             ],
         ],
         trades: &[],
+        gift: None,
+    },
+    Person {
+        who: Who::Iron,
+        id: "iron",
+        name: "Der andere Bolko",
+        // Said where he stood still.
+        seeks: [
+            "Klick. ... Danke. Ich stand hier vier Jahre, zwei Monate und neun Tage. Ich bin Bolko. Ich habe alles fertig \
+             gebaut. Zuletzt mich.",
+            "Ich brauche ein Haus unter einem Himmelsbaum, mit Bett, Licht und Werkbank. Das Bett ist Gewohnheit. Ich schlafe \
+             nicht mehr.",
+        ],
+        again: "",
+        party: "",
+        needs: "Der andere Bolko steht in Welt -1 am Fluss. Er braucht dort ein Haus unter einem Himmelsbaum, mit Bett, Licht und \
+                Werkbank.",
+        hello: "Bett, Licht, Werkbank. Alles vorhanden. Ich ziehe ein.",
+        wish: Wish::Bring(&[(Item::Tallow, 4)]),
+        asks: "Mein linkes Knie quietscht. Bring mir 4 Talg.",
+        thanks: "Kein Quietschen mehr. Jetzt höre ich wieder, wie es in mir tickt.",
+        reward: (Item::Tool(T::Sword, M::Copper), 1),
+        talk: [
+            &["Ich vergesse nichts mehr. Das war der Plan. Es war kein guter Plan."],
+            &[
+                "Ich vergesse nichts mehr. Das war der Plan. Es war kein guter Plan.",
+                "Alles hier ist fertig. Mir fällt nur nichts Neues mehr ein.",
+                "Zieh mich bitte ab und zu auf. Drei Umdrehungen. Nicht vier.",
+                "Der Arm war zuerst dran. Dann das Bein. Dann wusste ich nicht, wie man aufhört.",
+            ],
+        ],
+        // Only what enemies leave behind counts for him.
+        trades: &[
+            ((Item::SkyShard, 6), (Item::Tool(T::Sword, M::Iron), 1)),
+            ((Item::ToughRoot, 5), (Item::Tool(T::Axe, M::Iron), 1)),
+            ((Item::BogPearl, 4), (Item::Tool(T::Shovel, M::Iron), 1)),
+            ((Item::StoneHeart, 4), (Item::Tool(T::Pickaxe, M::Silver), 1)),
+        ],
         gift: None,
     },
     Person {
@@ -505,7 +543,7 @@ impl Who {
     pub fn likes(self, place: &Place) -> bool {
         match self {
             Who::Marla => true,
-            Who::Bolko => place.workbench,
+            Who::Bolko | Who::Iron => place.workbench,
             Who::Nimm => place.home.lights >= 4,
             // Also has to be below home, see `newcomer`.
             Who::Lumm | Who::Fenn | Who::Ilk => place.peaceful,
@@ -536,10 +574,10 @@ pub fn newcomer(world: i32, bed: Cell, place: &Place, residents: &[Resident], me
     let taken = residents.iter().any(|r| !r.away && (r.world, r.bed) == (world, bed));
     let fits = !taken && place.home.is_livable() && place.peaceful;
     let mut all = PEOPLE.iter().map(|p| p.who);
-    // Marla stays above, her mirror image and the siblings below.
+    // Marla and Bolko stay above, their mirror images and the siblings below.
     let right = |w: Who| match w {
-        Who::Marla => world >= 0,
-        Who::Bolko | Who::Nimm => true,
+        Who::Marla | Who::Bolko => world >= 0,
+        Who::Nimm => true,
         _ => world < 0,
     };
     all.find(|&w| {
@@ -565,7 +603,7 @@ pub fn guest(night: u32, story: &Story, residents: &[Resident]) -> Option<Who> {
             Who::Marla => true,
             Who::Bolko => story.housed,
             Who::Nimm => story.travelled(),
-            Who::Lumm | Who::Fenn | Who::Ilk | Who::Mirror => false,
+            Who::Lumm | Who::Fenn | Who::Ilk | Who::Mirror | Who::Iron => false,
         };
         w.is_homeless(residents) && (free || w.is_known(residents, story.met))
     };
@@ -824,6 +862,11 @@ mod tests {
         assert_eq!((who(0, &place), who(-1, &place)), (Some(Who::Marla), None));
         place.home.area = BOARD_SPACE;
         assert_eq!((who(0, &place), who(-1, &place)), (Some(Who::Marla), Some(Who::Mirror)));
+        // Bolko's wants a workbench, and nothing of what belongs to the other.
+        let who = |world, place: &Place| newcomer(world, BED, place, &[], Who::Bolko.bit() | Who::Iron.bit());
+        assert_eq!((who(0, &place), who(-1, &place)), (None, None));
+        place.workbench = true;
+        assert_eq!((who(0, &place), who(-1, &place)), (Some(Who::Bolko), Some(Who::Iron)));
         place.peaceful = false;
         assert!(newcomer(-1, BED, &place, &[], 7).is_none() && !returns(-1, BED, &place, &[above]));
     }

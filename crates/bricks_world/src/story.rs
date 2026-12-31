@@ -3,6 +3,7 @@
 
 use crate::beach;
 use crate::camp::{CAMP_WORLD, camp_place};
+use crate::iron;
 use crate::items::{Material, Recipe, Tool};
 use crate::residents::{PEOPLE, Who};
 use crate::ruins::{self, Site};
@@ -498,6 +499,8 @@ pub struct Story {
     pub deep: Wreck,
     /// The anchor was thrown today.
     pub anchored: bool,
+    /// Has the key for the back of Bolko's mirror image. Once he is wound up he is one of `met`.
+    pub key: bool,
     /// One bit per memory in the cave that the player painted again.
     pub painted: u32,
     /// Lumm or Fenn comes along. Not saved: then it begins again where they were found.
@@ -534,6 +537,8 @@ pub enum Goal {
     Gate,
     /// Lumm knocks in there.
     Mine,
+    /// For Bolko's mirror image: find the key and wind him up.
+    Key,
     /// For Marla's mirror image: a home below, a board in it, and what was found for it.
     Descent,
     Deep,
@@ -570,6 +575,7 @@ impl Goal {
             Self::Seal(n) => format!("seal{n}"),
             Self::Gate => "gate".into(),
             Self::Mine => "mine".into(),
+            Self::Key => "key".into(),
             Self::Descent => "descent".into(),
             Self::Deep => "deep".into(),
             Self::Confess => "confess".into(),
@@ -598,6 +604,7 @@ impl Goal {
             "siblings" => Some(Self::Siblings),
             "gate" => Some(Self::Gate),
             "mine" => Some(Self::Mine),
+            "key" => Some(Self::Key),
             "descent" => Some(Self::Descent),
             "deep" => Some(Self::Deep),
             "confess" => Some(Self::Confess),
@@ -666,7 +673,7 @@ impl Quest {
             | Goal::Sign
             | Goal::Song => 2,
             Goal::Guest(who) if Who::SIBLINGS.contains(&who) => 2,
-            Goal::Guest(_) | Goal::Fireside | Goal::Sky => 1,
+            Goal::Guest(_) | Goal::Fireside | Goal::Sky | Goal::Key => 1,
             _ => 0,
         }]
     }
@@ -781,6 +788,17 @@ impl Story {
     /// Marla's mirror image looks for a home below.
     pub fn has_mirror(&self) -> bool {
         self.wreck.board && (self.below || self.deep.asked)
+    }
+
+    /// Bolko's mirror image stands on a bank below, for those who know Bolko.
+    pub fn has_iron(&self) -> bool {
+        let known = (self.met | self.moved) & Who::Bolko.bit() != 0;
+        self.below && known || self.key || self.is_wound()
+    }
+
+    /// He was wound up.
+    pub fn is_wound(&self) -> bool {
+        self.met & Who::Iron.bit() != 0
     }
 
     /// The clock of the ship ticks when enemies are near.
@@ -1008,9 +1026,25 @@ impl Story {
             );
             add(Goal::Debt, "Drei Glutblumen", text, None, self.talks == TALKS.len(), None);
         }
-        for who in Who::ALL.into_iter().chain(Who::SIBLINGS).filter(|w| self.met & w.bit() != 0) {
+        if self.has_iron() {
+            let [he, shop] = iron::places(generator.seed);
+            let (text, [x, _, z]) = if self.key {
+                let text = "In Welt -1 steht am Fluss ein Mann, halb Mensch, halb Maschine, und rührt sich nicht. Du hast den \
+                            Aufziehschlüssel für seinen Rücken gefunden. Geh zu dem Mann und zieh ihn auf.";
+                (text, he)
+            } else {
+                let text = "In Welt -1 steht am Fluss ein Mann, halb Mensch, halb Maschine. Er rührt sich nicht. In seinem Rücken \
+                            fehlt der Aufziehschlüssel. Er muss ganz in der Nähe liegen, in einer verlassenen Werkstatt.";
+                (text, shop)
+            };
+            let place = Some([x as f32 + 0.5, z as f32 + 0.5]);
+            add(Goal::Key, "Der Mann, der stillsteht", text.into(), place, self.is_wound(), None);
+        }
+        let guests = Who::ALL.into_iter().chain([Who::Iron]).chain(Who::SIBLINGS);
+        for who in guests.filter(|w| self.met & w.bit() != 0) {
             let person = who.person();
-            let title = format!("Ein Zuhause für {}", person.name);
+            let name = if who == Who::Iron { "den anderen Bolko" } else { person.name };
+            let title = format!("Ein Zuhause für {name}");
             add(Goal::Guest(who), &title, person.needs.into(), None, self.moved & who.bit() != 0, None);
         }
         if self.knows_sky() {
@@ -1221,6 +1255,7 @@ impl Story {
                 Goal::Seal(_) | Goal::Gate => Site::Gate.world(),
                 Goal::Mine => Site::Mine.world(),
                 Goal::Find(n) => FINDS[n].world,
+                Goal::Key => iron::WORLD,
                 Goal::Cave => Site::Cave.world(),
                 Goal::Hammer => Site::Crater.world(),
                 Goal::Vaults => Site::Fortress.world(),
@@ -1395,6 +1430,26 @@ mod tests {
         // Everything stays in the log book: six tasks, the house, the ferryman, the glass, the sky, the board and
         // what hangs there.
         assert_eq!(s.quests(&g).iter().filter(|q| q.done && !q.is_side()).count(), 20);
+    }
+
+    #[test]
+    fn the_man_who_stands_still_needs_his_key() {
+        let g = Generator::new(731, 0);
+        let mut s = Story { below: true, ..Story::after(6) };
+        let open = |s: &Story| {
+            let key = |q: &Quest| !q.done && matches!(q.goal, Goal::Key | Goal::Guest(Who::Iron));
+            s.quests(&g).into_iter().filter(key).map(|q| (q.goal, q.world, q.place)).collect::<Vec<_>>()
+        };
+        assert_eq!(open(&s), [], "who does not know Bolko would not know him either");
+        s.moved = Who::Bolko.bit();
+        let at = iron::places(731).map(|[x, _, z]| Some([x as f32 + 0.5, z as f32 + 0.5]));
+        assert_eq!(open(&s), [(Goal::Key, -1, at[1])]);
+        s.key = true;
+        assert_eq!(open(&s), [(Goal::Key, -1, at[0])]);
+        s.met |= Who::Iron.bit();
+        assert_eq!(open(&s), [(Goal::Guest(Who::Iron), 0, None)]);
+        s.moved |= Who::Iron.bit();
+        assert_eq!(open(&s), []);
     }
 
     #[test]

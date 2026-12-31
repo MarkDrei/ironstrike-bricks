@@ -213,6 +213,15 @@ pub fn tell(
                         let marla = if deep { "Bring es der anderen Marla." } else { "Marla wird staunen." };
                         news.push(format!("Gefunden: {}. {marla}", quest.title));
                     }
+                    Goal::Key => {
+                        if !tale.story.key {
+                            tale.story.key = true;
+                            sounds.play(Sound::Pick);
+                            news.push(
+                                "Gefunden: der Aufziehschlüssel. Er gehört dem Mann, der stillsteht.".into(),
+                            );
+                        }
+                    }
                     // He speaks for himself.
                     Goal::Ferryman
                     | Goal::Debt

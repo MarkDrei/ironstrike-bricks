@@ -227,6 +227,17 @@ Die meisten Hauptkapitel findet man als vollständige Flaschenpost; Bruchstücke
 - Gibt: bessere Werkzeuge gegen Material. Geht etwas schief, wird eine Nebenquest daraus (entlaufener Apparat).
 - Hauptgeschichte: klein; er könnte ein Fernrohr oder einen Kompass bauen.
 
+### Bolko unten, das Spiegelbild
+- Nutzer, 2026-12-31: Aussehen, Rolle und Texte angenommen; gebaut in `iron.rs`, Texte in `residents.rs` (`Who::Iron`) und `story.rs`.
+- Sein einziges fertiges Projekt ist er selbst. Er vergisst nichts, redet knapp und genau, macht alles fertig. Nur Neues fällt ihm nicht mehr ein.
+- Spiegelbilder und Gegenstücke wissen nichts voneinander, es ist einfach eine parallele Wirklichkeit. Das gilt auch für Marla.
+- „Der Mann, der stillsteht“: beginnt, wenn Nimm unten wohnt und der Spieler Bolko kennt. In Welt -1 am Fluss steht er still, der
+  Aufziehschlüssel liegt nahebei in seiner verlassenen Werkstatt. Aufgezogen sagt er: „Klick. ... Danke. Ich stand hier vier Jahre, zwei Monate
+  und neun Tage. Ich bin Bolko. Ich habe alles fertig gebaut. Zuletzt mich.“
+- Zieht unter einem Himmelsbaum in ein Haus mit Bett, Licht und Werkbank. Wunsch: 4 Talg für das quietschende Knie.
+- Tauscht nur gegen Beute: 6 Himmelssplitter, 5 zähe Wurzeln, 4 Moorperlen oder 4 Steinherzen gegen Schwert, Axt, Schaufel (Eisen), Spitzhacke (Silber).
+- Später: düstere Bauteile und Gebäude (siehe `vision.md`).
+
 ### Nimm, aus den Welten unten
 - Klein, leise, vorsichtig und seltsam poetisch. Kurze Sätze. Handelt nicht.
 - Zieht nur in ein helles Haus (vier Fackeln) und wird mutiger, je heller es ist. Wunsch: ein Fenster, weil sie den

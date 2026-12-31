@@ -161,6 +161,10 @@ features and keep its status table current; brainstorm open points with the user
   moves into a home of 30 m² with a torch at the entrance under a sky tree (`Goal::Descent`) and asks for a dark board. Clock (-1), anchor (-2), Berta's shadow (-3), snuffer
   (-4, only after the log book of +5), each in a part of the hull on the bank, two shades there at night. The clock ticks when enemies are near, the anchor (button, H) pulls
   home from below once a day, the shadow keeps enemies 80 m from her bed. `/set deep 0..4`. Missing: the flame in world -5 with the end (`docs/story.md`).
+- Mirror images and those above know nothing of each other: simply a parallel reality, no text and no quest between them (user decision 2026-12-31).
+  Everyone has one but Nimm, the siblings, Fiete and Trude. Bolko's (`Who::Iron`, model `bolko_dark`, `bricks_world::iron`, game side `iron.rs`) stands still on a bank of
+  world -1 once Nimm lives below and Bolko is known; the key from his workshop near by (`Story::key`, never an item) winds him up (then he is in `Story::met`), and he moves into
+  a home with a workbench under a sky tree. Trades tools for loot of enemies. Bolko and Marla live above only; old saves send them home. `/set bolko 0..2`.
 - Every quest text must stand alone (user, 2026-12-30): name the thing ("Mit der Linse", never "Damit") and now and then what it is about (Marla's
   ship); hours of play or weeks may lie between two quests. The log book says the same in one sentence and what is missing next.
 - Marla is funny; exactly one main chapter will depend on her (not built), the rest are side quests. Most main chapters are

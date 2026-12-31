@@ -106,6 +106,9 @@ impl Save {
             if s.anchored {
                 out += "anchored yes\n";
             }
+            if s.key {
+                out += "key yes\n";
+            }
             let _ = writeln!(out, "painted {}", s.painted);
             let _ = writeln!(out, "active {}", s.active.map_or("-".into(), |g| g.id()));
         }
@@ -196,6 +199,7 @@ impl Save {
                 }
                 "sides" => save.story.get_or_insert_default().sides = rest.parse().ok()?,
                 "anchored" => save.story.get_or_insert_default().anchored = true,
+                "key" => save.story.get_or_insert_default().key = true,
                 "wreck" | "deep" => {
                     let n: Vec<usize> = rest.split(' ').map(|v| v.parse().ok()).collect::<Option<_>>()?;
                     let &[asked, board, found, hung] = &n[..] else { return None };
@@ -222,7 +226,9 @@ impl Save {
                 "resident" => {
                     let (id, rest) = rest.split_once(' ')?;
                     let [world, x, y, z, happy, gift, away] = numbers::<i32, 7>(rest)?;
-                    let [happy, gift, away] = [happy, gift, away].map(|v| v != 0);
+                    let [happy, gift, mut away] = [happy, gift, away].map(|v| v != 0);
+                    // Until 2026-12-31 these two could live below; now they look for a home above.
+                    away |= world < 0 && ["marla", "bolko"].contains(&id);
                     if let Some(p) = PEOPLE.iter().find(|p| p.id == id) {
                         let bed = [x, y, z];
                         save.residents.push(Resident { who: p.who, world, bed, happy, gift, away });
@@ -300,6 +306,7 @@ fn numbers<T: FromStr, const N: usize>(text: &str) -> Option<[T; N]> {
 mod tests {
     use super::*;
     use crate::parts::{Kind, Layer, Part, Slot};
+    use crate::residents::Who;
 
     fn example() -> (Save, Edits) {
         let mut inventory = Inventory::default();
@@ -333,6 +340,7 @@ mod tests {
                 wreck: Wreck { asked: true, board: true, found: 3, hung: 2 },
                 deep: Wreck { asked: true, board: true, found: 2, hung: 1 },
                 anchored: true,
+                key: true,
                 painted: 0b10,
                 led: false,
                 trail: None,
@@ -376,6 +384,15 @@ mod tests {
         assert_eq!(Save::head(old), Some((String::new(), 0, 7)));
         assert_eq!(Save::head(&Save::renamed(old, "Alt")), Some(("Alt".into(), 0, 7)));
         assert_eq!(Save::head("etwas anderes"), None);
+    }
+
+    #[test]
+    fn marla_and_bolko_leave_the_worlds_below() {
+        let (mut save, edits) = example();
+        let lives = |who, world| Resident::new(who, world, [1, 2, 3]);
+        save.residents = vec![lives(Who::Bolko, -1), lives(Who::Bolko, 0), lives(Who::Iron, -1)];
+        let (read, _) = Save::read(&save.write(&edits)).unwrap();
+        assert_eq!(read.residents.iter().map(|r| r.away).collect::<Vec<_>>(), [true, false, false]);
     }
 
     #[test]

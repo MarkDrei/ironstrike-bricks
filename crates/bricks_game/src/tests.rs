@@ -972,7 +972,7 @@ fn the_other_marla_moves_in_below_and_gets_what_sank() {
         g.steps(2);
         line
     };
-    assert!(ask(&mut g).contains("schwarz"));
+    assert!(ask(&mut g).contains("tief gesunken"));
     g.steps(2);
     assert_eq!(g.get::<Tale>().story.active, Some(Goal::Deep));
     let mut blocks = g.app.world_mut().resource_mut::<Blocks>();
@@ -984,6 +984,66 @@ fn the_other_marla_moves_in_below_and_gets_what_sank() {
     g.app.world_mut().resource_mut::<Tale>().story.deep.found = 1;
     assert!(ask(&mut g).contains("Schiffsuhr"));
     assert!(g.get::<Tale>().story.has_clock());
+}
+
+#[test]
+fn the_other_bolko_is_wound_up_and_moves_in() {
+    let mut g = Game::new("seed=731&world=-1&time=10");
+    let [he, shop] = bricks_world::iron::places(731);
+    let near = |g: &mut Game, [x, y, z]: [i32; 3]| {
+        g.command(&format!("teleport {} {y} {}", x as f32 + 0.5, z as f32 - 1.5));
+        g.steps(60);
+    };
+    let stands = |g: &mut Game| {
+        let world = g.app.world_mut();
+        let mut all = world.query::<&Neighbour>();
+        all.iter(world).find(|n| n.who == Who::Iron).map(|n| n.still)
+    };
+    near(&mut g, he);
+    assert_eq!(stands(&mut g), None, "nobody knows Bolko yet");
+    let nimm = Resident::new(Who::Nimm, -1, [600, 9, 600]);
+    g.app.world_mut().resource_mut::<Residents>().0.push(nimm);
+    g.app.world_mut().resource_mut::<Tale>().story.met = Who::Bolko.bit();
+    g.steps(60);
+    assert_eq!(stands(&mut g), Some(true));
+    let ask = |g: &mut Game| {
+        g.app.world_mut().resource_mut::<Chat>().greet(Who::Iron, &mut Default::default());
+        g.steps(3);
+        g.get::<Chat>().line.clone()
+    };
+    assert_eq!(ask(&mut g), bricks_world::iron::STILL);
+    g.press("bye");
+    near(&mut g, shop);
+    assert!(g.get::<Tale>().story.key && !g.get::<Tale>().story.is_wound());
+    near(&mut g, he);
+    let [first, needs] = Who::Iron.person().seeks;
+    assert_eq!(ask(&mut g), first);
+    g.press("more");
+    g.steps(2);
+    assert_eq!(stands(&mut g), Some(false));
+    assert_eq!(g.get::<Chat>().line, needs);
+    g.press("bye");
+    assert_eq!(ask(&mut g), needs, "first things are said once");
+
+    // He moves into a home with a workbench under a sky tree, and leaves his place.
+    let (mut g, [x, y, z]) = large_home("world=-1&time=10");
+    g.command("set bolko 2");
+    let mut blocks = g.app.world_mut().resource_mut::<Blocks>();
+    blocks.0.set(x + 2, y, z + 9, Block::SkyTree);
+    blocks.0.set(x - 2, y, z - 6, Block::Workbench);
+    g.steps(120);
+    assert_eq!(
+        g.get::<Residents>().0.iter().map(|r| (r.who, r.world)).collect::<Vec<_>>(),
+        [(Who::Iron, -1)]
+    );
+    g.command("give tallow 4");
+    assert_eq!(ask(&mut g), Who::Iron.person().thanks);
+    g.press("bye");
+    g.command("give sky_shard 6");
+    ask(&mut g);
+    g.press("trade0");
+    g.steps(1);
+    assert_eq!((g.count("iron_sword"), g.count("sky_shard"), g.count("copper_sword")), (1, 0, 1));
 }
 
 #[test]
@@ -1117,6 +1177,8 @@ fn a_sky_tree_brings_peace_and_nimm_moves_below() {
     g.app.world_mut().resource_mut::<Tale>().story.sides = 0b1111;
     let torches = [(1, 1), (2, 1), (3, 1), (3, 2)].map(|(x, up)| (x, up, Block::Torch));
     furnished(&mut g, &torches);
+    // Without Bolko, whose mirror image would stand near by.
+    g.app.world_mut().resource_mut::<Tale>().story.met = Who::Nimm.bit();
     let home = |g: &Game| g.get::<Residents>().0.iter().map(|r| (r.who, r.world)).collect::<Vec<_>>();
     assert_eq!(home(&g), [(Who::Nimm, 0)], "nobody lives in the gloom");
 

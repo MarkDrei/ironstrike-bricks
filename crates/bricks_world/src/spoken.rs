@@ -16,12 +16,15 @@ pub static LINES: LazyLock<Vec<(&str, &str)>> = LazyLock::new(|| {
         add("einzug", p.hello);
         add("wunsch", p.asks);
         add("danke", p.thanks);
-        // She never sits at the fire, and what she tells first she tells later too.
+        // The mirror images never sit at the fire, and what they tell first they tell later too.
         if p.who == Who::Mirror {
             continue;
         }
         add("sucht_1", p.seeks[0]);
         add("sucht_2", p.seeks[1]);
+        if p.who == Who::Iron {
+            continue;
+        }
         add("wartet", p.again);
         // The siblings never come to the party.
         if !Who::SIBLINGS.contains(&p.who) {
@@ -42,6 +45,7 @@ pub static LINES: LazyLock<Vec<(&str, &str)>> = LazyLock::new(|| {
     row("marla_fund", &SHIP.finds().iter().map(|f| f.said).collect::<Vec<_>>());
     row("mirror_fund", &DEEP.finds().iter().map(|f| f.said).collect::<Vec<_>>());
     row("mirror_plaudern", Who::Mirror.person().talk[1]);
+    row("iron_plaudern", Who::Iron.person().talk[1]);
     row("lumm_bergwerk", &RESCUE);
     row("fenn_hoehle", &HIDING);
     row("ilk_eis", &SINGING);
@@ -69,6 +73,13 @@ pub static LINES: LazyLock<Vec<(&str, &str)>> = LazyLock::new(|| {
     all.into_iter().map(|(id, words)| (&*id.leak(), words)).collect()
 });
 
+/// These have words but are not recorded yet, and stay silent: all of Bolko's mirror image, and what changed for Marla's.
+pub fn is_missing(id: &str) -> bool {
+    id.starts_with("iron_")
+        || ["mirror_tafel_wunsch", "mirror_plaudern_1", "mirror_plaudern_2", "mirror_plaudern_3"]
+            .contains(&id)
+}
+
 /// The recording of these words, also when a remark in brackets follows.
 pub fn recording(words: &str) -> Option<&'static str> {
     let is =
@@ -82,14 +93,15 @@ mod tests {
 
     #[test]
     fn every_line_has_words_and_its_own_recording() {
-        assert_eq!(LINES.len(), 129);
+        assert_eq!(LINES.len(), 138);
         for (i, (id, words)) in LINES.iter().enumerate() {
             assert!(!words.is_empty(), "{id}");
             assert!(LINES[..i].iter().all(|other| other.0 != *id && other.1 != *words), "{id}");
             assert_eq!(recording(words), Some(*id));
         }
-        let other = Who::Mirror.person().talk;
-        assert!(other.iter().flat_map(|t| t.iter()).all(|words| recording(words).is_some()));
+        for who in [Who::Mirror, Who::Iron] {
+            assert!(who.person().talk.iter().flat_map(|t| t.iter()).all(|words| recording(words).is_some()));
+        }
         let asks = Who::Marla.person().asks;
         assert_eq!(recording(&format!("{asks} (Deine Tasche ist voll.)")), Some("marla_wunsch"));
         assert_eq!(recording("Dafür brauche ich 6x Beeren."), None);

@@ -814,12 +814,11 @@ fn bolko_dark(p: V) -> S {
             0.,
         );
     }
-    // The key to wind him up, and two pipes.
-    let y = 1.0;
-    m = m.u(metal(limb(p, v(0., y, 0.12), v(0., y, 0.33), 0.022, 0.022), 0x7c7a78), 0.);
-    let w = q - v(0.075, y, 0.37);
-    let wing = (w.x.hypot(w.y) - 0.055).hypot(w.z) - 0.02;
-    m = m.u(metal(wing.min(limb(p, v(0., y, 0.32), v(0., y, 0.385), 0.028, 0.028)), 0xa08444), 0.008);
+    // The hole for the key, which is a part of its own (`iron.rs` in the game), and two pipes.
+    let e = p - v(0., 1.0, 0.19);
+    let round = e.x.hypot(e.y);
+    m = m.u(metal(smax((round - 0.038).abs() - 0.014, e.z.abs() - 0.035, 0.006), 0xa08444), 0.);
+    m = m.u(s(smax(round - 0.03, e.z.abs() - 0.022, 0.004), rgb(0x0c0a0a), 0.8, 0.), 0.);
     for (x, top) in [(-0.13, 1.42), (-0.07, 1.33)] {
         let line = [(v(x, 0.98, 0.17), 0.026), (v(x, 1.08, 0.235), 0.026), (v(x * 1.35, top, 0.25), 0.026)];
         let hole = ball(p, line[2].0 + v(0., 0.03, 0.), 0.024);

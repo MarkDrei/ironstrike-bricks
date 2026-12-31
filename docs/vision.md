@@ -151,7 +151,10 @@ noch nicht entschieden.
   zieht noch selbst nach unten; er braucht ein Spiegelbild. Der Magier kommt gleich in zwei Fassungen.
 - [E] Bolko bekommt ein Spiegelbild, Fiete und Trude nicht (Nutzer, 2026-12-31). Offen: der Erzähler.
 - [E] Bolko unten: sein einziges fertiges Projekt ist er selbst. Arm und Bein aus Metall, Linse als Auge, Zahnräder in der Brust,
-  Aufziehschlüssel im Rücken; schaut wach, nicht traurig (Nutzer, 2026-12-31). Modell `bolko_dark` fertig, noch nicht eingebaut.
+  Aufziehschlüssel im Rücken; schaut wach, nicht traurig (Nutzer, 2026-12-31). Er steht still in Welt -1, bis man ihm den Schlüssel aus seiner
+  verlassenen Werkstatt bringt, zieht dann unter einem Himmelsbaum ein und tauscht Werkzeuge gegen Beute (`iron.rs`).
+- [M] Wie Bolko oben den Bauhammer bringt, gibt der untere später zusätzliche, deutlich düsterere Bauteile und Gebäude: ab einer
+  bestimmten Aufgabe oder am Ende seiner Reihe (Nutzer, 2026-12-31). Erst Vorschläge als Bilder, dann abnicken, dann bauen.
 
 ### Marla unten
 - [M] In den Welten unter der Heimat sieht Marla dunkel aus (Nutzer, 2026-12-31, aus Bildern gewählt): vom Meer gezeichnet, zerrissener

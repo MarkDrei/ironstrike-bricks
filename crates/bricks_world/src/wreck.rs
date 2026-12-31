@@ -1,6 +1,7 @@
 //! What is left of Marla's ship. It broke apart between the worlds, so its pieces lie on the banks of the worlds above.
 //! They hang on a board in Marla's home. Texts: `docs/story.md`; every one says what it is about, as weeks may lie between them.
 
+use std::ops::Range;
 use std::sync::Mutex;
 
 use crate::ruins::{self, Ruin, Site};
@@ -148,8 +149,7 @@ const ASKED: &str = "Vor elf Jahren ist mein Schiff zerbrochen, und das Meer hat
                      große Wandtafel, da hängen wir jedes Stück auf, das du findest.";
 const HANGS: &str = "Das ist mal eine Wandtafel! Hier kommt alles hin, was von meinem Schiff übrig ist. Fang mit meinem Schuh an, \
                      der muss hier in der Nähe liegen.";
-const DEEP_ASKED: &str = "Hier unten ist das Meer schwarz. ... Mein Schiff ist auch zerbrochen, und die schweren Teile sind bis unter die Welt \
-                          gesunken. Baust du mir eine Wandtafel? Da hänge ich auf, was ich selbst verschuldet habe.";
+const DEEP_ASKED: &str = "Mein Schiff ist vor elf Jahren zerbrochen, und die schweren Teile sind tief gesunken. Baust du mir eine Wandtafel? Da hänge ich auf, was ich selbst verschuldet habe.";
 const DEEP_HANGS: &str = "Eine dunkle Wandtafel. Das passt. ... Fang mit der Uhr von meinem Schiff an. Sie muss hier in Welt -1 am Fluss \
                           liegen.";
 /// Was in the right shoe.
@@ -249,7 +249,7 @@ pub fn find_place(seed: u64, n: usize) -> [i32; 3] {
 }
 
 /// How far a piece of the wreck is from the signs of others.
-const CLEAR: f32 = 25.0;
+pub(crate) const CLEAR: f32 = 25.0;
 
 fn search(seed: u64, n: usize) -> [i32; 3] {
     let [x, z] = Generator::new(seed, 0).start();
@@ -269,9 +269,32 @@ fn search(seed: u64, n: usize) -> [i32; 3] {
             }
         }
     }
-    // Below, a part of the hull lies there too.
-    let (shore, [wide, long]) = if deep { (4.0..9.0, [3, 1]) } else { (2.0..7.0, [1, 1]) };
-    let [x, z] = nearest([x, z + FINDS[n].south], |x, z| {
+    let from = [x, z + FINDS[n].south];
+    if deep {
+        // A part of the hull lies there too.
+        return flat_bank(&g, from, 4.0..9.0, [3, 1], &taken);
+    }
+    let [x, z] = nearest(from, |x, z| {
+        // The cheap questions first.
+        if !(2.0..7.0).contains(&g.shore(x, z)) {
+            return false;
+        }
+        let y = g.height(x, z);
+        let even = |[dx, dz]: [i32; 2]| (g.height(x + dx, z + dz) - y).abs() <= 1;
+        y >= -1 && [[-1, 0], [1, 0], [0, -1], [0, 1]].into_iter().all(even)
+    });
+    [x, g.height(x, z).max(-1) + 1, z]
+}
+
+/// The closest free and even place on a bank, so many blocks to each side, away from what is `taken`.
+pub(crate) fn flat_bank(
+    g: &Generator,
+    from: [i32; 2],
+    shore: Range<f32>,
+    [wide, long]: [i32; 2],
+    taken: &[([i32; 2], f32)],
+) -> [i32; 3] {
+    let [x, z] = nearest(from, |x, z| {
         // The cheap questions first.
         let near = |([tx, tz], far): &([i32; 2], f32)| ((x - tx) as f32).hypot((z - tz) as f32) < *far;
         if taken.iter().any(near) || !shore.contains(&g.shore(x, z)) {
@@ -279,12 +302,11 @@ fn search(seed: u64, n: usize) -> [i32; 3] {
         }
         let y = g.height(x, z);
         let flat = |dx: i32, dz: i32| {
-            let even = (g.height(x + dx, z + dz) - y).abs() <= !deep as i32;
-            even && (!deep || (1..4).all(|up| g.block(x + dx, y + up, z + dz) == Block::Air))
+            g.height(x + dx, z + dz) == y && (1..4).all(|up| g.block(x + dx, y + up, z + dz) == Block::Air)
         };
         y >= -1
             && (-wide..=wide).all(|dx| flat(dx, 0))
-            && (-long..=long).all(|dz| flat(0, dz) && (!deep || flat(-wide, dz) && flat(wide, dz)))
+            && (-long..=long).all(|dz| [-wide, 0, wide].iter().all(|&dx| flat(dx, dz)))
     });
     [x, g.height(x, z).max(-1) + 1, z]
 }

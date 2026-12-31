@@ -8,6 +8,7 @@ use bricks_world::Story;
 use bricks_world::animals::Animal;
 use bricks_world::console::{Command, Input, choose, complete, help, options, parse};
 use bricks_world::creatures::{Creature, STRONG_WORLD};
+use bricks_world::residents::Who;
 use bricks_world::showcase;
 use bricks_world::wreck::{DEEP, SHIP};
 
@@ -264,6 +265,13 @@ fn run(
             tale.story.deep = DEEP.after(n);
             tale.story.anchored = false;
             (format!("{n} Fundstücke an Marlas dunkler Tafel"), true)
+        }
+        Ok(Command::Iron(n)) => {
+            tale.story.key = n > 0;
+            tale.story.met &= !Who::Iron.bit();
+            tale.story.met |= Who::Bolko.bit() | if n > 1 { Who::Iron.bit() } else { 0 };
+            let state = ["steht still", "sein Schlüssel ist gefunden", "ist aufgezogen"][n];
+            (format!("Der andere Bolko: {state}"), true)
         }
         Ok(Command::SpawnCreature(kind)) => {
             let at = ahead();

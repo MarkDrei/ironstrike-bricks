@@ -13,6 +13,7 @@ pub mod chunk;
 pub mod console;
 pub mod creatures;
 pub mod generate;
+pub mod iron;
 pub mod items;
 pub mod mesh;
 pub mod needs;

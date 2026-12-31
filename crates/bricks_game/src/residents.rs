@@ -6,10 +6,12 @@ use std::collections::{HashMap, VecDeque};
 use bevy::mesh::skinning::SkinnedMeshInverseBindposes;
 use bevy::prelude::*;
 use bevy::window::{CursorGrabMode, CursorOptions, PrimaryWindow};
+use bricks_world::iron::STILL;
 use bricks_world::noise::hash2;
 use bricks_world::parts::Aabb;
 use bricks_world::residents::{GIFT, Place, Resident, STAYS, Who, feet, newcomer, returns, trade};
 use bricks_world::showcase::SHOWCASE;
+use bricks_world::sound::Sound;
 use bricks_world::story::{
     Deed, GLASS_ASKED, HEARTS, HEARTS_ASKED, HIDING, ORE, ORE_ASKED, QUARTZ, RESCUE, SINGING,
 };
@@ -24,6 +26,7 @@ use crate::player::Player;
 use crate::quests::Tale;
 use crate::save::Loaded;
 use crate::sky::DayTime;
+use crate::sound::Sounds;
 use crate::style::{GOLD, INK, TEXT, panel, pill, text as label};
 use crate::testhook::SimClock;
 use crate::ui::{Clickable, UiClick, capture, release};
@@ -70,7 +73,9 @@ pub struct Neighbour {
     /// Of the steps, and how much the legs swing.
     pub phase: f32,
     pub walk: f32,
-    joints: Vec<Entity>,
+    pub joints: Vec<Entity>,
+    /// Does not move at all (`iron.rs`).
+    pub still: bool,
     /// Sits here at the fire (`guests.rs`), turned like this.
     pub seat: Option<(Vec3, f32)>,
     /// First walks there on this way (`arrivals.rs`).
@@ -96,6 +101,7 @@ impl Neighbour {
             phase: 0.0,
             walk: 0.0,
             joints: vec![],
+            still: false,
             seat,
             trail: VecDeque::new(),
             ride: None,
@@ -131,7 +137,12 @@ impl Neighbour {
         let half = Vec3::new(0.35, 0.0, 0.35);
         let high = at
             + half
-            + Vec3::Y * if matches!(self.who, Who::Marla | Who::Bolko | Who::Mirror) { 1.9 } else { 1.45 };
+            + Vec3::Y
+                * if matches!(self.who, Who::Marla | Who::Bolko | Who::Mirror | Who::Iron) {
+                    1.9
+                } else {
+                    1.45
+                };
         Some(Aabb::new((at - half).into(), high.into()).hit(origin.into(), dir.into())?.0)
     }
 }
@@ -224,6 +235,7 @@ fn setup(
         (Who::Fenn, files!("fenn")),
         (Who::Ilk, files!("ilk")),
         (Who::Mirror, files!("marla_dark")),
+        (Who::Iron, files!("bolko_dark")),
     ];
     let rigs = files.map(|(who, f)| (who, f.map(|f| Rig::new(f, &mut meshes, &mut bindposes))));
     commands.insert_resource(Bodies(rigs.into(), skins.add(SkinMaterial::default())));
@@ -363,6 +375,9 @@ pub fn stroll(
         visible.set_if_neq(if near { Visibility::Inherited } else { Visibility::Hidden });
         let far = to_me.length() > COARSE;
         mesh.set_if_neq(Mesh3d(bodies.0[&n.who][far as usize].mesh.clone()));
+        if n.still {
+            continue;
+        }
         // Something was built here: step aside.
         if let Some(floor) = n.place.as_ref().map(|p| &p.floor)
             && !floor.contains_key(&n.cell)
@@ -387,7 +402,8 @@ pub fn stroll(
         // Nobody stops in the wall between two cells.
         let arrived = way.length() < 0.02;
         // Who is lost watches the player from across a hall.
-        let notice = if n.post.is_some() { 5.0 * NOTICE } else { NOTICE };
+        let lost = n.post.is_some() && n.who != Who::Iron;
+        let notice = if lost { 5.0 * NOTICE } else { NOTICE };
         let greets = arrived && !on_the_way && (chat.with == Some(n.who) || to_me.length() < notice);
         let pace = match n.post {
             Some(_) => FOLLOW_SPEED,
@@ -503,7 +519,7 @@ fn talk(
     mut tale: ResMut<Tale>,
     mut console: ResMut<Console>,
     // More than 16 are not allowed.
-    (mut chat, mut voice): (ResMut<Chat>, ResMut<Voice>),
+    (mut chat, mut voice, mut sounds): (ResMut<Chat>, ResMut<Voice>, ResMut<Sounds>),
     evening: Res<Evening>,
     blocks: Res<Blocks>,
     mut shown: Local<Option<View>>,
@@ -641,6 +657,20 @@ fn talk(
             }
             _ => {}
         }
+    } else if n.who == Who::Iron {
+        // Where he stood still.
+        let [first, needs] = person.seeks;
+        if fresh && tale.story.is_wound() || matches!(pressed, Some(Button::More)) && chat.line == first {
+            chat.line = needs.into();
+        } else if fresh && !tale.story.key {
+            chat.line = STILL.into();
+        } else if fresh || chat.line == needs && matches!(pressed, Some(Button::More)) {
+            if !tale.story.is_wound() {
+                tale.story.met |= Who::Iron.bit();
+                sounds.play(Sound::Tick);
+            }
+            chat.line = first.into();
+        }
     } else if n.post.is_some() && !tale.story.is_free(n.who) {
         // In the mine or the cave.
         if fresh && n.who == Who::Fenn {
@@ -694,7 +724,8 @@ fn talk(
     };
     commands.entity(root).despawn_children().with_children(|root| {
         root.spawn((panel(sheet), Clickable)).with_children(|p| {
-            p.spawn(label(person.name, 15.0, GOLD));
+            let name = if view.line == STILL { "Der Mann, der stillsteht" } else { person.name };
+            p.spawn(label(name, 15.0, GOLD));
             p.spawn(label(&view.line, 16.0, TEXT));
             p.spawn(Node {
                 flex_wrap: FlexWrap::Wrap,
