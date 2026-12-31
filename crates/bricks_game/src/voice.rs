@@ -112,5 +112,6 @@ macro_rules! recordings {
     };
 }
 #[cfg(all(windows, not(test)))]
-recordings!("brief_1" "brief_2" "brief_3" "brief_4" "brief_5" "brief_6"
-    "faehrmann_1" "faehrmann_2" "faehrmann_3" "faehrmann_4" "traum");
+recordings!("brief_1" "brief_2" "brief_3" "brief_4" "brief_5" "brief_6" "brief_7" "brief_8"
+    "faehrmann_1" "faehrmann_2" "faehrmann_3" "faehrmann_licht" "faehrmann_4" "faehrmann_5" "faehrmann_6"
+    "faehrmann_7" "traum");

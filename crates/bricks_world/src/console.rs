@@ -52,10 +52,16 @@ const VOICES: &[Choice] = &[
     ("brief_4", "Haus und Bett"),
     ("brief_5", "Boot"),
     ("brief_6", "andere Welten"),
+    ("brief_7", "bezahlt"),
+    ("brief_8", "Fietes Lager"),
     ("faehrmann_1", "erste Begegnung"),
     ("faehrmann_2", "der mit den Briefen"),
     ("faehrmann_3", "Weltwechsel"),
+    ("faehrmann_licht", "Bootslaterne"),
     ("faehrmann_4", "Warnung"),
+    ("faehrmann_5", "Fietes Schulden"),
+    ("faehrmann_6", "drei Glutblumen"),
+    ("faehrmann_7", "Pfand"),
     ("traum", "nach dem Tod"),
 ];
 
