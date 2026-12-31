@@ -6,6 +6,11 @@ use crate::{Block, World};
 
 type Cell = [i32; 3];
 
+/// Marla says this so far down the river.
+pub const GRUMBLES: [(f32, &str); 2] =
+    [(0.2, "Links! Ich habe links gesagt!"), (0.65, "Elf Jahre, und du triffst das Ufer immer noch nicht.")];
+/// Bolko on his way.
+pub const LOST: [&str; 2] = ["Moment. Wo wollte ich noch mal hin?", "Ach ja. Feuer!"];
 /// How far down the river somebody drifts.
 const DRIFT: usize = 30;
 const SIDES: [[i32; 2]; 4] = [[1, 0], [-1, 0], [0, 1], [0, -1]];

@@ -133,10 +133,10 @@ pub(crate) const SNUFFER: usize = 11;
 pub struct Line {
     pub first: usize,
     count: usize,
-    asked: &'static str,
-    hangs: &'static str,
+    pub asked: &'static str,
+    pub hangs: &'static str,
     /// Comes after the last find.
-    last: Option<&'static str>,
+    pub last: Option<&'static str>,
 }
 
 /// "Was das Meer mir schuldet": what lies in the worlds above.

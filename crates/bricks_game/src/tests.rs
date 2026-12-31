@@ -215,6 +215,7 @@ fn the_ferryman_comes_at_dusk_and_talks() {
     g.tap(0.5, 0.5);
     g.steps(1);
     assert_eq!((g.world(), g.get::<Tale>().story.talks), (-1, 3));
+    assert_eq!(g.get::<Voice>().0, Some(Some("faehrmann_3_unten")));
 }
 
 #[test]
@@ -802,9 +803,11 @@ fn marla_moves_in_wishes_and_trades() {
     };
     set(&mut g, [x + 3, y + 1, z], Block::Torch);
     assert_eq!(g.get::<Residents>().0.iter().map(|r| r.who).collect::<Vec<_>>(), [Who::Marla]);
+    assert_eq!(g.get::<Voice>().0, Some(Some("marla_einzug")));
     let (broken, placed) = (g.get::<Mining>().broken, g.get::<Mining>().placed);
     g.press("bar4");
     assert_eq!(talk(&mut g), Who::Marla.person().asks);
+    assert_eq!(g.get::<Voice>().0, Some(Some("marla_wunsch")));
     assert!(!g.buttons().iter().any(|(n, _)| n == "trade0"), "no trade before");
     g.press("more");
     g.steps(1);
@@ -812,6 +815,7 @@ fn marla_moves_in_wishes_and_trades() {
     g.press("bye");
     g.steps(2);
     assert!(g.get::<Chat>().with.is_none());
+    assert_eq!(g.get::<Voice>().0, Some(None), "silent after the talk");
     set(&mut g, [x + 1, y + 1, z + 4], Block::Torch);
     assert_eq!(talk(&mut g), Who::Marla.person().thanks);
     assert_eq!(g.count("boat"), 1);

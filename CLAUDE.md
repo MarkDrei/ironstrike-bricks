@@ -278,6 +278,8 @@ features and keep its status table current; brainstorm open points with the user
   user from six (2026-12-30): letters with serifs, forged (ridge and dents, `shapes::numerals`), a bar between world and reach.
 - `/set story 6` gives all recipes for testing, 7 the way to the camp. Voices: `voice.rs`, `Voice::say(<id>)` plays `assets/voice/<id>.ogg`
   (made by the TextToSpeech session; loudness follows "Klang"); letters are read aloud while open, `/voice <id>` for all.
+  Residents: `bricks_world::spoken` finds the recording by the words, so whoever changes a line needs a new recording. `<id>_unten`: how the
+  ferryman sounds below home. The exe takes every file in the folder (`build.rs`).
 
 ## Lighting
 - Day/night (`sky.rs`, 10 min per day, T fast-forwards, `time=` sets the start hour): one

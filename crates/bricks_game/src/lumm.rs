@@ -21,6 +21,7 @@ use crate::residents::{Bodies, Neighbour, Residents};
 use crate::shapes::{self, Wood};
 use crate::sound::Sounds;
 use crate::testhook::SimClock;
+use crate::voice::Voice;
 use crate::world::Blocks;
 
 /// The knocking is heard from this far away, and Lumm calls from here.
@@ -73,6 +74,7 @@ fn wait_and_follow(
     mut tale: ResMut<Tale>,
     mut sounds: ResMut<Sounds>,
     mut console: ResMut<Console>,
+    mut voice: ResMut<Voice>,
     mut chat: ResMut<crate::residents::Chat>,
     mut cursor: Single<&mut bevy::window::CursorOptions, With<bevy::window::PrimaryWindow>>,
     mut present: Query<(Entity, &mut Neighbour, &Transform)>,
@@ -141,6 +143,7 @@ fn wait_and_follow(
                 _ => RESCUE[0],
             };
             console.say(format!("{}: „{words}“", who.person().name));
+            voice.say_words(words);
         }
         return;
     }
@@ -165,6 +168,7 @@ fn wait_and_follow(
         } else if !way.warned {
             way.warned = true;
             console.say(format!("Lumm: „{}“", RESCUE[3]));
+            voice.say_words(RESCUE[3]);
         }
     }
     // Out in the open.

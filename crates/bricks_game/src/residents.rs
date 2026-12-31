@@ -8,7 +8,7 @@ use bevy::prelude::*;
 use bevy::window::{CursorGrabMode, CursorOptions, PrimaryWindow};
 use bricks_world::noise::hash2;
 use bricks_world::parts::Aabb;
-use bricks_world::residents::{Place, Resident, Who, feet, newcomer, returns, trade};
+use bricks_world::residents::{GIFT, Place, Resident, STAYS, Who, feet, newcomer, returns, trade};
 use bricks_world::showcase::SHOWCASE;
 use bricks_world::story::{
     Deed, GLASS_ASKED, HEARTS, HEARTS_ASKED, HIDING, ORE, ORE_ASKED, QUARTZ, RESCUE, SINGING,
@@ -27,6 +27,7 @@ use crate::sky::DayTime;
 use crate::style::{GOLD, INK, TEXT, panel, pill, text as label};
 use crate::testhook::SimClock;
 use crate::ui::{Clickable, UiClick, capture, release};
+use crate::voice::Voice;
 use crate::world::Blocks;
 
 /// One home is looked at this often, and only if something was built.
@@ -249,6 +250,7 @@ pub fn settle(
     bodies: Res<Bodies>,
     mut residents: ResMut<Residents>,
     mut console: ResMut<Console>,
+    mut voice: ResMut<Voice>,
     mut tale: ResMut<Tale>,
     evening: Res<Evening>,
     mut present: Query<(Entity, &mut Neighbour)>,
@@ -315,7 +317,8 @@ pub fn settle(
     if place.as_ref().is_some_and(goes)
         && let Some(nimm) = residents.0.iter_mut().find(|r| r.who == Who::Nimm)
     {
-        console.say("Nimm zieht um: „Ein Himmel. Hier unten. ... Nimm bleibt.“".into());
+        console.say(format!("Nimm zieht um: „{STAYS}“"));
+        voice.say_words(STAYS);
         (nimm.world, nimm.bed) = (number, bed);
     }
     // Nobody lives in the gloom.
@@ -328,6 +331,7 @@ pub fn settle(
         place.as_ref().filter(|_| light).and_then(|p| newcomer(number, bed, p, &residents.0, tale.story.met));
     if let Some(who) = arrived {
         console.say(format!("{} zieht ein: „{}“", who.person().name, who.person().hello));
+        voice.say_words(who.person().hello);
         match residents.0.iter_mut().find(|r| r.who == who) {
             Some(back) => (back.world, back.bed, back.away) = (number, bed, false),
             None => residents.0.push(Resident::new(who, number, bed)),
@@ -498,7 +502,8 @@ fn talk(
     mut bag: ResMut<Bag>,
     mut tale: ResMut<Tale>,
     mut console: ResMut<Console>,
-    mut chat: ResMut<Chat>,
+    // More than 16 are not allowed.
+    (mut chat, mut voice): (ResMut<Chat>, ResMut<Voice>),
     evening: Res<Evening>,
     blocks: Res<Blocks>,
     mut shown: Local<Option<View>>,
@@ -511,6 +516,7 @@ fn talk(
     let Some((n, tf)) = partner.filter(|(n, _)| lives(n)) else {
         if chat.with.is_some() {
             chat.end(&mut cursor);
+            voice.hush();
         }
         if shown.take().is_some() {
             *visible = Visibility::Hidden;
@@ -528,6 +534,7 @@ fn talk(
         || matches!(pressed, Some(Button::Bye))
     {
         chat.end(&mut cursor);
+        voice.hush();
         return;
     }
 
@@ -598,7 +605,7 @@ fn talk(
             {
                 r.gift = false;
                 console.say(format!("Geschenk: {}", things(gift)));
-                "Das ist für dich.".into()
+                GIFT.into()
             } else if r.happy {
                 chat.turn += 1;
                 let lines = person.talk[1];
@@ -661,6 +668,9 @@ fn talk(
         if chat.line == person.seeks[1] {
             tale.story.met |= bit;
         }
+    }
+    if fresh || pressed.is_some() {
+        voice.say_words(&chat.line);
     }
     // The reward for a wish may just have come.
     let happy = residents.0.iter().any(|r| r.who == n.who && r.happy && n.seat.is_none());

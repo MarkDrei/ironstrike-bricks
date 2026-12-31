@@ -5,7 +5,8 @@ use crate::Item;
 use crate::animals::Species;
 use crate::creatures::Kind;
 use crate::items::ITEMS;
-use crate::residents::Who;
+use crate::residents::{PEOPLE, Who};
+use crate::spoken::LINES;
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Command {
@@ -45,7 +46,7 @@ pub enum Command {
 /// One word that can follow, with its explanation.
 pub type Choice = (&'static str, &'static str);
 
-/// Recordings in `assets/voice`, texts in `docs/story.md`.
+/// Recordings in `assets/voice`, texts in `docs/story.md`; those of the residents are in `spoken.rs`.
 const VOICES: &[Choice] = &[
     ("brief_1", "Werkbank"),
     ("brief_2", "Beeren"),
@@ -63,13 +64,37 @@ const VOICES: &[Choice] = &[
     ("faehrmann_5", "Fietes Schulden"),
     ("faehrmann_6", "drei Glutblumen"),
     ("faehrmann_7", "Pfand"),
+    ("faehrmann_3_unten", "Weltwechsel, düster"),
+    ("faehrmann_4_unten", "Warnung, düster"),
+    ("faehrmann_5_unten", "Fietes Schulden, düster"),
+    ("faehrmann_6_unten", "drei Glutblumen, düster"),
+    ("faehrmann_7_unten", "Pfand, düster"),
+    ("erzaehler_ankunft", "ganz am Anfang"),
+    ("erzaehler_fiete", "bei Fietes Haus"),
+    ("erzaehler_zuhause", "das erste Zuhause"),
+    ("erzaehler_nachbar", "der erste Nachbar"),
+    ("erzaehler_welten", "zum ersten Mal oben"),
+    ("erzaehler_unten", "zum ersten Mal unten"),
+    ("erzaehler_alle", "alle haben ein Zuhause"),
+    ("erzaehler_lager", "in Fietes Lager"),
     ("traum", "nach dem Tod"),
 ];
+
+fn voices() -> impl Iterator<Item = Choice> {
+    let name = |id: &str| PEOPLE.iter().find(|p| id.starts_with(p.id)).map_or("", |p| p.name);
+    VOICES.iter().copied().chain(LINES.iter().map(move |(id, _)| (*id, name(id))))
+}
+
+/// How the recording sounds in the worlds below.
+pub fn below(id: &'static str) -> &'static str {
+    voices().map(|v| v.0).find(|v| v.strip_suffix("_unten") == Some(id)).unwrap_or(id)
+}
 
 /// What can follow these complete words.
 fn choices(words: &[&str]) -> Vec<Choice> {
     let fixed: &[Choice] = match words {
         ["give"] => return ITEMS.iter().map(|&(_, id, name)| (id, name)).collect(),
+        ["voice"] => return voices().collect(),
         [] => &[
             ("help", "alle Befehle"),
             ("spawn", "etwas in die Welt setzen"),
@@ -141,7 +166,6 @@ fn choices(words: &[&str]) -> Vec<Choice> {
             ("nimm", "schaut erst aus dem Dunkeln"),
             ("party", "Strandparty mit allen dreien"),
         ],
-        ["voice"] => VOICES,
         ["set", "time"] => &[("6.5", "Morgen"), ("12", "Mittag"), ("18", "Abend"), ("22", "Nacht")],
         ["set", "timespeed"] => &[("0", "steht"), ("1", "normal"), ("20", ""), ("60", "")],
         ["give", _] => &[("1", ""), ("10", ""), ("99", "")],
@@ -152,7 +176,7 @@ fn choices(words: &[&str]) -> Vec<Choice> {
 
 /// Whether this text was recorded already.
 pub fn has_voice(id: &str) -> bool {
-    VOICES.iter().any(|(v, _)| *v == id)
+    voices().any(|(v, _)| v == id)
 }
 
 /// Splits into the complete words and the one being typed.
@@ -248,8 +272,8 @@ pub fn parse(line: &str) -> Result<Command, String> {
         ["guest", id] if let Some(w) = Who::ALL.into_iter().find(|w| w.person().id == id) => {
             Ok(Command::Guest(Some(w)))
         }
-        ["voice", id] => match VOICES.iter().find(|(v, _)| *v == id) {
-            Some(&(id, _)) => Ok(Command::Voice(id)),
+        ["voice", id] => match voices().find(|(v, _)| *v == id) {
+            Some((id, _)) => Ok(Command::Voice(id)),
             None => Err(format!("{id}: keine Aufnahme")),
         },
         ["set", "food", n] => number(n, 100.0).map(Command::Food),
@@ -299,6 +323,7 @@ impl Input {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::story::{LETTERS, NARRATIONS, TALKS};
 
     fn words(line: &str) -> Vec<&'static str> {
         options(line).into_iter().map(|(w, _)| w).collect()
@@ -376,9 +401,14 @@ mod tests {
     #[test]
     fn every_voice_has_a_recording() {
         let folder = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../assets/voice");
-        for (id, _) in VOICES {
+        for (id, _) in voices() {
             assert!(folder.join(format!("{id}.ogg")).is_file(), "{id}");
         }
+        assert_eq!(voices().count(), std::fs::read_dir(folder).unwrap().count(), "all can be heard");
+        for id in NARRATIONS.iter().map(|n| n.id).chain(TALKS).chain(LETTERS.iter().map(|l| l.id)) {
+            assert!(has_voice(id), "{id}");
+        }
+        assert_eq!((below("faehrmann_6"), below("faehrmann_1")), ("faehrmann_6_unten", "faehrmann_1"));
     }
 
     #[test]
