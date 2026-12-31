@@ -217,6 +217,18 @@ impl Shape {
         }
     }
 
+    /// The head of a rivet: only a square that is lit like a dome, left out in the distance.
+    pub fn rivet(&mut self, at: Vec3, out: Vec3, size: f32) {
+        self.edges.push(self.positions.len() as u32);
+        let up = if out.y.abs() > 0.9 { Vec3::Z } else { Vec3::Y };
+        let side = out.cross(up);
+        let sign = |i: usize| i as f32 * 2.0 - 1.0;
+        self.grid(2, 2, |i, j| {
+            let off = up * sign(i) + side * sign(j);
+            (at + off * size / 2.0, out + off * 0.7)
+        });
+    }
+
     /// Copy another model into this one.
     pub fn add(&mut self, other: &Shape, at: Transform) {
         let first = self.positions.len() as u32;

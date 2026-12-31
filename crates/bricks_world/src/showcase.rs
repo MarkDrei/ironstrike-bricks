@@ -2,8 +2,8 @@
 //! and for tests. It is not saved but built again on every visit.
 
 use crate::Block;
-use crate::parts::{Kind, Layer, Part, Parts, STOREY, Slot, house, part};
-use crate::plans::{keep, lookout};
+use crate::parts::{Choice, Kind, Layer, Part, Parts, STOREY, Slot, house, part};
+use crate::plans::{keep, lookout, ready};
 use crate::round::tower;
 
 /// Number of its world, far away from those that boats reach.
@@ -92,6 +92,11 @@ pub fn build() -> (Parts, Blocks) {
 
     let mut white = Site { parts: &mut parts, paint: 1 };
     castle(&mut white, &mut blocks);
+
+    let mut iron = Site { parts: &mut parts, paint: 2 };
+    iron.all(ready(Choice::Storeys, [100, G, -2], [100, -2], [100.0, 2.0, 500.0], 0));
+    iron.all(tower([112, G, -4], 3, 3));
+    torches(&mut blocks, &[[111, G + 2, -2], [114, G + 2, -5]]);
     // Visitors may walk in everywhere.
     parts.0.values_mut().filter(|p| p.kind.is_door()).for_each(|p| p.open = true);
     (parts, blocks)
@@ -263,7 +268,7 @@ mod tests {
         let parts = world.parts();
         let count = |k: Kind| parts.0.values().filter(|p| p.kind == k).count();
         assert!(crate::parts::KINDS.iter().all(|(k, ..)| count(*k) > 0), "shows every kind of part");
-        assert!(parts.0.values().any(|p| p.paint == 1) && parts.0.values().any(|p| p.paint == 0));
+        assert!((0..3).all(|paint| parts.0.values().any(|p| p.paint == paint)), "shows every colour");
         // Dry, level ground without trees; the torches hang where they were put.
         assert_eq!(world.generator.height(40, 0), GROUND - 1);
         world.load([0, 0]);

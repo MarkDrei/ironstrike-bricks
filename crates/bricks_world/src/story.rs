@@ -44,6 +44,8 @@ pub enum Deed {
     /// Brought Fenn the ore for the sign on the lantern; played Ilk's song to its end.
     Sign,
     Song,
+    /// Bolko's mirror image explained how to build of iron.
+    Ironwork,
 }
 
 /// How a letter gets to the player.
@@ -256,6 +258,17 @@ pub const SIDES: &[Side] = &[
         teaches: &[],
         said: "",
     },
+    Side {
+        title: "Eisenwerk",
+        text: "",
+        from: 0,
+        goal: |d| d == Deed::Ironwork,
+        reward: None,
+        teaches: &[],
+        said: "Deine Häuser sind aus Holz. Holz gibt nach. Hier ist meine Zeichnung für Häuser aus Eisen: Platten, Nieten, Zahnräder. \
+               Stell deinen Bauhammer von Holz auf Eisen um, dann baut er so. Es kostet gleich viele Bretter. Ich habe \
+               nachgezählt.",
+    },
 ];
 /// The numbers of the two that belong to the lantern of the boat.
 const GLASS: usize = 1;
@@ -273,6 +286,7 @@ const VAULT: usize = 11;
 const SIGN: usize = 14;
 const SONG: usize = 15;
 const ILK: usize = 16;
+const IRONWORK: usize = 17;
 /// On the walls of the closed chambers, in the order of `Site::ALL`.
 pub const INSCRIPTIONS: [&str; 3] = [
     "In der Kammer der Festung steht: „Hier liegt unser Silber. Die Himmelsfresser holen alles, was glänzt. Darum haben wir es \
@@ -813,6 +827,11 @@ impl Story {
     /// He was wound up.
     pub fn is_wound(&self) -> bool {
         self.met & Who::Iron.bit() != 0
+    }
+
+    /// He explained how to build of iron: the third colour of the board parts.
+    pub fn has_ironwork(&self) -> bool {
+        self.sides & 1 << IRONWORK != 0
     }
 
     /// The clock of the ship ticks when enemies are near.

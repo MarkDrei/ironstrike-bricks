@@ -256,6 +256,9 @@ pub enum Choice {
     Remove,
 }
 
+/// Colours of parts, in the order of `Part::paint`. The third has to be learned.
+pub const PAINTS: [&str; 3] = ["Holz", "Weiß", "Eisen"];
+
 /// Straight parts, round parts and finished buildings.
 pub const CHOICES: [&[Choice]; 3] = [
     &[

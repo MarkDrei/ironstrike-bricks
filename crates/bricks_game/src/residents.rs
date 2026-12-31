@@ -613,6 +613,10 @@ fn talk(
                     tale.deeds.push(Deed::Sign);
                     side.map_or(String::new(), |s| s.said.into())
                 }
+            } else if r.who == Who::Iron && r.happy && !tale.story.has_ironwork() {
+                let side = { tale.story }.side_deed(Deed::Ironwork).pop();
+                tale.deeds.push(Deed::Ironwork);
+                side.map_or(String::new(), |s| s.said.into())
             } else if r.fulfil(n.place.as_ref(), &mut bag.items) {
                 console.say(format!("Bekommen: {}", things(person.reward)));
                 person.thanks.into()

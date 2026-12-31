@@ -86,6 +86,9 @@ features and keep its status table current; brainstorm open points with the user
   Posts, beams, gables and roof edges follow from the neighbours. Doors open without the hammer.
 - Prices were doubled by the user (2026-12-29). Two switches at the end of the row, reached with the wheel too: set (R: straight,
   round, finished buildings, `CHOICES`), wood / white with blue roofs (C, `Part::paint`). Q or "Drehen" turns stairs and finished buildings by quarters (`Look::turn`). Models are in `boards.rs`.
+- Third colour "Eisen" (user decision 2026-12-31, from pictures; `PAINTS`): dark riveted plates, rust, gears, pipes; same price, windows as open
+  as in wood, no lights in them. Explained by Bolko's mirror image once his wish is granted (`Story::has_ironwork`). A second gloomy style, bog
+  and bones, was liked and is kept for later: local branch `entwurf-duester` (style 3 there), never to be merged as it is.
 - Round parts (`round.rs`): quarters around a grid corner, a tower is 4 m across; winding stairs, pointed roofs,
   battlements, slim corner turrets. "Turm aufziehen": the higher the player looks while pulling, the higher the tower.
 - Finished buildings (`plans.rs`, user wish 2026-12-29: more variants): porch, roof terrace, two storeys, lookout, small castle.
@@ -165,7 +168,7 @@ features and keep its status table current; brainstorm open points with the user
 - Mirror images and those above know nothing of each other: simply a parallel reality, no text and no quest between them (user decision 2026-12-31).
   Everyone has one but Nimm, the siblings, Fiete and Trude. Bolko's (`Who::Iron`, model `bolko_dark`, `bricks_world::iron`, game side `iron.rs`) stands still on a bank of
   world -1 once Nimm lives below and Bolko is known; the key from his workshop near by (`Story::key`, never an item) winds him up (then he is in `Story::met`), and he moves into
-  a home with a workbench under a sky tree. Trades tools for loot of enemies. Bolko and Marla live above only; old saves send them home. `/set bolko 0..2`.
+  a home with a workbench under a sky tree. Trades tools for loot of enemies. Bolko and Marla live above only; old saves send them home. `/set bolko 0..3`.
 - Every quest text must stand alone (user, 2026-12-30): name the thing ("Mit der Linse", never "Damit") and now and then what it is about (Marla's
   ship); hours of play or weeks may lie between two quests. The log book says the same in one sentence and what is missing next.
 - Marla is funny; exactly one main chapter will depend on her (not built), the rest are side quests. Most main chapters are

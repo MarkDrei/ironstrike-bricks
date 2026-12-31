@@ -1106,6 +1106,12 @@ fn the_other_bolko_is_wound_up_and_moves_in() {
     g.command("give tallow 4");
     assert_eq!(ask(&mut g), Who::Iron.person().thanks);
     g.press("bye");
+    // The next time he explains how to build of iron.
+    let said = bricks_world::story::SIDES.iter().find(|s| s.title == "Eisenwerk").unwrap().said;
+    assert!(!g.get::<Tale>().story.has_ironwork());
+    assert_eq!(ask(&mut g), said);
+    assert!(g.get::<Tale>().story.has_ironwork());
+    g.press("bye");
     g.command("give sky_shard 6");
     ask(&mut g);
     g.press("trade0");
@@ -1655,6 +1661,12 @@ fn finished_buildings_are_chosen_with_the_wheel() {
     turn(&mut g, 9);
     g.tap(0.5, 0.6);
     assert_eq!(row(&g), (2, 9, 1), "colours");
+    g.command("set bolko 3");
+    g.steps(2);
+    for paint in [2, 0, 1] {
+        g.tap(0.5, 0.6);
+        assert_eq!(row(&g), (2, 9, paint), "with ironwork there are three");
+    }
     assert!(g.get::<Blocks>().0.parts().0.is_empty(), "nothing built so far");
     // From there on to the first one, then to the house with two storeys.
     turn(&mut g, 4);

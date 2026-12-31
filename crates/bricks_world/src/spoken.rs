@@ -68,6 +68,7 @@ pub static LINES: LazyLock<Vec<(&str, &str)>> = LazyLock::new(|| {
         ("fenn_stern", side("Der Hammer im Stern")),
         ("fenn_erz_wunsch", ORE_ASKED),
         ("fenn_zeichen", side("Fenns Zeichen")),
+        ("iron_bauteile", side("Eisenwerk")),
     ];
     all.extend(single.map(|(id, words)| (id.to_string(), words)));
     all.into_iter().map(|(id, words)| (&*id.leak(), words)).collect()
@@ -93,7 +94,7 @@ mod tests {
 
     #[test]
     fn every_line_has_words_and_its_own_recording() {
-        assert_eq!(LINES.len(), 138);
+        assert_eq!(LINES.len(), 139);
         for (i, (id, words)) in LINES.iter().enumerate() {
             assert!(!words.is_empty(), "{id}");
             assert!(LINES[..i].iter().all(|other| other.0 != *id && other.1 != *words), "{id}");

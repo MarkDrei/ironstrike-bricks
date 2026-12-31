@@ -153,8 +153,10 @@ noch nicht entschieden.
 - [E] Bolko unten: sein einziges fertiges Projekt ist er selbst. Arm und Bein aus Metall, Linse als Auge, Zahnräder in der Brust,
   Aufziehschlüssel im Rücken; schaut wach, nicht traurig (Nutzer, 2026-12-31). Er steht still in Welt -1, bis man ihm den Schlüssel aus seiner
   verlassenen Werkstatt bringt, zieht dann unter einem Himmelsbaum ein und tauscht Werkzeuge gegen Beute (`iron.rs`).
-- [M] Wie Bolko oben den Bauhammer bringt, gibt der untere später zusätzliche, deutlich düsterere Bauteile und Gebäude: ab einer
-  bestimmten Aufgabe oder am Ende seiner Reihe (Nutzer, 2026-12-31). Erst Vorschläge als Bilder, dann abnicken, dann bauen.
+- [E] Der untere Bolko erklärt nach seinem Wunsch das Eisenwerk, eine düstere dritte Farbe für alle Bauteile: dunkle genietete Platten, Rost,
+  Zahnräder, Rohre. Fenster bleiben normal, nichts leuchtet (Nutzer, 2026-12-31).
+- [M] Für später: ein zweiter düsterer Stil „Moor und Knochen“ (Moos, Wurzeln, Rippen auf dem First, Schädel; ohne leuchtende Fenster). Dem
+  Nutzer gefällt er sehr. Wer ihn bringt, ist offen.
 
 ### Marla unten
 - [M] In den Welten unter der Heimat sieht Marla dunkel aus (Nutzer, 2026-12-31, aus Bildern gewählt): vom Meer gezeichnet, zerrissener

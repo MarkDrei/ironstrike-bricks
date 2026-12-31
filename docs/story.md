@@ -236,7 +236,9 @@ Die meisten Hauptkapitel findet man als vollständige Flaschenpost; Bruchstücke
   und neun Tage. Ich bin Bolko. Ich habe alles fertig gebaut. Zuletzt mich.“
 - Zieht unter einem Himmelsbaum in ein Haus mit Bett, Licht und Werkbank. Wunsch: 4 Talg für das quietschende Knie.
 - Tauscht nur gegen Beute: 6 Himmelssplitter, 5 zähe Wurzeln, 4 Moorperlen oder 4 Steinherzen gegen Schwert, Axt, Schaufel (Eisen), Spitzhacke (Silber).
-- Später: düstere Bauteile und Gebäude (siehe `vision.md`).
+- Beim nächsten Gespräch nach dem Wunsch erklärt er das Eisenwerk (Text noch vom Nutzer zu bestätigen): „Deine Häuser sind aus Holz. Holz gibt nach.
+  Hier ist meine Zeichnung für Häuser aus Eisen: Platten, Nieten, Zahnräder. Stell deinen Bauhammer von Holz auf Eisen um, dann baut er so. Es
+  kostet gleich viele Bretter. Ich habe nachgezählt.“
 
 ### Nimm, aus den Welten unten
 - Klein, leise, vorsichtig und seltsam poetisch. Kurze Sätze. Handelt nicht.

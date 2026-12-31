@@ -8,7 +8,7 @@ use bevy::light::NotShadowCaster;
 use bevy::platform::collections::HashMap;
 use bevy::prelude::*;
 use bevy::window::PrimaryWindow;
-use bricks_world::parts::{CHOICES, Choice, Look, Part, REACH, SETS, Slot, Spot};
+use bricks_world::parts::{CHOICES, Choice, Look, PAINTS, Part, REACH, SETS, Slot, Spot};
 use bricks_world::physics::raycast;
 use bricks_world::sound::Sound;
 use bricks_world::{Block, Item, Parts, World};
@@ -20,6 +20,7 @@ use crate::hotbar::Hotbar;
 use crate::icons::Icons;
 use crate::inventory::Bag;
 use crate::player::{Controls, MainCamera, Player};
+use crate::quests::Tale;
 use crate::shadows::ONLY_SHADOW;
 use crate::shapes::{Shape, Wood};
 use crate::sound::Sounds;
@@ -44,6 +45,8 @@ pub struct Building {
     pub set: usize,
     /// Colours of new parts.
     pub paint: u8,
+    /// The third colour is known.
+    iron: bool,
     /// Quarter turns of what can be turned.
     pub turn: u8,
     /// Something was built or taken away in this step (moves the hammer).
@@ -71,7 +74,7 @@ impl Building {
     /// Use a switch: the first goes on to the next set, the second to the other colours.
     fn switch(&mut self, second: bool) {
         if second {
-            self.paint = 1 - self.paint;
+            self.paint = (self.paint + 1) % (2 + self.iron as u8);
         } else {
             (self.set, self.chosen) = ((self.set + 1) % CHOICES.len(), 0);
         }
@@ -191,6 +194,7 @@ fn choose(
     mut pictures: Query<(&Picture, &mut ImageNode)>,
     mut switches: Query<(&Switch, &mut Text)>,
     touch: Res<TouchState>,
+    tale: Res<Tale>,
     mut shown: Local<Option<(usize, u8, bool, bool)>>,
 ) {
     let held = bar.held(&bag) == Some(Item::Hammer);
@@ -204,6 +208,7 @@ fn choose(
     if let Some(i) = clicked.filter(|&i| i < PLACES) {
         building.chosen = i;
     }
+    building.iron = tale.story.has_ironwork();
     // While pulling a part up nothing changes.
     let free = held && building.from.is_none();
     if free && (clicked == Some(PLACES) || keys.just_pressed(KeyCode::KeyR)) {
@@ -240,7 +245,7 @@ fn choose(
         for (switch, mut text) in &mut switches {
             let (key, what) = match switch.0 {
                 0 => ("R", SETS[now.0]),
-                1 => ("C", ["Holz", "Weiß"][now.1 as usize]),
+                1 => ("C", PAINTS[now.1 as usize]),
                 _ => ("Q", "Drehen"),
             };
             // Fingers have no keys.

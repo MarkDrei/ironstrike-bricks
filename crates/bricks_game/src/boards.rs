@@ -17,15 +17,18 @@ pub struct Colors {
     /// Shutters, doors and flags.
     accent: Color,
     roof: Color,
+    /// Plates with rivets instead of boards, and gears.
+    iron: bool,
 }
 
-/// Wood with red shingles; white with blue roofs.
-pub const COLORS: [Colors; 2] = [
+/// Wood with red shingles; white with blue roofs; dark iron, partly rusty. In the order of `Part::paint`.
+const COLORS: [Colors; 3] = [
     Colors {
         wall: LIGHT_WOOD,
         frame: DARK_WOOD,
         accent: Color::srgb(0.2, 0.42, 0.4),
         roof: Color::srgb(0.42, 0.22, 0.15),
+        iron: false,
     },
     Colors {
         // Brighter than white, because the wood grain darkens it.
@@ -33,9 +36,97 @@ pub const COLORS: [Colors; 2] = [
         frame: Color::srgb(0.62, 0.58, 0.6),
         accent: Color::srgb(0.72, 0.3, 0.38),
         roof: Color::srgb(0.17, 0.3, 0.56),
+        iron: false,
+    },
+    Colors {
+        wall: Color::srgb(0.25, 0.25, 0.28),
+        frame: Color::srgb(0.12, 0.12, 0.135),
+        accent: Color::srgb(0.36, 0.2, 0.12),
+        roof: Color::srgb(0.13, 0.17, 0.18),
+        iron: true,
     },
 ];
 const GOLD: Color = Color::srgb(0.95, 0.72, 0.25);
+const BRASS: Color = Color::srgb(0.55, 0.4, 0.18);
+
+impl Colors {
+    fn of(paint: u8) -> &'static Self {
+        &COLORS[(paint as usize).min(COLORS.len() - 1)]
+    }
+
+    /// Iron has no grain, and nothing of it is left in the colour of wood.
+    fn shape(&self) -> Shape {
+        let mut s = Shape::new();
+        if self.iron {
+            (s.grain, s.color) = (false, self.wall);
+        }
+        s
+    }
+}
+
+/// Riveted plates over a piece of wall (x, y from .. to), looking to +z.
+fn plates(s: &mut Shape, [x0, x1]: [f32; 2], [y0, y1]: [f32; 2], c: &Colors) {
+    let [nx, ny] = [(x1 - x0) / 0.66, (y1 - y0) / 0.75].map(|n| n.round().max(1.0));
+    let (w, h) = ((x1 - x0) / nx, (y1 - y0) / ny);
+    for (i, j) in (0..nx as i32).flat_map(|i| (0..ny as i32).map(move |j| (i, j))) {
+        let (x, y) = (x0 + (i as f32 + 0.5) * w, y0 + (j as f32 + 0.5) * h);
+        let rusty = hash2(5, (x * 50.0) as i32, (y * 50.0) as i32) > 0.8;
+        s.color = if rusty { c.accent } else { c.wall };
+        let up = Vec3::Y * (h / 2.0 - 0.008);
+        let at = Vec3::new(x, y, 0.02);
+        board(s, at - up, at + up, w - 0.016, 0.036, Vec3::Z);
+        if w > 0.25 && h > 0.25 {
+            s.color = BRASS;
+            for (dx, dy) in [(-1.0, -1.0), (1.0, -1.0), (-1.0, 1.0), (1.0, 1.0)] {
+                let off = Vec3::new(dx * (w / 2.0 - 0.06), dy * (h / 2.0 - 0.06), 0.028);
+                s.rivet(at + off, Vec3::Z, 0.05);
+            }
+        }
+    }
+}
+
+/// A gear with five spokes that looks to +z.
+fn gear(s: &mut Shape, at: Vec3, r: f32) {
+    const TEETH: usize = 10;
+    let (grain, color) = (std::mem::replace(&mut s.grain, false), std::mem::replace(&mut s.color, BRASS));
+    let thick = Vec3::Z * 0.2 * r;
+    s.grid(4, 4 * TEETH + 1, |i, j| {
+        let (sin, cos) = (std::f32::consts::TAU * j as f32 / (4 * TEETH) as f32).sin_cos();
+        let out = Vec3::new(cos, sin, 0.0);
+        let far = if i < 1 {
+            0.7 * r
+        } else if j % 4 < 2 {
+            1.2 * r
+        } else {
+            r
+        };
+        let back = if i == 3 { -thick } else { Vec3::ZERO };
+        (at + out * far + back, [Vec3::Z, Vec3::Z, out, out][i])
+    });
+    for i in 0..5 {
+        let (sin, cos) = (std::f32::consts::TAU * i as f32 / 5.0).sin_cos();
+        // Each a hair behind the last, so they do not flicker in the middle.
+        let hub = at - thick * (0.4 + 0.04 * i as f32);
+        slab(s, hub, hub + Vec3::new(cos, sin, 0.0) * 0.75 * r, 0.16 * r, 0.12 * r, Vec3::Z);
+    }
+    (s.grain, s.color) = (grain, color);
+}
+
+/// Pipe along a ridge, with a chimney near its end if there is one.
+fn pipes(s: &mut Shape, [x0, x1]: [f32; 2], top: Vec3, end: bool, c: &Colors) {
+    let mut p = Shape::at_level(1);
+    p.grain = false;
+    p.color = BRASS;
+    let along = |x: f32| (Vec3::new(x, top.y + 0.16, top.z), 0.07);
+    p.tube(&[along(x0), along(x1)]);
+    if end {
+        p.color = c.frame;
+        let up = |y: f32, r: f32| (Vec3::new(x0 + 1.0, top.y + y, top.z + 0.36), r);
+        p.tube(&[up(-0.55, 0.14), up(0.8, 0.14)]);
+        p.tube(&[up(0.7, 0.19), up(0.84, 0.19)]);
+    }
+    s.add(&p.outward(), Transform::IDENTITY);
+}
 
 /// Posts at the ends of walls, and below floors that hang over lower ground: colours, then x, foot, z, top.
 pub fn add_posts(posts: &mut BTreeSet<(u8, [i32; 4])>, world: &World, slot: Slot, part: Part) {
@@ -77,7 +168,7 @@ pub fn draw_posts(s: &mut Shape, posts: &BTreeSet<(u8, [i32; 4])>) {
     for &(paint, [x, y, z, top]) in posts {
         let below = posts.iter().any(|&(_, [bx, _, bz, end])| [bx, bz, end] == [x, z, y]);
         let foot = y as f32 + if below { 0.085 } else { -0.05 };
-        s.color = COLORS[paint as usize].frame;
+        s.color = Colors::of(paint).frame;
         let [x, z] = [x, z].map(|v| v as f32);
         beam(s, Vec3::new(x, foot, z), Vec3::new(x, top as f32 + 0.085, z), 0.22);
     }
@@ -93,7 +184,7 @@ fn facing(at: [i32; 3], turn: u8) -> Transform {
 /// One part as it looks between its neighbours, in world coordinates.
 pub fn add_part(s: &mut Shape, world: &World, parts: &Parts, slot: Slot, part: Part) {
     let at = IVec3::from(slot.at).as_vec3();
-    let c = &COLORS[part.paint.min(1) as usize];
+    let c = Colors::of(part.paint);
     match part.kind {
         Kind::Floor => s.add(&floor(c), Transform::from_translation(at)),
         _ if matches!(slot.layer, Layer::EdgeX | Layer::EdgeZ) => {
@@ -214,9 +305,9 @@ const H: f32 = STOREY as f32;
 /// both ends.
 fn wall(open: Option<[f32; 4]>, cut: [f32; 2], c: &Colors) -> Shape {
     let clip = |a: f32, b: f32| Some((a.max(cut[0]), b.min(W - cut[1]))).filter(|(a, b)| b - a > 0.01);
-    let mut s = Shape::new();
+    let mut s = c.shape();
     s.color = c.wall;
-    for i in 0..15 {
+    for i in (0..15).filter(|_| !c.iron) {
         let y = 0.1 + 0.2 * i as f32;
         let tilt = Vec3::new(0.0, 0.16, 1.0);
         let mut row = |a: f32, b: f32| {
@@ -237,7 +328,11 @@ fn wall(open: Option<[f32; 4]>, cut: [f32; 2], c: &Colors) -> Shape {
         if let Some((x0, x1)) = clip(x0, x1) {
             let (x, y0) = ((x0 + x1) / 2.0, y0.max(0.0));
             if y1 > y0 {
+                s.color = c.wall;
                 slab(&mut s, Vec3::new(x, y0, -0.03), Vec3::new(x, y1, -0.03), x1 - x0, 0.06, Vec3::Z);
+                if c.iron {
+                    plates(&mut s, [x0, x1], [y0, y1], c);
+                }
             }
         }
     };
@@ -289,7 +384,7 @@ fn window(cut: [f32; 2], c: &Colors) -> Shape {
 fn door(open: bool, cut: [f32; 2], c: &Colors) -> Shape {
     let [x0, x1, y1] = bricks_world::parts::DOOR;
     let mut s = wall(Some([x0, x1, -1.0, y1]), cut, c);
-    let mut leaf = Shape::new();
+    let mut leaf = c.shape();
     leaf.color = c.accent;
     for i in 0..5 {
         let x = 0.09 + 0.18 * i as f32;
@@ -300,6 +395,10 @@ fn door(open: bool, cut: [f32; 2], c: &Colors) -> Shape {
         board(&mut leaf, Vec3::new(0.03, y, 0.035), Vec3::new(0.87, y, 0.035), 0.12, 0.03, Vec3::Z);
     }
     board(&mut leaf, Vec3::new(0.08, 0.4, 0.035), Vec3::new(0.82, 1.75, 0.035), 0.11, 0.03, Vec3::Z);
+    if c.iron {
+        gear(&mut leaf, Vec3::new(0.45, 1.05, 0.1), 0.26);
+        gear(&mut s, Vec3::new((x0 + x1) / 2.0, y1 + 0.38, 0.13), 0.22);
+    }
     // Opens to the inside.
     let turn = Quat::from_rotation_y(if open { 1.5 } else { 0.0 });
     s.add(&leaf, Transform::from_xyz(x0 + 0.05, 0.0, -0.02).with_rotation(turn));
@@ -308,7 +407,7 @@ fn door(open: bool, cut: [f32; 2], c: &Colors) -> Shape {
 
 /// Its top lies a hand above the level, as the collision box.
 fn floor(c: &Colors) -> Shape {
-    let mut s = Shape::new();
+    let mut s = c.shape();
     let top = bricks_world::parts::DECK - 0.025;
     for i in 0..10 {
         let z = 0.1 + 0.2 * i as f32;
@@ -325,7 +424,7 @@ fn floor(c: &Colors) -> Shape {
 
 fn railing([a, b]: [f32; 2], c: &Colors) -> Shape {
     let b = W - b;
-    let mut s = Shape::new();
+    let mut s = c.shape();
     s.color = c.frame;
     for x in [a + 0.05, b - 0.05] {
         beam(&mut s, Vec3::new(x, 0.0, 0.0), Vec3::new(x, 1.1, 0.0), 0.11);
@@ -342,7 +441,7 @@ fn railing([a, b]: [f32; 2], c: &Colors) -> Shape {
 /// Steps going up to -z, over two cells.
 fn stairs(c: &Colors) -> Shape {
     let (rise, run, steps) = (H, 2.0 * W - FOOT, STEPS);
-    let mut s = Shape::new();
+    let mut s = c.shape();
     // The foot keeps some distance from the edge of the cell.
     s.place = Transform::from_xyz(0.0, 0.0, -FOOT);
     s.color = c.frame;
@@ -366,7 +465,7 @@ fn stairs(c: &Colors) -> Shape {
 
 /// A slope from the origin up to -z. It reaches over the walls at the eaves and at open ends.
 fn slope(run: f32, eaves: bool, ends: [bool; 2], closed: bool, c: &Colors) -> Shape {
-    let mut s = Shape::new();
+    let mut s = c.shape();
     let out = Vec3::new(0.0, 1.0, 1.0);
     let low = if eaves { 0.4 } else { 0.0 };
     let (x0, x1) = (if ends[0] { -0.5 } else { 0.0 }, W + if ends[1] { 0.5 } else { 0.0 });
@@ -376,6 +475,9 @@ fn slope(run: f32, eaves: bool, ends: [bool; 2], closed: bool, c: &Colors) -> Sh
     }
     if closed {
         beam(&mut s, Vec3::new(x0, run + 0.06, -run), Vec3::new(x1, run + 0.06, -run), 0.16);
+        if c.iron {
+            pipes(&mut s, [x0, x1], Vec3::new(0.0, run, -run), ends[0], c);
+        }
     }
     // A closed layer below, or the sun shines through the gaps.
     let x = Vec3::X * (x0 + x1) / 2.0 + out * 0.03;
@@ -400,7 +502,7 @@ fn slope(run: f32, eaves: bool, ends: [bool; 2], closed: bool, c: &Colors) -> Sh
 
 /// Boards between a wall and the end of a roof, in the frame of the slope.
 fn gable(g: &Gable, c: &Colors) -> Shape {
-    let mut s = Shape::new();
+    let mut s = c.shape();
     s.color = c.wall;
     let right = g.is_right();
     let (x, out) = if right { (W, 1.0) } else { (0.0, -1.0) };
@@ -423,7 +525,7 @@ fn gable(g: &Gable, c: &Colors) -> Shape {
 
 /// Battlements along x.
 fn crenel(cut: [f32; 2], c: &Colors) -> Shape {
-    let mut s = Shape::new();
+    let mut s = c.shape();
     s.color = c.wall;
     for i in 0..8 {
         let x = 0.125 + 0.25 * i as f32;
@@ -481,7 +583,7 @@ fn arch_top(([a, b], _, [low, high]): Arch, deg: f32) -> f32 {
 }
 
 fn round_wall(open: Option<Arch>, cut: [f32; 2], c: &Colors) -> Shape {
-    let mut s = Shape::new();
+    let mut s = c.shape();
     s.color = c.wall;
     let step = 90.0 / STAVES as f32;
     let width = R * step.to_radians() + 0.02;
@@ -522,6 +624,16 @@ fn round_wall(open: Option<Arch>, cut: [f32; 2], c: &Colors) -> Shape {
         for (d0, d1) in [(a, middle), (middle, b)] {
             let at = |d: f32| polar(d, R + 0.03, arch_top(arch, d));
             board(&mut s, at(d0), at(d1), 0.1, 0.14, polar(middle, 1.0, 0.0));
+        }
+    }
+    if c.iron && open.is_none() {
+        for y in [1.0, 2.0] {
+            s.color = c.frame;
+            lining(&mut s, [from, to], R + 0.045, [y - 0.04, y + 0.04]);
+            s.color = BRASS;
+            for deg in (0..STAVES).map(|i| (i as f32 + 0.5) * step).filter(|d| *d > from && *d < to) {
+                s.rivet(polar(deg, R + 0.055, y), polar(deg, 1.0, 0.0), 0.05);
+            }
         }
     }
     s
@@ -567,7 +679,7 @@ fn round_door(open: bool, cut: [f32; 2], c: &Colors) -> Shape {
 }
 
 fn round_crenel(cut: [f32; 2], c: &Colors) -> Shape {
-    let mut s = Shape::new();
+    let mut s = c.shape();
     s.color = c.wall;
     let step = 90.0 / STAVES as f32;
     for i in 0..STAVES {
@@ -584,7 +696,7 @@ fn round_crenel(cut: [f32; 2], c: &Colors) -> Shape {
 
 /// A quarter of a disc.
 fn round_floor(r: f32, c: &Colors) -> Shape {
-    let mut s = Shape::new();
+    let mut s = c.shape();
     let top = bricks_world::parts::DECK - 0.025;
     for i in 0..(r / 0.2) as i32 {
         let z = 0.1 + 0.2 * i as f32;
@@ -605,7 +717,7 @@ fn round_floor(r: f32, c: &Colors) -> Shape {
 
 /// Steps around a post, over the three quarters after the first.
 fn spiral(c: &Colors) -> Shape {
-    let mut s = Shape::new();
+    let mut s = c.shape();
     s.color = c.frame;
     beam(&mut s, Vec3::ZERO, Vec3::Y * H, 0.22);
     for i in 0..round::STEPS {
@@ -626,7 +738,7 @@ fn spiral(c: &Colors) -> Shape {
 
 /// A pointed roof with a slight swing, over so many degrees; the tip carries a flag.
 fn cone(r: f32, high: f32, degrees: f32, tip: bool, c: &Colors) -> Shape {
-    let mut s = Shape::new();
+    let mut s = c.shape();
     let line = |t: f32| (r * (1.0 - t).powf(1.2) + 0.03, high * t - 0.25);
     // Closed below the shingles.
     s.color = Color::from(c.roof.to_linear() * 0.45).with_alpha(1.0);
@@ -656,7 +768,10 @@ fn cone(r: f32, high: f32, degrees: f32, tip: bool, c: &Colors) -> Shape {
         s.rounded_box(Vec3::Y * (y + 0.12), Vec3::splat(0.26), 0.12);
         beam(&mut s, Vec3::Y * y, Vec3::Y * (y + 1.1), 0.045);
         s.color = c.accent;
-        for k in 0..3 {
+        if c.iron {
+            gear(&mut s, Vec3::new(0.0, y + 0.85, 0.09), 0.36);
+        }
+        for k in (0..3).filter(|_| !c.iron) {
             // Swallow-tailed, blowing in the wind.
             let (x, bow) = (0.02 + 0.2 * k as f32, 0.05 * (k as f32 * 1.7).sin());
             let from = Vec3::new(x, y + 0.88, bow);
@@ -670,7 +785,7 @@ fn cone(r: f32, high: f32, degrees: f32, tip: bool, c: &Colors) -> Shape {
 /// A slim round tower around the origin; it grows out of the wall or stands on something. Only the
 /// closed slices are drawn; `roof` tells which slices of its pointed roof are not in a room above.
 fn turret(closed: [bool; TURRET], hangs: bool, roof: Option<[bool; TURRET]>, c: &Colors) -> Shape {
-    let mut s = Shape::new();
+    let mut s = c.shape();
     let step = 360.0 / TURRET as f32;
     let slices = || (0..TURRET).filter(|i| closed[*i]).map(|i| (i, i as f32 * step));
     for (_, from) in slices() {
@@ -784,7 +899,11 @@ mod tests {
         }
         let tower = build(Choice::Tower, [3.0, 0.0, 7.0], [3.0, 0.0, 7.0]);
         let mut wrong = String::new();
-        for (name, parts) in [("house", house), ("bay", bay), ("tower", tower)] {
+        let all = [("house", house), ("bay", bay), ("tower", tower)];
+        for (name, mut parts, paint) in
+            all.iter().flat_map(|(n, p)| [0, 2].map(|paint| (n, p.clone(), paint)))
+        {
+            parts.0.values_mut().for_each(|p| p.paint = paint);
             let mut world = World::new(Generator::new(1, bricks_world::showcase::SHOWCASE));
             *world.parts_mut() = parts.clone();
             let mut s = Shape::new();
@@ -796,7 +915,8 @@ mod tests {
             draw_posts(&mut s, &posts);
             // The form for shadows and the distance is much smaller and as closed.
             let coarse = s.coarse();
-            assert!(coarse.triangles().count() * 2 < s.triangles().count(), "{name}");
+            let (few, all) = (coarse.triangles().count(), s.triangles().count());
+            assert!(few * 2 < all, "{name} {paint}: {few} of {all}");
             // Rays from the middle of the rooms, there and back.
             let cells: Vec<_> = parts.0.keys().filter(|k| k.layer == Layer::Flat).map(|k| k.at).collect();
             let (mut gaps, mut flicker) = (Vec::new(), Vec::new());
@@ -824,7 +944,7 @@ mod tests {
             if !gaps.is_empty() || !flicker.is_empty() {
                 let some = |n: usize| n.min(6);
                 wrong += &format!(
-                    "{name}: {} gaps {:?}, {} flicker {:?}\n",
+                    "{name} {paint}: {} gaps {:?}, {} flicker {:?}\n",
                     gaps.len(),
                     &gaps[..some(gaps.len())],
                     flicker.len(),

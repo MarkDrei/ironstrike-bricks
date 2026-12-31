@@ -10,6 +10,7 @@ use bricks_world::console::{Command, Input, choose, complete, help, options, par
 use bricks_world::creatures::{Creature, STRONG_WORLD};
 use bricks_world::residents::Who;
 use bricks_world::showcase;
+use bricks_world::story::Deed;
 use bricks_world::wreck::{DEEP, SHIP};
 
 use crate::beasts::BeastParts;
@@ -278,7 +279,12 @@ fn run(
             tale.story.key = n > 0;
             tale.story.met &= !Who::Iron.bit();
             tale.story.met |= Who::Bolko.bit() | if n > 1 { Who::Iron.bit() } else { 0 };
-            let state = ["steht still", "sein Schlüssel ist gefunden", "ist aufgezogen"][n];
+            if n > 2 {
+                tale.deeds.push(Deed::Ironwork);
+            }
+            let state =
+                ["steht still", "sein Schlüssel ist gefunden", "ist aufgezogen", "hat das Eisenwerk erklärt"]
+                    [n];
             (format!("Der andere Bolko: {state}"), true)
         }
         Ok(Command::SpawnCreature(kind)) => {

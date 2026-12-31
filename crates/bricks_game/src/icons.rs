@@ -12,7 +12,7 @@ use bricks_world::{Block, Item};
 const SIZE: u32 = 64;
 
 #[derive(Resource)]
-pub struct Icons(HashMap<Item, Handle<Image>>, [[Vec<Handle<Image>>; CHOICES.len()]; 2]);
+pub struct Icons(HashMap<Item, Handle<Image>>, [[Vec<Handle<Image>>; CHOICES.len()]; 3]);
 
 impl Icons {
     pub fn get(&self, item: Item) -> Handle<Image> {
@@ -32,10 +32,10 @@ impl Plugin for IconsPlugin {
         app.add_systems(PreStartup, |mut commands: Commands, mut images: ResMut<Assets<Image>>| {
             let all =
                 ITEMS.iter().map(|&(item, ..)| (item, images.add(paint(|p| color_at(item, p))))).collect();
-            let mut set = |set: &[Choice], white: bool| {
-                set.iter().map(|&c| images.add(paint(|p| choice_at(c, white, p)))).collect::<Vec<_>>()
+            let mut set = |set: &[Choice], scheme: usize| {
+                set.iter().map(|&c| images.add(paint(|p| choice_at(c, scheme, p)))).collect::<Vec<_>>()
             };
-            let parts = [false, true].map(|white| CHOICES.map(|choices| set(choices, white)));
+            let parts = [0, 1, 2].map(|scheme| CHOICES.map(|choices| set(choices, scheme)));
             commands.insert_resource(Icons(all, parts));
         });
     }
@@ -161,8 +161,8 @@ fn hammer(p: Vec2) -> Option<Vec3> {
 }
 
 /// Pictures of the building row.
-fn choice_at(choice: Choice, white: bool, p: Vec2) -> Option<Vec3> {
-    let [light, dark, accent, tiles] = SCHEMES[white as usize];
+fn choice_at(choice: Choice, scheme: usize, p: Vec2) -> Option<Vec3> {
+    let [light, dark, accent, tiles] = SCHEMES[scheme];
     let inside = |x0: f32, x1: f32, y0: f32, y1: f32| (x0..x1).contains(&p.x) && (y0..y1).contains(&p.y);
     let rows = |c: Vec3, v: f32| Some(c * if (v * 8.0).fract() < 0.16 { 0.65 } else { 1.0 });
     let wall = || if inside(0.16, 0.84, 0.1, 0.9) { rows(light, p.y) } else { None };
@@ -235,7 +235,7 @@ fn choice_at(choice: Choice, white: bool, p: Vec2) -> Option<Vec3> {
             {
                 return Some(dark);
             }
-            choice_at(Choice::House, white, q)
+            choice_at(Choice::House, scheme, q)
         }
         Choice::Terrace | Choice::Storeys => {
             let two = choice == Choice::Storeys;
@@ -262,7 +262,7 @@ fn choice_at(choice: Choice, white: bool, p: Vec2) -> Option<Vec3> {
             if teeth || inside(0.24, 0.76, 0.24, 0.42) {
                 return Some(light * (1.05 - (p.x - 0.5).abs()));
             }
-            tower_at(SCHEMES[white as usize], p).filter(|_| p.y > 0.42)
+            tower_at(SCHEMES[scheme], p).filter(|_| p.y > 0.42)
         }
         Choice::Castle => {
             for x in [0.16, 0.84] {
@@ -281,8 +281,8 @@ fn choice_at(choice: Choice, white: bool, p: Vec2) -> Option<Vec3> {
             let teeth = inside(0.27, 0.73, 0.4, 0.5) && ((p.x - 0.27) / 0.46 * 5.0) as i32 % 2 == 0;
             if teeth || inside(0.27, 0.73, 0.49, 0.92) { rows(light * 0.92, p.y) } else { None }
         }
-        Choice::Part(kind) => round_at(kind, SCHEMES[white as usize], p),
-        Choice::Tower => tower_at(SCHEMES[white as usize], p),
+        Choice::Part(kind) => round_at(kind, SCHEMES[scheme], p),
+        Choice::Tower => tower_at(SCHEMES[scheme], p),
         Choice::Remove => [(0.22, 0.78), (0.78, 0.22)].into_iter().find_map(|(a, b)| {
             let (d, _) = bar(p, Vec2::new(a, 0.22), Vec2::new(b, 0.78));
             (d < 0.075).then_some(Vec3::new(0.9, 0.34, 0.26))
@@ -292,13 +292,19 @@ fn choice_at(choice: Choice, white: bool, p: Vec2) -> Option<Vec3> {
 
 /// Colours of the building row: boards, frames, doors, shingles.
 type Scheme = [Vec3; 4];
-const SCHEMES: [Scheme; 2] = [
+const SCHEMES: [Scheme; 3] = [
     [LIGHT, DARK, Vec3::new(0.3, 0.6, 0.57), Vec3::new(0.68, 0.36, 0.26)],
     [
         Vec3::new(0.95, 0.93, 0.88),
         Vec3::new(0.6, 0.57, 0.62),
         Vec3::new(0.8, 0.38, 0.46),
         Vec3::new(0.3, 0.45, 0.78),
+    ],
+    [
+        Vec3::new(0.44, 0.45, 0.5),
+        Vec3::new(0.24, 0.24, 0.27),
+        Vec3::new(0.62, 0.36, 0.2),
+        Vec3::new(0.27, 0.33, 0.35),
     ],
 ];
 
