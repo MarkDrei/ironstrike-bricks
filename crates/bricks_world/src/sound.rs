@@ -58,6 +58,9 @@ pub enum Sound {
     /// Ilk hums, and a crystal rings: an A (440 Hz).
     Hum,
     Glass,
+    /// The bell of a ship, and its clock.
+    ShipBell,
+    Tick,
     // Loops without an audible seam.
     River,
     Wind,
@@ -69,7 +72,7 @@ pub enum Sound {
 use Sound::*;
 
 impl Sound {
-    pub const ALL: [Sound; 48] = [
+    pub const ALL: [Sound; 50] = [
         Step(Stuff::Grass),
         Step(Stuff::Sand),
         Step(Stuff::Snow),
@@ -118,6 +121,8 @@ impl Sound {
         Honk,
         Hum,
         Glass,
+        ShipBell,
+        Tick,
     ];
     pub const LOOPS: [Sound; 5] = [River, Wind, Crickets, Fire, Gloom];
 
@@ -470,6 +475,30 @@ pub fn render(sound: Sound) -> Vec<f32> {
             samples(2.6, |t| {
                 let ring = [(1.0, 1.0, 0.7), (2.0, 0.3, 0.4), (2.76, 0.22, 0.22), (5.4, 0.1, 0.08)];
                 ring.iter().map(|&(k, loud, fall)| loud * sine(t, 440.0 * k) * decay(t, 0.003, fall)).sum()
+            }),
+        ),
+        ShipBell => (
+            0.5,
+            samples(2.8, |t| {
+                // Strike note, minor third and fifth of a real bell, beating a little.
+                let ring = [
+                    (0.5, 0.5, 1.3),
+                    (1.0, 1.0, 0.9),
+                    (1.004, 0.5, 0.9),
+                    (1.2, 0.5, 0.6),
+                    (1.5, 0.3, 0.5),
+                    (2.0, 0.6, 0.4),
+                    (2.7, 0.25, 0.2),
+                    (4.1, 0.15, 0.08),
+                ];
+                ring.iter().map(|&(k, loud, fall)| loud * sine(t, 740.0 * k) * decay(t, 0.002, fall)).sum()
+            }),
+        ),
+        Tick => (
+            0.4,
+            samples(0.12, |t| {
+                let wood = sine(t, 1350.0) + 0.6 * sine(t, 2900.0) + 0.3 * sine(t, 420.0);
+                wood * decay(t, 0.001, 0.014)
             }),
         ),
         Pluck => (

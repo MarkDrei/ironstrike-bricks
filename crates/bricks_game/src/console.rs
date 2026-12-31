@@ -9,7 +9,7 @@ use bricks_world::animals::Animal;
 use bricks_world::console::{Command, Input, choose, complete, help, options, parse};
 use bricks_world::creatures::{Creature, STRONG_WORLD};
 use bricks_world::showcase;
-use bricks_world::wreck::Wreck;
+use bricks_world::wreck::{DEEP, SHIP};
 
 use crate::beasts::BeastParts;
 use crate::boat::Ship;
@@ -253,8 +253,17 @@ fn run(
             (format!("{n} Briefe gefunden"), true)
         }
         Ok(Command::Marla(n)) => {
-            tale.story.wreck = Wreck::after(n);
+            tale.story.wreck = SHIP.after(n);
             (format!("{n} Fundstücke an Marlas Tafel"), true)
+        }
+        Ok(Command::Deep(n)) => {
+            // The log book was found, or the last one stays closed.
+            if tale.story.wreck.hung < 7 {
+                tale.story.wreck = SHIP.after(7);
+            }
+            tale.story.deep = DEEP.after(n);
+            tale.story.anchored = false;
+            (format!("{n} Fundstücke an Marlas dunkler Tafel"), true)
         }
         Ok(Command::SpawnCreature(kind)) => {
             let at = ahead();

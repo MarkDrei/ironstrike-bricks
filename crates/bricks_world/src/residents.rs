@@ -6,6 +6,7 @@ use std::collections::{BTreeMap, VecDeque};
 use crate::items::{Material as M, Tool as T};
 use crate::parts::{Aabb, Kind, boxes};
 use crate::rooms::Home;
+use crate::wreck::BOARD_SPACE;
 use crate::{Block, Inventory, Item, Story, World};
 
 /// Residents stay this close to their bed.
@@ -172,6 +173,8 @@ pub enum Who {
     Fenn,
     /// The third, in the singing ice.
     Ilk,
+    /// Marla's mirror image: for her the shipwreck ended worse (user decision 2026-12-31). Lives below home only.
+    Mirror,
 }
 
 /// What a resident asks for once living there.
@@ -213,7 +216,35 @@ const PLANKS: Item = Item::Block(Block::Planks);
 const GRANITE: Item = Item::Block(Block::Granite);
 
 /// The most demanding first: who moves in depends on what is in the house.
-pub const PEOPLE: [Person; 6] = [
+pub const PEOPLE: [Person; 7] = [
+    Person {
+        who: Who::Mirror,
+        id: "mirror",
+        name: "Die andere Marla",
+        // Never sits at the fire.
+        seeks: ["", ""],
+        again: "",
+        party: "",
+        needs: "",
+        hello: "Ein Haus. Für mich? ... Dann stelle ich die Krücken mal in die Ecke.",
+        wish: Wish::EntranceTorch,
+        asks: "Häng eine Fackel draußen an den Eingang, ja? Mit Krücken ist jeder Stein im Dunkeln ein Berg.",
+        thanks: "Ein Licht am Eingang. ... Lass es brennen. Ich mache keins mehr aus. Hier, Treibholz. Es ist von meinem Schiff.",
+        reward: (PLANKS, 16),
+        talk: [
+            &[
+                "Ja, ich heiße auch Marla. Oben am Fluss lebt eine, die lacht. Ich bin die, für die der Schiffbruch schlimmer ausging.",
+            ],
+            &[
+                "Ja, ich heiße auch Marla. Oben am Fluss lebt eine, die lacht. Ich bin die, für die der Schiffbruch schlimmer ausging.",
+                "Mein linkes Bein hat das Meer behalten. Der Marla oben fehlt nur ein Schuh. Grüß sie nicht von mir.",
+                "Die Marla oben sammelt, was das Meer ihr schuldet. Bei mir ist es andersherum.",
+                "Der Himmelsbaum macht es hell hier. Daran muss ich mich erst gewöhnen.",
+            ],
+        ],
+        trades: &[],
+        gift: None,
+    },
     Person {
         who: Who::Lumm,
         id: "lumm",
@@ -474,6 +505,8 @@ impl Who {
             Who::Nimm => place.home.lights >= 4,
             // Also has to be below home, see `newcomer`.
             Who::Lumm | Who::Fenn | Who::Ilk => place.peaceful,
+            // With crutches, and with a wall for her board.
+            Who::Mirror => place.entrance_lit && place.home.area >= BOARD_SPACE,
         }
     }
 }
@@ -499,9 +532,14 @@ pub fn newcomer(world: i32, bed: Cell, place: &Place, residents: &[Resident], me
     let taken = residents.iter().any(|r| !r.away && (r.world, r.bed) == (world, bed));
     let fits = !taken && place.home.is_livable() && place.peaceful;
     let mut all = PEOPLE.iter().map(|p| p.who);
-    let below = |w: Who| !Who::SIBLINGS.contains(&w) || world < 0;
+    // Marla stays above, her mirror image and the siblings below.
+    let right = |w: Who| match w {
+        Who::Marla => world >= 0,
+        Who::Bolko | Who::Nimm => true,
+        _ => world < 0,
+    };
     all.find(|&w| {
-        fits && below(w) && w.is_homeless(residents) && w.is_known(residents, met) && w.likes(place)
+        fits && right(w) && w.is_homeless(residents) && w.is_known(residents, met) && w.likes(place)
     })
 }
 
@@ -523,7 +561,7 @@ pub fn guest(night: u32, story: &Story, residents: &[Resident]) -> Option<Who> {
             Who::Marla => true,
             Who::Bolko => story.housed,
             Who::Nimm => story.travelled(),
-            Who::Lumm | Who::Fenn | Who::Ilk => false,
+            Who::Lumm | Who::Fenn | Who::Ilk | Who::Mirror => false,
         };
         w.is_homeless(residents) && (free || w.is_known(residents, story.met))
     };
@@ -775,6 +813,13 @@ mod tests {
         assert!(!returns(-1, BED, &place, &[]), "nobody to move");
         assert!(!returns(-1, BED, &place, &[Resident { world: -1, ..above }]), "lives below already");
         assert_eq!(newcomer(-1, BED, &place, &[], 7), Some(Who::Nimm));
+        // Marla stays above; for her mirror image it has to be large and lit.
+        let who =
+            |world, place: &Place| newcomer(world, BED, place, &[], Who::Marla.bit() | Who::Mirror.bit());
+        (place.entrance_lit, place.home.area) = (true, 20.0);
+        assert_eq!((who(0, &place), who(-1, &place)), (Some(Who::Marla), None));
+        place.home.area = BOARD_SPACE;
+        assert_eq!((who(0, &place), who(-1, &place)), (Some(Who::Marla), Some(Who::Mirror)));
         place.peaceful = false;
         assert!(newcomer(-1, BED, &place, &[], 7).is_none() && !returns(-1, BED, &place, &[above]));
     }

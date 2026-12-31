@@ -13,7 +13,7 @@ use bricks_world::showcase::SHOWCASE;
 use bricks_world::story::{
     Deed, GLASS_ASKED, HEARTS, HEARTS_ASKED, HIDING, ORE, ORE_ASKED, QUARTZ, RESCUE, SINGING,
 };
-use bricks_world::wreck::BOARD_SPACE;
+use bricks_world::wreck::{BOARD_SPACE, DEEP, SHIP};
 use bricks_world::{Block, Item};
 
 use crate::beasts::{Rig, SkinMaterial};
@@ -128,7 +128,9 @@ impl Neighbour {
     /// How far along a ray this one is.
     pub fn hit_by(&self, at: Vec3, origin: Vec3, dir: Vec3) -> Option<f32> {
         let half = Vec3::new(0.35, 0.0, 0.35);
-        let high = at + half + Vec3::Y * if matches!(self.who, Who::Marla | Who::Bolko) { 1.9 } else { 1.45 };
+        let high = at
+            + half
+            + Vec3::Y * if matches!(self.who, Who::Marla | Who::Bolko | Who::Mirror) { 1.9 } else { 1.45 };
         Some(Aabb::new((at - half).into(), high.into()).hit(origin.into(), dir.into())?.0)
     }
 }
@@ -220,6 +222,7 @@ fn setup(
         (Who::Lumm, files!("lumm")),
         (Who::Fenn, files!("fenn")),
         (Who::Ilk, files!("ilk")),
+        (Who::Mirror, files!("marla_dark")),
     ];
     let rigs = files.map(|(who, f)| (who, f.map(|f| Rig::new(f, &mut meshes, &mut bindposes))));
     commands.insert_resource(Bodies(rigs.into(), skins.add(SkinMaterial::default())));
@@ -252,8 +255,8 @@ pub fn settle(
     mut wait: Local<f32>,
     mut was_light: Local<Option<bool>>,
     mut warned: Local<Option<(i32, [i32; 3])>>,
-    // World, and which state of it every bed has seen: changes, who is known, daylight, party.
-    mut seen: Local<(i32, HashMap<[i32; 3], (u64, u32, bool, bool)>)>,
+    // World, and which state every bed has seen: changes, who is known, whether Nimm would move below, daylight, party.
+    mut seen: Local<(i32, HashMap<[i32; 3], (u64, u32, bool, bool, bool)>)>,
 ) {
     let world = &blocks.0;
     let number = world.generator.world;
@@ -288,6 +291,9 @@ pub fn settle(
     if (tale.story.grove, tale.story.below) != (world.grove, below) {
         (tale.story.grove, tale.story.below) = (world.grove, below);
     }
+    if tale.story.has_mirror() && tale.story.met & Who::Mirror.bit() == 0 {
+        tale.story.met |= Who::Mirror.bit();
+    }
     // Moved out, too far away, in another world, or at the party.
     let lives = |r: &&Resident| {
         r.world == number && !r.away && beds.contains(&r.bed) && !evening.sitting.contains(&r.who)
@@ -297,14 +303,15 @@ pub fn settle(
             commands.entity(e).despawn();
         }
     }
-    let state = (world.changes, tale.story.met, light, evening.party);
+    let wants = tale.story.knows_sky();
+    let state = (world.changes, tale.story.met, wants, light, evening.party);
     let Some(&bed) = beds.iter().find(|b| seen.1.get(*b) != Some(&state)) else { return };
     seen.1.insert(bed, state);
     let place = world.place(bed);
     if !tale.story.housed && place.as_ref().is_some_and(|p| p.home.is_livable()) {
         tale.story.housed = true;
     }
-    let goes = |p: &Place| light && tale.story.knows_sky() && returns(number, bed, p, &residents.0);
+    let goes = |p: &Place| light && wants && returns(number, bed, p, &residents.0);
     if place.as_ref().is_some_and(goes)
         && let Some(nimm) = residents.0.iter_mut().find(|r| r.who == Who::Nimm)
     {
@@ -418,15 +425,20 @@ pub fn stroll(
         let (breath, rx) = ((t * 1.8).sin(), Quat::from_rotation_x);
         let ahead = (tf.rotation.inverse() * Quat::from_rotation_y(turn)).to_euler(EulerRot::YXZ).0;
         let head = ahead.clamp(-0.8, 0.8) + (t * 0.4).sin() * 0.12 * !greets as u8 as f32;
-        let arm = |s: f32| rx(s * swing * 0.4 + 0.02 * breath) * Quat::from_rotation_z(s * 0.02 * breath);
+        // Both crutches go ahead together, then the one leg.
+        let crutches = n.who == Who::Mirror;
+        let arm = |s: f32| {
+            let ahead = if crutches { 0.7 } else { s };
+            rx(ahead * swing * 0.4 + 0.02 * breath) * Quat::from_rotation_z(s * 0.02 * breath)
+        };
         let turns = [
             Quat::from_rotation_z(swing * 0.02),
             Quat::from_euler(EulerRot::YXZ, swing * 0.06, breath * 0.012, 0.0),
             Quat::from_euler(EulerRot::YXZ, head, (t * 0.9).sin() * 0.03, 0.0),
             arm(1.0),
             arm(-1.0),
-            rx(sits - swing * 0.45),
-            rx(sits + swing * 0.45),
+            rx(sits - swing * if crutches { 0.06 } else { 0.45 }),
+            rx(sits + swing * if crutches { -0.4 } else { 0.45 }),
         ];
         for (&joint, turn) in n.joints.iter().zip(turns) {
             if let Ok(mut joint) = joints.get_mut(joint) {
@@ -444,15 +456,31 @@ struct View {
     trades: Vec<bool>,
 }
 
-/// What Marla says about the ship and the board.
-fn marla(place: Option<&Place>, tale: &mut Tale, console: &mut Console) -> Option<&'static str> {
+/// Something was found that this Marla has not seen.
+fn has_news(who: Who, s: &bricks_world::Story) -> bool {
+    match who {
+        Who::Marla => SHIP.is_new(&s.wreck),
+        Who::Mirror => DEEP.is_new(&s.deep),
+        _ => false,
+    }
+}
+
+/// What Marla or her mirror image says about the ship and the board.
+fn marla(who: Who, place: Option<&Place>, tale: &mut Tale, console: &mut Console) -> Option<&'static str> {
     let (area, hangs) = place.map_or((0.0, false), |p| (p.home.area, p.board));
-    let had = tale.story.wreck;
-    let words = tale.story.wreck.tell(hangs && area >= BOARD_SPACE);
-    if hangs && area < BOARD_SPACE && words.is_some() {
-        console.say(format!("Marlas Zuhause ist zu klein für die Wandtafel: {area:.0} von {BOARD_SPACE} m²"));
-    } else if !had.has_compass() && tale.story.wreck.has_compass() {
+    let (story, board) = (&mut tale.story, hangs && area >= BOARD_SPACE);
+    let had = *story;
+    let words = match who {
+        Who::Marla => SHIP.tell(&mut story.wreck, board),
+        Who::Mirror => DEEP.tell(&mut story.deep, board),
+        _ => return None,
+    };
+    if hangs && !board && words.is_some() {
+        console.say(format!("Das Zuhause ist zu klein für die Wandtafel: {area:.0} von {BOARD_SPACE} m²"));
+    } else if !had.wreck.has_compass() && story.wreck.has_compass() {
         console.say("Der Kompass oben rechts zeigt jetzt immer zum Start".into());
+    } else if had.deep.hung == 1 && story.deep.hung == 2 {
+        console.say("Der Anker oben rechts (Taste H) bringt dich von unten einmal am Tag nach Hause".into());
     }
     words
 }
@@ -536,9 +564,8 @@ fn talk(
                     tale.deeds.push(made);
                     side.map_or(String::new(), |s| s.said.into())
                 }
-            } else if r.who == Who::Marla
-                && r.happy
-                && let Some(words) = marla(n.place.as_ref(), &mut tale, &mut console)
+            } else if r.happy
+                && let Some(words) = marla(r.who, n.place.as_ref(), &mut tale, &mut console)
             {
                 words.into()
             } else if r.who == Who::Lumm && r.happy && tale.story.wants_hearts() {
@@ -584,8 +611,8 @@ fn talk(
             };
         }
         match pressed {
-            Some(Button::More) if r.who == Who::Marla && r.happy && tale.story.wreck.is_new() => {
-                if let Some(words) = marla(n.place.as_ref(), &mut tale, &mut console) {
+            Some(Button::More) if r.happy && has_news(r.who, &tale.story) => {
+                if let Some(words) = marla(r.who, n.place.as_ref(), &mut tale, &mut console) {
                     chat.line = words.into();
                 }
             }

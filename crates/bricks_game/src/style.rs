@@ -41,6 +41,7 @@ pub enum Icon {
     Berry = 13,
     Moon = 14,
     Log = 16,
+    Anchor = 17,
     Stick = 20,
     Knob = 21,
     Parchment = 30,
@@ -85,16 +86,19 @@ impl Style {
     /// Round button in the top right corner, counted from the right; the page's own fullscreen
     /// button is number 0.
     pub fn corner(&self, place: u32, icon: Icon) -> impl Bundle {
+        (self.corner_node(place), self.icon(icon, false), crate::ui::Clickable)
+    }
+
+    pub fn corner_node(&self, place: u32) -> Node {
         let size = Val::Px(40.0);
-        let node = Node {
+        Node {
             position_type: PositionType::Absolute,
             top: Val::Px(8.0),
             right: Val::Px(8.0 + 47.0 * place as f32),
             width: size,
             height: size,
             ..default()
-        };
-        (node, self.icon(icon, false), crate::ui::Clickable)
+        }
     }
 }
 
@@ -154,9 +158,10 @@ impl Plugin for StylePlugin {
             drawings.insert((icon, pressed), all.add(Drawing { look }));
         };
         use Icon::*;
-        for icon in
-            [Up, Down, Fly, Walk, Boat, Leave, WorldDown, WorldUp, Bag, Console, Pause, Options, Log, Book]
-        {
+        for icon in [
+            Up, Down, Fly, Walk, Boat, Leave, WorldDown, WorldUp, Bag, Console, Pause, Options, Log, Anchor,
+            Book,
+        ] {
             draw(icon, false, 0.0, ACCENT);
             draw(icon, true, 1.0, ACCENT);
         }

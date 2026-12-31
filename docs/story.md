@@ -158,9 +158,15 @@ Regie: nach dem Brief in Fietes Lager. Ruhig; der letzte Satz mit einem Lächeln
 ## Ideen, noch nicht gebaut
 - **Dunkle Seite:** In den Welten unten ist derselbe Fährmann ein anderer. Er redet, als hätte *der Spieler* noch
   nicht bezahlt.
-- **Finale (vom Nutzer am 2026-12-29 gewählt):** Fiete sucht die echte Trude. Nach ihr hat er sein Boot benannt, weil
-  er sie vermisst hat. Am Ende des Flusses sitzen beide vor dem Haus, und sie schimpft: „Ein *Boot*? Du hast ein *Boot*
-  nach mir benannt?“ Vor den Kapiteln mit Schuld und Lager sollen später noch neue Kapitel eingefügt werden.
+- **Finale (Nutzer, 2026-12-30, ersetzt die Szene am Ende des Flusses):** Es gibt unendlich viele Welten, der Fluss hat kein Ende.
+  Fiete und Trude suchen es beide und führen ewig aneinander vorbei. Nur der Spieler kennt beide Seiten (Fietes Briefe, Trudes
+  Nachricht aus Marlas Schuh). Nacheinander:
+  1. Der Spieler steckt Trudes Nachricht in eine Flasche und wirft sie in den Fluss. Dadurch finden sich die beiden.
+  2. Einige Tage später treibt ein Brief von beiden an, in zwei Handschriften und mit zwei Stimmen, die sich ins Wort fallen: „Ein *Boot*?
+     Er hat ein *Boot* nach mir benannt!“ Das Ende haben sie nicht gefunden, sie haben angehalten, als der Kuchen fertig war.
+  3. Eines Abends legen sie am Lagerfeuer an (der Rückweg, auf dem Fiete beim Fährmann zahlen wollte). Marla und Trude sehen sich
+     nach elf Jahren wieder, alle feiern. Wer mag, baut ihnen das „Haus für zwei“.
+  Welt +7 ist dann nicht mehr die Grenze der Flusslaterne. Vor den Kapiteln mit Schuld und Lager sollen noch neue Kapitel eingefügt werden.
 
 ## Zweite Hauptreihe: Die Reisenden
 Vom Nutzer am 2026-12-30 gewählt: Leute, die ein Zuhause suchen, trifft man selbst an einem Lagerfeuer und hört ihnen zu.
@@ -176,7 +182,6 @@ Läuft neben der Flaschenpost und zählt zur Hauptgeschichte. Texte in `crates/b
 - **Erste Ankunft** (einmal je Figur, nur wenn der Spieler in der Nähe ist): Marla treibt auf einer Planke an und schimpft, Bolko
   kommt mit zu viel Gepäck aus dem Wald und kehrt unterwegs um, von Nimm sieht man erst nur zwei Augen. Nimm kommt heraus, wenn zwei
   Fackeln am Feuer stehen oder der Spieler dort zwölf Sekunden ruhig bleibt. Auslösen: `/guest marla|bolko|nimm|party`.
-- Idee, noch nicht gebaut: Vorschlag für das Ende: „Ein Haus für zwei“ am Fluss, in dem im Finale Fiete und Trude sitzen.
 
 ## Bewohner
 Richtung vom Nutzer am 2026-12-29 im Gespräch angenommen; Namen und Texte sind Entwürfe von Claude. Jeder Bewohner hat
@@ -197,8 +202,22 @@ Die meisten Hauptkapitel findet man als vollständige Flaschenpost; Bruchstücke
      zu Hause der falsche linke Schuh, +1 Galionsfigur, +2 Teekanne, +3 Schiffsglocke, +4 ein Kompass, der immer zum Startpunkt zeigt.
   3. Die Glutflamme reicht dann nur noch bis +4. Die Linse des Leuchtfeuers von Marlas Schiff öffnet +5 bis +7.
   4. Danach, also später als +4: der rechte Schuh, darin die zerfledderte Flaschenpost der echten Trude. In +7 endet der Fluss vorerst.
-- **Dunkle Zwillingsreihe** (Nutzer, 2026-12-30): Lockt man Marla nach Welt -1, beginnt dort eine gleich aufgebaute Reihe in den Welten
-  unten, viel düsterer, auch die Funde.
+- **Dunkle Zwillingsreihe „Was ich dem Meer schulde“** (Nutzer, 2026-12-31: Aufbau, Texte und Aussehen angenommen; 1 bis 4 gebaut, Texte in `wreck.rs`):
+  gehört Marlas Spiegelbild (Entscheidung des Nutzers, 2026-12-31): Unten lebt eine zweite Marla mit einem Bein und zwei Krücken, für die
+  derselbe Schiffbruch schlimmer ausging. Die fröhliche Marla bleibt oben wohnen. Beginnt, wenn Nimm unten wohnt und Marlas helle Tafel hängt.
+  Zuhause unter einem Himmelsbaum, mit 30 m², Fackel am Eingang und Wandtafel (dunkles Holz, schwarzer Fluss). Die andere Marla macht kaum
+  Witze. Geheimnis: In der Nacht des Schiffbruchs kamen die Himmelsfresser, vor denen auch Nimm geflohen ist. Licht lockte sie an, also
+  löschte sie das Leuchtfeuer. Im Dunkeln lief das Schiff auf den Felsen. Trude weiß es angeblich nicht. Ob es oben genauso war, bleibt offen.
+  1. -1 Schiffsuhr, steht auf der Minute des Unglücks: tickt, wenn Gegner nahe sind.
+  2. -2 Anker, nie geworfen: bringt von unten einmal am Tag nach Hause.
+  3. -3 Bertas Schatten, die Galionsfigur in Schwarz mit geschlossenen Augen: hält in der Nähe der Tafel Gegner fern.
+  4. -4 Löschhorn: Marla gesteht. Erst, wenn oben das Logbuch (+5) gefunden ist, denn dort erfährt man, dass Trude an Bord war.
+  5. -5 (noch nicht gebaut, es fehlt der Weg dorthin) die erloschene Flamme, noch warm. Das Leuchtfeuer unter dem Himmelsbaum brennt
+     wieder, das friedliche Land wird viel größer. Angenommene Texte:
+     Marla: „Die Flamme von unserem Leuchtfeuer. Elf Jahre lang aus, und sie ist noch warm. ... Komm. Wir zünden das Leuchtfeuer wieder an.“
+     Trudes Nachricht: „Marla, ich habe damals gesehen, wie du das Leuchtfeuer gelöscht hast. Ich hätte es auch getan. Und das mit dem
+     Felsen: Ich stand am Steuer. Deine Trude.“
+  Die Funde liegen in dunklen Wrackteilen am Ufer, nachts bewacht. Für das Finale ist die Reihe nicht nötig.
 
 ### Bolko, Tüftler
 - Vergesslicher, begeisterter Erfinder; fängt drei Projekte an und beendet keins.

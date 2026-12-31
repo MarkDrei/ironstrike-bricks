@@ -124,6 +124,14 @@ fn symbol(kind: i32, p: vec2<f32>) -> f32 {
             let lines = seg(m, vec2(0.17, -0.1), vec2(0.38, -0.08)) - 0.035;
             return min(page, min(lines, seg(m, vec2(0.17, 0.12), vec2(0.38, 0.14)) - 0.035));
         }
+        // Anchor.
+        case 17 {
+            let stem = min(seg(p, vec2(0.0, -0.26), vec2(0.0, 0.46)), seg(m, vec2(0.0, -0.12), vec2(0.24, -0.12)));
+            let q = p - vec2(0.0, 0.04);
+            let arc = max(abs(length(q) - 0.42) - 0.05, 0.12 - q.y);
+            let tip = triangle(m, vec2(0.28, 0.2), vec2(0.56, 0.24), vec2(0.45, 0.0));
+            return min(min(stem - 0.055, arc), min(tip, abs(length(p - vec2(0.0, -0.4)) - 0.11) - 0.045));
+        }
         // Tick.
         default { return min(seg(p, vec2(-0.3, 0.02), vec2(-0.08, 0.25)), seg(p, vec2(-0.08, 0.25), vec2(0.34, -0.24))) - 0.07; }
     }

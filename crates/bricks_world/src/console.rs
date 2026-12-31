@@ -26,6 +26,7 @@ pub enum Command {
     Story(usize),
     /// This many pieces of Marla's ship hang on the board.
     Marla(usize),
+    Deep(usize),
     Respawn,
     /// Start a new game, with this seed or a random one.
     New(Option<u64>),
@@ -52,10 +53,16 @@ const VOICES: &[Choice] = &[
     ("brief_4", "Haus und Bett"),
     ("brief_5", "Boot"),
     ("brief_6", "andere Welten"),
+    ("brief_7", "bezahlt"),
+    ("brief_8", "Fietes Lager"),
     ("faehrmann_1", "erste Begegnung"),
     ("faehrmann_2", "der mit den Briefen"),
     ("faehrmann_3", "Weltwechsel"),
+    ("faehrmann_licht", "Bootslaterne"),
     ("faehrmann_4", "Warnung"),
+    ("faehrmann_5", "Fietes Schulden"),
+    ("faehrmann_6", "drei Glutblumen"),
+    ("faehrmann_7", "Pfand"),
     ("traum", "nach dem Tod"),
 ];
 
@@ -111,6 +118,7 @@ fn choices(words: &[&str]) -> Vec<Choice> {
             ("mining", "Abbau-Tempo, 1 = normal"),
             ("food", "Wie satt du bist, 0 bis 100"),
             ("marla", "Fundstücke von Marlas Schiff, 0 bis 8"),
+            ("deep", "Marlas gesunkene Fundstücke, 0 bis 4"),
             ("story", "Gefundene Briefe, 6 = alle Rezepte"),
             ("time", "Uhrzeit, 0 bis 24"),
             ("timespeed", "Tempo der Tageszeit, 1 = normal, 0 = steht"),
@@ -120,6 +128,9 @@ fn choices(words: &[&str]) -> Vec<Choice> {
         ["set", "food"] => &[("0", "hungrig"), ("50", ""), ("100", "satt")],
         ["set", "marla"] => {
             &[("0", "Tafel hängt"), ("4", ""), ("5", "Kompass"), ("6", "Linse"), ("8", "alles")]
+        }
+        ["set", "deep"] => {
+            &[("0", "Tafel hängt"), ("1", "Uhr"), ("2", "Anker"), ("3", "Bertas Schatten"), ("4", "alles")]
         }
         ["set", "story"] => &[("0", "von vorn"), ("6", "alle Rezepte"), ("7", "bezahlt")],
         ["teleport"] => &[("0 0", "Mitte der Welt"), ("1000 0", "nach Osten"), ("0 1000", "nach Süden")],
@@ -243,6 +254,7 @@ pub fn parse(line: &str) -> Result<Command, String> {
         },
         ["set", "food", n] => number(n, 100.0).map(Command::Food),
         ["set", "marla", n] => number(n, 8.0).map(|n| Command::Marla(n as usize)),
+        ["set", "deep", n] => number(n, 4.0).map(|n| Command::Deep(n as usize)),
         ["set", "story", n] => number(n, 8.0).map(|n| Command::Story(n as usize)),
         ["give", id, n] => {
             let item = Item::from_id(id).ok_or(format!("{id}: kein Gegenstand"))?;

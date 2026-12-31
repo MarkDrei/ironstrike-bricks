@@ -11,7 +11,7 @@ use crate::showcase::SHOWCASE;
 use crate::skills::SKILLS;
 use crate::store::ChunkEdits;
 use crate::story::{Goal, LETTERS, NARRATIONS, TALKS, letter_bits};
-use crate::wreck::{FINDS, Wreck};
+use crate::wreck::{DEEP, SHIP, Wreck};
 use crate::{Block, ChunkPos, Inventory, Item, Needs, Parts, Skills, Story};
 
 /// Changes per parallel world and chunk.
@@ -100,8 +100,12 @@ impl Save {
             let _ = writeln!(out, "told {}", told.map(|(_, n)| n.id).collect::<Vec<_>>().join(" "));
             let _ = writeln!(out, "sides {}", s.sides);
             let _ = writeln!(out, "seals {}", s.seals);
-            let w = s.wreck;
-            let _ = writeln!(out, "wreck {} {} {} {}", w.asked as u8, w.board as u8, w.found, w.hung);
+            for (key, w) in [("wreck", s.wreck), ("deep", s.deep)] {
+                let _ = writeln!(out, "{key} {} {} {} {}", w.asked as u8, w.board as u8, w.found, w.hung);
+            }
+            if s.anchored {
+                out += "anchored yes\n";
+            }
             let _ = writeln!(out, "painted {}", s.painted);
             let _ = writeln!(out, "active {}", s.active.map_or("-".into(), |g| g.id()));
         }
@@ -191,11 +195,15 @@ impl Save {
                     save.story.get_or_insert_default().talks = rest.parse::<usize>().ok()?.min(4);
                 }
                 "sides" => save.story.get_or_insert_default().sides = rest.parse().ok()?,
-                "wreck" => {
+                "anchored" => save.story.get_or_insert_default().anchored = true,
+                "wreck" | "deep" => {
                     let n: Vec<usize> = rest.split(' ').map(|v| v.parse().ok()).collect::<Option<_>>()?;
                     let &[asked, board, found, hung] = &n[..] else { return None };
-                    save.story.get_or_insert_default().wreck =
-                        Wreck { asked: asked != 0, board: board != 0, found: found.min(FINDS.len()), hung };
+                    let story = save.story.get_or_insert_default();
+                    let (line, state) =
+                        if key == "deep" { (DEEP, &mut story.deep) } else { (SHIP, &mut story.wreck) };
+                    let found = found.min(line.finds().len());
+                    *state = Wreck { asked: asked != 0, board: board != 0, found, hung };
                 }
                 "seals" => save.story.get_or_insert_default().seals = rest.parse().ok()?,
                 "painted" => save.story.get_or_insert_default().painted = rest.parse().ok()?,
@@ -323,6 +331,8 @@ mod tests {
                 told: 0b1011,
                 seals: 0b101,
                 wreck: Wreck { asked: true, board: true, found: 3, hung: 2 },
+                deep: Wreck { asked: true, board: true, found: 2, hung: 1 },
+                anchored: true,
                 painted: 0b10,
                 led: false,
                 trail: None,
