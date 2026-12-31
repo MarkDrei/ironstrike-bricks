@@ -643,8 +643,8 @@ fn use_item(
                 return;
             }
             Some(Block::Board) => {
-                if hands.tale.story.wreck.has_bell() {
-                    hands.sounds.play_as(Sound::Bell, 1.0, 0.7);
+                if hands.tale.story.wreck.has_bell() && world.generator.world >= 0 {
+                    hands.sounds.play(Sound::ShipBell);
                 }
                 return;
             }

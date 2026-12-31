@@ -6,7 +6,7 @@ use crate::camp::{CAMP_WORLD, camp_place};
 use crate::items::{Material, Recipe, Tool};
 use crate::residents::{PEOPLE, Who};
 use crate::ruins::{self, Site};
-use crate::wreck::{FINDS, Wreck, find_place};
+use crate::wreck::{DEEP, FINDS, LENS, LOGBOOK, Line, SHIP, SNUFFER, Wreck, find_place};
 use crate::{Block, Generator, Item};
 
 const TEXTS: &str = include_str!("../../../docs/story.md");
@@ -493,8 +493,11 @@ pub struct Story {
     pub told: u32,
     /// One bit per seal that was found, in the order of `Site::ALL`.
     pub seals: u32,
-    /// Marla's ship.
+    /// Marla's ship, and the pieces of it that sank below.
     pub wreck: Wreck,
+    pub deep: Wreck,
+    /// The anchor was thrown today.
+    pub anchored: bool,
     /// One bit per memory in the cave that the player painted again.
     pub painted: u32,
     /// Lumm or Fenn comes along. Not saved: then it begins again where they were found.
@@ -531,6 +534,10 @@ pub enum Goal {
     Gate,
     /// Lumm knocks in there.
     Mine,
+    /// For Marla's mirror image: a home below, a board in it, and what was found for it.
+    Descent,
+    Deep,
+    Confess,
     /// For Marla: build it, search for this one of `FINDS`, bring what was found.
     Board,
     Find(usize),
@@ -563,6 +570,9 @@ impl Goal {
             Self::Seal(n) => format!("seal{n}"),
             Self::Gate => "gate".into(),
             Self::Mine => "mine".into(),
+            Self::Descent => "descent".into(),
+            Self::Deep => "deep".into(),
+            Self::Confess => "confess".into(),
             Self::Board => "board".into(),
             Self::Find(n) => format!("find{n}"),
             Self::Show => "show".into(),
@@ -588,6 +598,9 @@ impl Goal {
             "siblings" => Some(Self::Siblings),
             "gate" => Some(Self::Gate),
             "mine" => Some(Self::Mine),
+            "descent" => Some(Self::Descent),
+            "deep" => Some(Self::Deep),
+            "confess" => Some(Self::Confess),
             "board" => Some(Self::Board),
             "show" => Some(Self::Show),
             "lamp" => Some(Self::Lamp),
@@ -641,7 +654,7 @@ impl Quest {
     pub fn chapter(&self) -> &'static str {
         CHAPTERS[match self.goal {
             Goal::Side(_) => 3,
-            Goal::Board | Goal::Find(_) | Goal::Show => 4,
+            Goal::Board | Goal::Find(_) | Goal::Show | Goal::Descent | Goal::Deep | Goal::Confess => 4,
             Goal::Siblings
             | Goal::Seal(_)
             | Goal::Gate
@@ -756,6 +769,33 @@ impl Story {
     /// Has been in another parallel world, also before the letter about it.
     pub fn travelled(&self) -> bool {
         self.done & letter_bits(["brief_6"].into_iter()) != 0
+    }
+
+    /// Which of `FINDS` are searched for now, above and below. Behind the lens lie the worlds that only it opens.
+    pub fn sought(&self) -> [Option<usize>; 2] {
+        let above = SHIP.next(&self.wreck).filter(|n| *n <= LENS || self.wreck.has_lens());
+        let below = DEEP.next(&self.deep).filter(|n| *n != SNUFFER || self.wreck.hung > LOGBOOK);
+        [above, below]
+    }
+
+    /// Marla's mirror image looks for a home below.
+    pub fn has_mirror(&self) -> bool {
+        self.wreck.board && (self.below || self.deep.asked)
+    }
+
+    /// The clock of the ship ticks when enemies are near.
+    pub fn has_clock(&self) -> bool {
+        self.deep.hung > 0
+    }
+
+    /// The anchor can be thrown now: it pulls the player home from below, once a day.
+    pub fn has_anchor(&self) -> bool {
+        self.deep.hung > 1 && !self.anchored
+    }
+
+    /// Berta's shadow keeps enemies away from Marla's home below.
+    pub fn has_shadow(&self) -> bool {
+        self.deep.hung > 2
     }
 
     fn is_lit(&self) -> bool {
@@ -1111,24 +1151,53 @@ impl Story {
                         breit und 2 hoch. Das Zuhause braucht dafür 30 m². Sag Marla dann Bescheid.";
             add(Goal::Board, "Eine Wand für Marla", text.into(), None, self.wreck.board, None);
         }
-        for (n, find) in
-            FINDS.iter().enumerate().take(self.wreck.found + self.wreck.next().is_some() as usize)
-        {
-            let [x, _, z] = find_place(generator.seed, n).map(|v| v as f32 + 0.5);
-            add(Goal::Find(n), find.name, find.text.into(), Some([x, z]), n < self.wreck.found, None);
+        if self.has_mirror() {
+            let text = "Nimm hat unten in Welt -1 eine zweite Marla gesehen, mit Krücken und ohne Zuhause. Für sie ging der Schiffbruch \
+                        schlimmer aus. Bau ihr dort unter einem Himmelsbaum ein Zuhause mit 30 m², einem Bett, Licht und einer Fackel am \
+                        Eingang.";
+            let there = self.moved & Who::Mirror.bit() != 0;
+            add(Goal::Descent, "Die andere Marla", text.into(), None, there, None);
         }
-        if self.wreck.is_new() {
-            let new = FINDS.iter().take(self.wreck.found).skip(self.wreck.hung).map(|f| f.name);
-            let names = new.collect::<Vec<_>>().join(", ");
-            let text = format!(
-                "Du hast etwas von Marlas zerbrochenem Schiff gefunden: {names}. Zeig es Marla, es kommt an die Wandtafel."
-            );
+        if self.deep.asked {
+            let text = "Die andere Marla in Welt -1 will aufhängen, was von ihrem zerbrochenen Schiff gesunken ist. Bau ihr eine Wandtafel, an \
+                        der Werkbank aus 16 Brettern und 4 Stöcken, und häng sie in ihrem Zuhause an eine freie Wand, 4 Blöcke breit \
+                        und 2 hoch. Sag ihr dann Bescheid.";
+            add(Goal::Deep, "Die dunkle Wandtafel", text.into(), None, self.deep.board, None);
+        }
+        let ship = (0..self.wreck.found).chain(self.sought()[0]);
+        let deep = DEEP.first..DEEP.first + self.deep.found;
+        for n in ship.chain(deep).chain(self.sought()[1]) {
+            let [x, _, z] = find_place(generator.seed, n).map(|v| v as f32 + 0.5);
+            let found = n < self.wreck.found || (DEEP.first..DEEP.first + self.deep.found).contains(&n);
+            add(Goal::Find(n), FINDS[n].name, FINDS[n].text.into(), Some([x, z]), found, None);
+        }
+        if DEEP.next(&self.deep) == Some(SNUFFER) && self.sought()[1].is_none() {
+            let text = "Die andere Marla verschweigt, wer beim Schiffbruch mit an Bord war. Im Logbuch von Marlas Schiff steht es. Es liegt in Welt +5. \
+                        Zeig es der Marla in der Heimat, dann geht es hier unten weiter.";
+            add(Goal::Find(SNUFFER), "Was Marla verschweigt", text.into(), None, false, None);
+        }
+        let names = |line: &'static Line, w: Wreck| {
+            let new = line.finds().iter().take(w.found).skip(w.hung).map(|f| f.name);
+            new.collect::<Vec<_>>().join(", ")
+        };
+        if SHIP.is_new(&self.wreck) {
+            let names = names(&SHIP, self.wreck);
             let text = if names.is_empty() {
                 "In Marlas rechtem Schuh steckt eine Nachricht von Trude. Hör zu, was darin steht.".into()
             } else {
-                text
+                format!(
+                    "Du hast etwas von Marlas zerbrochenem Schiff gefunden: {names}. Zeig es Marla, es kommt an die Wandtafel."
+                )
             };
             add(Goal::Show, "Fundstücke für Marla", text, None, false, None);
+        }
+        if DEEP.is_new(&self.deep) {
+            let text = format!(
+                "Du hast unten etwas vom zerbrochenen Schiff gefunden: {}. Zeig es der anderen Marla in Welt -1, es kommt an die \
+                 dunkle Wandtafel.",
+                names(&DEEP, self.deep)
+            );
+            add(Goal::Confess, "Fundstücke für die andere Marla", text, None, false, None);
         }
         if self.fire_lacks != 0 {
             let text = format!(
@@ -1317,15 +1386,48 @@ mod tests {
         assert_eq!(known(&s), all - 2);
         s.wreck = Wreck { asked: true, ..Wreck::default() };
         assert_eq!(known(&s), all - 1);
-        s.wreck = Wreck::after(8);
+        s.wreck = SHIP.after(8);
         s.side_deed(Deed::Sky);
-        s.below = true;
+        (s.below, s.moved) = (true, Who::Mirror.bit());
         assert_eq!(known(&s), all);
         s.visited = true;
         assert_eq!(open(&s).iter().map(|q| q.goal).collect::<Vec<_>>(), [Goal::Debt]);
         // Everything stays in the log book: six tasks, the house, the ferryman, the glass, the sky, the board and
         // what hangs there.
-        assert_eq!(s.quests(&g).iter().filter(|q| q.done && !q.is_side()).count(), 19);
+        assert_eq!(s.quests(&g).iter().filter(|q| q.done && !q.is_side()).count(), 20);
+    }
+
+    #[test]
+    fn the_other_marla_wants_what_sank() {
+        let g = Generator::new(731, 0);
+        let mut s = Story { wreck: SHIP.after(3), ..Story::after(6) };
+        let open = |s: &Story| {
+            let all = s.quests(&g).into_iter().filter(|q| !q.done && q.chapter() == CHAPTERS[4]);
+            all.map(|q| (q.goal, q.world, q.place.is_some())).collect::<Vec<_>>()
+        };
+        let bell = (Goal::Find(3), 3, true);
+        assert_eq!(open(&s), [bell]);
+        s.below = true;
+        assert_eq!(open(&s), [(Goal::Descent, 0, false), bell]);
+        s.moved = Who::Mirror.bit();
+        DEEP.tell(&mut s.deep, false);
+        assert_eq!(open(&s), [(Goal::Deep, 0, false), bell]);
+        s.deep = DEEP.after(0);
+        assert_eq!(open(&s), [bell, (Goal::Find(8), -1, true)]);
+        assert!(!s.has_clock());
+        s.deep = DEEP.after(3);
+        assert!(s.has_clock() && s.has_anchor() && s.has_shadow());
+        assert!(!Story { anchored: true, ..s }.has_anchor());
+        assert!(!open(&s)[1].2, "first the log book");
+        s.wreck = SHIP.after(7);
+        assert_eq!(open(&s), [(Goal::Find(7), 7, true), (Goal::Find(SNUFFER), -4, true)]);
+        s.deep.found = 4;
+        assert_eq!(open(&s)[1].0, Goal::Confess);
+        // Without a home she looks for one again.
+        s.moved = 0;
+        assert_eq!(open(&s)[0].0, Goal::Descent);
+        (s.deep, s.moved) = (DEEP.after(4), Who::Mirror.bit());
+        assert_eq!(open(&s), [(Goal::Find(7), 7, true)]);
     }
 
     #[test]
@@ -1375,7 +1477,7 @@ mod tests {
         while s.listen(DEBT.1).1 == 0 {}
         assert_eq!(open(&s), [0, 1, 2, 3, 4]);
         assert!(s.crosses(4, 5).unwrap_err().contains("Marla"));
-        s.wreck = Wreck::after(6);
+        s.wreck = SHIP.after(6);
         assert_eq!(open(&s), [0, 1, 2, 3, 4, 5]);
         assert!(s.crosses(6, 7).is_ok() && s.crosses(7, 8).is_err());
         assert!(s.crosses(0, -1).is_err());

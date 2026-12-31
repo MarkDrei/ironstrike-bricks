@@ -155,7 +155,12 @@ features and keep its status table current; brainstorm open points with the user
 - Marla's quest line "Was das Meer mir schuldet" (`bricks_world::wreck`, game side `wreck.rs`): she asks once she lives in a home and is happy. The player builds
   a board of 4 x 2 blocks (`Block::Board`, all eight come and go together) in a home of 30 m². `FINDS`: eight pieces on the banks of worlds 0 to +7, one after the
   other, picked up by walking there; Marla hangs them up when talked to. Never items, so nobody loses one (`Story::wreck`). The fourth gives a bell to ring, the fifth
-  the compass on the screen (points to the start), the sixth the lens for the lantern. `/set marla 0..8`. Not built: the dark twin of it below home, once she lives in world -1.
+  the compass on the screen (points to the start), the sixth the lens for the lantern. `/set marla 0..8`.
+- Its dark twin "Was ich dem Meer schulde" (`wreck::DEEP`, `Story::deep`) belongs to Marla's mirror image (`Who::Mirror`, user decision 2026-12-31): a second Marla with one
+  leg and crutches, for whom the shipwreck ended worse. She lives below home only, Marla above only. Once Nimm lives below and Marla's board hangs (`Story::has_mirror`) she
+  moves into a home of 30 m² with a torch at the entrance under a sky tree (`Goal::Descent`) and asks for a dark board. Clock (-1), anchor (-2), Berta's shadow (-3), snuffer
+  (-4, only after the log book of +5), each in a part of the hull on the bank, two shades there at night. The clock ticks when enemies are near, the anchor (button, H) pulls
+  home from below once a day, the shadow keeps enemies 80 m from her bed. `/set deep 0..4`. Missing: the flame in world -5 with the end (`docs/story.md`).
 - Every quest text must stand alone (user, 2026-12-30): name the thing ("Mit der Linse", never "Damit") and now and then what it is about (Marla's
   ship); hours of play or weeks may lie between two quests. The log book says the same in one sentence and what is missing next.
 - Marla is funny; exactly one main chapter will depend on her (not built), the rest are side quests. Most main chapters are
@@ -264,7 +269,7 @@ features and keep its status table current; brainstorm open points with the user
   Letters come from a `Source`: bottle, ferryman (when paid) or camp. A `Quest` has the number of the world its place is in.
 - Debt: after his seven talks the ferryman wants three emberflowers (`Story::listen`, `DEBT`; they grow only in worlds 2 and 3), then hands
   over letter 7. It leads to Fiete's camp in world 4 (`camp.rs` in both crates, model `shapes::camp`), where letter 8 lies.
-  The finale is decided, see `docs/story.md`. Shown texts are approved by the user first.
+  The river has no end, there are endlessly many worlds (user, 2026-12-30). The finale is decided, see `docs/story.md`. Shown texts are approved by the user first.
 - River lantern (user decision 2026-12-30): the light of the boat opens the worlds (`Story::reach`, `crosses`; follows from talks and
   sides, nothing extra saved): calm flame from the ferryman (`faehrmann_licht`): +1; clear glass from Bolko for 6 quartz (`Block::Quartz`, banks
   of world 1 only): +2, +3; ember flame once the debt is paid: +4; the lens of Marla's ship: up to +7, the end for now; blue light from Nimm, living in a home: -1; dark flame behind the gate: -2 (each deeper world gets its own quest). Homewards always

@@ -18,16 +18,20 @@ use bricks_world::creatures::{
 use bricks_world::noise::hash2;
 use bricks_world::physics::raycast;
 use bricks_world::sound::Sound;
+use bricks_world::story::{Goal, Quest};
 
 use crate::console::Console;
 use crate::fire::Flicker;
 use crate::needs::Condition;
 use crate::player::Mode;
+use crate::quests::Tale;
+use crate::residents::Residents;
 use crate::sky::{DayTime, sun_direction};
 use crate::sound::Sounds;
 use crate::testhook::SimClock;
 use crate::voice::Voice;
 use crate::world::{Blocks, Travel};
+use crate::wreck::{is_shadowed, shadow};
 
 /// The land around the player is looked at this often.
 const SETTLE_SECONDS: f32 = 1.5;
@@ -289,6 +293,8 @@ fn appear(
     day: Res<DayTime>,
     blocks: Res<Blocks>,
     player: Res<crate::player::Player>,
+    tale: Res<Tale>,
+    residents: Res<Residents>,
     mut land: ResMut<Land>,
     beasts: Query<(Entity, &Beast)>,
     lights: Query<(&GlobalTransform, &InheritedVisibility), With<Flicker>>,
@@ -307,13 +313,19 @@ fn appear(
     }
     let me = Vec3::from(player.body.pos);
     let night = sun_direction(day.hours).y < 0.0;
+    let shadow = shadow(&tale, &residents, number);
+    // Those who guard old buildings are there by day too, those at a piece of Marla's ship only at night.
+    let guards = || world.ruins.iter().flat_map(|r| r.guards.iter().copied());
     for (e, Beast(c, home)) in &beasts {
+        let guard = matches!(home, Some(Home::Post(post)) if guards().any(|(p, _)| p == *post));
         if me.distance(c.body.pos.into()) > FORGET {
             commands.entity(e).despawn();
             if let Some(home) = home {
                 land.0.free(*home);
             }
         } else if matches!(home, Some(Home::Land(..))) && !awake(number, c.kind, night)
+            || matches!(home, Some(Home::Post(_))) && !guard && !night
+            || !guard && home.is_some() && is_shadowed(shadow, c.body.pos.into())
             || world.peace.depth([c.body.pos[0], c.body.pos[2]]) > 0.0
         {
             // By day, or a sky tree was planted here.
@@ -326,11 +338,19 @@ fn appear(
     }
     *wait = 0.0;
     let mut count = beasts.iter().len();
-    // Those who guard old buildings are there by day too.
-    for &(post, kind) in world.ruins.iter().flat_map(|r| &r.guards) {
+    let wreck = |q: &&Quest| night && matches!(q.goal, Goal::Find(_)) && !q.done && q.world == number;
+    let wreck = tale.quests.iter().find(wreck).and_then(|q| q.place);
+    let watch = wreck.into_iter().flat_map(|[x, z]| {
+        [[7, 3], [-7, -2]].map(|[dx, dz]| {
+            let (x, z) = (x.floor() as i32 + dx, z.floor() as i32 + dz);
+            ([x, world.generator.height(x, z) + 1, z], Kind::Shade)
+        })
+    });
+    for (post, kind) in guards().chain(watch) {
         let [x, y, z] = post;
         let at = [x as f32 + 0.5, y as f32, z as f32 + 0.5];
         if world.block(x, y, z).is_none_or(|b| b.is_solid())
+            || post[1] < 0
             || world.peace.depth([at[0], at[2]]) > -3.0
             || beasts.iter().any(|(_, b)| b.1 == Some(Home::Post(post)))
             || !land.0.post_due(post, [me.x, me.z], clock.seconds)
@@ -364,6 +384,7 @@ fn appear(
             || settled
             || world.ruin_at([at.x, at.z]).is_some()
             || peaceful
+            || is_shadowed(shadow, at)
             || count >= MOST
             || r(3) > density(number)
             || lit(at, &lights)

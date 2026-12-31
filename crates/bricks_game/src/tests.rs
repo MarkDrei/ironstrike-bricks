@@ -16,6 +16,7 @@ use bevy::winit::{WinitPlugin, WinitSettings};
 use bricks_world::Block;
 use bricks_world::animals::{Doing, Species};
 use bricks_world::camp::camp_place;
+use bricks_world::creatures::Home;
 use bricks_world::creatures::Kind as Creatures;
 use bricks_world::items::Item;
 use bricks_world::parts::Kind;
@@ -23,6 +24,7 @@ use bricks_world::residents::{Resident, Who};
 use bricks_world::ruins::Site;
 use bricks_world::song::SONG;
 use bricks_world::story::{Deed, Goal, ferryman_place};
+use bricks_world::wreck::{DEEP, SHIP};
 
 use crate::beasts::Beast;
 use crate::boat::Ship;
@@ -859,9 +861,9 @@ fn a_long_log_book_has_several_leaves() {
     assert_eq!(seen.len(), open);
 }
 
-#[test]
-fn marla_gets_a_board_and_what_is_left_of_the_ship() {
-    let mut g = building_site("time=10");
+/// A room of 8 x 6 m with a bed, a torch and an open doorway to +z.
+fn large_home(query: &str) -> (Game, [i32; 3]) {
+    let mut g = building_site(query);
     let [x, y, z] = g.feet().to_array().map(|v| v.floor() as i32);
     let mut blocks = g.app.world_mut().resource_mut::<Blocks>();
     // One room of 8 x 6 m with a doorway.
@@ -879,6 +881,12 @@ fn marla_gets_a_board_and_what_is_left_of_the_ship() {
     {
         blocks.0.set(x + dx, y + up, z + dz, b);
     }
+    (g, [x, y, z])
+}
+
+#[test]
+fn marla_gets_a_board_and_what_is_left_of_the_ship() {
+    let (mut g, [x, y, z]) = large_home("time=10");
     g.app.world_mut().resource_mut::<Tale>().story.met = Who::Marla.bit();
     let stand = |g: &mut Game| {
         let mut player = g.app.world_mut().resource_mut::<Player>();
@@ -930,6 +938,110 @@ fn marla_gets_a_board_and_what_is_left_of_the_ship() {
     (0..60).for_each(|_| g.steps((g.count("board") == 0) as usize));
     // Before the finger is lifted, which would hang it up again.
     assert_eq!((g.count("board"), g.get::<Blocks>().0.boards().len()), (1, 0));
+}
+
+#[test]
+fn the_other_marla_moves_in_below_and_gets_what_sank() {
+    let (mut g, [x, y, z]) = large_home("world=-1&time=10");
+    let above = Resident { happy: true, ..Resident::new(Who::Marla, 0, [500, 9, 500]) };
+    g.app.world_mut().resource_mut::<Residents>().0.push(above);
+    let mut tale = g.app.world_mut().resource_mut::<Tale>();
+    (tale.story.sides, tale.story.wreck) = (0b1111, SHIP.after(4));
+    // A torch at the entrance, and a sky tree.
+    let mut blocks = g.app.world_mut().resource_mut::<Blocks>();
+    blocks.0.set(x + 3, y, z + 1, Block::Torch);
+    blocks.0.set(x + 2, y, z + 9, Block::SkyTree);
+    g.steps(60);
+    let home = |g: &Game| g.get::<Residents>().0.iter().map(|r| r.world).collect::<Vec<_>>();
+    assert_eq!(home(&g), [0], "nobody has told her yet");
+    let nimm = Resident::new(Who::Nimm, -1, [600, 9, 600]);
+    g.app.world_mut().resource_mut::<Residents>().0.push(nimm);
+    g.steps(120);
+    assert_eq!(home(&g), [0, -1, -1], "Marla stays at home");
+    g.app.world_mut().resource_mut::<Residents>().0[2].happy = true;
+
+    let ask = |g: &mut Game| {
+        g.app.world_mut().resource_mut::<Chat>().greet(Who::Mirror, &mut Default::default());
+        g.steps(3);
+        let line = g.get::<Chat>().line.clone();
+        g.press("bye");
+        g.steps(2);
+        line
+    };
+    assert!(ask(&mut g).contains("schwarz"));
+    g.steps(2);
+    assert_eq!(g.get::<Tale>().story.active, Some(Goal::Deep));
+    let mut blocks = g.app.world_mut().resource_mut::<Blocks>();
+    for [x, y, z] in blocks.0.board_cells([x - 1, y + 1, z - 6], [0, -1]).unwrap() {
+        blocks.0.set(x, y, z, Block::Board);
+    }
+    g.steps(60);
+    assert!(ask(&mut g).contains("dunkle Wandtafel"));
+    g.app.world_mut().resource_mut::<Tale>().story.deep.found = 1;
+    assert!(ask(&mut g).contains("Schiffsuhr"));
+    assert!(g.get::<Tale>().story.has_clock());
+}
+
+#[test]
+fn the_heavy_pieces_of_the_ship_help_below() {
+    let mut g = Game::new("seed=731&world=-1&time=23");
+    g.command("set deep 0");
+    g.steps(3);
+    let find = |g: &Game| g.get::<Tale>().story.sought()[1];
+    assert_eq!(find(&g), Some(DEEP.first));
+    let [x, y, z] = bricks_world::wreck::find_place(731, DEEP.first);
+    // Two shades watch it at night; the clock is not there yet.
+    g.command(&format!("teleport {} {}", x + 40, z));
+    g.steps(120);
+    let watch = |g: &mut Game| {
+        let world = g.app.world_mut();
+        let mut beasts = world.query::<&Beast>();
+        let posts = beasts.iter(world).filter(|b| matches!(b.1, Some(Home::Post(_))));
+        posts.count()
+    };
+    assert_eq!(watch(&mut g), 2);
+    g.command("set time 10");
+    g.steps(60);
+    assert_eq!(watch(&mut g), 0, "gone by day");
+    g.command(&format!("teleport {x} {z}"));
+    g.steps(5);
+    assert_eq!((find(&g), g.get::<Tale>().story.deep.found), (Some(DEEP.first + 1), 1), "{y}");
+
+    // The anchor: home once a day, only from below.
+    let world = |g: &Game| g.get::<Blocks>().0.generator.world;
+    let anchor = |g: &mut Game| g.buttons().iter().any(|(n, _)| n == "anchor");
+    assert!(!anchor(&mut g), "not found yet");
+    g.command("set deep 2");
+    g.steps(2);
+    g.press("anchor");
+    g.steps(2);
+    assert_eq!((world(&g), g.get::<Tale>().story.anchored), (0, true));
+    g.command("world -2");
+    g.steps(5);
+    assert_eq!((world(&g), anchor(&mut g)), (-2, false), "only once");
+    g.command("set time 5.9");
+    g.steps(2);
+    g.command("set time 6.1");
+    g.steps(2);
+    g.tip(KeyCode::KeyH);
+    g.steps(2);
+    assert_eq!(world(&g), 0, "again on the next morning");
+
+    // Berta's shadow: nobody comes near Marla's home.
+    g.command("set deep 3");
+    g.command("world -2");
+    g.steps(5);
+    let bed = g.feet().to_array().map(|v| v.floor() as i32);
+    g.app.world_mut().resource_mut::<Blocks>().0.set(bed[0], bed[1], bed[2], Block::BedHead);
+    let marla = Resident { happy: true, ..Resident::new(Who::Mirror, -2, bed) };
+    g.app.world_mut().resource_mut::<Residents>().0.push(marla);
+    g.command("set time 23");
+    g.steps(200);
+    let world = g.app.world_mut();
+    let bed = Vec3::from(bed.map(|v| v as f32));
+    let mut beasts = world.query::<&Beast>();
+    let far = beasts.iter(world).map(|b| bed.distance(b.0.body.pos.into()));
+    assert!(far.fold(99.0, f32::min) > 60.0);
 }
 
 #[test]

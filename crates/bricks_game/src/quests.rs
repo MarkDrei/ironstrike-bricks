@@ -8,6 +8,7 @@ use bricks_world::Story;
 use bricks_world::camp::CAMP_WORLD;
 use bricks_world::sound::Sound;
 use bricks_world::story::{CHAPTERS, Deed, Goal, LETTERS, Quest, bottle_place, text};
+use bricks_world::wreck::DEEP;
 
 use crate::boat::Ship;
 use crate::config::Settings;
@@ -201,9 +202,16 @@ pub fn tell(
                     Goal::Task(_) if world == CAMP_WORLD => tale.deeds.push(Deed::Camped),
                     Goal::Task(_) => {}
                     Goal::Find(n) => {
-                        tale.story.wreck.found = n + 1;
+                        let deep = n >= DEEP.first;
+                        let (state, first) = if deep {
+                            (&mut tale.story.deep.found, DEEP.first)
+                        } else {
+                            (&mut tale.story.wreck.found, 0)
+                        };
+                        *state = n + 1 - first;
                         sounds.play(Sound::Pick);
-                        news.push(format!("Gefunden: {}. Marla wird staunen.", quest.title));
+                        let marla = if deep { "Bring es der anderen Marla." } else { "Marla wird staunen." };
+                        news.push(format!("Gefunden: {}. {marla}", quest.title));
                     }
                     // He speaks for himself.
                     Goal::Ferryman
@@ -218,6 +226,9 @@ pub fn tell(
                     | Goal::Gate
                     | Goal::Mine
                     | Goal::Board
+                    | Goal::Descent
+                    | Goal::Deep
+                    | Goal::Confess
                     | Goal::Show
                     | Goal::Lamp
                     | Goal::Cave

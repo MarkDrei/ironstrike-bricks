@@ -20,15 +20,17 @@ struct Frame {
 }
 
 pub fn all() -> Vec<Vec<(Part, usize)>> {
-    let people: [(&'static str, &'static Frame, fn(V) -> S, Face); 6] = [
+    let people: [(&'static str, &'static Frame, fn(V) -> S, Face); 7] = [
         ("lumm", &LUMM, |p| sibling(p, 0), LUMM_FACE),
         ("fenn", &LUMM, |p| sibling(p, 1), LUMM_FACE),
         ("ilk", &LUMM, |p| sibling(p, 2), LUMM_FACE),
         ("marla", &MARLA, marla, MARLA_FACE),
+        ("marla_dark", &LAME, marla_dark, DARK_FACE),
         ("bolko", &BOLKO, bolko, BOLKO_FACE),
         ("nimm", &NIMM, nimm, NIMM_FACE),
     ];
-    let build = |(name, at, body, face): (_, &'static Frame, fn(V) -> S, Face)| {
+    let build = |(name, at, body, face): (&'static str, &'static Frame, fn(V) -> S, Face)| {
+        let light = if name == "marla_dark" { 0.02 } else { 0.026 };
         let part = |name, lo, hi, cell, f| Part {
             name,
             bones: bones(at),
@@ -36,15 +38,26 @@ pub fn all() -> Vec<Vec<(Part, usize)>> {
             hi,
             cell,
             f,
-            paint: Box::new(|_, _, q, _| friendly(q, 0.026)),
+            paint: Box::new(move |_, _, q, _| friendly(q, light)),
         };
         let r = at.size * 1.12;
         let head = move |p: V| scaled(head((p - at.head) * (1. / at.size), &face), at.size);
-        vec![
+        let mut parts = vec![
             (part(name, v(-0.45, -0.02, -0.42), v(0.45, 1.86, 0.48), 0.005, Box::new(body)), 26_000),
             // The face is drawn into the colours, that needs a finer grid.
             (part("face", at.head - v(r, r, r), at.head + v(r, r, r), 0.0022, Box::new(head)), 11_000),
-        ]
+        ];
+        if name == "marla_dark" {
+            let mut own =
+                part("crutches", v(-0.45, -0.01, -0.2), v(0.45, 1.12, 0.14), 0.004, Box::new(crutches));
+            // They go with the arms, and nothing else does with them.
+            for (i, bone) in own.bones.iter_mut().enumerate() {
+                let x = [0.3, -0.3].get(i.wrapping_sub(3)).copied().unwrap_or(9.);
+                bone.segments = vec![(v(x, 0., 0.), v(x, 1., 0.), 0.1)];
+            }
+            parts.push((own, 7_000));
+        }
+        parts
     };
     people.map(build).into()
 }
@@ -60,7 +73,7 @@ fn bones(at: &Frame) -> Vec<Bone> {
     let neck = v(0., at.head.y - at.size, 0.);
     let braid = |x: f32| (at.head + v(x, -0.1, 0.02), at.head + v(x * 0.96, -0.23, -0.03), 0.03);
     let mut skull = vec![(at.head - v(0., at.size * 0.25, 0.), at.head + v(0., 0.1, 0.02), at.size)];
-    if std::ptr::eq(at, &MARLA) {
+    if at.size == MARLA.size {
         skull.extend([braid(0.18), braid(-0.18)]);
     }
     let hips = v(0., at.hips, 0.);
@@ -101,7 +114,7 @@ struct Face {
     eye: (f32, f32),
     iris: u32,
     nose: f32,
-    /// Size of the laughing mouth; 0 = closed, a small smile.
+    /// Size of the laughing mouth; 0 = closed, a small smile; below 0 = sad, with heavy lids.
     mouth: f32,
     /// Full cheeks and chin.
     round: f32,
@@ -144,7 +157,8 @@ fn head(h: V, f: &Face) -> S {
         c = c.lerp(inner, front * ss(0.006, -0.006, lip));
     } else {
         // Corners a little up, and a dent at each end.
-        let line = (h.y + 0.5 - 1.1 * h.x * h.x).abs().max((q.x - 0.15) * 0.8);
+        let bend = if f.mouth < 0. { -1.0 } else { 1.1 };
+        let line = (h.y + 0.5 - bend * h.x * h.x).abs().max((q.x - 0.15) * 0.8);
         c = c.lerp(rgb(f.blush) * 0.35, front * ss(0.03, 0.012, line));
         d += 0.02 * front * ss(0.03, 0., line);
     }
@@ -175,6 +189,14 @@ fn eyes(h: V, f: &Face) -> S {
         let light = ss(0.02, -0.06, r);
         m = lit(d, rgb(0x0b1a1c).lerp(rgb(0x9ff5e6), light), v(0.2, 0.9, 0.78) * light);
     }
+    let sad = f.mouth < 0.;
+    if sad {
+        let lid = h.y - 0.3 * (b - q.x + EYE);
+        let over = ss(-0.012, 0.012, lid);
+        m.c = m.c.lerp(rgb(f.skin) * 0.82, over).lerp(rgb(0x241a22), ss(0.03, 0.014, lid.abs()));
+        m.glow = m.glow * (0.2 * (1. - over));
+        m.rough = mix(m.rough, 0.6, over);
+    }
     // Upper lid with a lash.
     let line: [(V, f32); 7] = std::array::from_fn(|i| {
         let t = i as f32 / 6. * 2.5 + 0.32;
@@ -183,12 +205,15 @@ fn eyes(h: V, f: &Face) -> S {
         (p, 0.028 + 0.016 * out)
     });
     let lash = limb(q, line[0].0, line[0].0 + v(0.075, 0.05, 0.03), 0.026, 0.008);
-    m = m.u(s(path(q, &line, 0.01).min(lash), rgb(0x3a2018), 0.7, 0.), 0.);
+    // The edge of a heavy lid is dark already.
+    if !sad {
+        m = m.u(s(path(q, &line, 0.01).min(lash), rgb(0x3a2018), 0.7, 0.), 0.);
+    }
     let up = b + 0.13;
     let brow = [
-        (v(EYE - a * 0.6, up + 0.05, -0.85), 0.026 * f.thick),
+        (v(EYE - a * 0.6, up + if sad { 0.13 } else { 0.05 }, -0.85), 0.026 * f.thick),
         (v(EYE + 0.02, up + 0.075, -0.81), 0.036 * f.thick),
-        (v(EYE + a * 1.05, up - 0.03, -0.68), 0.014 * f.thick),
+        (v(EYE + a * 1.05, up - if sad { 0.1 } else { 0.03 }, -0.68), 0.014 * f.thick),
     ];
     m.u(s(path(q, &brow, 0.05), rgb(f.brow), 0.8, 0.2).of(HAIR), 0.)
 }
@@ -286,7 +311,7 @@ const MARLA_FACE: Face = Face {
 };
 
 /// Hair of a head of radius 1: cap, fringe, two braids with ribbons.
-fn braids(h: V) -> S {
+fn braids(h: V, hair: u32, bows: u32) -> S {
     let mut d = egg(h, v(0., 0.1, 0.09), v(1.0, 1.0, 0.98));
     d = smax(d, -egg(h, v(0., -0.35, -0.95), v(0.86, 0.95, 0.78)), 0.12);
     d = smax(d, -0.62 - h.y, 0.1);
@@ -313,15 +338,15 @@ fn braids(h: V) -> S {
     braid += 0.014 * strands(h, 14.);
     let end = line[3] - v(0., 0.13, 0.);
     braid = smin(braid, limb(q, end, end + v(0.02, -0.21, -0.02), 0.07, 0.035), 0.03);
-    let c = rgb(0xa8552a) * (1. + 0.45 * strands(h, 9.));
+    let c = rgb(hair) * (1. + 0.45 * strands(h, 9.));
     let bow =
         |x: f32| egg((q - end - v(x * 0.11, 0., -0.1)).rz(-x * 0.35), V::default(), v(0.12, 0.075, 0.05));
     let ribbon = egg(q, end, v(0.12, 0.055, 0.12)).min(bow(1.)).min(bow(-1.));
-    s(smin(d, braid, 0.06), c, 0.6, 0.4).of(HAIR).u(s(ribbon, rgb(RED), 0.6, 0.2).of(CLOTH), 0.)
+    s(smin(d, braid, 0.06), c, 0.6, 0.4).of(HAIR).u(s(ribbon, rgb(bows), 0.6, 0.2).of(CLOTH), 0.)
 }
 
 /// Yellow sou'wester for a head of radius 1, tilted back.
-fn hat(h: V) -> S {
+fn hat(h: V, c: u32, trim: u32) -> S {
     let t = (h - v(0., 0.5, 0.06)).rx(-0.2);
     let (r, a) = (t.x.hypot(t.z), t.x.atan2(-t.z));
     let back = ss(-0.2, 1., t.z);
@@ -332,7 +357,7 @@ fn hat(h: V) -> S {
     let d = smax(smin(brim, dome, 0.06), -egg(h, v(0., 0.1, 0.06), v(0.93, 0.95, 0.93)), 0.02);
     let band = smax((r - 1.0).abs() - 0.05, (t.y - 0.1).abs() - 0.055, 0.03);
     let band = band.min(egg(t, v(0., 0.71, 0.02), v(0.1, 0.06, 0.1)));
-    s(d, rgb(YELLOW), 0.35, 0.05).u(s(band, rgb(0xe89a10), 0.4, 0.05), 0.)
+    s(d, rgb(c), 0.35, 0.05).u(s(band, rgb(trim), 0.4, 0.05), 0.)
 }
 
 const YELLOW: u32 = 0xffb70a;
@@ -341,7 +366,7 @@ const YELLOW: u32 = 0xffb70a;
 fn marla(p: V) -> S {
     let q = mx(p);
     let h = (p - MARLA.head) * (1. / MARLA.size);
-    let mut m = scaled(braids(h).u(hat(h), 0.), MARLA.size);
+    let mut m = scaled(braids(h, 0xa8552a, RED).u(hat(h, YELLOW, 0xe89a10), 0.), MARLA.size);
     m = m.u(s(limb(p, v(0., 1.12, 0.), v(0., 1.3, 0.), 0.058, 0.052), rgb(PEACH), 0.55, 0.1).of(SKIN), 0.);
     let foot = q - v(MARLA.foot, 0., 0.);
     m = m.u(if p.x < 0. { boot(foot, 0.2, RED, CREAM) } else { sock(foot, 0.19) }, 0.);
@@ -381,7 +406,163 @@ fn marla(p: V) -> S {
     let buckle = smax((p.x.hypot(p.y - 0.885) - 0.028).abs() - 0.008, (p.z + 0.153).abs() - 0.012, 0.004);
     m = m.u(s(buckle, rgb(0xf2c75a), 0.25, 0.), 0.);
     m = m.u(arm(q, MARLA.arm, 0.05, 0.86, 0.058, rubber, 0xe89a10, PEACH), 0.01);
-    m.u(scarf(p, v(0., 1.215, -0.005)), 0.)
+    m.u(scarf(p, v(0., 1.215, -0.005), RED, CREAM), 0.)
+}
+
+/// Marla's arms on the crutches.
+const LAME: Frame = Frame { arm: [v(0.15, 1.12, 0.), v(0.262, 0.955, 0.06), v(0.262, 0.79, -0.02)], ..MARLA };
+const DARK_FACE: Face =
+    Face { skin: 0xb4c0b0, blush: 0x93878a, iris: 0x3a8a80, brow: 0x3e4a44, mouth: -1., ..MARLA_FACE };
+/// Where a crutch begins under the arm and where it stands, and how far down the hand holds it.
+const CRUTCH: [V; 2] = [v(0.21, 1.045, 0.01), v(0.365, 0.02, -0.04)];
+const GRIP: f32 = 0.3;
+
+/// Marla in the worlds below home, marked by the sea: kelp and barnacles, one leg, two crutches (chosen by the user).
+fn marla_dark(p: V) -> S {
+    let q = mx(p);
+    let h = (p - MARLA.head) * (1. / MARLA.size);
+    let on = |x: S| scaled(x, MARLA.size);
+    let cloth = |d, c: u32| s(d, rgb(c), 0.9, 0.4).of(CLOTH);
+    let brass = |d| s(d, rgb(0x9a8048), 0.35, 0.1);
+    let skin = |d| s(d, rgb(DARK_FACE.skin), 0.55, 0.1).of(SKIN);
+    let mut m = on(braids(h, 0x3e4a44, 0x6b7f5a).u(hat(h, 0x47584f, 0x2c3b35), 0.));
+    m = m.u(skin(limb(p, v(0., 1.12, 0.), v(0., 1.3, 0.), 0.058, 0.052)), 0.);
+    // One leg in a boot, the empty trouser leg is tied in a knot.
+    let folds = 0.004 * (p.y * 48. + noise(p * 9.) * 3.).sin();
+    if p.x < 0. {
+        m = m.u(boot(q - v(MARLA.foot, 0., 0.), 0.2, 0x3a3038, 0x6f6470), 0.);
+    }
+    let leg = [(v(-0.07, 0.72, 0.), 0.105), (v(-0.095, 0.42, -0.01), 0.075), (v(-0.105, 0.2, 0.005), 0.07)];
+    let short = [(v(0.07, 0.72, 0.), 0.105), (v(0.09, 0.5, -0.005), 0.08), (v(0.095, 0.39, -0.005), 0.04)];
+    let ends =
+        [(v(0.095, 0.36, -0.005), 0.026), (v(0.09, 0.31, -0.02), 0.034), (v(0.085, 0.275, -0.03), 0.026)];
+    let flat = path(p, &ends, 0.02) + 0.004 * (p.x * 150.).sin();
+    let knot = v(0.095, 0.365, -0.005);
+    let tied = smin(path(p, &short, 0.03), smin(egg(p, knot, v(0.048, 0.034, 0.046)), flat, 0.012), 0.015);
+    m = m.u(cloth(path(p, &leg, 0.03).min(tied) + folds, 0x232e31), 0.);
+    let shirt = smin(
+        egg(p, v(0., 0.98, 0.), v(0.135, 0.22, 0.105)),
+        egg(p, v(0., 0.76, 0.), v(0.13, 0.13, 0.11)),
+        0.06,
+    );
+    let stripes = rgb(0xa9a6b0).lerp(rgb(0x3b3f58), ss(-0.2, 0.2, (p.y * 105.).sin()));
+    m = m.u(S { c: stripes, ..cloth(shirt, 0) }, 0.);
+    // The coat is torn by rocks and pale with salt.
+    let rows = [
+        [1.2, 0.09, 0.085],
+        [1.13, 0.165, 0.12],
+        [0.95, 0.155, 0.135],
+        [0.8, 0.165, 0.145],
+        [0.42, 0.255, 0.22],
+    ];
+    let rubber = s(0., rgb(0x264541), 0.35, 0.1);
+    let a = p.x.atan2(-p.z);
+    let tear = 0.42 + 0.07 * noise(v(a * 3.5, 0., 3.)).abs() + 0.05 * (a * 9.).sin().max(0.);
+    let salt = 0.5 * ss(0.1, 0.5, noise(p * 14.)) * ss(0.95, 0.5, p.y);
+    let shell = smax(coat(p, &rows, 0.085, 0.011), tear - p.y, 0.008);
+    m = m.u(S { d: shell, c: rubber.c.lerp(rgb(0x7f9a86), salt), ..rubber }, 0.);
+    let pocket = (q.x - 0.145).abs().max((p.y - 0.68).abs() - 0.012).max(p.z) - 0.042;
+    m = m.u(S { d: smax(coat(p, &rows, 0., 0.02), pocket, 0.012), c: rubber.c * 0.75, ..rubber }, 0.);
+    for (y, x, z) in [(1.06, 0.06, -0.128), (0.96, 0.063, -0.136), (0.82, 0.07, -0.143)] {
+        m = m.u(button(p, v(x, y, z), 0.018, 0x9a8048), 0.);
+    }
+    let round = v(p.x / 0.155, 0., p.z / 0.135).len();
+    let belt = smax((round - 1.07).abs() * 0.14 - 0.014, (p.y - 0.885).abs() - 0.02, 0.006);
+    m = m.u(s(belt, rgb(0x3b2d2c), 0.5, 0.2), 0.);
+    let buckle = smax((p.x.hypot(p.y - 0.885) - 0.028).abs() - 0.008, (p.z + 0.153).abs() - 0.012, 0.004);
+    m = m.u(brass(buckle), 0.);
+    m = m.u(arm(q, LAME.arm, 0.05, 0.86, 0.034, rubber, 0x182b29, DARK_FACE.skin), 0.01);
+    m = m.u(skin(fist(q - CRUTCH[0].lerp(CRUTCH[1], GRIP))), 0.);
+    m = m.u(scarf(p, v(0., 1.215, -0.005), 0x43593f, 0x2f4433), 0.);
+    // Kelp hangs from the hat and lies across the chest.
+    let kelp = |d: f32| s(d, rgb(0x4f7a3f) * (0.8 + 0.4 * noise(p * 30.)), 0.3, 0.2);
+    let hanging = [
+        (-0.95f32, -0.75f32, 0.9f32),
+        (0.8, -0.95, 0.5),
+        (1.15, 0.1, 1.1),
+        (-1.2, 0.2, 1.3),
+        (0.3, 1.2, 1.2),
+    ];
+    for (x, z, long) in hanging {
+        let sway = |y: f32| 0.08 * (y * 6. + x * 5.).sin();
+        let line: [(V, f32); 5] = std::array::from_fn(|i| {
+            let y = -long * i as f32 / 4.;
+            (v(x + sway(y), 0.42 + y, z + sway(y + 1.)), 0.075 - 0.012 * i as f32)
+        });
+        m = m.u(on(kelp(path(h, &line, 0.04))), 0.01);
+    }
+    let across = [
+        (v(-0.16, 1.14, -0.04), 0.02),
+        (v(-0.03, 1.0, -0.155), 0.022),
+        (v(0.1, 0.86, -0.165), 0.02),
+        (v(0.17, 0.7, -0.15), 0.012),
+    ];
+    m = m.u(kelp(path(p, &across, 0.02) + 0.004 * (p.y * 90.).sin()), 0.004);
+    let barnacles = [
+        (v(-0.62, 1.12, -0.55), 0.15),
+        (v(-0.4, 1.2, -0.62), 0.1),
+        (v(-0.72, 0.98, -0.35), 0.09),
+        (v(0.7, 1.05, 0.1), 0.13),
+    ];
+    for (c, r) in barnacles {
+        m = m.u(on(barnacle(h - c, (c - v(0., 0.4, 0.)).norm(), r)), 0.02);
+    }
+    m
+}
+
+/// A small crater of radius `r` that opens towards `up`.
+fn barnacle(p: V, up: V, r: f32) -> S {
+    let ribs = 0.08 * r * (p.x.atan2(p.z) * 9.).sin();
+    let d = smax(p.len() - r + ribs, -ball(p, up * r, r * 0.55), 0.13 * r);
+    s(d, rgb(0xcfc9b8), 0.8, 0.4)
+}
+
+/// A hand around a bar along z.
+fn fist(p: V) -> f32 {
+    let palm = egg(p, v(0., 0.012, 0.), v(0.028, 0.03, 0.04));
+    let fingers = (0..4).fold(9f32, |d, i| {
+        let z = (i as f32 - 1.5) * 0.019;
+        let round = [
+            (v(0.016, 0.02, z), 0.0125),
+            (v(0.028, 0., z), 0.012),
+            (v(0.012, -0.022, z), 0.0115),
+            (v(-0.012, -0.018, z), 0.01),
+        ];
+        d.min(path(p, &round, 0.006))
+    });
+    let thumb = [
+        (v(-0.018, 0.018, -0.02), 0.013),
+        (v(-0.02, -0.004, -0.04), 0.0125),
+        (v(0.004, -0.018, -0.044), 0.011),
+    ];
+    smin(smin(palm, fingers, 0.006), path(p, &thumb, 0.01), 0.008)
+}
+
+/// Two of driftwood: forked down to below the hand, wrapped with cloth under the arm and with rope at the fork.
+fn crutches(p: V) -> S {
+    let q = mx(p);
+    let [top, foot] = CRUTCH;
+    let along = |t: f32| top.lerp(foot, t);
+    let grain = 0.0016 * noise(v(q.x * 60., q.y * 9., q.z * 60.));
+    let wood = |d: f32| s(d + grain, rgb(0x8a7a66) * (0.85 + 90. * grain), 0.8, 0.4).of(WOOD);
+    let side = |z: f32| {
+        let z = v(0., 0., z);
+        path(q, &[(top + z, 0.0125), (along(GRIP) + z * 0.95, 0.0135), (along(0.56), 0.014)], 0.01)
+    };
+    let shafts = smin(side(0.055), side(-0.055), 0.01);
+    let stick = limb(q, along(0.52), foot, 0.0175, 0.014) + 0.003 * noise(q * 14.);
+    let bar = limb(q, along(GRIP) - v(0., 0., 0.055), along(GRIP) + v(0., 0., 0.055), 0.0125, 0.0125);
+    let mut m = wood(smin(shafts, stick, 0.012).min(bar));
+    let pad = limb(q, top - v(0., 0., 0.062), top + v(0., 0., 0.062), 0.024, 0.024);
+    m = m.u(s(pad + 0.0025 * (q.z * 260.).sin(), rgb(0x5a4a5e), 0.95, 0.4).of(CLOTH), 0.);
+    let (a, axis) = (along(0.56), (foot - top).norm());
+    let t = (q - a).dot(axis);
+    let rope =
+        smax((q - a - axis * t).len() - 0.025 + 0.003 * (t * 420.).sin().abs(), t.abs() - 0.028, 0.004);
+    m = m.u(s(rope, rgb(0xa39a7c), 0.9, 0.5).of(CLOTH), 0.);
+    let tip = limb(q, foot + v(0., -0.002, 0.), along(0.95), 0.021, 0.019);
+    m = m.u(s(smax(tip, -q.y, 0.004), rgb(0x26282b), 0.6, 0.1), 0.);
+    m.u(barnacle(q - along(0.8) - v(0.012, 0., -0.008), v(0.8, 0.3, -0.5).norm(), 0.016), 0.004)
 }
 
 /// The sock where the other boot is missing: striped, the big toe looks out.
@@ -396,7 +577,7 @@ fn sock(p: V, k: f32) -> S {
     scaled(s(d, c, 0.95, 0.4).of(CLOTH).u(toe, 0.), k)
 }
 
-fn scarf(p: V, c: V) -> S {
+fn scarf(p: V, c: V, wool: u32, stripe: u32) -> S {
     const THICK: f32 = 0.036;
     let k = p - c;
     let a = k.x.atan2(-k.z);
@@ -408,7 +589,7 @@ fn scarf(p: V, c: V) -> S {
     let d = smin(ring, smax(tail, (p.z - end).abs() - 0.02, 0.012), 0.012);
     let d = smin(d, ball(p, e, 0.034), 0.015) + 0.0022 * (a * 34. + k.y * 60.).sin();
     let light = ss(-0.13, -0.133, k.y) * ss(-0.166, -0.163, k.y);
-    s(d, rgb(RED).lerp(rgb(CREAM), light), 0.95, 0.6).of(CLOTH)
+    s(d, rgb(wool).lerp(rgb(stripe), light), 0.95, 0.6).of(CLOTH)
 }
 
 const BOLKO: Frame = Frame {

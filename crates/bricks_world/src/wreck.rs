@@ -1,6 +1,9 @@
 //! What is left of Marla's ship. It broke apart between the worlds, so its pieces lie on the banks of the worlds above.
 //! They hang on a board in Marla's home. Texts: `docs/story.md`; every one says what it is about, as weeks may lie between them.
 
+use std::sync::Mutex;
+
+use crate::ruins::{self, Ruin, Site};
 use crate::story::nearest;
 use crate::{Block, Generator, World};
 
@@ -15,7 +18,8 @@ pub struct Find {
     pub said: &'static str,
 }
 
-pub const FINDS: [Find; 8] = [
+/// First those of `SHIP`, then those of `DEEP`; numbers are saved in this order.
+pub const FINDS: [Find; 12] = [
     Find {
         world: 0,
         south: 45,
@@ -80,15 +84,74 @@ pub const FINDS: [Find; 8] = [
         said: "Mein rechter Schuh! Elf Jahre hat das Meer ihn behalten, seit dem Schiffbruch. ... Da steckt eine Nachricht drin. Das \
                ist Trudes Schrift!",
     },
+    Find {
+        world: -1,
+        south: 110,
+        name: "Die Schiffsuhr",
+        text: "Die Uhr von Marlas zerbrochenem Schiff liegt in Welt -1 in einem Wrackteil am Fluss. Bring sie der anderen Marla für die \
+               dunkle Wandtafel.",
+        said: "Die Schiffsuhr. Sieben Minuten nach drei. ... Da ist mein Schiff zerbrochen. Seitdem steht sie. Aber hör mal: Sie \
+               tickt, wenn etwas in der Nähe ist, das uns nicht mag.",
+    },
+    Find {
+        world: -2,
+        south: 190,
+        name: "Der Anker",
+        text: "Der Anker von Marlas zerbrochenem Schiff liegt in Welt -2 in einem Wrackteil am Fluss. Bring ihn der anderen Marla für die \
+               dunkle Wandtafel.",
+        said: "Der Anker von meinem Schiff. Ich habe ihn in jener Nacht nicht geworfen. Dafür war keine Zeit. ... Wirf du ihn. \
+               Einmal am Tag zieht dich der Anker von hier unten nach Hause.",
+    },
+    Find {
+        world: -3,
+        south: 120,
+        name: "Bertas Schatten",
+        text: "In Welt -3 liegt in einem Wrackteil am Fluss eine schwarze Galionsfigur. Sie sieht aus wie Berta von Marlas Schiff. \
+               Bring sie der anderen Marla für die dunkle Wandtafel.",
+        said: "Das ist Berta, die Galionsfigur von meinem Schiff. Aber mit geschlossenen Augen. ... Sie wollte es nicht sehen. Lass \
+               Bertas Schatten hier hängen. Was draußen herumschleicht, macht einen Bogen um sie.",
+    },
+    Find {
+        world: -4,
+        south: 160,
+        name: "Das Löschhorn",
+        text: "In Welt -4 liegt in einem Wrackteil am Fluss das Löschhorn vom Leuchtfeuer auf Marlas Schiff. Bring es der \
+               anderen Marla. Sie wird nicht gern darüber reden.",
+        said: "Das Löschhorn. Damit macht man ein Leuchtfeuer aus. ... In der Nacht des Schiffbruchs kamen die Himmelsfresser. Licht \
+               lockt sie an. Also habe ich unser Leuchtfeuer gelöscht. Und dann kam der Felsen. ... Ich war das. Nicht das Meer. \
+               Trude habe ich es nie gesagt.",
+    },
 ];
 const BELL: usize = 3;
 const COMPASS: usize = 4;
-const LENS: usize = 5;
+pub(crate) const LENS: usize = 5;
+pub(crate) const LOGBOOK: usize = 6;
+/// Of `FINDS`: here Marla tells what she did. Only once the log book has told who was on board.
+pub(crate) const SNUFFER: usize = 11;
+
+/// A board and the finds for it.
+pub struct Line {
+    pub first: usize,
+    count: usize,
+    asked: &'static str,
+    hangs: &'static str,
+    /// Comes after the last find.
+    last: Option<&'static str>,
+}
+
+/// "Was das Meer mir schuldet": what lies in the worlds above.
+pub const SHIP: Line = Line { first: 0, count: 8, asked: ASKED, hangs: HANGS, last: Some(TRUDE) };
+/// "Was ich dem Meer schulde": what sank below, for Marla's mirror image. The flame of the beacon in world -5 is still missing.
+pub const DEEP: Line = Line { first: 8, count: 4, asked: DEEP_ASKED, hangs: DEEP_HANGS, last: None };
 
 const ASKED: &str = "Vor elf Jahren ist mein Schiff zerbrochen, und das Meer hat alles behalten. Ich will es zurück. Bau mir eine \
                      große Wandtafel, da hängen wir jedes Stück auf, das du findest.";
 const HANGS: &str = "Das ist mal eine Wandtafel! Hier kommt alles hin, was von meinem Schiff übrig ist. Fang mit meinem Schuh an, \
                      der muss hier in der Nähe liegen.";
+const DEEP_ASKED: &str = "Hier unten ist das Meer schwarz. ... Mein Schiff ist auch zerbrochen, und die schweren Teile sind bis unter die Welt \
+                          gesunken. Baust du mir eine Wandtafel? Da hänge ich auf, was ich selbst verschuldet habe.";
+const DEEP_HANGS: &str = "Eine dunkle Wandtafel. Das passt. ... Fang mit der Uhr von meinem Schiff an. Sie muss hier in Welt -1 am Fluss \
+                          liegen.";
 /// Was in the right shoe.
 const TRUDE: &str = "„Marla, falls du deinen Schuh wiederfindest: Ich habe unseren Schiffbruch auch überlebt. Ich fahre bis dahin, \
                      wo der Fluss zu Ende ist. Und falls ein gewisser Fiete nach mir fragt: Er soll sich beeilen. Der Apfelkuchen \
@@ -99,51 +162,68 @@ pub const BOARD_SPACE: f32 = 30.0;
 /// Its width and height.
 pub const BOARD: [i32; 2] = [4, 2];
 
-/// How far the player is.
+/// How far the player is with a `Line`.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub struct Wreck {
     /// Marla asked for the board, and has got it.
     pub asked: bool,
     pub board: bool,
-    /// How many of `FINDS` were found, and how many of them Marla has seen; one more once the message is read.
+    /// How many of the finds were found, and how many of them Marla has seen; one more once the last words are read.
     pub found: usize,
     pub hung: usize,
 }
 
-impl Wreck {
-    /// The first ones are found, and all of them hang on the board.
-    pub fn after(finds: usize) -> Self {
-        let hung = finds + (finds == FINDS.len()) as usize;
-        Self { asked: true, board: true, found: finds, hung }
+impl Line {
+    pub fn finds(&self) -> &'static [Find] {
+        &FINDS[self.first..self.first + self.count]
     }
 
-    /// What is searched for now. Behind the lens lie the worlds that only it opens.
-    pub fn next(&self) -> Option<usize> {
-        let open = self.found <= LENS || self.has_lens();
-        (self.board && open && self.found < FINDS.len()).then_some(self.found)
+    /// How many there are to tell about with so many found.
+    fn told(&self, found: usize) -> usize {
+        found + (found == self.count && self.last.is_some()) as usize
+    }
+
+    /// The first ones are found, and all of them hang on the board.
+    pub fn after(&self, finds: usize) -> Wreck {
+        let found = finds.min(self.count);
+        Wreck { asked: true, board: true, found, hung: self.told(found) }
+    }
+
+    /// What comes next, as number in `FINDS`.
+    pub fn next(&self, w: &Wreck) -> Option<usize> {
+        (w.board && w.found < self.count).then_some(self.first + w.found)
     }
 
     /// Marla has not seen everything yet.
-    pub fn is_new(&self) -> bool {
-        self.found + (self.found == FINDS.len()) as usize > self.hung
+    pub fn is_new(&self, w: &Wreck) -> bool {
+        self.told(w.found) > w.hung
+    }
+
+    /// Everything was found and told.
+    pub fn is_over(&self, w: &Wreck) -> bool {
+        w.hung >= self.told(self.count)
     }
 
     /// Marla's next words, if there is something to say; `board` hangs in the home and has enough space.
-    pub fn tell(&mut self, board: bool) -> Option<&'static str> {
-        if !self.asked || !board && (!self.board || self.is_new()) {
-            self.asked = true;
-            return Some(ASKED);
+    pub fn tell(&self, w: &mut Wreck, board: bool) -> Option<&'static str> {
+        if !w.asked || !board && (!w.board || self.is_new(w)) {
+            w.asked = true;
+            return Some(self.asked);
         }
-        if !self.board {
-            self.board = true;
-            return Some(HANGS);
+        if !w.board {
+            w.board = true;
+            return Some(self.hangs);
         }
-        self.is_new().then(|| {
-            self.hung += 1;
-            FINDS.get(self.hung - 1).map_or(TRUDE, |f| f.said)
-        })
+        if !self.is_new(w) {
+            return None;
+        }
+        w.hung += 1;
+        self.finds().get(w.hung - 1).map(|f| f.said).or(self.last)
     }
+}
 
+/// Of `SHIP`.
+impl Wreck {
     pub fn has_bell(&self) -> bool {
         self.hung > BELL
     }
@@ -159,14 +239,52 @@ impl Wreck {
 
 /// The free cell on the bank where it lies, in the world of the find.
 pub fn find_place(seed: u64, n: usize) -> [i32; 3] {
+    // Looking for them takes a moment, and the log book asks often.
+    static FOUND: Mutex<(u64, [Option<[i32; 3]>; FINDS.len()])> = Mutex::new((0, [None; FINDS.len()]));
+    let mut found = FOUND.lock().unwrap_or_else(|e| e.into_inner());
+    if found.0 != seed {
+        *found = (seed, [None; FINDS.len()]);
+    }
+    *found.1[n].get_or_insert_with(|| search(seed, n))
+}
+
+/// How far a piece of the wreck is from the signs of others.
+const CLEAR: f32 = 25.0;
+
+fn search(seed: u64, n: usize) -> [i32; 3] {
     let [x, z] = Generator::new(seed, 0).start();
     let g = Generator::new(seed, FINDS[n].world);
+    let deep = n >= DEEP.first;
+    let mut taken = Vec::new();
+    if deep {
+        taken.push((ruins::bank(&g), CLEAR));
+        for site in Site::ALL.into_iter().filter(|s| s.world() == g.world) {
+            let [x, _, z] = site.place(seed);
+            taken.push(([x, z], 60.0));
+            // Only these two have trails; to build all of them takes long.
+            if matches!(site, Site::Mine | Site::Cave) {
+                let ruin = Ruin::new(&g, site);
+                let marks = ruin.signs.iter().map(|s| s.0).chain(ruin.pictures.iter().map(|p| p.cell));
+                taken.extend(marks.map(|[x, _, z]| ([x, z], CLEAR)));
+            }
+        }
+    }
+    // Below, a part of the hull lies there too.
+    let (shore, [wide, long]) = if deep { (4.0..9.0, [3, 1]) } else { (2.0..7.0, [1, 1]) };
     let [x, z] = nearest([x, z + FINDS[n].south], |x, z| {
+        // The cheap questions first.
+        let near = |([tx, tz], far): &([i32; 2], f32)| ((x - tx) as f32).hypot((z - tz) as f32) < *far;
+        if taken.iter().any(near) || !shore.contains(&g.shore(x, z)) {
+            return false;
+        }
         let y = g.height(x, z);
-        let flat = |[dx, dz]: [i32; 2]| (g.height(x + dx, z + dz) - y).abs() <= 1;
-        (2.0..7.0).contains(&g.shore(x, z))
-            && y >= -1
-            && [[1, 0], [-1, 0], [0, 1], [0, -1]].into_iter().all(flat)
+        let flat = |dx: i32, dz: i32| {
+            let even = (g.height(x + dx, z + dz) - y).abs() <= !deep as i32;
+            even && (!deep || (1..4).all(|up| g.block(x + dx, y + up, z + dz) == Block::Air))
+        };
+        y >= -1
+            && (-wide..=wide).all(|dx| flat(dx, 0))
+            && (-long..=long).all(|dz| flat(0, dz) && (!deep || flat(-wide, dz) && flat(wide, dz)))
     });
     [x, g.height(x, z).max(-1) + 1, z]
 }
@@ -260,7 +378,7 @@ mod tests {
             for (n, find) in FINDS.iter().enumerate() {
                 let [x, y, z] = find_place(seed, n);
                 let g = Generator::new(seed, find.world);
-                assert!((2.0..7.0).contains(&g.shore(x, z)), "seed {seed}, {}: {x} {z}", find.name);
+                assert!((2.0..9.0).contains(&g.shore(x, z)), "seed {seed}, {}: {x} {z}", find.name);
                 assert!(
                     g.block(x, y, z) == Block::Air && g.block(x, y - 1, z).is_solid(),
                     "seed {seed}, {}",
@@ -277,29 +395,43 @@ mod tests {
     #[test]
     fn marla_gets_the_board_and_then_one_piece_after_the_other() {
         let mut w = Wreck::default();
-        assert_eq!((w.next(), w.tell(false)), (None, Some(ASKED)));
-        assert_eq!((w.tell(false), w.next()), (Some(ASKED), None), "still no board");
-        assert_eq!((w.tell(true), w.next(), w.tell(true)), (Some(HANGS), Some(0), None));
-        assert_eq!(w.tell(false), None, "nothing to hang up");
+        let tell = |w: &mut Wreck, board| SHIP.tell(w, board);
+        assert_eq!((SHIP.next(&w), tell(&mut w, false)), (None, Some(ASKED)));
+        assert_eq!((tell(&mut w, false), SHIP.next(&w)), (Some(ASKED), None), "still no board");
+        assert_eq!((tell(&mut w, true), SHIP.next(&w), tell(&mut w, true)), (Some(HANGS), Some(0), None));
+        assert_eq!(tell(&mut w, false), None, "nothing to hang up");
         w.found = 6;
-        assert_eq!(w.next(), None, "the lens comes first");
-        assert_eq!(w.tell(false), Some(ASKED), "the board is gone");
+        assert_eq!(tell(&mut w, false), Some(ASKED), "the board is gone");
         for find in &FINDS[..6] {
             assert!(!w.has_lens());
-            assert_eq!(w.tell(true), Some(find.said));
+            assert_eq!(tell(&mut w, true), Some(find.said));
         }
         assert!(w.has_lens() && w.has_compass() && w.has_bell());
-        assert_eq!(w.next(), Some(6));
         w.found = 8;
-        let last = [w.tell(true), w.tell(true), w.tell(true), w.tell(true)];
+        assert!(!SHIP.is_over(&w));
+        let last = [0; 4].map(|_| tell(&mut w, true));
         assert_eq!(last, [Some(FINDS[6].said), Some(FINDS[7].said), Some(TRUDE), None]);
-        assert_eq!((w, w.next()), (Wreck::after(8), None));
+        assert_eq!((w, SHIP.next(&w), SHIP.is_over(&w)), (SHIP.after(8), None, true));
         // Whoever comes back after weeks still knows what it is about.
         assert!(
             FINDS
                 .iter()
-                .all(|f| f.text.contains("Marla") && f.text.contains("Welt +") | f.text.contains("Heimat"))
+                .all(|f| f.text.contains("Marla") && f.text.contains("Welt ") | f.text.contains("Heimat"))
         );
+    }
+
+    #[test]
+    fn below_the_heavy_pieces_follow() {
+        let mut w = Wreck::default();
+        let mut tell = |found| {
+            w.found = found;
+            DEEP.tell(&mut w, true)
+        };
+        assert_eq!([tell(0), tell(0), tell(0)], [Some(DEEP_ASKED), Some(DEEP_HANGS), None]);
+        assert_eq!([tell(1), tell(1)], [Some(FINDS[8].said), None]);
+        assert_eq!([tell(4), tell(4), tell(4), tell(4)].map(|t| t.is_some()), [true, true, true, false]);
+        assert_eq!((w, DEEP.next(&w), DEEP.is_over(&w)), (DEEP.after(4), None, true));
+        assert_eq!(DEEP.finds().iter().map(|f| f.world).collect::<Vec<_>>(), [-1, -2, -3, -4]);
     }
 
     #[test]
