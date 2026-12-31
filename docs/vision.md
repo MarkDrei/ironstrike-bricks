@@ -137,7 +137,12 @@ noch nicht entschieden.
 ### Magier (neuer Bewohner in zwei Fassungen)
 - [M] Oben ein guter Magier mit hilfreichen Zaubern, z. B. Pflanzen schneller wachsen lassen (passt zum Anbauen).
 - [M] Unten eine dunkle Fassung, die auch Kampfzauber lehrt.
-- Offen: Ist es dieselbe Person, sind es Zwillinge oder Spiegelbilder? Was kostet ein Zauber? Wie zaubert man auf dem Handy?
+- [M] Beide sind quasi dieselbe Person, einmal gut, einmal schlecht: Spiegelbilder (Nutzer, 2026-12-31).
+- [M] Er bietet eine Questreihe an, oben und unten gespiegelt, ähnlich wie bei Marla.
+- Offen: Was kostet ein Zauber? Wie zaubert man auf dem Handy?
+
+### Marla unten
+- [M] In den Welten unter der Heimat soll Marla dunkel aussehen (Nutzer, 2026-12-31). Vorher Bilder in mehreren Varianten zeigen.
 
 ### Zwerge
 - [M] Eine riesige Zwergenfestung mit großen unterirdischen Hallen und Labyrinthen.
