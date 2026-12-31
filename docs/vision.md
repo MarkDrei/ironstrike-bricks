@@ -142,7 +142,9 @@ noch nicht entschieden.
 - Offen: Was kostet ein Zauber? Wie zaubert man auf dem Handy?
 
 ### Marla unten
-- [M] In den Welten unter der Heimat soll Marla dunkel aussehen (Nutzer, 2026-12-31). Vorher Bilder in mehreren Varianten zeigen.
+- [M] In den Welten unter der Heimat sieht Marla dunkel aus (Nutzer, 2026-12-31, aus Bildern gewählt): vom Meer gezeichnet, zerrissener
+  grüner Ölmantel, Tang, Seepocken, traurige, normale Augen, nur ein Bein, zwei Krücken. Modell: `marla_dark.bin`.
+- Offen: ein Spiegelbild, das schon unten lebt [V], oder dieselbe Marla, die umzieht (dann fehlte ihr plötzlich ein Bein)?
 
 ### Zwerge
 - [M] Eine riesige Zwergenfestung mit großen unterirdischen Hallen und Labyrinthen.
