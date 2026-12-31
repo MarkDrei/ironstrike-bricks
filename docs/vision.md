@@ -144,7 +144,8 @@ noch nicht entschieden.
 ### Marla unten
 - [M] In den Welten unter der Heimat sieht Marla dunkel aus (Nutzer, 2026-12-31, aus Bildern gewählt): vom Meer gezeichnet, zerrissener
   grüner Ölmantel, Tang, Seepocken, traurige, normale Augen, nur ein Bein, zwei Krücken. Modell: `marla_dark.bin`.
-- Offen: ein Spiegelbild, das schon unten lebt [V], oder dieselbe Marla, die umzieht (dann fehlte ihr plötzlich ein Bein)?
+- [M] Sie ist ein Spiegelbild (Nutzer, 2026-12-31): eine zweite Marla, die unten lebt und für die der Schiffbruch schlimmer ausging. Die
+  fröhliche Marla bleibt oben wohnen. So auch beim Fährmann und beim Magier.
 
 ### Zwerge
 - [M] Eine riesige Zwergenfestung mit großen unterirdischen Hallen und Labyrinthen.
