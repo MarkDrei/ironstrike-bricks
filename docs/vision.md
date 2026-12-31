@@ -142,12 +142,12 @@ noch nicht entschieden.
 - Offen: Was kostet ein Zauber? Wie zaubert man auf dem Handy?
 
 ### Spiegelbilder und Stimmen
-- [M] Jede Figur hat unten ein eigenes Spiegelbild, außer Nimm und den Geschwistern (Nutzer, 2026-12-31). Diese vier gibt es nur einmal,
+- [M] Jede Figur hat unten ein eigenes Spiegelbild, außer Nimm, den Geschwistern, Fiete und Trude (Nutzer, 2026-12-31). Nimm und die Geschwister gibt es nur einmal,
   sie kommen von unten.
 - [M] Jedes Spiegelbild bekommt eine eigene Stimme, also nicht die der Figur von oben.
 - Stand: Marla hat eins (`Who::Mirror`), der Fährmann nur ein dunkles Aussehen, seine Worte und Stimme sind noch überall gleich. Bolko
   zieht noch selbst nach unten; er braucht ein Spiegelbild. Der Magier kommt gleich in zwei Fassungen.
-- Offen: Gilt es auch für Fiete, Trude und den Erzähler?
+- [E] Bolko bekommt ein Spiegelbild, Fiete und Trude nicht (Nutzer, 2026-12-31). Offen: der Erzähler.
 
 ### Marla unten
 - [M] In den Welten unter der Heimat sieht Marla dunkel aus (Nutzer, 2026-12-31, aus Bildern gewählt): vom Meer gezeichnet, zerrissener
