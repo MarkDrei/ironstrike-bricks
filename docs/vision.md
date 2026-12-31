@@ -148,6 +148,8 @@ noch nicht entschieden.
 - Stand: Marla hat eins (`Who::Mirror`), der Fährmann nur ein dunkles Aussehen, seine Worte und Stimme sind noch überall gleich. Bolko
   zieht noch selbst nach unten; er braucht ein Spiegelbild. Der Magier kommt gleich in zwei Fassungen.
 - [E] Bolko bekommt ein Spiegelbild, Fiete und Trude nicht (Nutzer, 2026-12-31). Offen: der Erzähler.
+- [E] Bolko unten: sein einziges fertiges Projekt ist er selbst. Arm und Bein aus Metall, Linse als Auge, Zahnräder in der Brust,
+  Aufziehschlüssel im Rücken; schaut wach, nicht traurig (Nutzer, 2026-12-31). Modell `bolko_dark` fertig, noch nicht eingebaut.
 
 ### Marla unten
 - [M] In den Welten unter der Heimat sieht Marla dunkel aus (Nutzer, 2026-12-31, aus Bildern gewählt): vom Meer gezeichnet, zerrissener

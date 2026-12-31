@@ -20,17 +20,18 @@ struct Frame {
 }
 
 pub fn all() -> Vec<Vec<(Part, usize)>> {
-    let people: [(&'static str, &'static Frame, fn(V) -> S, Face); 7] = [
+    let people: [(&'static str, &'static Frame, fn(V) -> S, Face); 8] = [
         ("lumm", &LUMM, |p| sibling(p, 0), LUMM_FACE),
         ("fenn", &LUMM, |p| sibling(p, 1), LUMM_FACE),
         ("ilk", &LUMM, |p| sibling(p, 2), LUMM_FACE),
         ("marla", &MARLA, marla, MARLA_FACE),
         ("marla_dark", &LAME, marla_dark, DARK_FACE),
         ("bolko", &BOLKO, bolko, BOLKO_FACE),
+        ("bolko_dark", &BOLKO, bolko_dark, IRON_FACE),
         ("nimm", &NIMM, nimm, NIMM_FACE),
     ];
     let build = |(name, at, body, face): (&'static str, &'static Frame, fn(V) -> S, Face)| {
-        let light = if name == "marla_dark" { 0.02 } else { 0.026 };
+        let light = if name.ends_with("_dark") { 0.02 } else { 0.026 };
         let part = |name, lo, hi, cell, f| Part {
             name,
             bones: bones(at),
@@ -615,6 +616,17 @@ const BOLKO_FACE: Face = Face {
 };
 const GINGER: u32 = 0xd96a24;
 
+/// Straps of the apron over the shoulders.
+const STRAP: [(V, f32); 7] = [
+    (v(0.09, 1.13, -0.13), 0.017),
+    (v(0.115, 1.215, -0.05), 0.017),
+    (v(0.09, 1.17, 0.12), 0.017),
+    (v(0.05, 1.0, 0.165), 0.017),
+    (v(0.13, 0.82, 0.185), 0.017),
+    (v(0.215, 0.76, 0.06), 0.017),
+    (v(0.215, 0.76, -0.1), 0.017),
+];
+
 /// Round inventor: leather apron, rolled up sleeves, goggles pushed up into wild hair.
 fn bolko(p: V) -> S {
     let q = mx(p);
@@ -669,21 +681,155 @@ fn bolko(p: V) -> S {
     let spanner = smax(ball(w, V::default(), 0.027), w.z.abs() - 0.008, 0.004);
     let spanner = smax(spanner, -(w.x.abs() - 0.01).max(-w.y), 0.004);
     m = m.u(s(spanner, rgb(0xaebac2), 0.3, 0.), 0.);
-    let strap = path(
-        q,
-        &[
-            (v(0.09, 1.13, -0.13), 0.017),
-            (v(0.115, 1.215, -0.05), 0.017),
-            (v(0.09, 1.17, 0.12), 0.017),
-            (v(0.05, 1.0, 0.165), 0.017),
-            (v(0.13, 0.82, 0.185), 0.017),
-            (v(0.215, 0.76, 0.06), 0.017),
-            (v(0.215, 0.76, -0.1), 0.017),
-        ],
-        0.02,
-    );
-    m = m.u(s(strap, leather, 0.6, 0.2), 0.);
+    m = m.u(s(path(q, &STRAP, 0.02), leather, 0.6, 0.2), 0.);
     m.u(button(q, v(0.088, 1.125, -0.155), 0.018, 0xf2c75a), 0.)
+}
+
+const IRON_FACE: Face =
+    Face { skin: 0xb3b8a6, blush: 0x94827c, iris: 0x6f8f9a, brow: 0x565a5e, mouth: 0., ..BOLKO_FACE };
+
+/// Bolko in the worlds below home: the one project he finished is himself (chosen by the user).
+fn bolko_dark(p: V) -> S {
+    let q = mx(p);
+    let h = (p - BOLKO.head) * (1. / BOLKO.size);
+    let on = |x: S| scaled(x, BOLKO.size);
+    let cloth = |d, c: u32| s(d, rgb(c), 0.9, 0.35).of(CLOTH);
+    let metal = |d: f32, c: u32| {
+        let old = ss(0.05, 0.5, noise(p * 22.) + 0.4 * noise(p * 60.));
+        s(d, rgb(c).lerp(rgb(0x4a3226), 0.6 * old), 0.35 + 0.3 * old, 0.1)
+    };
+    let mut worn = goggles(h);
+    worn.c = if worn.c.z > worn.c.x { rgb(0x1f3a40) } else { worn.c * 0.55 };
+    let grey = IRON_FACE.brow;
+    let mut m = on(wild(h, grey).u(worn, 0.).u(moustache(h, grey), 0.));
+    // A lens instead of one eye, with a strap around the head.
+    let e = (h - v(EYE + 0.01, 0.0, -0.9)).ry(0.3);
+    let (r, z) = (e.x.hypot(e.y), e.z);
+    let tube = smax((r - 0.25).abs() - 0.05, z.abs() - 0.2, 0.03);
+    let rim = smax((r - 0.27).abs() - 0.06, (z + 0.17).abs() - 0.05, 0.03);
+    m = m.u(on(metal(tube, 0x8c7440).u(metal(rim, 0xb0904a), 0.)), 0.);
+    let light = ss(0.24, 0.0, r);
+    let c = rgb(0x7a1f08).lerp(rgb(0xffc060), light * light);
+    let lens = lit(smax(r - 0.23, (z + 0.08).abs() - 0.05, 0.02), c, v(1.3, 0.42, 0.06) * (0.15 + light));
+    m = m.u(on(lens), 0.);
+    for i in 0..6 {
+        let a = i as f32 * 1.047;
+        let b = ball(e, v(0.27 * a.cos(), 0.27 * a.sin(), -0.225), 0.03);
+        m = m.u(on(metal(b, 0x6a5a3a)), 0.);
+    }
+    // Plate over the temple.
+    let shell = (egg(h, v(0., 0.06, 0.04), v(0.94, 0.98, 0.95))).abs() - 0.03;
+    let plate = smax(shell, (h - v(0.85, -0.02, -0.35)).len() - 0.42, 0.04);
+    m = m.u(on(metal(plate, 0x8c7440)), 0.);
+    // His own leg, the other one ends above the knee.
+    let iron = p.x > 0.;
+    if !iron {
+        m = m.u(boot(q - v(BOLKO.foot, 0., 0.), 0.215, 0x33302f, 0x1c1816), 0.);
+    }
+    let folds = 0.004 * (p.y * 46. + noise(p * 9.) * 3.).sin();
+    let low = v(0.125, if iron { 0.47 } else { 0.21 }, 0.008);
+    let legs =
+        path(q, &[(v(0.09, 0.7, 0.), 0.14), (v(0.118, 0.5, -0.005), 0.108), (low, 0.096)], 0.03) + folds;
+    let trunk = smin(
+        egg(p, v(0., 0.86, -0.02), v(0.25, 0.25, 0.225)),
+        egg(p, v(0., 1.06, 0.), v(0.2, 0.17, 0.145)),
+        0.08,
+    );
+    let seat = smax(trunk - 0.012, p.y - 0.8 - 0.03 * p.z, 0.012);
+    m = m.u(cloth(smin(legs, seat, 0.03), 0x2f3337), 0.);
+    let (pale, deep) = (0x6f7468, 0x4a3a34);
+    let check = ss(0.6, 0.85, (p.x * 58.).sin().max((p.y * 58.).sin()));
+    let dirt = ss(0., 0.5, noise(p * 11.));
+    let shirt = S { c: rgb(pale).lerp(rgb(deep), check * 0.8) * (1. - 0.45 * dirt), ..cloth(0., 0) };
+    m = m.u(S { d: trunk, ..shirt }, 0.);
+    let neck = limb(p, v(0., 1.15, 0.), v(0., 1.33, 0.), 0.085, 0.08);
+    m = m.u(s(neck, rgb(IRON_FACE.skin), 0.55, 0.1).of(SKIN), 0.);
+    let k = p - v(0., 1.215, 0.);
+    let collar = (k.x.hypot(k.z) - 0.105).hypot(k.y * 0.7) - 0.03;
+    m = m.u(S { d: collar, c: rgb(deep), ..shirt }, 0.01);
+    let [a, b, c] = BOLKO.arm;
+    let own = v(-p.x, p.y, p.z);
+    m = m.u(arm(own, BOLKO.arm, 0.064, 0.18, 0.066, shirt, deep, IRON_FACE.skin), 0.015);
+    // Brass from the shoulder on.
+    m = m.u(metal(smax(ball(p, a + v(0.005, 0.01, 0.), 0.088), a.y - 0.05 - p.y, 0.012), 0xa08444), 0.);
+    m = m.u(metal(limb(p, a, b, 0.043, 0.043), 0x7c7a78), 0.);
+    for i in 0..4 {
+        let e = a.lerp(b, 0.42 + 0.13 * i as f32);
+        m = m.u(metal(egg(p, e, v(0.056, 0.014, 0.056)), 0xa08444), 0.004);
+    }
+    let joint = p - b;
+    m = m.u(metal(smax(joint.y.hypot(joint.z) - 0.058, joint.x.abs() - 0.056, 0.012), 0xa08444), 0.);
+    m = m.u(metal(smax(joint.y.hypot(joint.z) - 0.024, joint.x.abs() - 0.066, 0.006), 0x55524f), 0.);
+    m = m.u(metal(limb(p, b.lerp(c, 0.2), b.lerp(c, 0.9), 0.05, 0.062), 0x9a7c40), 0.);
+    m = m.u(metal(limb(p, b.lerp(c, 0.84), b.lerp(c, 0.92), 0.069, 0.069), 0x55524f), 0.);
+    let dir = (c - b).norm();
+    m = m.u(metal(hand(p - c - dir * 0.03, 0.072), 0x8a8478), 0.);
+    // A spring leg on an iron foot.
+    let x = v(BOLKO.foot, 0., 0.005);
+    m = m.u(metal(limb(p, x + v(0., 0.46, 0.), x + v(0., 0.4, 0.), 0.1, 0.09), 0xa08444), 0.);
+    m = m.u(metal(limb(p, x + v(0., 0.42, 0.), x + v(0., 0.06, 0.), 0.026, 0.026), 0x7c7a78), 0.);
+    let e = p - x;
+    let turn = (e.y - e.x.atan2(e.z) / std::f32::consts::TAU * 0.058).rem_euclid(0.058) - 0.029;
+    let coil = smax((e.x.hypot(e.z) - 0.06).hypot(turn) - 0.0125, (e.y - 0.24).abs() - 0.14, 0.006);
+    m = m.u(metal(coil * 0.8, 0xa9a6a0), 0.);
+    let foot = egg(p, x + v(0., 0.02, -0.045), v(0.085, 0.075, 0.13));
+    m = m.u(metal(smax(foot, -p.y, 0.008), 0x6d6a68), 0.);
+    let below = coat(p, &[[0.95, 0.2, 0.2], [0.8, 0.262, 0.255], [0.4, 0.25, 0.245]], 0., 0.);
+    let over = smin(trunk, below, 0.03);
+    let side = 0.105 + 0.1 * ss(1.12, 0.9, p.y);
+    let edge = (q.x - side).max((p.y - 1.16).max(0.41 - p.y));
+    let hide = rgb(0x453a33) * (1. - 0.35 * dirt);
+    let apron = smax(smax(over.abs() - 0.016, edge, 0.012), p.z + 0.03, 0.01);
+    m = m.u(s(apron, hide, 0.6, 0.2), 0.);
+    // A window in the chest: gear wheels before a fire.
+    let e = p - v(0., 0.94, -0.225);
+    let r = e.x.hypot(e.y);
+    let tilt = e.z - 0.12 * e.y;
+    let frame = smax((r - 0.092).abs() - 0.017, tilt.abs() - 0.034, 0.008);
+    m.d = smax(m.d, -smax(r - 0.085, tilt.abs() - 0.05, 0.004), 0.004);
+    m = m.u(
+        lit(
+            smax(r - 0.09, (tilt - 0.035).abs() - 0.01, 0.004),
+            rgb(0xb04010),
+            v(1.3, 0.4, 0.05) * ss(0.12, 0., r),
+        ),
+        0.,
+    );
+    for (x, y, big, n) in [(-0.026f32, 0.02f32, 0.044f32, 10.), (0.036, -0.03, 0.034, 8.)] {
+        let (gx, gy) = (e.x - x, e.y - y);
+        let g = gx.hypot(gy);
+        let teeth = 0.006 * ((gx.atan2(gy) * n).sin() * 3.).clamp(-1., 1.);
+        let wheel = smax(
+            smax(g - big - teeth, (big * 0.38 - g).min(g - 0.008), 0.002),
+            (tilt - 0.005).abs() - 0.008,
+            0.003,
+        );
+        m = m.u(metal(wheel * 0.8, 0xa08444), 0.);
+    }
+    m = m.u(metal(frame, 0xa08444), 0.);
+    for i in 0..8 {
+        let a = i as f32 * 0.785;
+        m = m.u(
+            metal(ball(e, v(0.092 * a.cos(), 0.092 * a.sin(), -0.034 + 0.011 * a.sin()), 0.008), 0x55524f),
+            0.,
+        );
+    }
+    // The key to wind him up, and two pipes.
+    let y = 1.0;
+    m = m.u(metal(limb(p, v(0., y, 0.12), v(0., y, 0.33), 0.022, 0.022), 0x7c7a78), 0.);
+    let w = q - v(0.075, y, 0.37);
+    let wing = (w.x.hypot(w.y) - 0.055).hypot(w.z) - 0.02;
+    m = m.u(metal(wing.min(limb(p, v(0., y, 0.32), v(0., y, 0.385), 0.028, 0.028)), 0xa08444), 0.008);
+    for (x, top) in [(-0.13, 1.42), (-0.07, 1.33)] {
+        let line = [(v(x, 0.98, 0.17), 0.026), (v(x, 1.08, 0.235), 0.026), (v(x * 1.35, top, 0.25), 0.026)];
+        let hole = ball(p, line[2].0 + v(0., 0.03, 0.), 0.024);
+        m = m.u(metal(smax(path(p, &line, 0.02), -hole, 0.003), 0x6d6a68), 0.);
+    }
+    let frame = (q.x - 0.1).max((p.y - 0.72).abs() - 0.062);
+    let pocket = smax(smax(over - 0.03, frame, 0.01), p.z, 0.01);
+    m = m.u(s(pocket, hide * 0.7, 0.6, 0.2), 0.);
+    m = m.u(s(path(q, &STRAP, 0.02), hide, 0.6, 0.2), 0.);
+    m.u(button(q, v(0.088, 1.125, -0.155), 0.018, 0x9a8048), 0.)
 }
 
 /// Hair that stands off to all sides, high above the forehead.
