@@ -113,6 +113,42 @@ noch nicht entschieden.
   liegt das Licht für Welt -2. Jede tiefere Welt bekommt ihre eigene Aufgabe, dort findet man nach und nach Nimms Geschwister.
 - [M] Nachtstein (Nutzer, 2026-12-30): lässt sich erst mit etwas aus einer noch tieferen Welt abbauen (Sternhammer aus Welt -3, gebaut).
 
+## Kommende Spielmechaniken (Nutzer, 2026-12-31: festgehalten, wird später verfeinert, noch nichts davon bauen)
+### Boote und Entfernungen
+- [M] Mit der Zeit kommen größere und schnellere Boote. Boote spielen eine zentrale Rolle.
+- [M] Das ergibt nur mit echten Entfernungen Sinn.
+- [V] Darum weite Wege zu Aufgaben nicht kürzen. Gemessen (10.929 Seeds): Bauten unten typisch 350 bis 700 m vom Start, 1 von 10 weiter
+  als 800 bis 1.400 m, höchstens 4,1 km. Ein Land ist im Mittel 960 m breit, das Ruderboot fährt 10 m/s.
+
+### Mitnehmen zwischen den Welten
+- [M] Nicht jeder Gegenstand darf mit. Was mitdarf, wird erst mit der Zeit freigeschaltet; alles andere erarbeitet man in jeder Welt neu.
+  So ist jede Welt eine Art Neustart: langsamer und komplexer.
+- Offen: Was geschieht mit dem Rest (Kiste am Ufer, Wechsel gesperrt)? Gilt es auch auf dem Heimweg? Schalten Boote, Bewohner oder die
+  Laterne etwas frei?
+- Zu beachten, damit keine Aufgabe zur Sackgasse wird: Einige brauchen schon jetzt Dinge aus anderen Welten (Glutblumen aus +2 / +3 für
+  Fährmann und Himmelsbaum, Quarz aus +1 für Bolko, Sternerz für Fenn, Steinherzen für Lumm, Sternhammer aus -3 für die Kammern in -1).
+
+### Nahrung
+- [M] Nahrung zu beschaffen wird ein zentraler Bestandteil. Die vielen Beeren gibt es nur am Anfang, in anderen Welten so nicht mehr.
+- [M] Anbauen wird ein Thema, vielleicht auch die Jagd. Bisher sind alle Tiere unverwundbar.
+- Offen: Passt Jagd zu den niedlichen, zahmen Tieren und zum friedlichen Spiel oben? [V] Möglich wären Fischen, Milch, Eier und Wolle oben,
+  Jagd nur unten oder nur auf eigene Arten; zahme Tiere nie.
+
+### Magier (neuer Bewohner in zwei Fassungen)
+- [M] Oben ein guter Magier mit hilfreichen Zaubern, z. B. Pflanzen schneller wachsen lassen (passt zum Anbauen).
+- [M] Unten eine dunkle Fassung, die auch Kampfzauber lehrt.
+- Offen: Ist es dieselbe Person, sind es Zwillinge oder Spiegelbilder? Was kostet ein Zauber? Wie zaubert man auf dem Handy?
+
+### Zwerge
+- [M] Eine riesige Zwergenfestung mit großen unterirdischen Hallen und Labyrinthen.
+- [M] Zwerge sind zentral, um neue Spitzhacken, seltene Erze und Ähnliches zu bekommen.
+- Offen: In welcher Welt, oben oder unten? Was wird aus den jetzigen Werkzeugrezepten, für die nur Erz und Werkbank nötig sind?
+  Die Festung wäre viel größer als alle bisherigen Bauten: vorher die Bildrate auf dem Handy bedenken.
+
+### Zusammenhang [V]
+- Entfernung macht Boote wichtig, Mitnahme-Regeln machen Fracht und jede neue Welt wichtig, Anbauen gibt dort einen Grund zu bleiben, Magier
+  und Zwerge helfen dabei. Zuerst wohl die Mitnahme-Regeln, weil alles andere davon abhängt.
+
 ## Offene Fragen
 1. Was macht man in den ersten 30 Minuten?
 2. Wie viele Welten: wenige von Hand geprägte oder beliebig viele erzeugte?
