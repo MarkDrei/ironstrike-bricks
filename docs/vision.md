@@ -132,7 +132,7 @@ noch nicht entschieden.
 | Speichern | automatisch, je Seed ein Spielstand | Neue Welt im Menü (bisher Befehl `/new`) |
 | Biome | Steppe, Wald, Berge, Schneeland, Sandmeer; weit unten Eisfeld; oben Kirschhain, Lavendelhügel, Riesenwald, Kristallland, Blaue Lagune | Hürden, später Feenland |
 | Tiere | zwanzig freundliche Arten, dazu Schmetterlinge und Leuchtkäfer, je nach Biom, grasen, streifen umher, scheue laufen weg, haben Stimmen, werden durch Beeren zahm und begleiten einen | zahme Tiere speichern, Nutzen |
-| Bewohner | Einzug von Marla, Bolko und Nimm, je ein Wunsch, Gespräche, Tausch, Geschenke; Bolko schenkt den Bauhammer; Marlas Schiff: Wandtafel und acht Fundstücke bis Welt +7, dunkle Reihe mit vier Funden bis Welt -4 | weitere Nebenquests, Ende von Marlas dunkler Reihe in Welt -5, Tagesablauf, Stimme der anderen Marla |
+| Bewohner | Einzug von Marla, Bolko und Nimm, je ein Wunsch, Gespräche, Tausch, Geschenke; Bolko schenkt den Bauhammer; Marlas Schiff: Wandtafel und acht Fundstücke bis Welt +7, dunkle Reihe mit vier Funden bis Welt -4 | weitere Nebenquests, Ende von Marlas dunkler Reihe in Welt -5, Tagesablauf |
 | Welt | endlos | |
 | Wasser und Flüsse | Flussnetz, Seen, Schwimmen, Strömung fürs Boot | |
 | Schiffe | ein Ruderboot, an der Werkbank baubar, Strömung | weitere Typen, Fracht |

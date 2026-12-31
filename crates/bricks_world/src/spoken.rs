@@ -5,15 +5,21 @@ use std::sync::LazyLock;
 use crate::arrival::{GRUMBLES, LOST};
 use crate::residents::{GIFT, PEOPLE, STAYS, Who};
 use crate::story::{GLASS_ASKED, HEARTS_ASKED, HIDING, ORE_ASKED, RESCUE, SIDES, SINGING};
-use crate::wreck::SHIP;
+use crate::wreck::{DEEP, SHIP};
 
 /// Recording and words of everything the residents say.
 pub static LINES: LazyLock<Vec<(&str, &str)>> = LazyLock::new(|| {
     let side = |title| SIDES.iter().find(|s| s.title == title).map_or("", |s| s.said);
     let mut all: Vec<(String, &str)> = Vec::new();
-    // Marla's mirror image has no recordings yet.
-    for p in PEOPLE.iter().filter(|p| p.who != Who::Mirror) {
+    for p in &PEOPLE {
         let mut add = |name: &str, words| all.push((format!("{}_{name}", p.id), words));
+        add("einzug", p.hello);
+        add("wunsch", p.asks);
+        add("danke", p.thanks);
+        // She never sits at the fire, and what she tells first she tells later too.
+        if p.who == Who::Mirror {
+            continue;
+        }
         add("sucht_1", p.seeks[0]);
         add("sucht_2", p.seeks[1]);
         add("wartet", p.again);
@@ -21,9 +27,6 @@ pub static LINES: LazyLock<Vec<(&str, &str)>> = LazyLock::new(|| {
         if !Who::SIBLINGS.contains(&p.who) {
             add("fest", p.party);
         }
-        add("einzug", p.hello);
-        add("wunsch", p.asks);
-        add("danke", p.thanks);
         for (lines, letter) in p.talk.iter().zip(["a", "b"]) {
             lines
                 .iter()
@@ -37,6 +40,8 @@ pub static LINES: LazyLock<Vec<(&str, &str)>> = LazyLock::new(|| {
     row("marla_ankunft", &GRUMBLES.map(|g| g.1));
     row("bolko_ankunft", &LOST);
     row("marla_fund", &SHIP.finds().iter().map(|f| f.said).collect::<Vec<_>>());
+    row("mirror_fund", &DEEP.finds().iter().map(|f| f.said).collect::<Vec<_>>());
+    row("mirror_plaudern", Who::Mirror.person().talk[1]);
     row("lumm_bergwerk", &RESCUE);
     row("fenn_hoehle", &HIDING);
     row("ilk_eis", &SINGING);
@@ -44,6 +49,8 @@ pub static LINES: LazyLock<Vec<(&str, &str)>> = LazyLock::new(|| {
         ("marla_tafel_wunsch", SHIP.asked),
         ("marla_tafel", SHIP.hangs),
         ("marla_trude", SHIP.last.unwrap_or_default()),
+        ("mirror_tafel_wunsch", DEEP.asked),
+        ("mirror_tafel", DEEP.hangs),
         ("bolko_hammer", side("Bolkos Hammer")),
         ("bolko_glas_wunsch", GLASS_ASKED),
         ("bolko_glas", side("Klares Glas")),
@@ -75,12 +82,14 @@ mod tests {
 
     #[test]
     fn every_line_has_words_and_its_own_recording() {
-        assert_eq!(LINES.len(), 116);
+        assert_eq!(LINES.len(), 129);
         for (i, (id, words)) in LINES.iter().enumerate() {
             assert!(!words.is_empty(), "{id}");
             assert!(LINES[..i].iter().all(|other| other.0 != *id && other.1 != *words), "{id}");
             assert_eq!(recording(words), Some(*id));
         }
+        let other = Who::Mirror.person().talk;
+        assert!(other.iter().flat_map(|t| t.iter()).all(|words| recording(words).is_some()));
         let asks = Who::Marla.person().asks;
         assert_eq!(recording(&format!("{asks} (Deine Tasche ist voll.)")), Some("marla_wunsch"));
         assert_eq!(recording("Dafür brauche ich 6x Beeren."), None);
