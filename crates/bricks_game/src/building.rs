@@ -44,6 +44,8 @@ pub struct Building {
     pub set: usize,
     /// Colours of new parts.
     pub paint: u8,
+    /// Quarter turns of what can be turned.
+    pub turn: u8,
     /// Something was built or taken away in this step (moves the hammer).
     pub struck: bool,
     /// What the building here is still missing to become a home.
@@ -103,6 +105,8 @@ struct Picture(usize);
 struct Switch(usize);
 /// Places for parts in the row, for the largest set.
 const PLACES: usize = 10;
+/// The button that turns, behind the two switches. The wheel leaves it out.
+const TURN: usize = PLACES + 2;
 #[derive(Component)]
 pub struct Ghost;
 
@@ -147,7 +151,7 @@ pub fn spawn_palette(root: &mut ChildSpawnerCommands, icons: &Icons) {
                 Node { width: Val::Percent(100.0), height: Val::Percent(100.0), ..default() },
             ));
         }
-        for i in 0..2 {
+        for i in 0..3 {
             let name = Name::new(format!("part{}", PLACES + i));
             row.spawn((style::pill(false), name, Entry(PLACES + i)))
                 .insert(Node {
@@ -187,7 +191,7 @@ fn choose(
     mut pictures: Query<(&Picture, &mut ImageNode)>,
     mut switches: Query<(&Switch, &mut Text)>,
     touch: Res<TouchState>,
-    mut shown: Local<Option<(usize, u8, bool)>>,
+    mut shown: Local<Option<(usize, u8, bool, bool)>>,
 ) {
     let held = bar.held(&bag) == Some(Item::Hammer);
     let display = if held { Display::Flex } else { Display::None };
@@ -208,6 +212,11 @@ fn choose(
     if free && (clicked == Some(PLACES + 1) || keys.just_pressed(KeyCode::KeyC)) {
         building.switch(true);
     }
+    // Also while pulling: the preview shows it.
+    let turns = building.choice().is_some_and(Choice::turns);
+    if held && turns && (clicked == Some(TURN) || keys.just_pressed(KeyCode::KeyQ)) {
+        building.turn = (building.turn + 1) % 4;
+    }
     for (_, entry, mut border, mut back) in &mut entries {
         let n = CHOICES[building.set].len();
         // The switches follow the parts of the set, whatever their number.
@@ -217,20 +226,23 @@ fn choose(
         border.set_if_neq(BorderColor::all(if chosen { ACCENT } else { idle }));
         back.set_if_neq(BackgroundColor(if chosen { ACCENT.with_alpha(0.16) } else { FIELD }));
     }
-    let now = (building.set, building.paint, touch.seen);
+    let now = (building.set, building.paint, touch.seen, turns);
     if *shown != Some(now) {
         *shown = Some(now);
         let n = CHOICES[now.0].len();
         for (entry, mut node) in &mut nodes {
-            let there = entry.0 < n || entry.0 >= PLACES;
+            let there = entry.0 < n || entry.0 >= PLACES && (entry.0 != TURN || turns);
             node.display = if there { Display::Flex } else { Display::None };
         }
         for (picture, mut image) in pictures.iter_mut().filter(|(p, _)| p.0 < n) {
             image.image = icons.choice(now.0, now.1, picture.0);
         }
         for (switch, mut text) in &mut switches {
-            let (key, what) =
-                if switch.0 == 0 { ("R", SETS[now.0]) } else { ("C", ["Holz", "Weiß"][now.1 as usize]) };
+            let (key, what) = match switch.0 {
+                0 => ("R", SETS[now.0]),
+                1 => ("C", ["Holz", "Weiß"][now.1 as usize]),
+                _ => ("Q", "Drehen"),
+            };
             // Fingers have no keys.
             text.0 = if now.2 { what.into() } else { format!("{key}: {what}") };
         }
@@ -282,7 +294,7 @@ pub fn hammer(
         let solid = |x, y, z| blocks.0.block(x, y, z).is_some_and(|b| b.is_solid());
         let ground = raycast(eye, dir, REACH, solid)
             .and_then(|(c, _)| bricks_world::parts::cell_distance(c, eye, dir));
-        let look = Look { eye, dir, ground, paint: b.paint };
+        let look = Look { eye, dir, ground, paint: b.paint, turn: b.turn };
         let start = b.from.or_else(|| parts.start(choice, &look));
         b.list = match start {
             Some(s) if choice == Choice::Remove => vec![(s.slot, s.part)],

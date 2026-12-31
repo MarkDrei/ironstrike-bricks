@@ -150,10 +150,13 @@ fn turn(from: f32, to: f32) -> f32 {
     (to - from + PI).rem_euclid(TAU) - PI
 }
 
-/// Place of the active quest, if it is in the world where the player is.
+/// Place of the active quest, if it is in the world where the player is. The start is shown from every world.
 fn goal(tale: &Tale, blocks: &Blocks) -> Option<Vec2> {
     let quest = tale.quest()?;
-    quest.place.map(Vec2::from).filter(|_| blocks.0.generator.world == quest.world)
+    quest
+        .place
+        .map(Vec2::from)
+        .filter(|_| blocks.0.generator.world == quest.world || quest.goal == Goal::Start)
 }
 
 fn compass(
@@ -182,10 +185,10 @@ fn compass(
     }
     // Without a direction the name reminds of it.
     let line = match (to, quest.place) {
-        (Some(_), _) => String::new(),
-        (None, Some(_)) if quest.world == 0 => format!("{}  ·  in der Heimat", quest.title),
-        (None, Some(_)) => format!("{}  ·  in Welt {:+}", quest.title, quest.world),
-        (None, None) => quest.title.clone(),
+        (Some(_), _) if quest.world == blocks.0.generator.world => String::new(),
+        (_, Some(_)) if quest.world == 0 => format!("{}  ·  in der Heimat", quest.title),
+        (_, Some(_)) => format!("{}  ·  in Welt {:+}", quest.title, quest.world),
+        (_, None) => quest.title.clone(),
     };
     title.set_if_neq(Text(line));
 }

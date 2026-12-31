@@ -30,6 +30,8 @@ pub enum Command {
     Deep(usize),
     Iron(usize),
     Respawn,
+    /// Begin to fly, or stop it.
+    Fly,
     /// Start a new game, with this seed or a random one.
     New(Option<u64>),
     /// x, height (or on the ground), z.
@@ -106,6 +108,7 @@ fn choices(words: &[&str]) -> Vec<Choice> {
             ("set", "Einstellungen zum Testen"),
             ("give", "Gegenstand in die Tasche legen"),
             ("respawn", "zum Startpunkt in der Heimat"),
+            ("fly", "fliegen, und wieder landen"),
             ("new", "neue Welt, auch mit Seed: /new 42 (die alte bleibt, siehe Pause)"),
             ("teleport", "zu einem Ort: X Z oder X Y Z"),
             ("world", "in eine andere Welt, 0 = Heimat"),
@@ -266,6 +269,7 @@ pub fn parse(line: &str) -> Result<Command, String> {
             Err(_) => Err(format!("{seed}: ganze Zahl ab 0 erwartet")),
         },
         ["respawn"] => Ok(Command::Respawn),
+        ["fly"] => Ok(Command::Fly),
         ["bauten"] => Ok(Command::Showcase),
         ["teleport", x, z] => Ok(Command::Teleport(place(x)?, None, place(z)?)),
         ["teleport", x, y, z] => {
@@ -342,8 +346,8 @@ mod tests {
         assert_eq!(
             words("/"),
             [
-                "help", "spawn", "set", "give", "respawn", "new", "teleport", "world", "bauten", "guest",
-                "voice"
+                "help", "spawn", "set", "give", "respawn", "fly", "new", "teleport", "world", "bauten",
+                "guest", "voice"
             ]
         );
         assert_eq!(words("/s"), ["spawn", "set"]);
@@ -387,7 +391,7 @@ mod tests {
         assert_eq!(parse("/guest nimm"), Ok(Command::Guest(Some(Who::Nimm))));
         assert_eq!(parse("/guest party"), Ok(Command::Guest(None)));
         assert!(parse("/voice brief_9").is_err());
-        assert!(parse("/fly").unwrap_err().contains("unbekannt"));
+        assert!(parse("/swim").unwrap_err().contains("unbekannt"));
         assert!(parse("/").is_err());
     }
 

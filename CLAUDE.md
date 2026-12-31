@@ -55,8 +55,9 @@ features and keep its status table current; brainstorm open points with the user
 - 1 block = 1 m. Jump apex exactly 1.5 m (v = √(2·g·h), gravity integrated exactly), so 1.5-block
   steps become jumpable later. Physics lives in `bricks_world::physics` with tests.
 - Walk mode (collision, gravity) and fly mode (free, no collision), switchable.
-- PC: WASD, mouse look (click captures the mouse), Space jump/up, Shift down, Ctrl fast, F fly.
-- Boat (`boat.rs` in both crates): one boat, created with `/spawn boat`, boarded within 5 m with B / "Boot", rows
+- PC: WASD, mouse look (click captures the mouse), Space jump/up, Shift down, Ctrl fast. Flying only with `/fly` (user wish 2026-12-31).
+- Boat (`boat.rs` in both crates): one boat, created with `/spawn boat`, boarded within 5 m with B / "Boot" and from everywhere by whoever
+  swims at the surface: it comes there, wherever it was (user wish 2026-12-31); rows
   10 m/s, current runs south; first-person, look stays free. In the boat on natural water Y / X (keys Z / X on US keyboards) or
   "Welt -/+" change the parallel world at the same position, unless something solid was built there. Carry limits
   are not built yet. Fog closes and opens while the new world loads (`sky.rs`, `sight`).
@@ -73,7 +74,7 @@ features and keep its status table current; brainstorm open points with the user
 - Skills grow by use (user decision, like the old Elder Scrolls games): `bricks_world::skills`, one per tool
   type plus running, swimming, rowing. Right tool and level make breaking faster (`Block::hand_seconds`, `tool`).
 - Phone: landscape, overlay controller: floating stick left, drag right half to look, buttons
-  right (jump/up, down, fly toggle). Fullscreen button locks landscape where supported.
+  right (jump/up, down, boat). Fullscreen button locks landscape where supported.
 
 ## Buildings of board parts
 - User decision 2026-12-29: ready-made parts that snap together, freely combinable; pulling up a whole house is an
@@ -84,7 +85,7 @@ features and keep its status table current; brainstorm open points with the user
   builds one, holding and pulling builds many, as far as the boards last. Taking away gives all boards back.
   Posts, beams, gables and roof edges follow from the neighbours. Doors open without the hammer.
 - Prices were doubled by the user (2026-12-29). Two switches at the end of the row, reached with the wheel too: set (R: straight,
-  round, finished buildings, `CHOICES`), wood / white with blue roofs (C, `Part::paint`). Models are in `boards.rs`.
+  round, finished buildings, `CHOICES`), wood / white with blue roofs (C, `Part::paint`). Q or "Drehen" turns stairs and finished buildings by quarters (`Look::turn`). Models are in `boards.rs`.
 - Round parts (`round.rs`): quarters around a grid corner, a tower is 4 m across; winding stairs, pointed roofs,
   battlements, slim corner turrets. "Turm aufziehen": the higher the player looks while pulling, the higher the tower.
 - Finished buildings (`plans.rs`, user wish 2026-12-29: more variants): porch, roof terrace, two storeys, lookout, small castle.
@@ -263,11 +264,12 @@ features and keep its status table current; brainstorm open points with the user
   again (`Story::moved` is who has a home now). Places of quests count by position, whatever stands there. Unbreakable blocks only as a
   last resort, none so far. Check this for every new quest. A boat more than 40 m away can be replaced by a new one.
 - `guide.rs` shows the way to the active quest without disturbing (user wish): mark with the distance, pillar of light at the place, a swarm of lights that
-  flies ahead every 8 s, but not while the player already walks there. Option "Wegweiser" turns it down.
+  flies ahead every 8 s, but not while the player already walks there. Option "Wegweiser" turns it down. "Zurück zum Start" is always first in
+  the log book (`Goal::Start`, user wish 2026-12-31), works from every world, and gives way to the quest before once the player is there.
 - Ferryman (`ferryman.rs`, `story::TALKS`): from dusk to dawn, near the place of the house, in every world but the
   showcase, once the player has rowed after letter 5; the quest leads to him at home. Friendly and colourful with warm
   light in worlds >= 0, gloomy with glowing eyes and cold light below (user decision 2026-12-29); his words are the same
-  everywhere so far. Rises from the water, greets within 9 m, each tap / right click gives the next line (panel + voice).
+  everywhere so far. Rises from the water, at dawn drives off along the river, away from the player, and fades (user wish 2026-12-31); greets within 9 m, each tap / right click gives the next line (panel + voice).
 - Progress is saved by the names of letters and talks (`Save`, lines `letters`, `done`, `heard`), so new chapters can be
   inserted in `LETTERS` / `TALKS` before existing ones, which the user plans (2026-12-29); in memory they are bits and numbers.
   Letters come from a `Source`: bottle, ferryman (when paid) or camp. A `Quest` has the number of the world its place is in.
@@ -341,7 +343,7 @@ features and keep its status table current; brainstorm open points with the user
 ## Console
 - "/" or its button. Logic, help and parsing in `bricks_world::console` (tested there), display and effects in
   `console.rs`. Tab completes, suggestions show while typing and can be tapped, arrow up = history (session only).
-  `/help`, `/spawn boat|fire`, `/set mining|food|time|timespeed <n>`, `/give <item> <n>`, `/respawn`,
+  `/help`, `/spawn boat|fire`, `/set mining|food|time|timespeed <n>`, `/give <item> <n>`, `/respawn`, `/fly`,
   `/new [seed]` (new world, the others stay), `/teleport x z` or `x y z`, `/world <n>` (moving: `world::Travel`). New test switches go here (user wish
   2026-12-28), not on new keys; only add what is needed.
 

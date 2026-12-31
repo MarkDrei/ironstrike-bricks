@@ -210,4 +210,4 @@ noch nicht entschieden.
 | Welten unten | Dämmerwald, Moor, fünf Gegner je nach Gebiet, ab Welt -3 stärkere Leuchtversionen, Schwerter, Leben, böser Traum, Himmelsbaum mit friedlichem Land, drei alte Bauten mit Siegeln und Wachen, Tor zu Welt -2, Bergwerk mit Lumm, gemalte Höhle mit Fenn, Sternhammer und Kammern, singendes Eis mit Ilk | Himmelsfresser, gespiegelte Aufgaben |
 | Geschichte | sechs Briefe als Flaschenpost, vorgelesen, mit Rezepten, Logbuch mit wählbaren Aufgaben, altes Haus; Neben-Aufgaben vorbereitet; Erzähler an acht Stellen; neue Hauptaufgaben gleich aktiv; Fährmann in der Dämmerung, seine Forderung (drei Glutblumen), Brief 7 und 8, Fietes Lager in Welt +4 | Kapitel davor, Finale: Flaschenpost, Brief von beiden, Rückkehr von Fiete und Trude (`story.md`), weitere Bewohner |
 | Druck durch Klima | nichts | Temperatur, Ausrüstung |
-| Fliegen | immer möglich, zum Testen | Kreativmodus davon trennen |
+| Fliegen | nur mit `/fly`, zum Testen | Kreativmodus |

@@ -87,11 +87,11 @@ fn update(
         );
         // Key help for the first half minute on PCs.
         if !touch.seen && !settings.test && time.elapsed_secs() < 30.0 {
-            line += "\nKlick: Maus fangen | P / Esc: Pause | WASD | Leertaste: Springen/Hoch | F: Fliegen \
+            line += "\nKlick: Maus fangen | P / Esc: Pause | WASD | Leertaste: Springen/Hoch \
                      | Shift: Runter/Tauchen | Strg: schnell\
                      \nLinke Maustaste halten: Block abbauen | Rechtsklick: setzen / benutzen | E: Tasche | 1-9 oder Mausrad: Hand\n\
-                     Bauhammer in der Hand: Mausrad wählt das Teil, ziehen baut mehrere, R: Eckig / Rund / Fertige Gebäude, C: Farben, 1-9: etwas anderes\
-                     \nB: Boot | / Befehle | Y / X im Boot: Welt wechseln | J: Aufgaben | G: Optionen | T halten: Zeit vorspulen";
+                     Bauhammer in der Hand: Mausrad wählt das Teil, ziehen baut mehrere, R: Eckig / Rund / Fertige Gebäude, C: Farben, Q: Drehen, 1-9: etwas anderes\
+                     \nB: Boot (kommt zu dir, wenn du schwimmst) | / Befehle | Y / X im Boot: Welt wechseln | J: Aufgaben | G: Optionen | T halten: Zeit vorspulen";
         }
     }
     if text.0 != line {

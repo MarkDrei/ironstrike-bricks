@@ -20,8 +20,8 @@ struct Skin {
     @location(3) uv_b: vec2<f32>,
     @location(4) color: vec4<f32>,
     @location(5) body: vec3<f32>,
-    // Flash after a hit, how far it has dissolved.
-    @location(6) state: vec2<f32>,
+    // Flash after a hit, how far it has dissolved, how far it has faded like mist.
+    @location(6) state: vec3<f32>,
     @location(7) @interpolate(flat) instance: u32,
     @location(8) facing: vec3<f32>,
     // How much skin, cloth, hair and wood; the rest is hide, bark, shell or stone (and fur).
@@ -42,7 +42,7 @@ fn vertex(in: Vertex) -> Skin {
     out.uv_b = v.uv_b;
     out.color = v.color;
     out.body = v.position;
-    out.state = vec2(f32(tag & 255u), f32((tag >> 8u) & 255u)) / 255.0;
+    out.state = vec3(f32(tag & 255u), f32((tag >> 8u) & 255u), f32((tag >> 16u) & 255u)) / 255.0;
     out.instance = in.instance_index;
     out.facing = v.normal;
     out.kind = vec4<f32>(vec4(1u, 2u, 3u, 4u) == vec4(v.joint_indices.z));
@@ -162,7 +162,7 @@ fn fragment(in: Skin, @builtin(front_facing) is_front: bool) -> FragmentOutput {
     // Thin parts and ghosts are a fine grid of holes: no sorting, and shadows stay right.
     let grid = fract(52.9829189 * fract(dot(floor(in.position.xy), vec2(0.06711056, 0.00583715))));
     let burn = noise(in.body * 13.0) * 0.7 + noise(in.body * 31.0) * 0.3;
-    if grid > in.color.a + 0.02 || burn < gone * 1.05 - 0.02 {
+    if grid > (in.color.a + 0.02) * (1.0 - in.state.z) - 0.01 * in.state.z || burn < gone * 1.05 - 0.02 {
         discard;
     }
 

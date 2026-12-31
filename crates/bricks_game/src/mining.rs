@@ -323,7 +323,7 @@ fn mine(
         let (o, d) = (o.to_array(), d.to_array());
         let part = blocks.0.parts().hit(o, d, REACH)?;
         let behind = hit.and_then(|(cell, _)| cell_distance(cell, o, d)).is_none_or(|far| part.far < far);
-        let mut p = Look { eye: o, dir: d, ground: None, paint: 0 }.point(part.far);
+        let mut p = Look { eye: o, dir: d, ground: None, paint: 0, turn: 0 }.point(part.far);
         p[part.side.0] += 0.05 * part.side.1 as f32;
         behind.then_some((part, p.map(|v| v.floor() as i32)))
     });

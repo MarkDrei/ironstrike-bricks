@@ -21,6 +21,7 @@ use crate::guests::Evening;
 use crate::inventory::Bag;
 use crate::mining::Mining;
 use crate::needs::Condition;
+use crate::player::Mode;
 use crate::quests::Tale;
 use crate::save::SaveState;
 use crate::shapes::Wood;
@@ -230,6 +231,13 @@ fn run(
             travel.go_home();
             ("Zurück am Anfang".into(), true)
         }
+        Ok(Command::Fly) => {
+            let p = &mut *travel.player;
+            let lands = p.mode == Mode::Fly;
+            p.mode = if lands { Mode::Walk } else { Mode::Fly };
+            p.body.vel = [0.0; 3];
+            (if lands { "Gelandet" } else { "Du fliegst, mit /fly landest du wieder" }.into(), true)
+        }
         Ok(Command::Showcase) => {
             let ([x, z], yaw) = showcase::ENTRANCE;
             travel.go(showcase::SHOWCASE, [x, z], None);
@@ -339,6 +347,7 @@ fn show(
     mut commands: Commands,
     mut console: ResMut<Console>,
     time: Res<Time<Real>>,
+    tale: Res<Tale>,
     panel: Single<(Entity, &mut Visibility), With<Panel>>,
     mut shown: Local<(bool, String, String)>,
 ) {
@@ -347,7 +356,15 @@ fn show(
         console.fresh = false;
         console.until = time.elapsed_secs() + MESSAGE_SECONDS;
     }
-    let message = if console.open || time.elapsed_secs() < console.until { &*console.message } else { "" };
+    // A message would cover the log book; it comes when that is closed.
+    if tale.open() {
+        console.until += time.delta_secs();
+    }
+    let message = if console.open || !tale.open() && time.elapsed_secs() < console.until {
+        &*console.message
+    } else {
+        ""
+    };
     let now = (console.open, console.input.line.clone(), message.to_string());
     if *shown == now {
         return;

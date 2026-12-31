@@ -26,6 +26,8 @@ const LEFT_BEHIND: f32 = 40.0;
 const DECK: f32 = 0.05;
 /// Metres for one unit of practice.
 const METRES_ROWING: f32 = 15.0;
+/// Whoever swims at least this high calls the boat; divers do not.
+const CALL_HEIGHT: f32 = -2.5;
 /// The hull stays this far from the banks when changing worlds.
 const TRAVEL_SHORE: f32 = -2.0;
 
@@ -161,7 +163,8 @@ fn sail(
     let feet = p.body.pos;
     let here = [feet[0], feet[2]];
     let near = ship.boat.is_some_and(|b| Vec3::new(b.pos[0], 0.0, b.pos[1]).distance(feet.into()) < REACH);
-    ship.usable = p.mode == Mode::Boat || p.mode == Mode::Walk && near;
+    let calls = p.swimming && feet[1] > CALL_HEIGHT && ship.boat.is_some();
+    ship.usable = p.mode == Mode::Boat || p.mode == Mode::Walk && (near || calls);
 
     if controls.boat && ship.usable {
         if p.mode == Mode::Boat {
@@ -170,7 +173,17 @@ fn sail(
             // Without land in reach the player jumps into the water.
             p.body.pos = world.landing(here, REACH).unwrap_or(feet);
         } else {
-            p.mode = Mode::Boat;
+            // It may lie anywhere, or on land by now: whoever swims always gets it.
+            let water = |x, z| world.navigable(x, z);
+            if !near || !ship.boat.is_some_and(|b| b.floats(&water)) {
+                match Boat::launch(here, p.yaw, LAUNCH_REACH, &water) {
+                    Some(boat) => ship.boat = Some(boat),
+                    None => console.say("Hier ist zu wenig freies Wasser für dein Boot".into()),
+                }
+            }
+            if ship.boat.is_some_and(|b| b.floats(&water)) {
+                p.mode = Mode::Boat;
+            }
         }
     }
     ship.passage = [false; 2];

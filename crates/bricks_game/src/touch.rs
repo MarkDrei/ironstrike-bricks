@@ -24,21 +24,18 @@ pub const TAP_SECONDS: f32 = 0.25;
 pub enum Button {
     Jump,
     Down,
-    Fly,
     Boat,
     WorldDown,
     WorldUp,
 }
 
 impl Button {
-    const ALL: [Button; 6] =
-        [Button::Jump, Button::Down, Button::Fly, Button::Boat, Button::WorldDown, Button::WorldUp];
+    const ALL: [Button; 5] = [Button::Jump, Button::Down, Button::Boat, Button::WorldDown, Button::WorldUp];
 
     /// Buttons without effect are hidden and let touches through.
     fn usable(self, player: &Player, ship: &Ship) -> bool {
         match self {
             Button::Jump => player.mode != Mode::Boat,
-            Button::Fly => true,
             Button::Down => player.can_sink(),
             Button::Boat => ship.usable,
             Button::WorldDown => ship.passage[0],
@@ -64,7 +61,7 @@ pub struct TouchState {
 struct Layout {
     stick_home: Vec2,
     stick_radius: f32,
-    buttons: [(Button, Vec2, f32); 6],
+    buttons: [(Button, Vec2, f32); 5],
 }
 
 fn layout(w: f32, h: f32) -> Layout {
@@ -75,7 +72,6 @@ fn layout(w: f32, h: f32) -> Layout {
         buttons: [
             (Button::Jump, Vec2::new(w - 78.0 * s, h - 82.0 * s), 44.0 * s),
             (Button::Down, Vec2::new(w - 172.0 * s, h - 56.0 * s), 32.0 * s),
-            (Button::Fly, Vec2::new(w - 50.0 * s, h - 188.0 * s), 28.0 * s),
             (Button::Boat, Vec2::new(w - 146.0 * s, h - 146.0 * s), 32.0 * s),
             (Button::WorldDown, Vec2::new(w - 216.0 * s, h - 196.0 * s), 28.0 * s),
             (Button::WorldUp, Vec2::new(w - 136.0 * s, h - 226.0 * s), 28.0 * s),
@@ -124,7 +120,6 @@ pub fn read_touches(
         {
             state.buttons.insert(t.id(), b);
             match b {
-                Button::Fly => controls.toggle_fly = true,
                 Button::Boat => controls.boat = true,
                 Button::WorldDown => controls.travel = -1,
                 Button::WorldUp => controls.travel = 1,
@@ -228,8 +223,6 @@ fn draw_overlay(
         let icon = match (b, player.mode) {
             (Button::Jump, _) => Icon::Up,
             (Button::Down, _) => Icon::Down,
-            (Button::Fly, Mode::Fly) => Icon::Walk,
-            (Button::Fly, _) => Icon::Fly,
             (Button::Boat, Mode::Boat) => Icon::Leave,
             (Button::Boat, _) => Icon::Boat,
             (Button::WorldDown, _) => Icon::WorldDown,

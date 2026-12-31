@@ -556,6 +556,8 @@ pub enum Goal {
     /// Ore for Fenn, and where it leads: Ilk's hall.
     Sign,
     Song,
+    /// The way back to the start, always there.
+    Start,
 }
 
 impl Goal {
@@ -588,6 +590,7 @@ impl Goal {
             Self::Vaults => "vaults".into(),
             Self::Sign => "sign".into(),
             Self::Song => "song".into(),
+            Self::Start => "start".into(),
         }
     }
 
@@ -616,6 +619,7 @@ impl Goal {
             "vaults" => Some(Self::Vaults),
             "sign" => Some(Self::Sign),
             "song" => Some(Self::Song),
+            "start" => Some(Self::Start),
             _ => {
                 let guest = PEOPLE.iter().find(|p| p.id == id).map(|p| Self::Guest(p.who));
                 let task = LETTERS.iter().position(|l| l.id == id).map(Self::Task);
@@ -647,6 +651,15 @@ pub const CHAPTERS: [&str; 5] =
     ["Fietes Spur", "Die Reisenden", "Nimms Geschwister", "Am Wegesrand", "Marlas Schiff"];
 
 impl Quest {
+    /// No task, but the way back is always in the log book.
+    pub fn start(generator: &Generator) -> Self {
+        let text = "Hier hat deine Reise begonnen, und hier wachst du nach bösen Träumen auf. Der Start liegt in der Heimat. In \
+                    anderen Welten führt der Weg zur selben Stelle, von dort bringt dich das Boot heim.";
+        let place = Some(generator.start().map(|v| v as f32 + 0.5));
+        let title = "Zurück zum Start".into();
+        Quest { goal: Goal::Start, title, text: text.into(), place, world: 0, done: false, letter: None }
+    }
+
     /// Not part of the story.
     pub fn is_side(&self) -> bool {
         matches!(self.goal, Goal::Side(_))
@@ -654,12 +667,13 @@ impl Quest {
 
     /// Becomes the active one by itself when it is new: the main story does, but not what was only taken apart.
     pub fn leads(&self) -> bool {
-        !self.done && !self.is_side() && !matches!(self.goal, Goal::Fireside | Goal::Siblings)
+        !self.done && !self.is_side() && !matches!(self.goal, Goal::Fireside | Goal::Siblings | Goal::Start)
     }
 
     /// Its part of the log book.
     pub fn chapter(&self) -> &'static str {
         CHAPTERS[match self.goal {
+            Goal::Start => return "Jederzeit",
             Goal::Side(_) => 3,
             Goal::Board | Goal::Find(_) | Goal::Show | Goal::Descent | Goal::Deep | Goal::Confess => 4,
             Goal::Siblings

@@ -6,13 +6,19 @@ use crate::round::{quarter, tower};
 use crate::showcase::Site;
 
 /// The building over the cells between two corners. Small areas grow to what it needs at least.
-pub(crate) fn ready(choice: Choice, from: [i32; 3], to: [i32; 2], eye: [f32; 3]) -> Vec<(Slot, Part)> {
+pub(crate) fn ready(
+    choice: Choice,
+    from: [i32; 3],
+    to: [i32; 2],
+    eye: [f32; 3],
+    turn: u8,
+) -> Vec<(Slot, Part)> {
     let from = [from[0], from[1], from[2]];
     let (a, eye) = ([from[0], from[2]], [eye[0], eye[2]]);
     let middle = |i: usize| (a[i] + to[i] + CELL) as f32 / 2.0;
     let size = |i: usize| ((to[i] - a[i]).abs() / CELL + 1) as f32;
     let front = toward([(eye[0] - middle(0)) / size(0), 0.0, (eye[1] - middle(1)) / size(1)]);
-    let turns = (front + 2) % 4;
+    let turns = (front + turn + 2) % 4;
     let least = match choice {
         Choice::Porch => [2, 3],
         Choice::Storeys => [4, 4],
@@ -199,6 +205,7 @@ pub(crate) fn lookout(c: [i32; 3], storeys: i32, front: u8) -> Vec<(Slot, Part)>
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::parts::Look;
     use crate::showcase::{GROUND, SHOWCASE};
     use crate::{Generator, World};
 
@@ -207,9 +214,29 @@ mod tests {
     #[test]
     fn four_turns_change_nothing() {
         for choice in ALL {
-            for (slot, part) in ready(choice, [0; 3], [0, 0], [1.0, 1.6, 90.0]) {
+            for (slot, part) in ready(choice, [0; 3], [0, 0], [1.0, 1.6, 90.0], 0) {
                 let round = (0..4).fold((slot, part), |(s, p), _| to_left(s, p));
                 assert_eq!(round, (slot, part));
+            }
+        }
+    }
+
+    #[test]
+    fn the_player_can_turn_them() {
+        let (eye, ground) = ([1.0, 1.6, 4.0], 3.4);
+        let dir = [0.0, -1.6 / ground, -3.0 / ground];
+        let all = [Choice::House, Choice::Tower, Choice::Lookout].into_iter().chain(ALL);
+        for choice in all.chain([Choice::Part(Kind::Stairs)]) {
+            assert!(choice.turns());
+            let plans = [0, 1, 2, 3].map(|turn| {
+                let look = Look { eye, dir, ground: Some(ground), paint: 0, turn };
+                let parts = Parts::default();
+                let mut list = parts.plan(choice, &parts.start(choice, &look).expect("a place"), &look);
+                list.sort_by_key(|(slot, _)| *slot);
+                list
+            });
+            for (i, a) in plans.iter().enumerate() {
+                assert!(!a.is_empty() && plans[..i].iter().all(|b| b != a), "{choice:?} {i}");
             }
         }
     }
@@ -227,7 +254,7 @@ mod tests {
             ] {
                 let mut w = World::new(Generator::new(1, SHOWCASE));
                 (-2..3).for_each(|x| (-2..3).for_each(|z| w.load([x, z])));
-                let list = ready(choice, [0, GROUND, 0], to, [eye[0], 5.0, eye[1]]);
+                let list = ready(choice, [0, GROUND, 0], to, [eye[0], 5.0, eye[1]], 0);
                 let mut slots: Vec<_> = list.iter().map(|(s, _)| *s).collect();
                 slots.dedup();
                 assert_eq!(slots.len(), list.len(), "one part in every place");

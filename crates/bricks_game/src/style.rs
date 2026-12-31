@@ -27,8 +27,6 @@ pub const INK: Color = Color::srgb(0.02, 0.08, 0.08);
 pub enum Icon {
     Up = 0,
     Down = 1,
-    Fly = 2,
-    Walk = 3,
     Boat = 4,
     Leave = 5,
     WorldDown = 6,
@@ -158,10 +156,9 @@ impl Plugin for StylePlugin {
             drawings.insert((icon, pressed), all.add(Drawing { look }));
         };
         use Icon::*;
-        for icon in [
-            Up, Down, Fly, Walk, Boat, Leave, WorldDown, WorldUp, Bag, Console, Pause, Options, Log, Anchor,
-            Book,
-        ] {
+        for icon in
+            [Up, Down, Boat, Leave, WorldDown, WorldUp, Bag, Console, Pause, Options, Log, Anchor, Book]
+        {
             draw(icon, false, 0.0, ACCENT);
             draw(icon, true, 1.0, ACCENT);
         }
