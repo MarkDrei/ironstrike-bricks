@@ -144,6 +144,8 @@ noch nicht entschieden.
 ### Spiegelbilder und Stimmen
 - [M] Jede Figur hat unten ein eigenes Spiegelbild, außer Nimm, den Geschwistern, Fiete und Trude (Nutzer, 2026-12-31). Nimm und die Geschwister gibt es nur einmal,
   sie kommen von unten.
+- [E] Die Spiegelbilder und ihre Gegenstücke wissen nichts voneinander: Es ist einfach eine parallele Wirklichkeit. Kein Text, in dem
+  eine Figur von der anderen spricht, und keine Aufgabe zwischen beiden (Nutzer, 2026-12-31).
 - [M] Jedes Spiegelbild bekommt eine eigene Stimme, also nicht die der Figur von oben.
 - Stand: Marla hat eins (`Who::Mirror`), der Fährmann nur ein dunkles Aussehen, seine Worte und Stimme sind noch überall gleich. Bolko
   zieht noch selbst nach unten; er braucht ein Spiegelbild. Der Magier kommt gleich in zwei Fassungen.
