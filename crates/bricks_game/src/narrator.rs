@@ -72,7 +72,8 @@ fn narrate(
         *quiet = 0.0;
         return;
     }
-    *quiet = if others { 0.0 } else { *quiet + clock.dt };
+    // Others may only have said a few words.
+    *quiet = if others || voice.is_changed() { 0.0 } else { *quiet + clock.dt };
     let Some(n) = tale.story.narration(blocks.0.generator.world) else { return };
     if *quiet < if n == 0 { FIRST } else { PAUSE } {
         return;

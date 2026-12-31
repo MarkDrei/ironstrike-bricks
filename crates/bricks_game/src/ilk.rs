@@ -15,6 +15,7 @@ use crate::quests::Tale;
 use crate::shapes;
 use crate::sound::Sounds;
 use crate::testhook::SimClock;
+use crate::voice::Voice;
 use crate::world::{Blocks, Terrain};
 
 /// From one note to the next, and from one time to the next.
@@ -152,6 +153,7 @@ fn sing(
     mut tale: ResMut<Tale>,
     mut sounds: ResMut<Sounds>,
     mut console: ResMut<Console>,
+    mut voice: ResMut<Voice>,
 ) {
     let struck = choir.struck.take();
     let Some(ruin) = blocks.0.ruins.iter().find(|r| r.site == Site::Hall) else { return };
@@ -173,11 +175,13 @@ fn sing(
                 Heard::Wrong => {
                     choir.rest = 1.6;
                     console.say(format!("Ilk: „{}“", SINGING[3]));
+                    voice.say_words(SINGING[3]);
                 }
                 Heard::Round => {
                     choir.rest = 2.0;
                     sounds.play(Sound::Pick);
                     console.say(format!("Ilk: „{}“", SINGING[4]));
+                    voice.say_words(SINGING[4]);
                 }
                 Heard::Done => {
                     tale.deeds.push(Deed::Song);

@@ -1,4 +1,4 @@
-//! Spoken texts from `docs/story.md`: `Voice::say` plays `assets/voice/<id>.ogg`.
+//! Spoken texts from `docs/story.md` and of the residents (`bricks_world::spoken`): `Voice::say` plays `assets/voice/<id>.ogg`.
 //! One voice at a time, a new one cuts off the old one. It is silent while the game is paused.
 //! On the web the browser plays the file and loads it only then; the exe contains the recordings.
 
@@ -18,6 +18,11 @@ pub struct Voice(pub Option<Option<&'static str>>);
 impl Voice {
     pub fn say(&mut self, id: &'static str) {
         self.0 = Some(Some(id));
+    }
+
+    /// Words of a resident; silent if there is no recording of them.
+    pub fn say_words(&mut self, words: &str) {
+        self.0 = Some(bricks_world::spoken::recording(words));
     }
 
     pub fn hush(&mut self) {
@@ -87,8 +92,8 @@ fn speak(
             commands.entity(old).despawn();
         }
         // New texts may still be without one.
-        if let Some(bytes) = id.and_then(recording) {
-            let source = sources.add(AudioSource { bytes: bytes.into() });
+        if let Some((_, bytes)) = id.and_then(|id| RECORDINGS.iter().find(|r| r.0 == id)) {
+            let source = sources.add(AudioSource { bytes: (*bytes).into() });
             let settings = PlaybackSettings::DESPAWN.with_volume(Volume::Linear(gfx.effects()));
             commands.spawn((AudioPlayer(source), settings, Speaking));
         }
@@ -100,18 +105,6 @@ fn speak(
     // Pausing is done for all sounds in `sound.rs`.
 }
 
+/// Every file in `assets/voice`, listed by `build.rs`.
 #[cfg(all(windows, not(test)))]
-macro_rules! recordings {
-    ($($id:literal)*) => {
-        fn recording(id: &str) -> Option<&'static [u8]> {
-            match id {
-                $($id => Some(include_bytes!(concat!("../../../assets/voice/", $id, ".ogg"))),)*
-                _ => None,
-            }
-        }
-    };
-}
-#[cfg(all(windows, not(test)))]
-recordings!("brief_1" "brief_2" "brief_3" "brief_4" "brief_5" "brief_6" "brief_7" "brief_8"
-    "faehrmann_1" "faehrmann_2" "faehrmann_3" "faehrmann_licht" "faehrmann_4" "faehrmann_5" "faehrmann_6"
-    "faehrmann_7" "traum");
+static RECORDINGS: &[(&str, &[u8])] = include!(concat!(env!("OUT_DIR"), "/voices.rs"));

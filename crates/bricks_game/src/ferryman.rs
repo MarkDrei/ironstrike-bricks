@@ -5,6 +5,7 @@ use bevy::light::NotShadowCaster;
 use bevy::mesh::skinning::SkinnedMeshInverseBindposes;
 use bevy::prelude::*;
 use bricks_world::Generator;
+use bricks_world::console::below;
 use bricks_world::showcase::SHOWCASE;
 use bricks_world::sound::Sound;
 use bricks_world::story::{DEBT, ferryman_place, text};
@@ -202,6 +203,7 @@ fn talk(
     mut commands: Commands,
     clock: Res<SimClock>,
     settings: Res<Settings>,
+    blocks: Res<Blocks>,
     touch: Res<TouchState>,
     player: Res<Player>,
     mut ferryman: ResMut<Ferryman>,
@@ -221,10 +223,11 @@ fn talk(
         if takes > 0 {
             bag.items.remove(DEBT.0, takes);
         }
-        voice.say(id);
+        let dark = blocks.0.generator.world < 0;
+        voice.say(if dark { below(id) } else { id });
         let words = text(id);
-        // The recordings take 5 to 7 seconds, readers may need longer.
-        *until = clock.seconds + 3.0 + words.len() as f32 / 18.0;
+        // Longer than the recordings; below he speaks more slowly.
+        *until = clock.seconds + (3.0 + words.len() as f32 / 16.0) * if dark { 1.5 } else { 1.0 };
         let sheet = Node {
             max_width: Val::Px(460.0),
             width: Val::Vw(50.0),

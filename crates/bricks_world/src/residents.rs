@@ -215,6 +215,10 @@ pub struct Person {
 const PLANKS: Item = Item::Block(Block::Planks);
 const GRANITE: Item = Item::Block(Block::Granite);
 
+/// Nimm's words with a present, and when moving below.
+pub const GIFT: &str = "Das ist für dich.";
+pub const STAYS: &str = "Ein Himmel. Hier unten. ... Nimm bleibt.";
+
 /// The most demanding first: who moves in depends on what is in the house.
 pub const PEOPLE: [Person; 7] = [
     Person {

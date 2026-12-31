@@ -7,6 +7,7 @@ use std::collections::VecDeque;
 use bevy::light::NotShadowCaster;
 use bevy::prelude::*;
 use bricks_world::Block;
+use bricks_world::arrival::{GRUMBLES, LOST};
 use bricks_world::residents::Who;
 
 use crate::console::Console;
@@ -17,15 +18,12 @@ use crate::quests::Tale;
 use crate::residents::{Bodies, Neighbour, Stop};
 use crate::shapes::{self, Wood};
 use crate::testhook::SimClock;
+use crate::voice::Voice;
 use crate::world::Blocks;
 
 /// The ways are looked for this far around the fire.
 const REACH: u32 = 40;
 const DRIFT_SPEED: f32 = 1.9;
-/// Said this far down the river.
-const GRUMBLES: [(f32, &str); 2] =
-    [(0.2, "Links! Ich habe links gesagt!"), (0.65, "Elf Jahre, und du triffst das Ufer immer noch nicht.")];
-const LOST: [&str; 2] = ["Moment. Wo wollte ich noch mal hin?", "Ach ja. Feuer!"];
 /// Nimm disappears when somebody comes this close, and comes out after this many calm seconds or with these torches.
 const SHY: f32 = 8.0;
 const CALM: f32 = 12.0;
@@ -202,6 +200,7 @@ fn drift(
     player: Res<Player>,
     mut all: ResMut<Arrivals>,
     mut console: ResMut<Console>,
+    mut voice: ResMut<Voice>,
     mut present: Query<&mut Neighbour>,
     raft: Single<(&mut Transform, &mut Visibility), With<Raft>>,
 ) {
@@ -226,6 +225,7 @@ fn drift(
         for (when, words) in GRUMBLES {
             if before < when && when <= now && me.distance(at) < 45.0 {
                 console.say(format!("Marla: „{words}“"));
+                voice.say_words(words);
             }
         }
     }
@@ -298,6 +298,7 @@ fn watch(
 fn speak(
     player: Res<Player>,
     mut console: ResMut<Console>,
+    mut voice: ResMut<Voice>,
     mut present: Query<(&mut Neighbour, &Transform)>,
 ) {
     for (mut n, tf) in present.iter_mut().filter(|(n, _)| n.said.is_some()) {
@@ -305,6 +306,7 @@ fn speak(
             && tf.translation.distance(player.body.pos.into()) < 45.0
         {
             console.say(format!("{}: „{words}“", n.who.person().name));
+            voice.say_words(words);
         }
     }
 }
