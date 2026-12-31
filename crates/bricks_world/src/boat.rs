@@ -43,6 +43,11 @@ impl Boat {
         Some(Self { pos, yaw, speed: 0.0 })
     }
 
+    /// Whether it still lies on open water.
+    pub fn floats(&self, navigable: &impl Fn(i32, i32) -> bool) -> bool {
+        fits(self.pos, navigable)
+    }
+
     /// `throttle` and `turn` (positive = right) are -1..1, `current` is in m/s.
     pub fn step(
         &mut self,

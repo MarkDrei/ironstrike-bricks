@@ -49,18 +49,6 @@ fn symbol(kind: i32, p: vec2<f32>) -> f32 {
     switch kind {
         case 0 { return min(chevron(p, -0.42), chevron(p, -0.02)); }
         case 1 { let q = vec2(p.x, -p.y); return min(chevron(q, -0.42), chevron(q, -0.02)); }
-        // Paper plane.
-        case 2 {
-            let tip = vec2(0.52, -0.52);
-            let wing = triangle(p, tip, vec2(-0.6, -0.12), vec2(-0.17, 0.09));
-            return min(wing, triangle(p, tip, vec2(-0.09, 0.17), vec2(0.12, 0.6))) - 0.03;
-        }
-        // Footprints.
-        case 3 {
-            let q = vec2(m.x - 0.2, p.y + sign(p.x) * 0.13);
-            let sole = (length((q + vec2(0.0, 0.12)) / vec2(0.14, 0.24)) - 1.0) * 0.14;
-            return min(sole, length(q - vec2(0.0, 0.27)) - 0.11);
-        }
         // Boat with a sail.
         case 4 {
             let sail = max(max(0.09 - p.x, p.y - 0.02), half_plane(p, vec2(0.09, -0.6), vec2(0.5, 0.02)));

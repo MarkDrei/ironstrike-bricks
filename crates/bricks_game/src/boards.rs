@@ -758,7 +758,7 @@ mod tests {
         let look = |to: [f32; 3]| {
             let d = Vec3::from(to) - Vec3::from(eye);
             let dir = d.normalize().to_array();
-            Look { eye, dir, ground: (dir[1] < 0.0).then(|| d.length()), paint: 0 }
+            Look { eye, dir, ground: (dir[1] < 0.0).then(|| d.length()), paint: 0, turn: 0 }
         };
         let build = |choice, a, b| {
             let mut parts = Parts::default();

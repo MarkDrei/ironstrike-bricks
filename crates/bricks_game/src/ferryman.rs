@@ -1,7 +1,10 @@
-//! The ferryman: rises from the river at dusk, greets the player and says more when tapped. What he
+//! The ferryman: rises from the river at dusk, greets the player and says more when tapped; at dawn he drives away
+//! and fades. What he
 //! says and where he waits is in `bricks_world::story`. In the worlds below he looks gloomy.
 
+use bevy::camera::visibility::VisibilityRange;
 use bevy::light::NotShadowCaster;
+use bevy::mesh::MeshTag;
 use bevy::mesh::skinning::SkinnedMeshInverseBindposes;
 use bevy::prelude::*;
 use bricks_world::Generator;
@@ -13,7 +16,7 @@ use bricks_world::story::{DEBT, ferryman_place, text};
 use crate::beasts::{Rig, SkinMaterial};
 use crate::config::Settings;
 use crate::inventory::Bag;
-use crate::player::{Mode, Player};
+use crate::player::{MainCamera, Mode, Player};
 use crate::quests::Tale;
 use crate::shapes::{self, Wood};
 use crate::sky::{DayTime, sun_direction};
@@ -29,6 +32,12 @@ const REACH: f32 = 9.0;
 const RISE_SECONDS: f32 = 4.0;
 /// Starts this deep under the water.
 const DEPTH: f32 = 3.2;
+/// How long he is seen driving away, and the first part of it without fading.
+const LEAVE_SECONDS: f32 = 8.0;
+const CLEAR_SECONDS: f32 = 2.0;
+/// Metres per second.
+const SPEED: f32 = 3.5;
+const LUMENS: f32 = 160_000.0;
 
 #[derive(Resource, Default)]
 pub struct Ferryman {
@@ -52,14 +61,39 @@ impl Ferryman {
 
 /// His boat; there is one for the worlds below and one for all others.
 #[derive(Component)]
-struct Barge {
+pub struct Barge {
     below: bool,
     figure: Entity,
+    glass: Entity,
+    light: Entity,
     chest: Entity,
     head: Entity,
 }
 #[derive(Component)]
 struct Speech;
+
+/// On his way along the river: with the current (1) or against it (-1).
+struct Leaving {
+    at: Vec2,
+    way: f32,
+    age: f32,
+}
+
+/// Which way the river goes on from here, a bit towards its middle when the bank is close.
+fn course(world: &Generator, at: Vec2, way: f32) -> Vec2 {
+    let [x, z] = [at.x, at.y].map(|v| v.floor() as i32);
+    let shore = |dx, dz| world.shore(x + dx, z + dz);
+    let outwards = Vec2::new(shore(-2, 0) - shore(2, 0), shore(0, -2) - shore(0, 2)).normalize_or_zero();
+    let close = ((shore(0, 0) + 7.0) / 4.0).clamp(0.0, 1.0);
+    (Vec2::from(world.current(x, z)).normalize_or_zero() * way + outwards * close).normalize_or_zero()
+}
+
+/// Lets the engine draw something at this distance with a grid of holes, up to nothing at all (`gone` = 1).
+fn faded(far: f32, gone: f32) -> VisibilityRange {
+    const WIDTH: f32 = 8.0;
+    let from = if gone > 0.0 { far - gone * WIDTH } else { 1e4 };
+    VisibilityRange { end_margin: from..from + WIDTH, ..VisibilityRange::abrupt(from.min(0.0), 0.0) }
+}
 
 pub struct FerrymanPlugin;
 
@@ -93,27 +127,28 @@ fn spawn(
         let figure = commands.spawn((Transform::from_xyz(0.0, 0.0, 0.25), Visibility::Inherited)).id();
         let joints = Rig::new(file, &mut meshes, &mut bindposes).dress(&mut commands, figure, &skin);
         let light = materials.add(StandardMaterial { base_color: Color::BLACK, emissive, ..default() });
+        let glass = (
+            Mesh3d(glass.clone()),
+            MeshMaterial3d(light),
+            Transform::from_translation(shapes::LANTERN),
+            NotShadowCaster,
+            faded(0.0, 0.0),
+        );
+        let light = (
+            PointLight { color, intensity: LUMENS, range: 22.0, radius: 0.1, ..default() },
+            Transform::from_translation(shapes::LANTERN - Vec3::Y * 0.36),
+        );
+        let (glass, light) = (commands.spawn(glass).id(), commands.spawn(light).id());
         commands
             .spawn((
                 Mesh3d(hull.clone()),
                 MeshMaterial3d(wood.0.clone()),
                 Transform::default(),
                 Visibility::Hidden,
-                Barge { below, figure, chest: joints[1], head: joints[2] },
+                faded(0.0, 0.0),
+                Barge { below, figure, glass, light, chest: joints[1], head: joints[2] },
             ))
-            .add_child(figure)
-            .with_children(|hull| {
-                hull.spawn((
-                    Mesh3d(glass.clone()),
-                    MeshMaterial3d(light),
-                    Transform::from_translation(shapes::LANTERN),
-                    NotShadowCaster,
-                ));
-                hull.spawn((
-                    PointLight { color, intensity: 160_000.0, range: 22.0, radius: 0.1, ..default() },
-                    Transform::from_translation(shapes::LANTERN - Vec3::Y * 0.36),
-                ));
-            });
+            .add_children(&[figure, glass, light]);
     }
     commands.spawn((
         Node {
@@ -128,7 +163,7 @@ fn spawn(
     ));
 }
 
-/// Comes up at dusk and goes down at dawn.
+/// Comes up at dusk. At dawn he drives off along the river, away from the player, and fades.
 fn appear(
     clock: Res<SimClock>,
     day: Res<DayTime>,
@@ -137,19 +172,25 @@ fn appear(
     player: Res<Player>,
     mut ferryman: ResMut<Ferryman>,
     mut sounds: ResMut<Sounds>,
-    mut barges: Query<(&Barge, &mut Transform, &mut Visibility)>,
+    mut barges: Query<(Entity, &Barge, &mut Transform, &mut Visibility)>,
     mut joints: Query<&mut Transform, Without<Barge>>,
+    camera: Single<&GlobalTransform, With<MainCamera>>,
+    mut ranges: Query<&mut VisibilityRange>,
+    mut lights: Query<&mut PointLight>,
+    mut tags: Query<&mut MeshTag>,
     mut place: Local<Option<[f32; 2]>>,
     mut risen: Local<f32>,
+    mut leaving: Local<Option<Leaving>>,
 ) {
     let world = &blocks.0.generator;
     let comes = tale.story.ferryman() && world.world != SHOWCASE;
-    for (barge, _, mut visible) in &mut barges {
+    for (_, barge, _, mut visible) in &mut barges {
         let here = comes && *risen > 0.0 && barge.below == (world.world < 0);
         visible.set_if_neq(if here { Visibility::Inherited } else { Visibility::Hidden });
     }
     if !comes {
         *risen = 0.0;
+        *leaving = None;
         ferryman.at = None;
         return;
     }
@@ -159,24 +200,64 @@ fn appear(
     if dark && *risen == 0.0 && clock.dt > 0.0 {
         sounds.play_as(Sound::Splash, (1.0 - to.length() / 40.0).max(0.0), 0.6);
     }
-    let step = clock.dt / RISE_SECONDS;
-    *risen = (*risen + if dark { step } else { -step }).clamp(0.0, 1.0);
+    if dark || *risen > 0.0 {
+        *risen = (*risen + clock.dt / RISE_SECONDS).min(1.0);
+    }
+    let flow =
+        |at: Vec2| Vec2::from(world.current(at.x.floor() as i32, at.y.floor() as i32)).normalize_or_zero();
+    // He finishes his words first.
+    if !dark && *risen == 1.0 && leaving.is_none() && !tale.speaking {
+        let at = Vec2::new(x, z);
+        let way = if flow(at).dot(to.xz()) > 0.0 { -1.0 } else { 1.0 };
+        *leaving = Some(Leaving { at, way, age: 0.0 });
+    }
+    let mut gone = 0.0;
+    if let Some(l) = &mut *leaving {
+        // The pole dips in every two seconds.
+        if (l.age / 2.0).ceil() != ((l.age + clock.dt) / 2.0).ceil() {
+            sounds.play_as(Sound::Row, (1.0 - to.length() / 40.0).max(0.0), 0.7);
+        }
+        l.age += clock.dt;
+        l.at += course(world, l.at, l.way) * SPEED * (l.age / 2.5).min(1.0) * clock.dt;
+        gone = ((l.age - CLEAR_SECONDS) / (LEAVE_SECONDS - CLEAR_SECONDS)).clamp(0.0, 1.0);
+    }
 
-    let Some((barge, mut tf, _)) = barges.iter_mut().find(|b| b.0.below == (world.world < 0)) else {
+    let Some((hull, barge, mut tf, _)) = barges.iter_mut().find(|b| b.1.below == (world.world < 0)) else {
         return;
     };
     let (t, left) = (clock.seconds, (1.0 - *risen).powi(2));
-    tf.translation = Vec3::new(x, (t * 1.1).sin() * 0.03 - DEPTH * left, z);
-    // The bow points against the current; it comes up first.
-    let [fx, fz] = world.current(x.floor() as i32, z.floor() as i32);
-    let yaw = fx.atan2(fz);
-    tf.rotation = Quat::from_euler(EulerRot::YXZ, yaw, 0.35 * left, (t * 0.8).sin() * 0.02);
-    // He slowly turns to whoever is near, the head first.
-    let look = if to.length() < REACH * 2.0 { (-to.x).atan2(-to.z) - yaw } else { 0.0 };
+    let wait = Vec2::new(x, z);
+    let (at, bow) = leaving.as_ref().map_or((wait, -flow(wait)), |l| (l.at, course(world, l.at, l.way)));
+    tf.translation = Vec3::new(at.x, (t * 1.1).sin() * 0.03 - DEPTH * left, at.y);
+    // The bow points against the current, or to where he drives; it comes up first.
+    let yaw = (-bow.x).atan2(-bow.y);
+    let turned = Quat::from_euler(EulerRot::YXZ, yaw, 0.35 * left, (t * 0.8).sin() * 0.02);
+    let turn = if leaving.is_some() { (clock.dt * 1.5).min(1.0) } else { 1.0 };
+    tf.rotation = tf.rotation.slerp(turned, turn);
+
+    let eye = camera.translation();
+    for (part, at) in [(hull, tf.translation), (barge.glass, tf.transform_point(shapes::LANTERN))] {
+        if let Ok(mut range) = ranges.get_mut(part) {
+            range.set_if_neq(faded(eye.distance(at), gone));
+        }
+    }
+    if let Ok(mut light) = lights.get_mut(barge.light) {
+        light.intensity = LUMENS * (1.0 - gone);
+    }
+    if let Ok(mut tag) = tags.get_mut(barge.figure) {
+        tag.value = ((gone * 255.0) as u32) << 16;
+    }
+    if gone == 1.0 {
+        *risen = 0.0;
+        *leaving = None;
+    }
+
+    // He slowly turns to whoever is near, the head first; on his way he looks ahead.
+    let look = if leaving.is_none() && to.length() < REACH * 2.0 { (-to.x).atan2(-to.z) - yaw } else { 0.0 };
     let Ok(mut figure) = joints.get_mut(barge.figure) else { return };
     figure.rotation = figure.rotation.slerp(Quat::from_rotation_y(look), (clock.dt * 0.8).min(1.0));
     let rest = (figure.rotation.inverse() * Quat::from_rotation_y(look)).to_euler(EulerRot::YXZ).0;
-    ferryman.at = (*risen == 1.0).then_some(tf.transform_point(figure.translation));
+    ferryman.at = (*risen == 1.0 && leaving.is_none()).then_some(tf.transform_point(figure.translation));
     // Breathes and leans on his pole.
     if let Ok(mut chest) = joints.get_mut(barge.chest) {
         chest.rotation = Quat::from_euler(

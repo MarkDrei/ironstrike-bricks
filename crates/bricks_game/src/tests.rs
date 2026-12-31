@@ -24,6 +24,8 @@ use bricks_world::residents::{Resident, Who};
 use bricks_world::ruins::Site;
 use bricks_world::song::SONG;
 use bricks_world::story::{Deed, Goal, ferryman_place};
+
+use crate::ferryman::Barge;
 use bricks_world::wreck::{DEEP, SHIP};
 
 use crate::beasts::Beast;
@@ -254,6 +256,39 @@ fn three_flowers_pay_the_ferryman_and_lead_to_the_camp() {
     assert_eq!(g.get::<Tale>().story.found, 255);
 }
 
+#[test]
+fn the_ferryman_drives_away_from_the_player_at_dawn() {
+    let mut g = Game::new("time=20");
+    g.command("set story 6");
+    g.app.world_mut().resource_mut::<Tale>().story.talks = 6;
+    let [x, z] = ferryman_place(&g.get::<Blocks>().0.generator);
+    let barge = |g: &mut Game| {
+        let mut all = g.app.world_mut().query_filtered::<(&Transform, &Visibility), With<Barge>>();
+        let seen = all.iter(g.app.world()).find(|b| *b.1 != Visibility::Hidden);
+        seen.map(|b| Vec2::new(b.0.translation.x, b.0.translation.z))
+    };
+    let [fx, fz] = g.get::<Blocks>().0.generator.current(x as i32, z as i32);
+    // The player waits upstream, then downstream.
+    for side in [-6.0, 6.0] {
+        let there = Vec2::new(x, z) + Vec2::new(fx, fz).normalize() * side;
+        g.command("set time 20");
+        g.steps(130);
+        assert!(barge(&mut g).is_some_and(|b| b.distance(Vec2::new(x, z)) < 0.1));
+        g.command(&format!("teleport {} {}", there.x, there.y));
+        g.command("set time 12");
+        let (mut far, mut frames) = (5.0, 0);
+        while let Some(at) = barge(&mut g) {
+            assert!(at.distance(there) > far - 0.01, "comes closer: {at} {there} {far}");
+            far = at.distance(there);
+            assert!(g.get::<Blocks>().0.generator.shore(at.x as i32, at.y as i32) < -1.0, "on land");
+            g.steps(1);
+            frames += 1;
+            assert!(frames < 400, "never gone");
+        }
+        assert!(far > 20.0, "{far}");
+    }
+}
+
 /// Hundreds of round bushes with all their corners would be half of everything that is drawn.
 #[test]
 fn far_bushes_have_fewer_corners() {
@@ -285,8 +320,10 @@ fn walks_jumps_and_flies() {
     g.hold(KeyCode::KeyW, 10);
     assert!(g.feet().distance(start) > 0.5);
     g.tip(KeyCode::KeyF);
+    assert_eq!(g.get::<Player>().mode, Mode::Walk, "only the command");
+    g.command("fly");
     assert_eq!(g.get::<Player>().mode, Mode::Fly);
-    g.tip(KeyCode::KeyF);
+    g.command("fly");
     assert_eq!(g.get::<Player>().mode, Mode::Walk);
 }
 
@@ -469,7 +506,7 @@ fn animals_live_in_the_world_and_run_from_runners() {
         found.iter(world).map(|Critter(a, _)| (a.species, a.doing, a.body.pos.into())).collect()
     }
     let mut g = Game::new("cam=300,20,246,0,0&time=10");
-    g.tip(KeyCode::KeyF);
+    g.command("fly");
     g.command("teleport 300 246");
     g.steps(120);
     let (me, there) = (g.feet(), all(&mut g));
@@ -497,7 +534,7 @@ fn animals_live_in_the_world_and_run_from_runners() {
 #[test]
 fn a_fed_animal_becomes_a_friend() {
     let mut g = Game::new("cam=300,20,246,0,0&time=10");
-    g.tip(KeyCode::KeyF);
+    g.command("fly");
     g.command("teleport 300 246");
     g.steps(30);
     g.command("give berries 2");
@@ -526,7 +563,7 @@ fn a_fed_animal_becomes_a_friend() {
 fn swims_rows_and_changes_worlds() {
     // The middle of a river, the same in all parallel worlds.
     let mut g = Game::new("cam=251,3,228,0,0");
-    g.tip(KeyCode::KeyF);
+    g.command("fly");
     let y = g.after(45).y;
     assert!((-1.9..-0.9).contains(&y), "floats at {y}");
     g.hold(KeyCode::ShiftLeft, 20);
@@ -552,6 +589,20 @@ fn swims_rows_and_changes_worlds() {
     assert!(g.world() == 1 && g.get::<Player>().mode == Mode::Boat && g.feet().distance(there) < 1.0);
     g.tip(KeyCode::KeyZ);
     assert_eq!(g.world(), 0);
+    // Left behind far away and on land: it comes to whoever swims, but not to divers or walkers.
+    g.command("fly");
+    g.app.world_mut().resource_mut::<Ship>().boat.as_mut().unwrap().pos = [251.0, -400.0];
+    g.tip(KeyCode::KeyB);
+    assert_eq!(g.get::<Player>().mode, Mode::Fly);
+    g.command("fly");
+    g.steps(45);
+    g.hold(KeyCode::ShiftLeft, 40);
+    g.tip(KeyCode::KeyB);
+    assert_eq!(g.get::<Player>().mode, Mode::Walk, "dives at {}", g.feet().y);
+    g.steps(90);
+    g.tip(KeyCode::KeyB);
+    let boat = g.get::<Ship>().boat.unwrap().pos;
+    assert!(g.get::<Player>().mode == Mode::Boat && (boat[1] - 228.0).abs() < 40.0, "{boat:?}");
     g.tip(KeyCode::KeyB);
     assert_eq!(g.get::<Player>().mode, Mode::Walk);
 }
@@ -559,11 +610,13 @@ fn swims_rows_and_changes_worlds() {
 #[test]
 fn the_narrator_speaks_first_then_the_first_quest_comes() {
     let mut g = Game::new("");
+    // Only the way to the start is there.
+    let no_quest = |g: &Game| g.get::<Tale>().quests.iter().all(|q| q.goal == Goal::Start);
     g.steps(25 * 30);
-    assert!(g.get::<Voice>().0.is_none() && g.get::<Tale>().quests.is_empty(), "time to look around");
+    assert!(g.get::<Voice>().0.is_none() && no_quest(&g), "time to look around");
     g.steps(6 * 30);
     assert_eq!(g.get::<Voice>().0, Some(Some("erzaehler_ankunft")));
-    assert!(g.get::<Tale>().quests.is_empty(), "he may finish");
+    assert!(no_quest(&g), "he may finish");
     g.steps(25 * 30);
     assert_eq!((g.get::<Tale>().story.told, g.get::<Tale>().story.active), (1, Some(Goal::Bottle)));
     // The next words come with the next event, also when nothing is left of the house.
@@ -582,7 +635,7 @@ fn the_narrator_speaks_first_then_the_first_quest_comes() {
 #[test]
 fn a_boat_left_far_away_can_be_replaced() {
     let mut g = Game::new("cam=251,3,228,0,0");
-    g.tip(KeyCode::KeyF);
+    g.command("fly");
     g.command("give boat 2");
     g.tap(0.5, 0.6);
     g.steps(2);
@@ -633,7 +686,7 @@ fn letters_are_found_read_and_teach() {
     g.press("quests");
     g.steps(2);
     let names: Vec<_> = g.buttons().into_iter().map(|(n, _)| n).filter(|n| n.starts_with("quest:")).collect();
-    assert_eq!(names.len(), 2, "the bottle, one done: {names:?}");
+    assert_eq!(names.len(), 3, "the way to the start, the bottle, one done: {names:?}");
     g.press("follow");
     g.steps(2);
     assert_eq!(g.get::<Tale>().story.active, None, "stays so until something new comes");
@@ -649,8 +702,22 @@ fn letters_are_found_read_and_teach() {
     g.press("close");
     g.steps(2);
     assert!(g.get::<Tale>().open() && g.get::<Voice>().0 == Some(None));
+    // The way to the start, then on with the quest.
     g.tip(KeyCode::Escape);
     assert!(!g.get::<Tale>().open());
+    let [x, z] = g.get::<Blocks>().0.generator.start();
+    g.command(&format!("teleport {} {z}", x + 30));
+    g.press("quests");
+    g.steps(2);
+    g.press("quest:start");
+    g.steps(2);
+    g.press("follow");
+    g.steps(2);
+    g.tip(KeyCode::Escape);
+    assert_eq!(g.get::<Tale>().story.active, Some(Goal::Start));
+    g.command(&format!("teleport {x} {z}"));
+    g.steps(3);
+    assert_eq!(g.get::<Tale>().story.active, Some(Goal::Bottle));
 }
 
 /// The game with a hammer in the hand, boards, and level ground.
@@ -1529,6 +1596,11 @@ fn finished_buildings_are_chosen_with_the_wheel() {
     assert!(g.get::<Blocks>().0.parts().0.is_empty(), "nothing built so far");
     // From there on to the first one, then to the house with two storeys.
     turn(&mut g, 4);
+    g.tip(KeyCode::KeyQ);
+    assert_eq!(g.get::<crate::building::Building>().turn, 1);
+    g.press("part12");
+    g.steps(2);
+    assert_eq!(g.get::<crate::building::Building>().turn, 2);
     g.tap(0.5, 0.6);
     g.steps(2);
     assert_eq!((kinds(&g, Kind::Stairs), kinds(&g, Kind::Door)), (1, 2));

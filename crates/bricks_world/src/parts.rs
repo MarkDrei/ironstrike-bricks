@@ -203,6 +203,8 @@ pub struct Look {
     pub ground: Option<f32>,
     /// Colours of new parts.
     pub paint: u8,
+    /// Quarter turns of stairs and finished buildings, away from how they face the viewer.
+    pub turn: u8,
 }
 
 impl Look {
@@ -294,6 +296,15 @@ pub const CHOICES: [&[Choice]; 3] = [
 pub const SETS: [&str; 3] = ["Eckige Teile", "Runde Teile", "Fertige Gebäude"];
 
 impl Choice {
+    /// Whether the player can turn it by quarters.
+    pub fn turns(self) -> bool {
+        match self {
+            Choice::Part(kind) => kind == Kind::Stairs,
+            Choice::WholeRoof | Choice::Remove => false,
+            _ => true,
+        }
+    }
+
     pub fn name(self) -> &'static str {
         match self {
             Choice::Part(kind) => kind.name(),
@@ -558,7 +569,7 @@ impl Parts {
             }
             Kind::Stairs => {
                 let at = cell()?;
-                let turn = toward(look.dir);
+                let turn = (toward(look.dir) + look.turn) % 4;
                 let free = |at| !self.has_stairs(at);
                 (free(at) && free(moved(at, turn, 1))).then_some(())?;
                 spot(at, Layer::Room, Part { turn, ..part(kind) })
@@ -769,9 +780,9 @@ impl Parts {
             }
             Choice::Part(_) => vec![(from.slot, from.part)],
             Choice::WholeRoof => self.roof_over(from.slot),
-            Choice::House => house([x0, y, z0], [x1, z1], look.eye),
+            Choice::House => turned_house([x0, y, z0], [x1, z1], look.eye, look.turn),
             Choice::Porch | Choice::Terrace | Choice::Storeys | Choice::Castle => {
-                crate::plans::ready(choice, [x0, y, z0], [x1, z1], look.eye)
+                crate::plans::ready(choice, [x0, y, z0], [x1, z1], look.eye, look.turn)
             }
             Choice::Tower => tower_plan(crate::round::tower, from, look),
             Choice::Lookout => tower_plan(crate::plans::lookout, from, look),
@@ -922,7 +933,11 @@ pub(crate) fn roof([(x0, x1), (z0, z1)]: [(i32, i32); 2], y: i32) -> Vec<(Slot, 
 }
 
 /// A simple house over the cells between two corners, the door towards the viewer.
-pub(crate) fn house([x0, y, z0]: [i32; 3], [x1, z1]: [i32; 2], eye: [f32; 3]) -> Vec<(Slot, Part)> {
+pub(crate) fn house(from: [i32; 3], to: [i32; 2], eye: [f32; 3]) -> Vec<(Slot, Part)> {
+    turned_house(from, to, eye, 0)
+}
+
+fn turned_house([x0, y, z0]: [i32; 3], [x1, z1]: [i32; 2], eye: [f32; 3], turn: u8) -> Vec<(Slot, Part)> {
     // At least two cells each way, away from the first corner.
     let span = |a: i32, b: i32| {
         let b = if a == b { a + CELL } else { b };
@@ -932,7 +947,7 @@ pub(crate) fn house([x0, y, z0]: [i32; 3], [x1, z1]: [i32; 2], eye: [f32; 3]) ->
     let middle = [(x.0 + x.1) as f32 / 2.0, (z.0 + z.1) as f32 / 2.0];
     // Compared with the size, so long houses have it on the long side.
     let (dx, dz) = ((eye[0] - middle[0]) / (x.1 - x.0) as f32, (eye[2] - middle[1]) / (z.1 - z.0) as f32);
-    let front = toward([dx, 0.0, dz]);
+    let front = (toward([dx, 0.0, dz]) + turn) % 4;
     let mut list = Vec::new();
     for cz in (z.0..z.1).step_by(2) {
         for cx in (x.0..x.1).step_by(2) {
@@ -974,7 +989,7 @@ mod tests {
         let d: [f32; 3] = std::array::from_fn(|i| at[i] - eye[i]);
         let len = d.iter().map(|v| v * v).sum::<f32>().sqrt();
         let dir = d.map(|v| v / len);
-        Look { eye, dir, ground: (dir[1] < 0.0).then(|| -eye[1] / dir[1]), paint: 0 }
+        Look { eye, dir, ground: (dir[1] < 0.0).then(|| -eye[1] / dir[1]), paint: 0, turn: 0 }
     }
 
     const EYE: [f32; 3] = [1.0, 1.6, 6.0];

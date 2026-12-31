@@ -61,7 +61,6 @@ pub struct Controls {
     /// Sink while flying, dive while swimming.
     pub down: bool,
     pub fast: bool,
-    pub toggle_fly: bool,
     /// Board or leave the boat.
     pub boat: bool,
     /// Cross to the next (1) or previous (-1) parallel world.
@@ -135,7 +134,6 @@ pub fn keyboard_mouse(
     controls.up |= keys.pressed(KeyCode::Space);
     controls.down |= keys.pressed(KeyCode::ShiftLeft) || keys.pressed(KeyCode::ShiftRight);
     controls.fast |= keys.pressed(KeyCode::ControlLeft);
-    controls.toggle_fly |= keys.just_pressed(KeyCode::KeyF);
     controls.boat |= keys.just_pressed(KeyCode::KeyB);
     // Neighbours on every keyboard: X and, left of it, Y on German ones.
     controls.travel += keys.just_pressed(KeyCode::KeyX) as i32 - keys.just_pressed(KeyCode::KeyZ) as i32;
@@ -170,10 +168,6 @@ pub fn move_player(
     let p = &mut *player;
     p.yaw -= controls.look.x;
     p.pitch = (p.pitch - controls.look.y).clamp(-MAX_PITCH, MAX_PITCH);
-    if controls.toggle_fly {
-        p.mode = if p.mode == Mode::Fly { Mode::Walk } else { Mode::Fly };
-        p.body.vel = [0.0; 3];
-    }
 
     let dt = clock.dt;
     if dt <= 0.0 {

@@ -82,6 +82,7 @@ fn color_at(item: Item, p: Vec2) -> Option<Vec3> {
         Item::Block(Block::Workbench) => workbench(p),
         Item::Block(Block::BerryBush) => bush(p),
         Item::Block(Block::Torch) => torch(p),
+        Item::Block(Block::Campfire) => campfire(p),
         Item::Block(Block::BedHead) => bed(p),
         Item::Block(Block::Bench) => bench(p),
         Item::Block(Block::Board) => board(p),
@@ -378,6 +379,7 @@ fn bar(p: Vec2, a: Vec2, b: Vec2) -> (f32, f32) {
 }
 
 fn cube(block: Block, p: Vec2) -> Option<Vec3> {
+    debug_assert!(!block.is_model(), "{block:?} needs a picture of its own");
     let base = Vec3::from(block.srgb().map(|c| c as f32 / 255.0));
     // Position on the visible face (0..1 each) and its brightness.
     let (a, b) = ((p.x - 0.5) / 0.84, (p.y - 0.29) / 0.42);
@@ -589,13 +591,34 @@ fn skyflower(p: Vec2) -> Option<Vec3> {
     ((p.x - 0.5).abs() < 0.025 && (0.5..0.92).contains(&p.y)).then_some(LEAF)
 }
 
+/// A flame above this point, this high.
+fn flame(p: Vec2, foot: Vec2, height: f32) -> Option<Vec3> {
+    let up = (foot.y - p.y) / height;
+    let half = 0.38 * height * (up.clamp(0.0, 1.0) * std::f32::consts::PI).sin().powf(0.7) * (1.3 - 0.7 * up);
+    let x = (p.x - foot.x).abs();
+    ((0.0..1.0).contains(&up) && x < half)
+        .then(|| Vec3::new(1.0, 0.5, 0.12).lerp(Vec3::new(1.0, 0.92, 0.5), 1.0 - x / half))
+}
+
+fn campfire(p: Vec2) -> Option<Vec3> {
+    let log = |a: [f32; 2], b: [f32; 2]| {
+        let (d, side) = bar(p, a.into(), b.into());
+        // Cut ends are lighter.
+        let end = p.distance(a.into()) < 0.055;
+        (d < 0.065).then(|| if end { WOOD * 1.5 } else { WOOD * (0.95 + side * 6.0) })
+    };
+    log([0.14, 0.86], [0.76, 0.66])
+        .or_else(|| log([0.86, 0.86], [0.24, 0.66]))
+        .or_else(|| flame(p, Vec2::new(0.5, 0.76), 0.68))
+        .or_else(|| flame(p, Vec2::new(0.31, 0.74), 0.42))
+        .or_else(|| flame(p, Vec2::new(0.69, 0.74), 0.46))
+}
+
 fn torch(p: Vec2) -> Option<Vec3> {
-    let up = (0.42 - p.y) / 0.34;
-    let half = 0.13 * (up.clamp(0.0, 1.0) * std::f32::consts::PI).sin().powf(0.7) * (1.3 - 0.7 * up);
-    let x = (p.x - 0.5).abs();
-    if (0.0..1.0).contains(&up) && x < half {
-        return Some(Vec3::new(1.0, 0.5, 0.12).lerp(Vec3::new(1.0, 0.92, 0.5), 1.0 - x / half));
+    if let Some(fire) = flame(p, Vec2::new(0.5, 0.42), 0.34) {
+        return Some(fire);
     }
+    let x = (p.x - 0.5).abs();
     if x < 0.075 && (0.38..0.5).contains(&p.y) {
         return Some(DARK);
     }

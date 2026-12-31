@@ -49,6 +49,8 @@ pub struct Tale {
     from_book: bool,
     /// Something in the log book was not seen yet.
     fresh: bool,
+    /// What was active before the way to the start.
+    before: Option<Goal>,
     /// The ferryman's words are on the screen.
     pub speaking: bool,
     recapture: bool,
@@ -213,6 +215,13 @@ pub fn tell(
                         let marla = if deep { "Bring es der anderen Marla." } else { "Marla wird staunen." };
                         news.push(format!("Gefunden: {}. {marla}", quest.title));
                     }
+                    Goal::Start => {
+                        if tale.story.active == Some(Goal::Start) {
+                            let next = || tale.quests.iter().find(|q| q.leads()).map(|q| q.goal);
+                            tale.story.active = tale.before.take().or_else(next);
+                            news.push("Du bist wieder am Start.".into());
+                        }
+                    }
                     // He speaks for himself.
                     Goal::Ferryman
                     | Goal::Debt
@@ -269,7 +278,8 @@ pub fn tell(
         }
         // The places are the same in all worlds, but the ground is that of home.
         let home = bricks_world::Generator::new(blocks.0.generator.seed, 0);
-        let quests = tale.story.quests(&home);
+        let mut quests = tale.story.quests(&home);
+        quests.push(Quest::start(&home));
         // New ones of the main story are active at once, others wait in the log book.
         let old = std::mem::replace(&mut tale.quests, quests);
         let mut new: Vec<_> = tale
@@ -352,7 +362,15 @@ fn pages(
         Some(Button::Letter(n)) => tale.turn_to(Some(Page::Letter(n)), &mut cursor),
         Some(Button::Quest(goal)) => tale.picked = Some(goal),
         Some(Button::Follow(goal)) => {
-            tale.story.active = Some(goal).filter(|g| tale.story.active != Some(*g));
+            let on = tale.story.active == Some(goal);
+            tale.story.active = match (goal, on) {
+                (Goal::Start, true) => tale.before.take(),
+                (Goal::Start, false) => {
+                    tale.before = tale.story.active;
+                    Some(goal)
+                }
+                _ => (!on).then_some(goal),
+            };
         }
         Some(Button::Done(only)) => (tale.page, tale.leaf) = (Some(Page::Book(only)), None),
         Some(Button::Leaf(n)) => tale.leaf = Some(n),
@@ -547,6 +565,7 @@ fn draw_book(root: &mut ChildSpawnerCommands, tale: &Tale, only_done: bool, scre
             if only_done {
                 list.extend(done.iter().map(|q| (Ok(*q), 26.0)));
             } else {
+                list.extend(tale.quests.iter().filter(|q| q.goal == Goal::Start).map(|q| (Ok(q), 33.5)));
                 for name in CHAPTERS {
                     let open = tale.quests.iter().filter(|q| !q.done && q.chapter() == name);
                     let open: Vec<_> = open.map(|q| (Ok(q), 33.5)).collect();
@@ -579,7 +598,7 @@ fn draw_book(root: &mut ChildSpawnerCommands, tale: &Tale, only_done: bool, scre
                     Err(name) => heading(p, name),
                 }
             }
-            if !only_done && tale.quests.iter().all(|q| q.done) {
+            if !only_done && tale.quests.iter().all(|q| q.done || q.goal == Goal::Start) {
                 p.spawn(written(style, "Alles erledigt. Fortsetzung folgt.", 21.0, BROWN));
             }
             let row = Node { margin: UiRect::top(Val::Px(3.0)), column_gap: Val::Px(26.0), ..default() };

@@ -369,7 +369,7 @@ pub(crate) fn tower_plan(
         (qx - look.eye[0]).hypot(qz - look.eye[2])
     };
     let front = (0..4u8).min_by(|a, b| near(a).total_cmp(&near(b))).unwrap_or(0);
-    tower(c, storeys, front)
+    tower(c, storeys, (front + look.turn) % 4)
 }
 
 #[cfg(test)]
@@ -493,7 +493,7 @@ pub(crate) mod tests {
             let d: [f32; 3] = std::array::from_fn(|i| at[i] - eye[i]);
             let len = d.iter().map(|v| v * v).sum::<f32>().sqrt();
             let dir = d.map(|v| v / len);
-            Look { eye, dir, ground: (dir[1] < 0.0).then(|| -eye[1] / dir[1]), paint: 1 }
+            Look { eye, dir, ground: (dir[1] < 0.0).then(|| -eye[1] / dir[1]), paint: 1, turn: 0 }
         };
         let eye = [1.0, 1.6, 8.0];
         let mut parts = Parts::default();
