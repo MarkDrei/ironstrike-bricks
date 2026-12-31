@@ -150,6 +150,16 @@ noch nicht entschieden.
 - Offen: In welcher Welt, oben oder unten? Was wird aus den jetzigen Werkzeugrezepten, für die nur Erz und Werkbank nötig sind?
   Die Festung wäre viel größer als alle bisherigen Bauten: vorher die Bildrate auf dem Handy bedenken.
 
+### Teleporter
+- [M] Immer zwei sind miteinander verbunden, auch über Welten hinweg, auch zwischen oben und unten. So baut man sich Abkürzungen.
+- [M] Sie sind teuer oder brauchen seltene Rohstoffe, und zwar in der Oberwelt andere als in der Unterwelt.
+- Offen: Wie finden zwei zueinander? Entweder die beiden zuletzt gebauten, oder der Spieler wählt eine Kennung (Farbe oder Zahl).
+  [V] Kennung aus Farbe: am Teleporter antippen, man sieht sie von weitem, und nichts verstellt sich, wenn man einen dritten baut. Ist eine Farbe
+  schon zweimal vergeben, ist sie nicht mehr wählbar. Wird einer abgebaut, wartet der andere dunkel auf einen neuen Partner.
+- Offen: Was darf hindurch? [V] Es gelten dieselben Mitnahme-Regeln wie im Boot, sonst umgeht man sie. Man kommt nur in Welten, die die
+  Flusslaterne schon geöffnet hat. Damit Boote wichtig bleiben: der Weg dorthin ist beim ersten Mal immer das Boot, schwere Fracht
+  geht nur im Schiff.
+
 ### Zusammenhang [V]
 - Entfernung macht Boote wichtig, Mitnahme-Regeln machen Fracht und jede neue Welt wichtig, Anbauen gibt dort einen Grund zu bleiben, Magier
   und Zwerge helfen dabei. Zuerst wohl die Mitnahme-Regeln, weil alles andere davon abhängt.
