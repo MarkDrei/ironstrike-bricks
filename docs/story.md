@@ -202,10 +202,30 @@ Regie: wenn der Hunger das erste Mal schwächt (Text vom Nutzer am 2027-01-01 be
 ## Korbin Moos, Einsiedler (Nutzer, 2027-01-01: gewählt; obere Reihe angenommen, noch nicht gebaut)
 Bringt Harke, Getreide und Karotten. Lebt seit zwanzig Jahren im Wald und redet lieber mit Pflanzen als mit Menschen. Zieht nicht ein, sondern hat
 einen eigenen Unterschlupf (Nutzer).
-- **Oben „Lass es wachsen“**, Unterschlupf: Erdhaus unter den Wurzeln eines alten Baums, in einem Waldland der Heimatwelt. Er zieht nicht ein.
-  0. An wilden Apfelbäumen hängen Schilder („Das ist Gerda. Höchstens drei Äpfel.“) und weisen den Weg. 1. Er redet nur durch die Tür; Wunsch: einen
-  Setzling pflanzen und stehen lassen: Rezept der Harke, die Tür geht auf. 2. Letzte wilde Ähren in der Steppe von +1: Getreide. 3. Hasen in +3 zeigen die
-  letzten Karotten: Karotten. 4. Das erste Brot; er kommt zum Fest ans Feuer und danach jedes Mal wieder. Lohn: Kräuterbeutel (Hunger kommt langsamer).
+- **Aussehen** (Nutzer, 2027-01-01, aus Bildern gewählt): oben im Moosumhang mit Pilzen, Blättern und Zweigen (`korbin`), unten grimmig im Flickenmantel mit
+  Speeren, Knochen und Messer (`korbin_dark`). Unterschlupf: Erdhaus unter den Wurzeln eines großen Baums, oben mit grüner Tür und Blumentöpfen, unten
+  derselbe Ort mit totem Baum, vernagelter Tür und leerem Bratspieß.
+- **Derselbe Ort in Welt 0 und -1** (Nutzer): Wer ihn oben kennt, findet ihn unten. Das Spiel erklärt das nicht, der Spieler soll selbst darauf kommen.
+- **Oben „Lass es wachsen“** (Aufbau angenommen), Waldland der Heimatwelt. Er zieht nicht ein. An wilden Apfelbäumen hängen Schilder und weisen den Weg.
+  Textentwürfe vom 2027-01-01, noch nicht bestätigt:
+  - Schilder: „Das ist Gerda. Höchstens drei Äpfel. Sie zählt mit.“ / „Das ist Ottokar. Er ist schüchtern. Bitte nicht starren.“ / „Hier wohnt niemand. Schon
+    gar nicht hinter dem nächsten Hügel, unter dem großen Baum.“
+  - Durch die Tür: „Nicht da! ... Immer noch nicht da! ... Du hast von Gerda gegessen, oder? Ich rieche das. Wer einen Apfel nimmt, pflanzt einen Baum. So ist
+    das hier. Apfellaub gibt Setzlinge. Pflanz einen und lass ihn über Nacht in Ruhe. In RUHE. Dann reden wir. Vielleicht.“
+  - Tür auf, Harke: „Er steht. Und du hast ihn nicht einmal angebrüllt, damit er schneller wächst. Gut. Ich bin Korbin. Korbin Moos. Zwanzig Jahre hatte
+    ich keinen Besuch. Es war herrlich. Hier, eine Harke und die Zeichnung dazu. Kratz damit Gras auf, dann wird es Acker. Nicht streicheln. Kratzen.“
+  - Getreide: „Ein Acker ohne Korn ist nur eine beleidigte Wiese. Die letzten wilden Ähren stehen in Welt +1, in einer Steppe. Ich war seit
+    Jahren nicht dort. Zu viele Leute. Zwei. Bring mir eine Handvoll, dann zeige ich dir, wie man sie sät.“
+  - Zurück mit Getreide: „Da seid ihr ja! Nicht du. Die Ähren. Steck sie in den Acker und warte zwei Nächte. Nicht ziehen. Gras wächst nicht schneller, wenn
+    man daran zieht, und Getreide ist auch nur Gras mit Ehrgeiz.“
+  - Karotten: „Karotten gibt es noch in Welt +3, aber die Hasen verraten nicht, wo. Hasen verraten nie etwas. Darum mag ich sie. Geh langsam hinter
+    ihnen her, dann zeigen sie es dir trotzdem. Lass ihnen welche übrig.“
+  - Zurück mit Karotten: „Orange! Ich hatte vergessen, dass es das gibt. Samen in den Acker, eine Nacht, fertig. Und rede mit ihnen. Nichts Persönliches. Wetter.“
+  - Brot: „Drei Ähren, eine Werkbank, ein Brot. Das konnte ich einmal. Back eins und bring es mir. Ich möchte nur daran riechen.“
+  - Brot gebracht: „Das riecht nach früher. Früher saßen da noch Leute dabei. ... Am Feuer, sagst du? Abends? Alle? ... Ich komme. Zehn Minuten. Ich stelle mich
+    hinter einen Baum.“
+  - Am Fest: „Zehn Minuten sind um. ... Ich bleibe noch zehn.“ Danach der Kräuterbeutel: „Kräuter gegen den Hunger. Steck sie ein, nicht essen. Der Hunger
+    riecht sie und überlegt es sich.“
 - **Unten** (Nutzer, 2027-01-01): Oben ist alles vegetarisch, unten geht es Richtung Fleisch. Dort gibt es keine Samen mehr, Korbin sitzt in seinem Erdloch und
   isst Würmer und Maden. Er wünscht sich ein ordentliches Stück Fleisch, erlaubt dem Spieler die Jagd und zeigt, wie daraus Essen wird. Dafür sollen unten genug
   Tiere leben, eine kleine Auswahl, vielleicht Rehe und Hasen.

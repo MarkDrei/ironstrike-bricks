@@ -84,6 +84,9 @@ pub fn under(side: f32, up: f32) -> f32 {
     -up / side.hypot(up).max(1e-4)
 }
 
+/// Light eyes of the wild animals below.
+const PALE: u32 = 0xe8e6a0;
+
 /// Shiny dark eyes with a spark of light, as an own part with a fine grid.
 fn eyes(at: V, r: f32, iris: u32) -> Part {
     eyes_to(at, r, iris, v(0.8, 0.12, -0.58))
@@ -103,6 +106,12 @@ pub fn eyes_to(at: V, r: f32, iris: u32, out: V) -> Part {
         let small = ss(0.98, 0.993, d.dot(v(0.75, -0.25, -0.62).norm()));
         let white = spark.max(small * 0.7);
         m.c = m.c.lerp(rgb(0xffffff), white);
+        if iris == PALE {
+            // Light with a small pupil.
+            let pupil = ss(0.95, 0.97, rim);
+            m.c = rgb(iris).lerp(rgb(0x080506), pupil.max(ss(0.75, 0.55, rim))).lerp(rgb(0xffffff), white);
+            m.glow = rgb(iris) * (0.35 * (1. - pupil) * ss(0.6, 0.8, rim));
+        }
         m
     };
     let e = v(at.x + r * 1.3, r * 1.3, r * 1.3);
@@ -179,6 +188,8 @@ struct Deer {
     spots: bool,
     /// Back, sides, belly.
     coat: [u32; 3],
+    /// 1 = young and round, 0 = lean and wild, for the worlds below.
+    cute: f32,
 }
 
 fn antlers(q: V, kind: Antlers, k: f32) -> f32 {
@@ -225,10 +236,11 @@ fn antlers(q: V, kind: Antlers, k: f32) -> f32 {
 }
 
 fn deer(look: Deer) -> Vec<(Part, usize)> {
-    let Deer { name, coat, spots, .. } = look;
+    let Deer { name, coat, spots, cute, .. } = look;
+    let wild = 1. - cute;
     let [back, side, belly] = coat.map(rgb);
     // Short legs and a big head make it look young.
-    let low = -0.2;
+    let low = -0.2 * cute;
     let up = v(0., low, 0.);
     let leg = |p: V| v(p.x, p.y * (0.8 + low) / 0.8, p.z);
     let front = [
@@ -245,15 +257,16 @@ fn deer(look: Deer) -> Vec<(Part, usize)> {
         leg(v(0.1, 0.09, 0.42)),
         v(0.1, 0.03, 0.39),
     ];
-    let neck = [v(0., 1.02, -0.38) + up, v(0., 1.22, -0.53) + up, v(0., 1.43 - 0.06, -0.62) + up];
-    let frame = Frame { at: v(0., 1.52 - 0.02, -0.68) + up, tilt: 0.32, size: 1. + 0.42 };
-    let nose = v(0., -0.036 + 0.004, -0.235 + 0.078);
-    let eye = v(0.057 + 0.004, 0.014 - 0.006, -0.062 - 0.003);
-    let eye_size = 0.021 + 0.007;
+    let neck = [v(0., 1.02, -0.38) + up, v(0., 1.22, -0.53) + up, v(0., 1.43 - 0.06 * cute, -0.62) + up];
+    let frame =
+        Frame { at: v(0., 1.52 - 0.02 * cute, -0.68) + up, tilt: 0.32, size: 1. + 0.42 * cute + 0.08 * wild };
+    let nose = v(0., -0.036 + 0.004 * cute, -0.235 + 0.078 * cute);
+    let eye = v(0.057 + 0.004 * cute, 0.014 - 0.006 * cute, -0.062 - 0.003 * cute);
+    let eye_size = 0.021 + 0.007 * cute - 0.004 * wild;
     let tail = [v(0., 1.06, 0.56) + up, v(0., 0.95, 0.66) + up];
     let f = move |p: V| {
         let q = mx(p);
-        let plump = 1. + 0.1;
+        let plump = 1. + 0.1 * cute - 0.22 * wild;
         let b = p - up;
         // Trunk: deep chest, slim waist, round haunches.
         let mut d = egg(b, v(0., 0.98, -0.27), v(0.165 * plump, 0.235, 0.26));
@@ -265,7 +278,7 @@ fn deer(look: Deer) -> Vec<(Part, usize)> {
             0.1,
         );
         // Legs: muscles above, bones below.
-        let r = 1. + 0.28;
+        let r = 1. + 0.28 * cute - 0.1 * wild;
         d = smin(d, limb(q, front[0], front[1], 0.1, 0.06 * r), 0.06);
         d = smin(d, egg(q, hind[0].lerp(hind[1], 0.42), v(0.085, 0.19, 0.145)), 0.06);
         let shank = |d: f32, l: &[V; 5], a: f32| {
@@ -276,7 +289,20 @@ fn deer(look: Deer) -> Vec<(Part, usize)> {
         d = shank(shank(d, &front, 0.055), &hind, 0.075);
         d = smin(d, egg(b, v(0., 1.0, 0.6), v(0.045, 0.1, 0.055)), 0.03);
         let shaggy = ss(0.35, 0.2, (p - neck[1]).len()) * ss(-0.3, -0.55, p.z + (p.y - neck[1].y) * 0.4);
-        d += tufts(p, 26., (0.0022 + 0.008 * shaggy) * ss(0.45, 0.8, p.y - low));
+        // Ribs, a hollow flank and the bones of the back show through the coat.
+        let ribs = ss(0.3, 0.6, ((p.z * 62. + p.y * 9.).sin() + 1.) * 0.5)
+            * ss(0.22, 0.12, p.z)
+            * ss(-0.34, -0.24, p.z);
+        d += wild * (0.006 * ribs * ss(0.05, 0.1, q.x) * ss(1.12, 1.04, b.y) * ss(0.78, 0.86, b.y));
+        if wild > 0. {
+            d = smax(d, -egg(q, v(0.185, 0.9, 0.17), v(0.075, 0.11, 0.1)), 0.06);
+        }
+        d -= wild * 0.012 * ss(0.03, 0., q.x) * ss(0.3, 0.9, (p.z * 48.).sin()) * ss(1.06, 1.12, b.y);
+        d += tufts(
+            p,
+            26.,
+            wild * 0.004 + (0.0022 + (0.008 - 0.003 * wild) * shaggy) * ss(0.45, 0.8, p.y - low),
+        );
         let mut m = fur(d, side);
         for l in [front, hind] {
             let hoof = path(
@@ -293,12 +319,16 @@ fn deer(look: Deer) -> Vec<(Part, usize)> {
         let h = frame.local(p);
         let g = mx(h);
         if h.len() < 0.85 {
-            let mut d = egg(h, v(0., 0.005 + 0.008, 0.), v(0.077 + 0.012, 0.078 + 0.014, 0.1));
+            let mut d = egg(h, v(0., 0.005 + 0.008, 0.), v(0.077 + 0.012 * cute, 0.078 + 0.014 * cute, 0.1));
             let m0 = v(0., -0.012, -0.07);
-            d = smin(d, limb(h, m0, nose + v(0., 0.002, 0.03), 0.056 + 0.006, 0.033 + 0.007), 0.035);
             d = smin(
                 d,
-                limb(h, v(0., -0.045, -0.04), nose + v(0., -0.024, 0.045), 0.036, 0.021 + 0.004),
+                limb(h, m0, nose + v(0., 0.002, 0.03), 0.056 + 0.006 * cute, 0.033 + 0.007 * cute),
+                0.035,
+            );
+            d = smin(
+                d,
+                limb(h, v(0., -0.045, -0.04), nose + v(0., -0.024, 0.045), 0.036, 0.021 + 0.004 * cute),
                 0.02,
             );
             d = smin(d, egg(g, v(0.042, -0.02, -0.045), v(0.036, 0.036, 0.045)), 0.025);
@@ -314,16 +344,17 @@ fn deer(look: Deer) -> Vec<(Part, usize)> {
             col = col.lerp(belly, ring * 0.35);
             col = col.lerp(rgb(DARK), ss(1.3, 1.12, (g - eye).len() / eye_size));
             let mut head = fur(d, col);
-            let mut tip = egg(h, nose + v(0., 0.004, 0.002), v(0.027 + 0.005, 0.021 + 0.003, 0.022));
+            let mut tip =
+                egg(h, nose + v(0., 0.004, 0.002), v(0.027 + 0.005 * cute, 0.021 + 0.003 * cute, 0.022));
             tip = smax(tip, -ball(g, nose + v(0.015, 0.002, -0.022), 0.0065), 0.004);
             head = head.u(s(tip, rgb(0x231a1a), 0.3, 0.15).of(SKIN), 0.006);
             let e = ear(
                 g,
                 v(0.052, 0.055, 0.035),
-                v(0.185, 0.125 + 0.015, 0.055),
-                0.04 + 0.006,
+                v(0.185, 0.125 + 0.015 * cute, 0.055),
+                0.04 + 0.006 * cute,
                 v(0.25, 0.1, -1.),
-                [side.lerp(back, 0.4), rgb(0xe9c9b0)],
+                [side.lerp(back, 0.4), rgb(if cute > 0.5 { 0xe9c9b0 } else { 0x7a665c })],
             );
             head = head.u(e, 0.012);
             if look.antlers != Antlers::None {
@@ -332,7 +363,7 @@ fn deer(look: Deer) -> Vec<(Part, usize)> {
                 } else {
                     rgb(0x8a6a48).lerp(rgb(0xe6d6b4), ss(0.2, 0.55, h.y))
                 };
-                head = head.u(s(antlers(g, look.antlers, 1. - 0.28), bone, 0.6, 0.8).of(WOOD), 0.008);
+                head = head.u(s(antlers(g, look.antlers, 1. - 0.28 * cute), bone, 0.6, 0.8).of(WOOD), 0.008);
             }
             if look.antlers == Antlers::Ibex {
                 let beard = limb(h, nose + v(0., -0.05, 0.05), nose + v(0., -0.135, 0.065), 0.02, 0.004);
@@ -398,15 +429,19 @@ fn deer(look: Deer) -> Vec<(Part, usize)> {
         f: Box::new(f),
         paint: Box::new(paint),
     };
-    vec![(body, 17_000), (eyes(frame.world(eye), eye_size * frame.size, 0x3a2014), 3_500)]
+    vec![
+        (body, 17_000),
+        (eyes(frame.world(eye), eye_size * frame.size, if cute > 0.5 { 0x3a2014 } else { PALE }), 3_500),
+    ]
 }
 
-fn hare(name: &'static str, coat: [u32; 3]) -> Vec<(Part, usize)> {
+fn hare(name: &'static str, coat: [u32; 3], cute: f32) -> Vec<(Part, usize)> {
+    let wild = 1. - cute;
     let [back, side, belly] = coat.map(rgb);
-    let frame = Frame { at: v(0., 0.315 - 0.01, -0.165), tilt: 0.2, size: 1. + 0.3 };
+    let frame = Frame { at: v(0., 0.315 - 0.01 * cute, -0.165), tilt: 0.2, size: 1. + 0.3 * cute };
     let eye = v(0.043, 0.012, -0.034);
-    let eye_size = 0.0145 + 0.0035;
-    let nose = v(0., -0.014, -0.092 + 0.008);
+    let eye_size = 0.0145 + 0.0035 * cute - 0.001 * wild;
+    let nose = v(0., -0.014, -0.092 + 0.008 * cute);
     let limbs = Limbs {
         trunk: [v(0., 0.18, 0.1), v(0., 0.18, -0.08)],
         thick: 0.09,
@@ -422,7 +457,7 @@ fn hare(name: &'static str, coat: [u32; 3]) -> Vec<(Part, usize)> {
     };
     let f = move |p: V| {
         let q = mx(p);
-        let fat = 1. + 0.12;
+        let fat = 1. + 0.12 * cute - 0.2 * wild;
         let mut d = egg(p, v(0., 0.185, 0.085), v(0.1 * fat, 0.135, 0.155));
         d = smin(d, egg(p, v(0., 0.18, -0.07), v(0.075 * fat, 0.105, 0.12)), 0.06);
         d = smin(d, limb(p, v(0., 0.22, -0.1), frame.at, 0.065, 0.05), 0.05);
@@ -435,9 +470,10 @@ fn hare(name: &'static str, coat: [u32; 3]) -> Vec<(Part, usize)> {
             (v(0.043, 0.02, -0.172), 0.021),
         ];
         d = smin(d, path(q, &fore, 0.012), 0.02);
-        d += tufts(p, 60., 0.003);
+        d += tufts(p, 60., 0.003)
+            + wild * 0.0035 * ss(0.4, 1., (p.z * 120.).sin()) * ss(0.04, 0.07, q.x) * ss(0.1, 0.0, p.z);
         let mut m = fur(d, side);
-        m = m.u(fur(ball(p, v(0., 0.185, 0.25), 0.043) + tufts(p, 70., 0.007), rgb(0xfbf6ec)), 0.01);
+        m = m.u(fur(ball(p, v(0., 0.185, 0.25), 0.043) + tufts(p, 70., 0.007), belly), 0.01);
         let h = frame.local(p);
         let g = mx(h);
         if h.len() < 0.5 {
@@ -461,9 +497,15 @@ fn hare(name: &'static str, coat: [u32; 3]) -> Vec<(Part, usize)> {
             col = col.lerp(rgb(DARK), ss(1.3, 1.12, (g - eye).len() / eye_size));
             let mut head = fur(d, col);
             head = head.u(s(egg(h, nose, v(0.0095, 0.007, 0.007)), rgb(0xd98d86), 0.4, 0.2).of(SKIN), 0.003);
-            let tip = v(0.05 + 0.02, 0.235 - 0.045, 0.05);
-            let mut e =
-                ear(g, v(0.024, 0.04, 0.018), tip, 0.024 + 0.004, v(0.45, 0., -1.), [side, rgb(0xeab8a6)]);
+            let tip = v(0.05 + 0.02 * cute + 0.02 * wild, 0.235 - 0.045 * cute, 0.05);
+            let mut e = ear(
+                g,
+                v(0.024, 0.04, 0.018),
+                tip,
+                0.024 + 0.004 * cute,
+                v(0.45, 0., -1.),
+                [side, rgb(if cute > 0.5 { 0xeab8a6 } else { 0x7a5f58 })],
+            );
             e.c = e.c.lerp(rgb(0x2e221c), ss(0.03, 0.012, (g - tip).len()));
             head = head.u(e, 0.01);
             head.d *= frame.size;
@@ -497,7 +539,13 @@ fn hare(name: &'static str, coat: [u32; 3]) -> Vec<(Part, usize)> {
         f: Box::new(f),
         paint: Box::new(paint),
     };
-    sized(vec![(body, 11_000), (eyes(frame.world(eye), eye_size * frame.size, 0x4a2a16), 3_500)], 1.25)
+    sized(
+        vec![
+            (body, 11_000),
+            (eyes(frame.world(eye), eye_size * frame.size, if cute > 0.5 { 0x4a2a16 } else { PALE }), 3_500),
+        ],
+        1.25,
+    )
 }
 
 #[derive(Clone, Copy)]
@@ -1043,7 +1091,7 @@ fn penguin() -> Vec<(Part, usize)> {
 
 pub fn all() -> Vec<Vec<(Part, usize)>> {
     let red = [0x7a4524, 0xa9683a, 0xf0dcbc];
-    let stag = Deer { name: "stag", antlers: Antlers::Stag, spots: false, coat: red };
+    let stag = Deer { name: "stag", antlers: Antlers::Stag, spots: false, coat: red, cute: 1. };
     let grey = [0x5f5148, 0x9a8a7c, 0xf4efe6];
     vec![
         deer(stag),
@@ -1054,12 +1102,16 @@ pub fn all() -> Vec<Vec<(Part, usize)>> {
                 antlers: Antlers::None,
                 spots: true,
                 coat: [0x9a5a2c, 0xc07a42, 0xf8e8cc],
+                cute: 1.,
             }),
             0.58,
         ),
         deer(Deer { name: "reindeer", antlers: Antlers::Reindeer, coat: grey, ..stag }),
-        hare("hare", [0x7d5c3c, 0xb08a5e, 0xf8eedc]),
-        hare("snow_hare", [0xe4e6ea, 0xf2f3f5, 0xffffff]),
+        hare("hare", [0x7d5c3c, 0xb08a5e, 0xf8eedc], 1.),
+        hare("snow_hare", [0xe4e6ea, 0xf2f3f5, 0xffffff], 1.),
+        hare("gaunt_hare", [0x2e2b2e, 0x57504e, 0x9a938a], 0.),
+        deer(Deer { name: "gaunt_stag", coat: [0x231f22, 0x4a4140, 0x8a8078], cute: 0., ..stag }),
+        boar(),
         fox(Fox { name: "fox", ears: 1.0, coat: [0xc4581c, 0xfaf0e0, 0x2c1c18, 0xfcf6ec, 0x2a1a16] }),
         sized(
             fox(Fox { name: "fennec", ears: 1.9, coat: [0xdcb27a, 0xfdf4e2, 0xe6c596, 0x4a3426, 0xc89a62] }),
@@ -1074,4 +1126,142 @@ pub fn all() -> Vec<Vec<(Part, usize)>> {
             0.78,
         ),
     ]
+}
+
+/// Boar of the mire below: a wedge of a head with tusks, a high mane of bristles, moss and mud on its back.
+fn boar() -> Vec<(Part, usize)> {
+    let [back, side, belly] = [0x1d1a19, 0x3d3531, 0x5d5048].map(rgb);
+    let frame = Frame { at: v(0., 0.68, -0.56), tilt: 0.42, size: 1. };
+    let (eye, eye_size) = (v(0.108, 0.052, -0.125), 0.019);
+    let nose = v(0., -0.075, -0.4);
+    let front = [v(0.13, 0.6, -0.34), v(0.135, 0.33, -0.35), v(0.13, 0.03, -0.37)];
+    let hind = [v(0.12, 0.6, 0.38), v(0.13, 0.31, 0.42), v(0.125, 0.03, 0.4)];
+    let tail = [v(0., 0.72, 0.58), v(0.02, 0.45, 0.66)];
+    let f = move |p: V| {
+        let q = mx(p);
+        let mut d = egg(p, v(0., 0.7, -0.24), v(0.2, 0.29, 0.31));
+        d = smin(d, egg(p, v(0., 0.64, 0.12), v(0.175, 0.215, 0.36)), 0.12);
+        d = smin(d, egg(p, v(0., 0.64, 0.38), v(0.165, 0.205, 0.22)), 0.1);
+        d = smin(d, limb(p, v(0., 0.76, -0.35), frame.at, 0.2, 0.14), 0.1);
+        for [a, b, c] in [front, hind] {
+            let back = if a.z > 0. { 0.05 } else { 0. };
+            let knee = b + v(0., 0., back);
+            d = smin(d, egg(q, a.lerp(b, 0.25), v(0.085, 0.2, 0.13 + back * 0.6)), 0.06);
+            let bones = [
+                (a, 0.1),
+                (b.lerp(a, 0.35), 0.075),
+                (knee, 0.056),
+                (knee.lerp(c, 0.5), 0.043),
+                (c + v(0., 0.04, 0.015), 0.042),
+            ];
+            d = smin(d, path(q, &bones, 0.03), 0.05);
+        }
+        d += 0.005
+            * ss(0., 1., (p.z * 55.).sin())
+            * ss(0.1, 0.16, q.x)
+            * ss(-0.05, 0.05, p.z)
+            * ss(0.35, 0.25, p.z);
+        d += tufts(p, 24., 0.011 * ss(0.3, 0.6, p.y));
+        let mut m = fur(d, side);
+        // The mane stands up from the head to the hips.
+        let top =
+            0.99 - 0.28 * (p.z + 0.24).abs().powf(1.3) + 0.03 * (p.z * 70.).sin() + 0.03 * noise(p * 20.);
+        let mane =
+            smax(smax(q.x - 0.035 + 0.12 * (p.y - 0.85).max(0.), p.y - top - 0.07, 0.02), 0.7 - p.y, 0.02);
+        let mane = smax(mane, (p.z + 0.12).abs() - 0.48, 0.05);
+        m = m.u(fur(mane * 0.7 + 0.006 * (p.z * 190. + p.y * 30.).sin(), back * 0.8), 0.03);
+        m = m.u(fur(limb(p, tail[0], tail[1], 0.018, 0.012), back), 0.02);
+        m = m.u(
+            fur(egg(p, tail[1] - v(0., 0.03, 0.), v(0.022, 0.06, 0.022)) + tufts(p, 60., 0.01), back),
+            0.01,
+        );
+        for l in [front, hind] {
+            let hoof = smax(
+                limb(q, l[2] + v(0., 0.02, 0.), l[2] - v(0., 0., 0.025), 0.038, 0.036),
+                0.004 - p.y,
+                0.006,
+            );
+            let hoof = smax(hoof, -((q.x - l[2].x).abs() - 0.004).max(p.z - l[2].z), 0.004);
+            m = m.u(s(hoof, rgb(0x1c1614), 0.45, 0.2), 0.008);
+        }
+        let h = frame.local(p);
+        let g = mx(h);
+        if h.len() < 0.7 {
+            let mut d = egg(h, v(0., 0.02, 0.0), v(0.135, 0.145, 0.17));
+            d = smin(d, limb(h, v(0., 0., -0.08), nose, 0.11, 0.055), 0.06);
+            d = smin(d, limb(h, v(0., -0.09, -0.05), nose + v(0., -0.045, 0.09), 0.075, 0.035), 0.03);
+            d = smin(d, egg(g, v(0.095, -0.03, -0.04), v(0.06, 0.08, 0.09)), 0.04);
+            d = smin(d, egg(g, eye + v(-0.01, 0.02, 0.01), v(0.03, 0.016, 0.045)), 0.02);
+            d = smax(d, -ball(g, eye + v(0.008, 0., -0.003), eye_size), 0.006);
+            d = smax(d, -egg(h, nose + v(0., -0.05, 0.08), v(0.07, 0.004, 0.1)), 0.006);
+            d += tufts(h, 40., 0.005 * ss(-0.3, -0.1, h.z));
+            let mut head =
+                fur(d, side.lerp(back, ss(-0.02, 0.1, h.y)).lerp(belly, 0.5 * ss(-0.15, -0.3, h.z)));
+            let disc = smax(h.x.hypot(h.y - nose.y) - 0.062, (h.z - nose.z + 0.035).abs() - 0.022, 0.014);
+            let disc = smax(disc, -egg(g, nose + v(0.024, 0.004, -0.06), v(0.012, 0.017, 0.03)), 0.005);
+            head = head.u(s(disc, rgb(0x6a4a46), 0.35, 0.3).of(SKIN), 0.012);
+            let tusk = |x: f32, k: f32| {
+                [
+                    (v(x, -0.1, -0.29), 0.019 * k),
+                    (v(x + 0.045 * k, -0.095, -0.33), 0.017 * k),
+                    (v(x + 0.065 * k, -0.03 * k, -0.36), 0.012 * k),
+                    (v(x + 0.045 * k, 0.04 * k, -0.35), 0.003),
+                ]
+            };
+            let teeth = path(g, &tusk(0.05, 1.25), 0.01).min(path(
+                g,
+                &tusk(0.055, 0.7).map(|(a, r)| (a + v(0., 0.01, 0.06), r)),
+                0.01,
+            ));
+            head = head.u(s(teeth, rgb(0xe0d2ac), 0.3, 0.1), 0.003);
+            let e = ear(
+                g,
+                v(0.085, 0.12, 0.04),
+                v(0.17, 0.27, 0.06),
+                0.045,
+                v(0.5, 0., -1.),
+                [back, rgb(0x5a4440)],
+            );
+            head = head.u(e, 0.015);
+            m = m.u(head, 0.05);
+        }
+        m
+    };
+    let paint = move |p: V, n: V, mut m: S, open: f32| {
+        if m.kind != FUR {
+            return m;
+        }
+        let wet = ss(0.38, 0.24, p.y + 0.08 * noise(p * 9.));
+        let moss = ss(0.05, 0.4, noise(p * 6.) + 0.3 * noise(p * 17.))
+            * ss(0.35, 0.8, n.y)
+            * ss(0.75, 0.85, p.y)
+            * ss(-0.5, -0.4, p.z);
+        let c = m.c.lerp(back, 0.6 * ss(0.65, 0.85, p.y)) * (0.85 + 0.5 * noise(p * 50.).abs());
+        m.c = c.lerp(rgb(0x3a2c20), wet * 0.8).lerp(rgb(0x3c4a26), moss * 0.8) * mix(0.75, 1., open);
+        m.rough = mix(m.rough, 0.4, wet);
+        m
+    };
+    let limbs = Limbs {
+        trunk: [v(0., 0.66, 0.34), v(0., 0.7, -0.2)],
+        thick: 0.2,
+        neck: v(0., 0.74, -0.38),
+        head: frame.at,
+        nose: frame.world(nose),
+        skull: 0.14,
+        front,
+        hind,
+        leg: 0.06,
+        tail,
+        bushy: 0.04,
+    };
+    let body = Part {
+        name: "boar",
+        bones: limbs.bones(),
+        lo: v(-0.34, -0.02, -1.08),
+        hi: v(0.34, 1.16, 0.76),
+        cell: 0.0095,
+        f: Box::new(f),
+        paint: Box::new(paint),
+    };
+    vec![(body, 17_000), (eyes(frame.world(eye), eye_size, PALE), 3_500)]
 }

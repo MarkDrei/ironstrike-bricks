@@ -20,7 +20,7 @@ struct Frame {
 }
 
 pub fn all() -> Vec<Vec<(Part, usize)>> {
-    let people: [(&'static str, &'static Frame, fn(V) -> S, Face); 8] = [
+    let people: [(&'static str, &'static Frame, fn(V) -> S, Face); 10] = [
         ("lumm", &LUMM, |p| sibling(p, 0), LUMM_FACE),
         ("fenn", &LUMM, |p| sibling(p, 1), LUMM_FACE),
         ("ilk", &LUMM, |p| sibling(p, 2), LUMM_FACE),
@@ -29,6 +29,8 @@ pub fn all() -> Vec<Vec<(Part, usize)>> {
         ("bolko", &BOLKO, bolko, BOLKO_FACE),
         ("bolko_dark", &BOLKO, bolko_dark, IRON_FACE),
         ("nimm", &NIMM, nimm, NIMM_FACE),
+        ("korbin", &KORBIN, korbin, KORBIN_FACE),
+        ("korbin_dark", &KORBIN, korbin_dark, HUNGRY_FACE),
     ];
     let build = |(name, at, body, face): (&'static str, &'static Frame, fn(V) -> S, Face)| {
         let light = if name.ends_with("_dark") { 0.02 } else { 0.026 };
@@ -44,7 +46,16 @@ pub fn all() -> Vec<Vec<(Part, usize)>> {
         let r = at.size * 1.12;
         let head = move |p: V| scaled(head((p - at.head) * (1. / at.size), &face), at.size);
         let mut parts = vec![
-            (part(name, v(-0.45, -0.02, -0.42), v(0.45, 1.86, 0.48), 0.005, Box::new(body)), 26_000),
+            (
+                part(
+                    name,
+                    v(-0.45, -0.02, -0.42),
+                    v(0.45, if name.starts_with("korbin") { 2.1 } else { 1.86 }, 0.48),
+                    0.005,
+                    Box::new(body),
+                ),
+                26_000,
+            ),
             // The face is drawn into the colours, that needs a finer grid.
             (part("face", at.head - v(r, r, r), at.head + v(r, r, r), 0.0022, Box::new(head)), 11_000),
         ];
@@ -124,6 +135,8 @@ struct Face {
     thick: f32,
     /// Eyes that shine in the dark.
     shining: bool,
+    /// Brows drawn together over narrow eyes.
+    grim: bool,
 }
 
 /// A head of radius 1 around the origin.
@@ -190,9 +203,11 @@ fn eyes(h: V, f: &Face) -> S {
         let light = ss(0.02, -0.06, r);
         m = lit(d, rgb(0x0b1a1c).lerp(rgb(0x9ff5e6), light), v(0.2, 0.9, 0.78) * light);
     }
-    let sad = f.mouth < 0.;
-    if sad {
-        let lid = h.y - 0.3 * (b - q.x + EYE);
+    let sad = f.mouth < 0. && !f.grim;
+    let narrow = sad || f.grim;
+    if narrow {
+        // Sad lids hang on the outside, grim ones towards the nose.
+        let lid = if sad { h.y - 0.3 * (b - q.x + EYE) } else { h.y - 0.22 * b - 0.5 * (q.x - EYE) };
         let over = ss(-0.012, 0.012, lid);
         m.c = m.c.lerp(rgb(f.skin) * 0.82, over).lerp(rgb(0x241a22), ss(0.03, 0.014, lid.abs()));
         m.glow = m.glow * (0.2 * (1. - over));
@@ -207,14 +222,23 @@ fn eyes(h: V, f: &Face) -> S {
     });
     let lash = limb(q, line[0].0, line[0].0 + v(0.075, 0.05, 0.03), 0.026, 0.008);
     // The edge of a heavy lid is dark already.
-    if !sad {
+    if !narrow {
         m = m.u(s(path(q, &line, 0.01).min(lash), rgb(0x3a2018), 0.7, 0.), 0.);
     }
     let up = b + 0.13;
+    let [inner, outer] = match () {
+        _ if f.grim => [-0.15, -0.04],
+        _ if sad => [0.13, -0.1],
+        _ => [0.05, -0.03],
+    };
+    let middle = if f.grim { 0.0 } else { 0.075 };
     let brow = [
-        (v(EYE - a * 0.6, up + if sad { 0.13 } else { 0.05 }, -0.85), 0.026 * f.thick),
-        (v(EYE + 0.02, up + 0.075, -0.81), 0.036 * f.thick),
-        (v(EYE + a * 1.05, up - if sad { 0.1 } else { 0.03 }, -0.68), 0.014 * f.thick),
+        (
+            v(EYE - a * if f.grim { 1.15 } else { 0.6 }, up + inner, if f.grim { -0.95 } else { -0.85 }),
+            0.026 * f.thick,
+        ),
+        (v(EYE + 0.02, up + middle, -0.81 - if f.grim { 0.05 } else { 0. }), 0.036 * f.thick),
+        (v(EYE + a * 1.05, up + outer, -0.68), 0.014 * f.thick),
     ];
     m.u(s(path(q, &brow, 0.05), rgb(f.brow), 0.8, 0.2).of(HAIR), 0.)
 }
@@ -309,6 +333,7 @@ const MARLA_FACE: Face = Face {
     brow: 0x8a4320,
     thick: 1.,
     shining: false,
+    grim: false,
 };
 
 /// Hair of a head of radius 1: cap, fringe, two braids with ribbons.
@@ -613,6 +638,7 @@ const BOLKO_FACE: Face = Face {
     brow: GINGER,
     thick: 1.9,
     shining: false,
+    grim: false,
 };
 const GINGER: u32 = 0xd96a24;
 
@@ -899,6 +925,7 @@ const NIMM_FACE: Face = Face {
     brow: 0x9fb4e6,
     thick: 0.9,
     shining: false,
+    grim: false,
 };
 
 /// Small and shy, from the worlds below: a cloak that is too long, a hood, glowing mushrooms.
@@ -1011,6 +1038,7 @@ const LUMM_FACE: Face = Face {
     brow: 0x8fa4dc,
     thick: 1.3,
     shining: false,
+    grim: false,
 };
 
 /// Nimm's siblings, chosen by the user from pictures: Lumm the scout (0), Fenn who paints (1) and Ilk in furs (2).
@@ -1160,6 +1188,7 @@ pub fn ferryman() -> Vec<Vec<(Part, usize)>> {
             brow: if dark { 0xb9c4bd } else { 0xfffaf0 },
             thick: 1.9,
             shining: dark,
+            grim: false,
         };
         let part = |name, lo, hi, cell, f| Part {
             name,
@@ -1320,4 +1349,214 @@ fn old_hat(h: V, dark: bool) -> S {
     let c = rgb(if dark { 0x4a5a58 } else { 0x2f9fd6 })
         .lerp(rgb(if dark { 0x2a3636 } else { 0xfff3dc }), stripes);
     m.u(s(flat, c, 0.7, 0.2).of(HAIR), 0.)
+}
+
+const KORBIN: Frame = Frame {
+    hips: 0.8,
+    chest: 1.0,
+    head: v(0., 1.5, -0.03),
+    size: 0.185,
+    arm: [v(0.15, 1.2, 0.), v(0.235, 0.99, 0.01), v(0.25, 0.78, -0.06)],
+    foot: 0.105,
+    wide: 0.14,
+};
+const KORBIN_FACE: Face = Face {
+    skin: 0xe2a176,
+    blush: 0xcf6a4c,
+    eye: (0.155, 0.18),
+    iris: 0x6f8f2e,
+    nose: 0.19,
+    mouth: 0.,
+    round: 0.25,
+    brow: 0x8d8570,
+    thick: 2.1,
+    shining: false,
+    grim: false,
+};
+const HUNGRY_FACE: Face = Face {
+    skin: 0xa9a08c,
+    blush: 0x7d6a5c,
+    eye: (0.16, 0.18),
+    iris: 0x9a8f4a,
+    round: -0.35,
+    brow: 0x6b675a,
+    mouth: -1.,
+    grim: true,
+    ..KORBIN_FACE
+};
+
+/// A flat leaf from `a` to `b`.
+fn leaf(p: V, a: V, b: V, wide: f32, c: u32) -> S {
+    let m = a.lerp(b, 0.5);
+    let axis = (b - a).norm();
+    let w = p - m;
+    let along = w.dot(axis);
+    let off = (w - axis * along).len();
+    let half = (b - a).len() * 0.5;
+    let t = (along / half).clamp(-1., 1.);
+    let d = (off - wide * (1. - t * t).max(0.).powf(0.8) * (1. - 0.25 * t)).max(along.abs() - half) * 0.6;
+    s(d, rgb(c) * (0.85 + 0.3 * ss(0.15, 0., off / wide)), 0.6, 0.1)
+}
+
+/// A flower of five petals that looks along `n`.
+fn blossom(p: V, at: V, r: f32, c: u32) -> S {
+    let petals = (0..5)
+        .map(|i| {
+            let (y, x) = (i as f32 * 1.257).sin_cos();
+            egg(p, at + v(x, y, 0.) * (r * 0.62), v(r * 0.45, r * 0.45, r * 0.25))
+        })
+        .fold(9f32, f32::min);
+    s(petals, rgb(c), 0.7, 0.).u(s(ball(p, at - v(0., 0., r * 0.15), r * 0.33), rgb(0xffc83a), 0.6, 0.), 0.)
+}
+
+/// A bone with two knobs at each end.
+fn bone(p: V, a: V, b: V, r: f32) -> S {
+    let side = v(1., 0.3, 0.).norm() * (r * 0.9);
+    let d = [a, b].iter().fold(limb(p, a, b, r * 0.7, r * 0.7), |d, &e| {
+        smin(d, ball(p, e + side, r).min(ball(p, e - side, r)), r * 0.5)
+    });
+    s(d, rgb(0xd8ccb0) * (0.85 + 0.2 * noise(p * 60.)), 0.6, 0.3)
+}
+
+/// Legs, jumper and neck of the thin man, the same for all.
+fn thin(p: V, trousers: u32, jumper: u32, skin: u32) -> S {
+    let q = mx(p);
+    let cloth = |d, c: u32| s(d, rgb(c), 0.9, 0.4).of(CLOTH);
+    let folds = 0.004 * (p.y * 48. + noise(p * 9.) * 3.).sin();
+    let legs = [(v(0.07, 0.78, 0.), 0.1), (v(0.095, 0.45, -0.01), 0.07), (v(0.105, 0.2, 0.005), 0.066)];
+    let chest = smin(
+        egg(p, v(0., 1.05, 0.), v(0.135, 0.23, 0.105)),
+        egg(p, v(0., 0.82, 0.), v(0.13, 0.13, 0.11)),
+        0.06,
+    );
+    let knit = 0.003 * (p.x.atan2(-p.z) * 40.).sin();
+    cloth(path(q, &legs, 0.03) + folds, trousers)
+        .u(cloth(chest + knit, jumper), 0.)
+        .u(s(limb(p, v(0., 1.2, 0.), v(0., 1.4, 0.), 0.055, 0.05), rgb(skin), 0.55, 0.1).of(SKIN), 0.)
+}
+
+fn rope(p: V, y: f32, w: f32, dp: f32, c: u32) -> S {
+    let ring = (v(p.x / w, 0., p.z / dp).len() - 1.) * dp;
+    let twist = 0.002 * (p.x.atan2(p.z) * 34. + p.y * 260.).sin();
+    s(ring.abs().hypot(p.y - y) - 0.014 + twist, rgb(c), 0.9, 0.3).of(HAIR)
+}
+
+/// The hermit above, Korbin Moos: in a cloak of moss, half a piece of the wood (chosen by the user from three).
+fn korbin(p: V) -> S {
+    let q = mx(p);
+    let h = (p - KORBIN.head) * (1. / KORBIN.size);
+    let on = |x: S| scaled(x, KORBIN.size);
+    let cloth = |d: f32, c: V| s(d, c, 0.9, 0.4).of(CLOTH);
+    let hair = 0x9a8f72;
+    let mut m = thin(p, 0x6a5638, 0xd9c79a, KORBIN_FACE.skin);
+    m = m.u(boot(q - v(KORBIN.foot, 0., 0.), 0.2, 0x6b4a2e, 0x3f2c1c), 0.);
+    m = m.u(on(beard(h, hair).u(moustache(h, hair), 0.)), 0.);
+    // What has caught in the beard.
+    let caught = [
+        (v(0.3, -1.05, -1.06), 0xffffff),
+        (v(-0.32, -0.95, -1.04), 0xf7b6cf),
+        (v(0.02, -1.5, -1.06), 0xffe08a),
+    ];
+    for (at, c) in caught {
+        m = m.u(on(blossom(h, at, 0.13, c)), 0.);
+    }
+    m = m.u(
+        arm(q, KORBIN.arm, 0.046, 0.9, 0.056, cloth(0., rgb(0x7a8a4a)), 0x6b5232, KORBIN_FACE.skin),
+        0.012,
+    );
+    m = m.u(on(wild(h, hair)), 0.02);
+    // A cloak that has become a piece of the wood.
+    let rows = [[1.31, 0.1, 0.1], [1.22, 0.19, 0.15], [1.0, 0.235, 0.2], [0.42, 0.3, 0.27]];
+    let lumps = 0.02 * noise(p * 22.) + 0.011 * noise(p * 60.);
+    let green = rgb(0x4f7a2c).lerp(rgb(0x93ad45), ss(-0.2, 0.5, noise(p * 13.)));
+    let green = green.lerp(rgb(0x5a4428), ss(0.15, 0.5, noise(p * 7. + v(9., 0., 0.))) * 0.7);
+    let ragged = 0.05 * noise(v(p.x.atan2(-p.z) * 4., 0., 1.)) + 0.03 * (p.x.atan2(-p.z) * 13.).sin();
+    let cloak = smax(coat(p, &rows, 0.2, 0.02) + lumps, 0.5 + ragged - p.y, 0.02);
+    m = m.u(s(cloak, green, 0.95, 1.).of(HAIR), 0.01);
+    for (i, a) in [0.9f32, -1.2, 1.9, -2.3, 2.9, -0.75].into_iter().enumerate() {
+        let y = 1.16 - 0.1 * (i % 3) as f32;
+        let (x, z) = (a.sin() * 0.235, -a.cos() * 0.2);
+        let top = v(x * 1.25, y + 0.07, z * 1.25);
+        m = m.u(leaf(p, v(x, y, z), top + v(x * 0.45, 0.02, z * 0.45), 0.032, 0x6fa03a), 0.);
+    }
+    for (x, y, z) in [(0.2, 1.17, -0.13), (-0.215, 1.1, -0.13), (0.26, 0.85, -0.13)] {
+        m = m.u(mushroom_red(p - v(x, y, z), 0.032), 0.);
+    }
+    // Twigs in the hair.
+    for (a, b) in [
+        (v(0.5, 0.85, 0.1), v(1.0, 1.65, 0.1)),
+        (v(0.78, 1.3, 0.1), v(1.15, 1.3, -0.1)),
+        (v(-0.6, 0.8, 0.1), v(-1.15, 1.45, 0.2)),
+    ] {
+        m = m.u(on(s(limb(h, a, b, 0.06, 0.03), rgb(0x6b4a2e), 0.8, 0.5).of(WOOD)), 0.);
+        let tip = b + (b - a).norm() * 0.3;
+        m = m.u(on(leaf(h, b, tip, 0.11, 0x8fc04a)), 0.);
+        m = m.u(on(leaf(h, b, b + v(0.18, 0.2, -0.12), 0.09, 0x7ab03e)), 0.);
+    }
+    m.u(rope(p, 0.9, 0.16, 0.135, 0xc9a86a), 0.)
+}
+
+/// Red cap with white dots.
+fn mushroom_red(p: V, k: f32) -> S {
+    let m = mushroom(p, k);
+    let pale = m.c.x > 0.6;
+    S { c: if pale { rgb(0xfff2dc) } else { rgb(0xd8402a) }, glow: v(0., 0., 0.), ..m }
+}
+
+/// His mirror image below, who lives on worms: a hunter without prey in a coat of patches (chosen by the user from three).
+fn korbin_dark(p: V) -> S {
+    let q = mx(p);
+    let h = (p - KORBIN.head) * (1. / KORBIN.size);
+    let on = |x: S| scaled(x, KORBIN.size);
+    let cloth = |d: f32, c: V| s(d, c, 0.95, 0.6).of(CLOTH);
+    let skin = HUNGRY_FACE.skin;
+    let hair = 0x8a8676;
+    let mut m = thin(p, 0x3a332c, 0x57534a, skin);
+    // Rags around the shins, and bare feet in them.
+    let wraps = path(q, &[(v(0.097, 0.42, -0.01), 0.072), (v(0.105, 0.08, 0.005), 0.062)], 0.02);
+    let wind = 0.006 * (p.y * 85. + q.x * 30.).sin();
+    m = m.u(cloth(wraps + wind, rgb(0x857a62) * (1. + 30. * wind)), 0.);
+    m = m.u(boot(q - v(KORBIN.foot, 0., 0.), 0.18, 0x41362a, 0x2a221a), 0.);
+    m = m.u(on(beard(h, hair).u(moustache(h, hair), 0.)), 0.);
+    let bare = cloth(0., rgb(0x57534a));
+    m = m.u(arm(q, KORBIN.arm, 0.04, 0.35, 0.054, bare, 0x332b22, skin), 0.012);
+    let a = p.x.atan2(-p.z);
+    let ragged = 0.06 * noise(v(a * 4., 0., 3.)) + 0.045 * (a * 11.).sin();
+    let knife = |m: S| {
+        // A hunting knife at the belt.
+        let (top, end) = (v(-0.17, 0.93, -0.11), v(-0.2, 0.68, -0.15));
+        let grip = limb(p, top, top.lerp(end, 0.35), 0.016, 0.016);
+        let blade = smax(
+            limb(p, top.lerp(end, 0.38), end, 0.024, 0.004),
+            (p.z + 0.13 + 0.16 * (0.8 - p.y)).abs() - 0.007,
+            0.004,
+        );
+        m.u(s(grip, rgb(0xcfc2a2), 0.6, 0.3), 0.).u(s(blade, rgb(0x9aa0a2), 0.25, 0.1), 0.)
+    };
+    m = m.u(on(wild(h, hair)), 0.02);
+    // A long coat of patches, a quiver of spears on the back, bones for luck.
+    let rows = [[1.3, 0.09, 0.085], [1.22, 0.165, 0.125], [1.0, 0.16, 0.14], [0.36, 0.25, 0.23]];
+    let cell = v((a * 3.).floor(), (p.y * 7.).floor(), 0.);
+    let tone = hash(cell.x as i32, cell.y as i32, 0, 4);
+    let seam =
+        ss(0.06, 0.02, ((a * 3.).fract().abs() - 0.5).abs().min(((p.y * 7.).fract() - 0.5).abs()) - 0.43);
+    let c = rgb(0x4f4436).lerp(rgb(0x7f6c4e), tone) * (1. - 0.3 * seam);
+    let shell = smax(coat(p, &rows, 0.1, 0.014), 0.48 + ragged - p.y, 0.012);
+    m = m.u(s(shell, c, 0.8, 0.5), 0.01);
+    // Fur at the collar.
+    let k = p - v(0., 1.28, 0.);
+    let ring = (k.x.hypot(k.z) - 0.11).hypot(k.y * 0.8) - 0.05 + 0.03 * strands(p * 6., 7.);
+    m = m.u(s(ring, rgb(0x4a3a2c), 0.95, 1.).of(FUR), 0.01);
+    let g = (h - v(0., 0.42, 0.)).rx(-0.2);
+    let band = (v(g.x, 0., g.z - 0.08).len() - 1.02).abs();
+    m = m.u(on(cloth(smax(band - 0.06, g.y.abs() - 0.12, 0.04), rgb(0x6a3a2c))), 0.);
+    for (x, tilt) in [(-0.08, -0.12), (0., 0.02), (0.07, 0.14)] {
+        let (a, b) = (v(x, 0.75, 0.2), v(x + tilt, 1.72, 0.2));
+        m = m.u(s(limb(p, a, b, 0.012, 0.011), rgb(0x6b5232), 0.8, 0.5).of(WOOD), 0.);
+        m = m.u(s(limb(p, b, b + (b - a).norm() * 0.12, 0.024, 0.002), rgb(0xd8ccb0), 0.5, 0.2), 0.);
+    }
+    for (x, y) in [(-0.05, 1.1), (0.02, 1.08), (0.07, 1.11)] {
+        m = m.u(bone(p, v(x, y, -0.15), v(x + 0.008, y - 0.075, -0.16), 0.012), 0.);
+    }
+    knife(m.u(rope(p, 0.9, 0.18, 0.16, 0x5a4a34), 0.))
 }
