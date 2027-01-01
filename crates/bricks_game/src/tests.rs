@@ -579,12 +579,13 @@ fn running_takes_breath_and_makes_better() {
     let breath = |g: &Game| g.get::<Condition>().stamina;
     g.hold(KeyCode::KeyW, 30);
     assert_eq!((breath(&g).left, level(&g)), (100.0, 0.0), "walking is free");
-    g.send_key(KeyCode::ControlLeft, Key::Control, None, ButtonState::Pressed);
+    g.send_key(KeyCode::ShiftLeft, Key::Shift, None, ButtonState::Pressed);
     g.hold(KeyCode::KeyW, 60);
     assert!(breath(&g).left < 80.0 && level(&g) > 0.0);
     g.hold(KeyCode::KeyW, 250);
     assert!(breath(&g).left < 31.0, "ran until out of breath");
-    g.send_key(KeyCode::ControlLeft, Key::Control, None, ButtonState::Released);
+    assert!(g.get::<Player>().swimming && g.feet().y > -2.0, "ran into the river and did not dive");
+    g.send_key(KeyCode::ShiftLeft, Key::Shift, None, ButtonState::Released);
     g.steps(240);
     assert_eq!(breath(&g).left, 100.0);
     // On the phone the stick is pulled far out of its ring.
@@ -766,6 +767,7 @@ fn swims_rows_and_changes_worlds() {
     assert!((-1.9..-0.9).contains(&y), "floats at {y}");
     g.hold(KeyCode::ShiftLeft, 20);
     assert!(g.feet().y < -2.5, "dives");
+    assert_eq!(g.get::<Condition>().stamina.left, 100.0, "Shift runs on land only");
     g.steps(45);
     // Typed letters must not trigger game keys.
     g.command("spawn boat");
