@@ -75,8 +75,8 @@ noch nicht entschieden.
 ## Überleben (Nutzer, 2026-12-28)
 - [M] Hunger. Im Startbiom ist er leicht zu stillen: viele Beerensträucher, die nachwachsen (über Nacht oder nach Zeit).
 - [M] Biome haben Parameter, wie viel wovon wächst (Waldichte, Beerensträucher, ...).
-- [M] Unbehagen: steigt nachts draußen, bei Kälte und ohne genug Licht. Wird erst nur gemessen und angezeigt;
-  Auswirkungen werden später festgelegt. Grund für einen Unterschlupf, auch ohne Monster. Später helfen Lampen,
+- [M] Unbehagen: steigt nachts draußen, bei Kälte und ohne genug Licht. Seit 2027-01-01 mit Wirkung in Stufen (Herzklopfen und
+  Flüstern, langsamere Ausdauer, Schatten, die nicht da sind), nie mit Schaden. Oben beruhigt Licht, unten steigt es immer, je tiefer, desto schneller. Grund für einen Unterschlupf, auch ohne Monster. Später helfen Lampen,
   warme Kleidung und Ähnliches.
 - [M] Bett: überspringt die Nacht. Fackel: erste baubare Lichtquelle.
 
@@ -203,7 +203,7 @@ noch nicht entschieden.
 | Abbauen und Bauen | Inventar, Werkbank, Werkzeuge aus Holz und Stein; Häuser aus Bretter-Teilen (Boden, Wand, Fenster, Tür, Geländer, Treppe, Dach), mehrere Stockwerke, ganzes Haus aufziehen; runde Türme, Zinnen, Schlossfarben; Ausstellungswelt `/bauten` | Glas, weitere Teile und Materialien |
 | Talente | steigen durch Benutzen: Spitzhacke, Schaufel, Axt, Laufen, Schwimmen, Rudern | weitere, Belohnungen |
 | Licht | Tag/Nacht, Fackeln, Lagerfeuer als Deko | Lampen |
-| Überleben | Hunger mit Wirkung und Symbolen, Beeren, Äpfel, Setzlinge, Unbehagen (nur Anzeige), Bett | Wirkung des Unbehagens, warme Kleidung, Questreihe für Getreide und Karotten, weitere Gerichte |
+| Überleben | Hunger mit Wirkung und Symbolen, Beeren, Äpfel, Setzlinge, Unbehagen mit Wirkung in Stufen, Bett | warme Kleidung, Questreihe für Getreide und Karotten, weitere Gerichte |
 | Speichern | automatisch, je Seed ein Spielstand | Neue Welt im Menü (bisher Befehl `/new`) |
 | Biome | Steppe, Wald, Berge, Schneeland, Sandmeer; weit unten Eisfeld; oben Kirschhain, Lavendelhügel, Riesenwald, Kristallland, Blaue Lagune | Hürden, später Feenland |
 | Tiere | zwanzig freundliche Arten, dazu Schmetterlinge und Leuchtkäfer, je nach Biom, grasen, streifen umher, scheue laufen weg, haben Stimmen, werden durch Beeren zahm und begleiten einen | zahme Tiere speichern, Nutzen |

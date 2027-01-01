@@ -198,6 +198,11 @@ impl BeastParts {
         model.rig.dress(commands, root, &self.skin);
     }
 
+    /// The body of a shade for something that only looks like one.
+    pub fn phantom(&self, commands: &mut Commands, root: Entity) {
+        self.models[&(Kind::Shade, false)].rig.dress(commands, root, &self.skin);
+    }
+
     /// Splinters fly away from a hit.
     pub fn burst(&self, commands: &mut Commands, creature: &Creature, at: Vec3, count: usize) {
         let material = &self.model(creature).chips;

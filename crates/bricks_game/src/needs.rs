@@ -7,8 +7,11 @@ use bricks_world::stamina::Stamina;
 use bricks_world::story::Deed;
 use bricks_world::{Block, Needs};
 
+use crate::beasts::Beast;
+use crate::critters::Critter;
 use crate::fire::Flicker;
 use crate::player::{Mode, Player};
+use crate::residents::Neighbour;
 use crate::save::Loaded;
 use crate::sky::{DayTime, sun_direction};
 use crate::style::{DIM, Icon, PANEL, RED, Style, TEXT, text as label};
@@ -18,6 +21,11 @@ use crate::world::{Blocks, Terrain};
 
 /// Light and warmth of a fire or torch reach this far.
 const LIGHT_REACH: f32 = 9.0;
+/// So near friends calm down and creatures alarm.
+const FRIENDS_REACH: f32 = 8.0;
+const FOES_REACH: f32 = 14.0;
+/// Metres below the surface from which a roofed place is a cave.
+const DEEP: f32 = 6.0;
 /// The picture comes back this slowly after sleeping.
 const WAKE_SECONDS: f32 = 2.5;
 const WAKE_HOUR: f32 = 6.5;
@@ -133,6 +141,7 @@ pub fn spawn_effects(root: &mut ChildSpawnerCommands, style: &Style) {
             let (color, icon) = match effect {
                 Effect::Starving => (RED, Icon::Core),
                 Effect::Hungry => (crate::style::GOLD, Icon::Core),
+                Effect::Uneasy => (Gauge::ALL[3].2, Icon::Moon),
                 Effect::Strong => (Color::srgb(0.45, 0.85, 0.4), Icon::Bolt),
             };
             row.spawn((
@@ -235,21 +244,34 @@ fn live(
     blocks: Res<Blocks>,
     day: Res<DayTime>,
     lights: Query<(&GlobalTransform, &InheritedVisibility), With<Flicker>>,
+    beasts: Query<&Beast>,
+    critters: Query<&Critter>,
+    neighbours: Query<(&GlobalTransform, &InheritedVisibility), With<Neighbour>>,
     mut condition: ResMut<Condition>,
 ) {
     if clock.dt <= 0.0 || player.mode == Mode::Fly {
         return;
     }
     let at = Vec3::from(player.body.pos);
-    let near = |(tf, visible): (&GlobalTransform, &InheritedVisibility)| {
-        visible.get() && tf.translation().distance(at) < LIGHT_REACH
+    let near = |(tf, visible): (&GlobalTransform, &InheritedVisibility), reach: f32| {
+        visible.get() && tf.translation().distance(at) < reach
     };
+    let close = |pos: [f32; 3], reach: f32| at.distance(pos.into()) < reach;
+    let ground = blocks.0.generator.column(at.x.floor() as i32, at.z.floor() as i32);
+    let roof = blocks.0.has_roof(player.body.pos);
     let around = Surroundings {
+        world: blocks.0.generator.world,
+        cave: roof && at.y < ground.height as f32 - DEEP,
+        foe: beasts.iter().any(|b| close(b.0.body.pos, FOES_REACH))
+            || critters.iter().any(|c| c.0.is_furious() && close(c.0.body.pos, FOES_REACH)),
+        company: neighbours.iter().any(|n| near(n, FRIENDS_REACH))
+            || critters.iter().any(|c| c.0.tame && close(c.0.body.pos, FRIENDS_REACH)),
+        peace: blocks.0.peace.depth([at.x, at.z]) > 0.0,
         night: sun_direction(day.hours).y < 0.0,
         // The boat has a lantern.
-        light: player.mode == Mode::Boat || lights.iter().any(near),
-        roof: blocks.0.has_roof(player.body.pos),
-        cold: blocks.0.generator.column(at.x.floor() as i32, at.z.floor() as i32).biome.is_cold(),
+        light: player.mode == Mode::Boat || lights.iter().any(|l| near(l, LIGHT_REACH)),
+        roof,
+        cold: ground.biome.is_cold(),
     };
     condition.needs.step(clock.dt, &around);
 }

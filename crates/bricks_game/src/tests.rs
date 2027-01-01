@@ -435,8 +435,8 @@ fn eats_plants_and_sleeps() {
     tap(&mut g, bed);
     assert!((11.0..13.0).contains(&g.get::<DayTime>().hours), "nobody sleeps at noon");
     g.command("set time 22");
-    g.steps(30);
-    assert!(g.get::<Condition>().needs.unease > 0.0);
+    g.command("set unease 50");
+    assert!(g.get::<Condition>().needs.unease > 40.0);
     tap(&mut g, bed);
     assert!((6.0..7.0).contains(&g.get::<DayTime>().hours) && g.get::<Condition>().needs.unease == 0.0);
     tap(&mut g, bush);
@@ -2566,4 +2566,44 @@ fn korbin_below_gets_his_piece_of_meat() {
     g.command("world 0");
     g.steps(5);
     assert!(!there(&mut g));
+}
+
+#[test]
+fn the_uneasy_see_shades_that_are_not_there() {
+    use crate::dread::Phantom;
+    use bricks_world::needs::Effect;
+    let mut g = Game::new("time=12");
+    let phantoms = |g: &mut Game| {
+        let world = g.app.world_mut();
+        world
+            .query_filtered::<&Transform, With<Phantom>>()
+            .iter(world)
+            .map(|t| t.translation)
+            .collect::<Vec<_>>()
+    };
+    g.command("set unease 99");
+    g.steps(60);
+    // At home a sunny day calms down.
+    let unease = g.get::<Condition>().needs.unease;
+    assert!(g.get::<Condition>().needs.effects() == [Effect::Uneasy] && unease < 97.0, "{unease}");
+    g.command("world -1");
+    g.steps(60);
+    g.command("set unease 98");
+    let before = g.get::<Condition>().needs.unease;
+    let mut seen = vec![];
+    for _ in 0..900 {
+        g.steps(1);
+        seen = phantoms(&mut g);
+        if !seen.is_empty() {
+            break;
+        }
+    }
+    assert_eq!(seen.len(), 1, "at {}", g.feet());
+    assert!(g.get::<Condition>().needs.unease > before, "it grows below, also by day");
+    // Whoever turns to it sees nothing.
+    let to = seen[0] - g.feet();
+    assert!(to.length() > 9.0);
+    g.app.world_mut().resource_mut::<Player>().yaw = (-to.x).atan2(-to.z);
+    g.steps(45);
+    assert!(phantoms(&mut g).is_empty() && g.get::<Condition>().needs.life == 100.0);
 }

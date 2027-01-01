@@ -61,6 +61,9 @@ pub enum Sound {
     /// The bell of a ship, and its clock.
     ShipBell,
     Tick,
+    /// What the uneasy hear.
+    Heart,
+    Whisper,
     // Loops without an audible seam.
     River,
     Wind,
@@ -72,7 +75,7 @@ pub enum Sound {
 use Sound::*;
 
 impl Sound {
-    pub const ALL: [Sound; 50] = [
+    pub const ALL: [Sound; 52] = [
         Step(Stuff::Grass),
         Step(Stuff::Sand),
         Step(Stuff::Snow),
@@ -123,6 +126,8 @@ impl Sound {
         Glass,
         ShipBell,
         Tick,
+        Heart,
+        Whisper,
     ];
     pub const LOOPS: [Sound; 5] = [River, Wind, Crickets, Fire, Gloom];
 
@@ -504,6 +509,29 @@ pub fn render(sound: Sound) -> Vec<f32> {
             samples(0.12, |t| {
                 let wood = sine(t, 1350.0) + 0.6 * sine(t, 2900.0) + 0.3 * sine(t, 420.0);
                 wood * decay(t, 0.001, 0.014)
+            }),
+        ),
+        // High enough for the small speakers of a phone.
+        Heart => (
+            0.55,
+            samples(0.5, |t| {
+                let thump = |t: f32| {
+                    decay(t, 0.012, 0.055) * (sine(t, 64.0) + 0.6 * sine(t, 118.0) + 0.2 * sine(t, 190.0))
+                };
+                thump(t) + 0.7 * thump(t - 0.19)
+            }),
+        ),
+        // Breath without words, shaped like syllables.
+        Whisper => (
+            0.3,
+            samples(1.9, |t| {
+                let u = t * 5.3 + 0.6 * sine(t, 0.9);
+                let (i, open) = (u.floor(), (u.rem_euclid(1.0) * PI).sin().max(0.0).powf(1.5));
+                let tone = (i * 0.37 + 0.2).rem_euclid(1.0);
+                let x = n.next();
+                let mouth =
+                    a.pass(x, 900.0 + 900.0 * tone, 0.25) + 0.7 * b.pass(x, 2600.0 + 1500.0 * tone, 0.4);
+                mouth * open * (t / 1.9 * PI).sin().max(0.0)
             }),
         ),
         Pluck => (

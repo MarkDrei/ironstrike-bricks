@@ -23,6 +23,7 @@ pub enum Command {
     TimeSpeed(f32),
     Give(Item, u32),
     Food(f32),
+    Unease(f32),
     /// This many letters are found and their tasks done.
     Story(usize),
     /// This many pieces of Marla's ship hang on the board.
@@ -151,6 +152,7 @@ fn choices(words: &[&str]) -> Vec<Choice> {
         ["set"] => &[
             ("mining", "Abbau-Tempo, 1 = normal"),
             ("food", "Wie satt du bist, 0 bis 100"),
+            ("unease", "Unbehagen, 0 bis 100"),
             ("marla", "Fundstücke von Marlas Schiff, 0 bis 8"),
             ("deep", "Marlas gesunkene Fundstücke, 0 bis 4"),
             (
@@ -169,6 +171,9 @@ fn choices(words: &[&str]) -> Vec<Choice> {
         // Examples; any number works.
         ["set", "mining"] => &[("1", "normal"), ("3", ""), ("10", ""), ("1000", "sofort")],
         ["set", "food"] => &[("0", "hungrig"), ("50", ""), ("100", "satt")],
+        ["set", "unease"] => {
+            &[("0", "ruhig"), ("45", "Herzklopfen"), ("75", "beunruhigt"), ("95", "Schatten")]
+        }
         ["set", "marla"] => {
             &[("0", "Tafel hängt"), ("4", ""), ("5", "Kompass"), ("6", "Linse"), ("8", "alles")]
         }
@@ -298,6 +303,7 @@ pub fn parse(line: &str) -> Result<Command, String> {
             Some((id, _)) => Ok(Command::Voice(id)),
             None => Err(format!("{id}: keine Aufnahme")),
         },
+        ["set", "unease", n] => number(n, 100.0).map(Command::Unease),
         ["set", "food", n] => number(n, 100.0).map(Command::Food),
         ["set", "marla", n] => number(n, 8.0).map(|n| Command::Marla(n as usize)),
         ["set", "deep", n] => number(n, 4.0).map(|n| Command::Deep(n as usize)),

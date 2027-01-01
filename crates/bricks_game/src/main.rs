@@ -11,6 +11,7 @@ mod camp;
 mod config;
 mod console;
 mod critters;
+mod dread;
 mod ferryman;
 mod fire;
 mod flutter;
@@ -112,7 +113,7 @@ fn game(settings: Settings, engine: impl PluginGroup) -> App {
             icons::IconsPlugin,
             inventory::InventoryPlugin,
             (hand::HandPlugin, guard::GuardPlugin),
-            needs::NeedsPlugin,
+            (needs::NeedsPlugin, dread::DreadPlugin),
             (beasts::BeastsPlugin, critters::CrittersPlugin, flutter::FlutterPlugin),
             quests::QuestsPlugin,
             (

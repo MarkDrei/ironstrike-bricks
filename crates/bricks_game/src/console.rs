@@ -258,6 +258,10 @@ fn run(
             condition.needs.food = v;
             (format!("Satt: {v}"), true)
         }
+        Ok(Command::Unease(v)) => {
+            condition.needs.unease = v;
+            (format!("Unbehagen: {v}"), true)
+        }
         Ok(Command::Story(n)) => {
             tale.story = Story::after(n);
             (format!("{n} Briefe gefunden"), true)

@@ -71,10 +71,14 @@ features and keep its status table current; brainstorm open points with the user
 - Player menu (`inventory.rs`): E (also I, Tab), button "Tasche" or using a workbench; skills, bag, crafting side by side.
   Items, recipes and the bag live in `bricks_world::items`; mined blocks go into the bag, a full bag stops mining.
 - Needs (`bricks_world::needs`, game side `needs.rs`): food (empty after 1.5 days; below 30 no healing and breath
-  comes back at half speed, below 10 slow and weak too, never deadly) and unease
-  (night, no light within 9 m, no roof, cold). Unease has no effect yet (user decision). Bed: from 19:00, skips to 6:30.
+  comes back at half speed, below 10 slow and weak too, never deadly) and unease.
+  Bed: from 19:00, skips to 6:30.
   Berries: right click / tap on a bush; picked bushes bear again every morning (`World::regrow`). What grows where:
   `Biome::growth`; around the start of world 0 there are always many bushes.
+- Unease (user decision 2027-01-01, `Surroundings::strain`): grows in the dark (night, caves) and cold; at home and above light or company within 8 m (residents,
+  tame animals) calms down, only a cold night wants a roof, too. Below it always grows, faster from world to world, also near creatures: light and company
+  only slow it, a lit roof holds it, sky trees and a bed calm down. Effects never harm (`dread.rs`): from 40 heartbeat, whispers, dark edge; from 70 breath comes back
+  at half speed (`Effect::Uneasy`); from 90 shades at the edge of the view that are not there (`Phantom`) and go when looked at. `/set unease 0..100`.
 - What weakens the player is an `Effect` (symbol above the bars, explains itself for 9 s and on a tap); effects of fights shall be added there.
 - Food (user decision 2027-01-01): vegetarian in the worlds >= 0, animals cannot be killed. Food grows only there and in
   peaceful land below (`World::can_grow`). Apple trees are rare (`Biome::apples`). Grain and carrots come with Korbin's quest line, wild only in one place
