@@ -2,6 +2,7 @@
 //! localStorage; Windows: text files in the user's folder for program data, so a new version finds them.
 //! Test mode does neither unless started with `save`.
 
+use bevy::platform::time::Instant;
 use bevy::prelude::*;
 use bricks_world::save::{Edits, Save};
 
@@ -10,6 +11,7 @@ use crate::config::Settings;
 use crate::inventory::Bag;
 use crate::needs::Condition;
 use crate::pause::Pause;
+use crate::perf::{Perf, SAVE};
 use crate::player::{Mode, Player};
 use crate::quests::Tale;
 use crate::residents::Residents;
@@ -166,6 +168,7 @@ fn autosave(
     bag: Res<Bag>,
     condition: Res<Condition>,
     (tale, residents): (Res<Tale>, Res<Residents>),
+    perf: Res<Perf>,
     mut state: ResMut<SaveState>,
 ) {
     state.since += clock.dt;
@@ -177,6 +180,7 @@ fn autosave(
     if !enabled(&settings) || !paused && switch.is_none() && state.since < wait {
         return;
     }
+    let begin = Instant::now();
     let [x, y, z] = player.body.pos;
     let save = Save {
         name: state.name.clone(),
@@ -201,6 +205,7 @@ fn autosave(
     state.count += 1;
     state.since = 0.0;
     state.saved_changes = blocks.0.changes;
+    perf.took(SAVE, begin);
     if let Some(slot) = switch.filter(|_| !state.failed) {
         store(&pointer(&settings), &slot);
         start_again();

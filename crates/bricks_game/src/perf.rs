@@ -1,5 +1,6 @@
 //! `/perf`: where the time of a frame goes, measured on the player's own device. Compares the fastest with the
-//! slowest third of the last two minutes, so one screenshot shows what changes when the game gets slow.
+//! slowest third of the last two minutes and shows the worst single frame, so one screenshot tells what changes
+//! when the game gets slow.
 
 use std::collections::VecDeque;
 use std::sync::{Arc, Mutex, PoisonError};
@@ -15,18 +16,20 @@ use crate::critters::Critter;
 use crate::pause::Pause;
 use crate::style::{self, TEXT, halo};
 
-const ROWS: [&str; 15] = [
+const ROWS: [&str; 17] = [
     "ms  Bild",
     "ms  Längstes Bild",
     "ms  Warten",
     "ms  Eingabe",
     "ms  Spiel",
+    "ms    davon Gelände",
     "ms  Nachbereitung",
+    "ms    davon Speichern",
     "ms  Zeichenbefehle",
     "ms  Grafikchip",
     "ms  Proberechnung",
+    "Neue Netze (pro s)",
     "Bilder pro Sekunde",
-    "Neue Netze pro Sekunde",
     "Sichtbare Dinge",
     "Lichter mit Schatten",
     "Tiere",
@@ -37,18 +40,20 @@ const LONGEST: usize = 1;
 const WAIT: usize = 2;
 const INPUT: usize = 3;
 const GAME: usize = 4;
-const AFTER: usize = 5;
-const DRAW: usize = 6;
-const GPU: usize = 7;
-const PROBE: usize = 8;
-const FPS: usize = 9;
-const MESHES: usize = 10;
-const SEEN: usize = 11;
-const LIGHTS: usize = 12;
-const ANIMALS: usize = 13;
-const COUNT: usize = 14;
-/// Sums over frames until the second is full.
-const SUMS: std::ops::RangeInclusive<usize> = WAIT..=PROBE;
+pub const LAND: usize = 5;
+const AFTER: usize = 6;
+pub const SAVE: usize = 7;
+const DRAW: usize = 8;
+const GPU: usize = 9;
+const PROBE: usize = 10;
+const MESHES: usize = 11;
+const FPS: usize = 12;
+const SEEN: usize = 13;
+const LIGHTS: usize = 14;
+const ANIMALS: usize = 15;
+const COUNT: usize = 16;
+/// Measured in every frame.
+const SUMS: std::ops::RangeInclusive<usize> = WAIT..=MESHES;
 const SECONDS: usize = 120;
 
 type Row = [f32; ROWS.len()];
@@ -61,7 +66,11 @@ pub struct Perf(Arc<Mutex<Marks>>);
 struct Marks {
     on: bool,
     frames: f32,
+    /// Sums over the frames of this second.
     now: Row,
+    /// The frame going on.
+    part: Row,
+    worst: Option<(Instant, Row)>,
     /// End of the last part of the frame.
     last: Option<Instant>,
     drawing: Option<Instant>,
@@ -83,6 +92,11 @@ impl Perf {
         *marks = Marks { on: !marks.on, ..default() };
         marks.on
     }
+
+    /// Adds the time since `begin` to a row.
+    pub fn took(&self, row: usize, begin: Instant) {
+        self.with(|m| m.part[row] += ms(begin, Instant::now()));
+    }
 }
 
 fn ms(from: Instant, to: Instant) -> f32 {
@@ -97,11 +111,12 @@ fn mark<const PART: usize>(perf: Res<Perf>) {
     perf.with(|m| {
         let now = Instant::now();
         if let Some(last) = m.last.replace(now) {
-            m.now[PART] += ms(last, now);
+            m.part[PART] += ms(last, now);
         }
         if PART != WAIT {
             return;
         }
+        let mut part = std::mem::take(&mut m.part);
         let Some(frame) = m.frame.replace(now).map(|f| ms(f, now)) else { return };
         if frame > 1000.0 {
             // A pause or another tab.
@@ -110,13 +125,18 @@ fn mark<const PART: usize>(perf: Res<Perf>) {
         }
         m.frames += 1.0;
         m.now[FRAME] += frame;
+        part[FRAME] = frame;
+        m.now[SUMS].iter_mut().zip(&part[SUMS]).for_each(|(sum, v)| *sum += v);
+        if m.worst.is_none_or(|(at, worst)| worst[FRAME] < frame || ms(at, now) > SECONDS as f32 * 1000.0) {
+            m.worst = Some((now, part));
+        }
         m.now[LONGEST] = m.now[LONGEST].max(frame);
         // Always the same work: takes longer only when the device slows down its processor.
         let mut n = 1u32;
         for _ in 0..200_000 {
             n = std::hint::black_box(n.wrapping_mul(1_664_525).wrapping_add(1_013_904_223));
         }
-        m.now[PROBE] += ms(now, Instant::now());
+        m.part[PROBE] = ms(now, Instant::now());
     });
 }
 
@@ -127,7 +147,7 @@ fn drawing(perf: Res<Perf>) {
 fn drawn(perf: Res<Perf>, queue: Res<RenderQueue>) {
     let measured = perf.with(|m| {
         let now = Instant::now();
-        m.now[DRAW] += m.drawing.map_or(0.0, |d| ms(d, now));
+        m.part[DRAW] += m.drawing.map_or(0.0, |d| ms(d, now));
         // Elsewhere the renderer runs beside the game.
         if cfg!(target_arch = "wasm32") {
             m.last = Some(now);
@@ -141,7 +161,7 @@ fn drawn(perf: Res<Perf>, queue: Res<RenderQueue>) {
             let now = Instant::now();
             // It may still have been busy with the frame before.
             let begin = m.drawn.replace(now).map_or(sent, |before| before.max(sent));
-            m.now[GPU] += ms(begin, now);
+            m.part[GPU] += ms(begin, now);
         });
     });
 }
@@ -202,7 +222,7 @@ fn spawn(mut commands: Commands) {
     };
     let back = BackgroundColor(Color::srgba(0.02, 0.03, 0.05, 0.6));
     commands.spawn((node, back, GlobalZIndex(3), Visibility::Hidden, Table)).with_children(|table| {
-        for i in 0..4 {
+        for i in 0..5 {
             table.spawn((style::text("", 11.0, TEXT), halo(), Column(i)));
         }
     });
@@ -218,17 +238,17 @@ fn show(
     mut meshes: MessageReader<AssetEvent<Mesh>>,
     mut table: Single<&mut Visibility, With<Table>>,
     mut columns: Query<(&Column, &mut Text)>,
-    mut second: Local<(f32, f32)>,
+    mut second: Local<f32>,
 ) {
     let new = meshes.read().filter(|e| matches!(e, AssetEvent::Added { .. } | AssetEvent::Modified { .. }));
-    second.1 += new.count() as f32;
-    second.0 += time.delta_secs();
-    let on = perf.with(|_| ()).is_some();
+    let new = new.count() as f32;
+    *second += time.delta_secs();
+    let on = perf.with(|m| m.part[MESHES] = new).is_some();
     table.set_if_neq(if on { Visibility::Inherited } else { Visibility::Hidden });
-    if second.0 < 1.0 || pause.0 {
+    if *second < 1.0 || pause.0 {
         return;
     }
-    let (seconds, new) = std::mem::take(&mut *second);
+    *second = 0.0;
     let rows = perf.with(|m| {
         if m.frames < 1.0 {
             return None;
@@ -238,7 +258,7 @@ fn show(
         now[SUMS].iter_mut().for_each(|sum| *sum /= frames);
         now[FRAME] /= frames;
         now[FPS] = 1000.0 / now[FRAME];
-        now[MESHES] = new / seconds;
+        now[MESHES] *= now[FPS];
         now[SEEN] = seen.iter().filter(|v| v.get()).count() as f32;
         now[LIGHTS] = lights.iter().filter(|l| l.shadow_maps_enabled).count() as f32;
         now[ANIMALS] = animals.iter().len() as f32;
@@ -248,7 +268,9 @@ fn show(
             m.past.pop_front();
         }
         let [fast, slow] = compare(m.past.iter().copied());
-        Some([now, fast, slow])
+        let (at, mut worst) = m.worst?;
+        worst[COUNT] = ms(at, Instant::now()) / 1000.0;
+        Some([now, fast, slow, worst])
     });
     let Some(rows) = rows.flatten() else { return };
     info!("perf {:.1?}", rows[0]);
@@ -257,10 +279,12 @@ fn show(
             0 => format!("\n{}", ROWS.join("\n")),
             _ => {
                 let lines = rows[i - 1].iter().enumerate().map(|(row, v)| match row {
+                    COUNT if i == 4 => format!("vor {v:.0} s"),
+                    LONGEST | FPS..=ANIMALS if i == 4 => String::new(),
                     FRAME..=PROBE => format!("{v:.1}"),
                     _ => format!("{v:.0}"),
                 });
-                let title = ["jetzt", "schnell", "langsam"][i - 1];
+                let title = ["jetzt", "schnell", "langsam", "schlimmstes Bild"][i - 1];
                 std::iter::once(title.to_string()).chain(lines).collect::<Vec<_>>().join("\n")
             }
         };

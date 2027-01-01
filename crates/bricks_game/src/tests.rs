@@ -2852,7 +2852,7 @@ fn perf_shows_where_the_time_goes_until_it_is_ended() {
     }
     let (seen, text) = table(&mut g);
     let numbers: Vec<f32> = text.lines().skip(1).map(|l| l.parse().unwrap()).collect();
-    let [frame, _, wait, input, game, after, ..] = numbers[..] else { panic!("{text}") };
+    let [frame, _, wait, input, game, _, after, ..] = numbers[..] else { panic!("{text}") };
     assert!(seen && game > 0.0 && (wait + input + game + after - frame).abs() < 0.2 * frame + 0.5, "{text}");
     g.command("perf");
     assert!(!table(&mut g).0);

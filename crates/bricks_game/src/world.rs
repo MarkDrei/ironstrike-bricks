@@ -19,6 +19,7 @@ use crate::config::Settings;
 use crate::fire::FireParts;
 use crate::gfx::Graphics;
 use crate::korbin::Prop;
+use crate::perf::{LAND, Perf};
 use crate::player::{Mode, Player};
 use crate::save::{Loaded, load_game};
 use crate::shadows::ONLY_SHADOW;
@@ -273,8 +274,8 @@ fn build_chunks(
     time: Res<Time<Real>>,
     clock: Res<SimClock>,
     mut sounds: ResMut<Sounds>,
-    mut next: Local<usize>,
-    mut door: Local<f32>,
+    (mut next, mut door): (Local<usize>, Local<f32>),
+    perf: Res<Perf>,
 ) {
     let terrain = &mut *terrain;
     let world = &mut blocks.0;
@@ -372,6 +373,7 @@ fn build_chunks(
         progress.load_seconds = Some(time.elapsed_secs());
         info!("world ready: {} columns in {:.2}s", progress.total, time.elapsed_secs());
     }
+    perf.took(LAND, begin);
 }
 
 /// Where a model stands in its cell.

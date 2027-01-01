@@ -408,7 +408,7 @@ features and keep its status table current; brainstorm open points with the user
   `/new [seed]` (new world, the others stay), `/teleport x z` or `x y z`, `/world <n>` (moving: `world::Travel`). New test switches go here (user wish
   2026-12-28), not on new keys; only add what is needed.
 - `/perf` (`perf.rs`): milliseconds per part of a frame, graphics chip, a fixed sum that shows a throttled processor, and counts; compares the fastest with the slowest
-  third of the last two minutes, so one screenshot from the user's phone tells what changes. Also written to the browser's log once a second.
+  third of the last two minutes and shows the worst single frame, so one screenshot from the user's phone tells what changes. Also written to the browser's log once a second.
 
 ## Models
 - The world is blocks, but things in it need not be (user decision 2026-12-28): workbench, boat and tools are
