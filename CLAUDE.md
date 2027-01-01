@@ -55,7 +55,7 @@ features and keep its status table current; brainstorm open points with the user
 - 1 block = 1 m. Jump apex exactly 1.5 m (v = √(2·g·h), gravity integrated exactly), so 1.5-block
   steps become jumpable later. Physics lives in `bricks_world::physics` with tests.
 - Walk mode (collision, gravity) and fly mode (free, no collision), switchable.
-- PC: WASD, mouse look (click captures the mouse), Space jump/up, Shift down, Ctrl fast. Flying only with `/fly` (user wish 2026-12-31).
+- PC: WASD, mouse look (click captures the mouse), Space jump/up, Shift runs on land (user wish 2027-01-01) and leads down in water and flying, where Ctrl is fast; running into water does not dive. Flying only with `/fly` (user wish 2026-12-31).
 - Boat (`boat.rs` in both crates): one boat, created with `/spawn boat`, boarded within 5 m with B / "Boot" and from everywhere by whoever
   swims at the surface: it comes there, wherever it was (user wish 2026-12-31); rows
   10 m/s, current runs south; first-person, look stays free. In the boat on natural water Y / X (keys Z / X on US keyboards) or
@@ -78,7 +78,7 @@ features and keep its status table current; brainstorm open points with the user
   shall bring them (until then only `/give`).
   They grow on `Block::Field` only, made and undone with the rake (`World::rake`; no recipe yet, the quest shall teach it). A tap picks (`Block::harvest`), `Block::next_morning` lets it grow again; a sapling (from
   apple leaves) becomes a tree overnight. Bread: workbench, 3 grain.
-- Stamina (user decision 2026-12-31, `bricks_world::stamina`): green bar. Running (Ctrl, on the phone the stick pulled far out of its ring) costs, walking
+- Stamina (user decision 2026-12-31, `bricks_world::stamina`): green bar. Running (Shift, on the phone the stick pulled far out of its ring) costs, walking
   gives a little back, standing more; blows cost too. Practice lowers the cost: skill "Rennen" and "Kampf". Out of breath: no running until 30, weak blows.
 - Skills grow by use (user decision, like the old Elder Scrolls games): `bricks_world::skills`, one per tool
   type plus running, swimming, rowing. Right tool and level make breaking faster (`Block::hand_seconds`, `tool`).

@@ -142,6 +142,8 @@ pub fn keyboard_mouse(
     touch: Res<TouchState>,
     click: Res<UiClick>,
     settings: Res<Settings>,
+    player: Res<Player>,
+    mut runs: Local<bool>,
     mut cursor: Single<&mut CursorOptions, With<PrimaryWindow>>,
     mut controls: ResMut<Controls>,
 ) {
@@ -149,8 +151,12 @@ pub fn keyboard_mouse(
     controls.movement.x += axis(KeyCode::KeyA, KeyCode::KeyD);
     controls.movement.y += axis(KeyCode::KeyS, KeyCode::KeyW);
     controls.up |= keys.pressed(KeyCode::Space);
-    controls.down |= keys.pressed(KeyCode::ShiftLeft) || keys.pressed(KeyCode::ShiftRight);
-    controls.fast |= keys.pressed(KeyCode::ControlLeft);
+    let shift = keys.pressed(KeyCode::ShiftLeft) || keys.pressed(KeyCode::ShiftRight);
+    // Shift runs on land; where it leads down, Ctrl is the quick one. Whoever runs into water dives only once Shift is pressed anew.
+    let on_land = player.mode == Mode::Walk && !player.swimming;
+    *runs = shift && (*runs || on_land);
+    controls.down |= shift && !*runs;
+    controls.fast |= *runs || !on_land && keys.pressed(KeyCode::ControlLeft);
     controls.boat |= keys.just_pressed(KeyCode::KeyB);
     // Neighbours on every keyboard: X and, left of it, Y on German ones.
     controls.travel += keys.just_pressed(KeyCode::KeyX) as i32 - keys.just_pressed(KeyCode::KeyZ) as i32;
