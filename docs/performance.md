@@ -43,7 +43,12 @@ front of it with a fire in view. The user is content with this.
 - User, 2027-01-01 (Pixel 7, looking at the ground): FPS jump between 12 and 25 every 10 to 15 s. In headless Chromium the work of the game was the same in every second.
   Fewer pixels hardly helped there. The user suspected falling leaves: every block of a crown counted as a change of the world, so the fireside was searched (4 ms on
   the VPS) and homes checked (up to 7 ms per bed) again and again for 30 s per tree. With six crowns the longest frame went from 170 to 100 ms (96 without leaves).
-  Whether that was all of it is open until the user has measured with `/perf`.
+- **The same evening, `/perf` on the phone: 39 to 74 of 47 to 86 ms were "Zeichenbefehle", the fixed sum stayed at 0.6 ms: the processor was the limit, by a linker trap.**
+  The engine registers its types with 668 constructors (`inventory`). Unless `__wasm_call_ctors` is called in our own code, the linker puts a call to it at the
+  beginning of every exported function, also of the memory allocator that the browser's side uses hundreds of times per frame. Called once in `main`: 22 -> 4.5 ms on the VPS,
+  same picture. Only the optimised build of CI had it, the local one never: measure the published build (`scripts/fetch-web.sh`), too.
+- "Grafikchip" in `/perf` is only right while the processor has time left ("Warten" above a few ms): the browser reports the end of a frame late otherwise.
+- Asked and rejected: the engine reads all limits of the graphics device 93 times per frame (2,900 calls to the browser). Keeping them in the page gained nothing measurable.
 
 ## Open ends, if it has to be faster
 - Directly in front of the castle with a fire in view is the slowest known place. The cause is not known yet: compare

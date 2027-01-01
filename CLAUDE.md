@@ -368,6 +368,7 @@ features and keep its status table current; brainstorm open points with the user
 - Pixel 7 with all effects at 75 % resolution: ~30 FPS near the castle, 16 in front of it with a fire in view (user,
   2026-12-29; content with it). New features must not lose this again: run `bench` before and after anything that adds
   models, lights or passes.
+- Never remove `__wasm_call_ctors` from `main`: without it the published web build is several times slower (2027-01-01, reasons in `docs/performance.md`). The local build does not show it.
 - Lights with shadows are the most expensive thing to add, then many copies of a finely built model. Count before optimising.
 - `capture.cjs bench <web> --query ...` counts draws and corners per render pass and the processor time per frame. The
   counts are exact; the software renderer's time only shows the direction. Compare old and new pictures after every change.

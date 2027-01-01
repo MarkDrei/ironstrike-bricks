@@ -68,7 +68,18 @@ use bevy::window::PresentMode;
 
 use config::Settings;
 
+#[cfg(target_arch = "wasm32")]
+unsafe extern "C" {
+    /// The 668 constructors with which the engine registers its types.
+    fn __wasm_call_ctors();
+}
+
 fn main() {
+    // Unless they are called here, the linker calls them all in every exported function, hundreds of times per frame: 17 of 22 ms.
+    #[cfg(target_arch = "wasm32")]
+    unsafe {
+        __wasm_call_ctors();
+    }
     let plugins = DefaultPlugins.set(WindowPlugin {
         primary_window: Some(Window {
             title: "Ironstrike Bricks".into(),
