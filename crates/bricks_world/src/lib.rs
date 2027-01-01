@@ -16,6 +16,7 @@ pub mod creatures;
 pub mod dodge;
 pub mod generate;
 pub mod guard;
+pub mod hunt;
 pub mod iron;
 pub mod items;
 pub mod korbin;

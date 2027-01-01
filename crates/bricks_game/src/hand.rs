@@ -66,6 +66,7 @@ fn hold(
             }
         }
         made.insert(Item::Hammer, meshes.add(shapes::hammer()));
+        made.insert(Item::Knife, meshes.add(shapes::knife()));
         made.insert(Item::Rake, meshes.add(shapes::rake()));
         made.insert(Item::StarHammer, meshes.add(shapes::star_hammer()));
     }

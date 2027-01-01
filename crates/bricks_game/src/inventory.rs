@@ -163,7 +163,7 @@ fn menu(
         return;
     }
 
-    view.at = [Block::Workbench, Block::Oven]
+    view.at = [Block::Workbench, Block::Oven, Block::Grill]
         .into_iter()
         .filter(|b| blocks.0.is_near(player.body.pos, *b, BENCH_REACH))
         .collect();
@@ -338,7 +338,11 @@ fn draw_recipe(c: &mut ChildSpawnerCommands, view: &View, recipe: &Recipe, icons
             });
     }
     if let Some(at) = recipe.at.filter(|b| !view.at.contains(b)) {
-        let words = if at == Block::Oven { "Braucht einen Ofen" } else { "Braucht eine Werkbank" };
+        let words = match at {
+            Block::Oven => "Braucht einen Ofen",
+            Block::Grill => "Braucht einen Grill",
+            _ => "Braucht eine Werkbank",
+        };
         c.spawn(label(words, 14.0, RED));
     }
     let possible = view.items.can_craft(recipe, &view.at);

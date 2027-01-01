@@ -1,11 +1,12 @@
 //! Korbin Moos at home in the woods (`bricks_world::korbin`): his house and its door, the signs that lead there, the hares that know
-//! the last carrots. Also the oven, which is made like the house.
+//! the last carrots. His mirror image in the same place below (`bricks_world::hunt`). Also oven and grill, made like the house.
 
 use std::f32::consts::{FRAC_PI_2, TAU};
 
 use bevy::mesh::skinning::SkinnedMeshInverseBindposes;
 use bevy::prelude::*;
 use bricks_world::animals::{Animal, Species};
+use bricks_world::hunt;
 use bricks_world::korbin::{SIGNS, hares, signs, stands};
 use bricks_world::residents::Who;
 use bricks_world::ruins::Site;
@@ -41,26 +42,29 @@ pub enum Prop {
     House,
     Door,
     Oven,
+    DarkHouse,
+    Grill,
 }
 
 impl Prop {
     fn fine(self) -> f32 {
-        if self == Prop::Oven { 12.0 } else { 35.0 }
+        if matches!(self, Prop::Oven | Prop::Grill) { 12.0 } else { 35.0 }
     }
 }
 
 #[derive(Resource)]
-struct Props([[Rig; 2]; 3]);
+struct Props([[Rig; 2]; 5]);
 
-/// Belongs to his clearing and is only seen there.
+/// Belongs to his clearing in this world and is only seen there.
 #[derive(Component)]
-struct Den;
+struct Den(i32);
 
 pub struct KorbinPlugin;
 
 impl Plugin for KorbinPlugin {
     fn build(&self, app: &mut App) {
-        app.add_systems(Startup, setup).add_systems(Update, (build, live.after(stroll), read, lead, props));
+        app.add_systems(Startup, setup)
+            .add_systems(Update, (build, (live, live_below).after(stroll), read, lead, props));
     }
 }
 
@@ -77,7 +81,13 @@ fn setup(
             ]
         };
     }
-    let files = [files!("korbin_hut"), files!("korbin_door"), files!("oven")];
+    let files = [
+        files!("korbin_hut"),
+        files!("korbin_door"),
+        files!("oven"),
+        files!("korbin_hut_dark"),
+        files!("grill"),
+    ];
     commands.insert_resource(Props(files.map(|f| f.map(|f| Rig::new(f, &mut meshes, &mut bindposes)))));
 }
 
@@ -101,7 +111,7 @@ fn props(
     }
 }
 
-/// Puts up house and signs on every visit of the home world.
+/// Puts up house and signs on every visit of the home world, and the other house below.
 fn build(
     mut commands: Commands,
     blocks: Res<Blocks>,
@@ -109,27 +119,34 @@ fn build(
     player: Res<Player>,
     wood: Res<Wood>,
     mut meshes: ResMut<Assets<Mesh>>,
-    mut old: Query<(Entity, &Transform, &mut Visibility), With<Den>>,
+    mut old: Query<(Entity, &Den, &Transform, &mut Visibility)>,
 ) {
     let g = &blocks.0.generator;
-    if g.world != 0 {
-        old.iter().for_each(|(e, ..)| commands.entity(e).despawn());
-        return;
+    for (e, ..) in old.iter().filter(|(_, den, ..)| den.0 != g.world) {
+        commands.entity(e).despawn();
     }
+    let (site, prop) = match g.world {
+        0 => (Site::Den, Prop::House),
+        -1 => (Site::Burrow, Prop::DarkHouse),
+        _ => return,
+    };
     // Not in the air over land that is not there yet.
     let sight = (gfx.view_chunks() * 32) as f32 - 16.0;
-    for (_, tf, mut visible) in &mut old {
+    for (_, _, tf, mut visible) in &mut old {
         let seen = tf.translation.distance(player.body.pos.into()) < sight;
         visible.set_if_neq(if seen { Visibility::Inherited } else { Visibility::Hidden });
     }
-    if !old.is_empty() {
+    if old.iter().any(|(_, den, ..)| den.0 == g.world) {
         return;
     }
-    let [x, y, z] = Site::Den.place(g.seed).map(|v| v as f32);
+    let [x, y, z] = site.place(g.seed).map(|v| v as f32);
     let at = Vec3::new(x + 0.5, y + 1.0, z + 0.5);
     let house = Transform::from_translation(at).with_scale(Vec3::splat(HOUSE_SCALE));
-    commands.spawn((Prop::House, Den, house, Visibility::Hidden));
-    commands.spawn((Prop::Door, Den, Transform::from_translation(at + HINGE), Visibility::Hidden));
+    commands.spawn((prop, Den(g.world), house, Visibility::Hidden));
+    if g.world != 0 {
+        return;
+    }
+    commands.spawn((Prop::Door, Den(0), Transform::from_translation(at + HINGE), Visibility::Hidden));
     let places = signs(g.seed).map(|c| Vec3::from(c.map(|v| v as f32)) + Vec3::new(0.5, 0.0, 0.5));
     let mesh = meshes.add(sign().outward().build());
     for (i, place) in places.into_iter().enumerate() {
@@ -142,7 +159,7 @@ fn build(
             MeshMaterial3d(wood.0.clone()),
             Transform::from_translation(place).with_rotation(turn),
             Visibility::Hidden,
-            Den,
+            Den(0),
         ));
     }
 }
@@ -193,6 +210,41 @@ fn live(
         if tf.rotation.angle_between(goal) > 0.001 {
             tf.rotation = tf.rotation.slerp(goal, (clock.dt * 3.0).min(1.0));
         }
+    }
+}
+
+/// The one below sits in front of his barred door once Bolko's mirror image can be found; until then there is a note.
+fn live_below(
+    mut commands: Commands,
+    (blocks, bodies): (Res<Blocks>, Res<Bodies>),
+    (tale, player): (Res<Tale>, Res<Player>),
+    mut chat: ResMut<Chat>,
+    mut console: ResMut<Console>,
+    mut cursor: Single<&mut bevy::window::CursorOptions, With<bevy::window::PrimaryWindow>>,
+    present: Query<(Entity, &Neighbour)>,
+    mut read: Local<bool>,
+) {
+    let g = &blocks.0.generator;
+    let place = Vec3::from(hunt::stands(g.seed));
+    let far = if g.world == Site::Burrow.world() { place.distance(player.body.pos.into()) } else { f32::MAX };
+    let here = tale.story.has_iron();
+    let he = present.iter().find(|(_, n)| n.who == Who::Hunter);
+    match he {
+        Some((e, _)) if far > NEAR => commands.entity(e).despawn(),
+        None if far < NEAR && here => {
+            let mut body = Neighbour::new(Who::Hunter, [0; 3], None, None);
+            body.post = Some(place);
+            bodies.spawn(&mut commands, body);
+        }
+        _ => {}
+    }
+    let close = far < CALLS && player.mode == Mode::Walk;
+    if close && !here && !*read {
+        console.say(format!("An der Tür hängt ein Zettel: „{}“", hunt::NOTE));
+    }
+    *read = close;
+    if close && here && tale.story.met & Who::Hunter.bit() == 0 && chat.with.is_none() {
+        chat.greet(Who::Hunter, &mut cursor);
     }
 }
 

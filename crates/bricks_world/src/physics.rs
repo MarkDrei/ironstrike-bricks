@@ -13,6 +13,8 @@ pub const GRAVITY: f32 = 25.0;
 /// Highest point of a jump above the starting ground, in metres (exactly, without rounding).
 pub const JUMP_HEIGHT: f32 = 1.5;
 pub const WALK_SPEED: f32 = 4.5;
+/// Slowly, to get close to game.
+pub const SNEAK_FACTOR: f32 = 0.4;
 /// Largest distance moved per collision sub-step, well below one block so nothing tunnels.
 /// Swimming: feet this far below the surface (eyes just above it), and slower than walking.
 const FLOAT_DEPTH: f32 = 1.35;

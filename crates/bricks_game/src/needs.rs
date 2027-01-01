@@ -109,7 +109,7 @@ fn spawn(mut commands: Commands) {
 /// A new effect explains itself for this long; later a tap on its symbol does.
 const EXPLAIN_SECONDS: f32 = 9.0;
 
-/// The symbol of something that weakens the player, and how long its words are still shown.
+/// The symbol of something that weakens or strengthens the player, and how long its words are still shown.
 #[derive(Component)]
 struct Warning(Effect, f32);
 
@@ -130,7 +130,11 @@ pub fn spawn_effects(root: &mut ChildSpawnerCommands, style: &Style) {
                 border_radius: BorderRadius::all(Val::Px(18.0)),
                 ..default()
             };
-            let color = if strong { RED } else { crate::style::GOLD };
+            let (color, icon) = match effect {
+                Effect::Starving => (RED, Icon::Core),
+                Effect::Hungry => (crate::style::GOLD, Icon::Core),
+                Effect::Strong => (Color::srgb(0.45, 0.85, 0.4), Icon::Bolt),
+            };
             row.spawn((
                 chip,
                 BackgroundColor(PANEL.with_alpha(0.8)),
@@ -141,8 +145,8 @@ pub fn spawn_effects(root: &mut ChildSpawnerCommands, style: &Style) {
             ))
             .with_children(|chip| {
                 let size = Val::Px(24.0);
-                let icon = Node { width: size, height: size, flex_shrink: 0.0, ..default() };
-                chip.spawn((icon, style.icon(Icon::Core, strong)));
+                let node = Node { width: size, height: size, flex_shrink: 0.0, ..default() };
+                chip.spawn((node, style.icon(icon, strong)));
                 let words = Node {
                     display: Display::None,
                     flex_direction: FlexDirection::Column,

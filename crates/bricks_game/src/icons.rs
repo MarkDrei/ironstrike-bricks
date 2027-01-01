@@ -86,6 +86,7 @@ fn color_at(item: Item, p: Vec2) -> Option<Vec3> {
         Item::Block(Block::Torch) => torch(p),
         Item::Block(Block::Campfire) => campfire(p),
         Item::Block(Block::Oven) => oven(p),
+        Item::Block(Block::Grill) => grill(p),
         Item::Block(Block::BedHead) => bed(p),
         Item::Block(Block::Bench) => bench(p),
         Item::Block(Block::Board) => board(p),
@@ -111,6 +112,24 @@ fn color_at(item: Item, p: Vec2) -> Option<Vec3> {
         Item::Apple => apple(p),
         Item::Carrot => carrot(p),
         Item::Bread => bread(p),
+        Item::Knife => knife(p),
+        Item::Maggot => [(0.24, 0.62), (0.36, 0.5), (0.5, 0.45), (0.64, 0.5), (0.76, 0.62)]
+            .into_iter()
+            .enumerate()
+            .find_map(|(i, (x, y))| {
+                let head = Vec3::new(0.55, 0.36, 0.2);
+                ball(p, Vec2::new(x, y), 0.13, if i == 4 { head } else { Vec3::new(0.93, 0.88, 0.72) })
+            }),
+        Item::RawHare => meat(p, 0.8, [0.86, 0.45, 0.44]),
+        Item::RawVenison => meat(p, 1.0, [0.72, 0.16, 0.2]),
+        Item::RawBoar => meat(p, 1.0, [0.92, 0.52, 0.52]),
+        Item::RoastHare => meat(p, 0.8, [0.78, 0.45, 0.2]),
+        Item::RoastVenison => meat(p, 1.0, [0.5, 0.26, 0.13]),
+        Item::DriedBoar => [0.24, 0.48, 0.72].into_iter().find_map(|x| {
+            let (d, side) = bar(p, Vec2::new(x - 0.06, 0.84), Vec2::new(x + 0.1, 0.16));
+            let fat = (side * 30.0 + p.y * 9.0).sin() > 0.75;
+            (d < 0.075).then(|| if fat { Vec3::new(0.78, 0.5, 0.36) } else { Vec3::new(0.42, 0.17, 0.12) })
+        }),
         Item::Tallow => ball(p, Vec2::new(0.5, 0.56), 0.33, Vec3::new(0.86, 0.78, 0.55)),
         Item::Stick => {
             let (d, side) = bar(p, Vec2::new(0.26, 0.82), Vec2::new(0.74, 0.18));
@@ -736,6 +755,47 @@ fn oven(p: Vec2) -> Option<Vec3> {
     let row = ((p.y - 0.62) / 0.093) as i32;
     let joint = ((p.y - 0.62) % 0.093) < 0.014 || ((p.x + 0.07 * (row % 2) as f32) % 0.21) < 0.014;
     foot.then(|| Vec3::new(0.7, 0.64, 0.56) * if joint { 0.6 } else { 1.0 })
+}
+
+/// A haunch on its bone.
+fn meat(p: Vec2, size: f32, color: [f32; 3]) -> Option<Vec3> {
+    let p = (p - 0.5) / size + 0.5;
+    let bone = Vec3::new(0.95, 0.91, 0.8);
+    let knob = |x, y| ball(p, Vec2::new(x, y), 0.07, bone);
+    ball(p, Vec2::new(0.4, 0.58), 0.29, color.into())
+        .or_else(|| (bar(p, Vec2::new(0.5, 0.48), Vec2::new(0.66, 0.32)).0 < 0.12).then(|| color.into()))
+        .or_else(|| knob(0.86, 0.2))
+        .or_else(|| knob(0.78, 0.11))
+        .or_else(|| (bar(p, Vec2::new(0.6, 0.38), Vec2::new(0.82, 0.16)).0 < 0.045).then_some(bone))
+}
+
+fn knife(p: Vec2) -> Option<Vec3> {
+    let (a, b) = (Vec2::new(0.42, 0.58), Vec2::new(0.84, 0.14));
+    let (d, side) = bar(p, a, b);
+    let along = ((p - a).dot(b - a) / (b - a).length_squared()).clamp(0.0, 1.0);
+    if d < 0.085 * (1.0 - along.powi(3)) {
+        return Some(if side > 0.01 { Vec3::splat(0.86) } else { Vec3::new(0.56, 0.58, 0.62) });
+    }
+    if bar(p, Vec2::new(0.33, 0.5), Vec2::new(0.5, 0.67)).0 < 0.035 {
+        return Some(Vec3::new(0.4, 0.42, 0.46));
+    }
+    let (d, side) = bar(p, Vec2::new(0.16, 0.86), Vec2::new(0.4, 0.6));
+    (d < 0.055).then(|| DARK * (1.0 + side * 6.0))
+}
+
+fn grill(p: Vec2) -> Option<Vec3> {
+    let iron = Vec3::new(0.38, 0.39, 0.42);
+    let post = |x: f32| (p.x - x).abs() < 0.03 && (0.22..0.9).contains(&p.y);
+    ball(p, Vec2::new(0.48, 0.34), 0.17, Vec3::new(0.63, 0.31, 0.14))
+        .or_else(|| ball(p, Vec2::new(0.84, 0.34), 0.085, Vec3::new(0.72, 0.56, 0.26)))
+        .or_else(|| {
+            (post(0.14) || post(0.84) || bar(p, Vec2::new(0.06, 0.34), Vec2::new(0.9, 0.34)).0 < 0.022)
+                .then_some(iron)
+        })
+        .or_else(|| {
+            [0.3, 0.48, 0.66].into_iter().find_map(|x| ball(p, Vec2::new(x, 0.87), 0.085, Vec3::splat(0.5)))
+        })
+        .or_else(|| flame(p, Vec2::new(0.48, 0.86), 0.34))
 }
 
 fn torch(p: Vec2) -> Option<Vec3> {

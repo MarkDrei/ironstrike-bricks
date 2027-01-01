@@ -2460,3 +2460,110 @@ fn a_gamepad_plays_and_uses_the_menus() {
     button(&mut g, GamepadButton::RightTrigger2, 150);
     assert!(g.get::<Blocks>().0.changes > changes, "digs");
 }
+
+#[test]
+fn only_the_knife_hits_game_and_a_boar_hits_back() {
+    let mut g = Game::new("time=12");
+    let game = |g: &mut Game| {
+        let world = g.app.world_mut();
+        world.query::<&Critter>().iter(world).filter(|c| c.0.is_prey()).count()
+    };
+    let beside = |g: &mut Game, steps: usize| {
+        for _ in 0..steps {
+            // It stands still in front of the player.
+            let (me, yaw) = (g.feet(), g.get::<Player>().yaw);
+            let at = me + Quat::from_rotation_y(yaw) * Vec3::new(0.0, 0.0, -1.8);
+            let world = g.app.world_mut();
+            for mut c in world.query::<&mut Critter>().iter_mut(world).filter(|c| c.0.is_prey()) {
+                c.0.body.pos = at.to_array();
+            }
+            g.app.world_mut().resource_mut::<Player>().pitch = -0.7;
+            g.steps(1);
+        }
+    };
+    g.command("give stone_sword 1");
+    g.command("spawn gaunt_stag");
+    beside(&mut g, 3);
+    g.touch(TouchPhase::Started, 0.5, 0.5);
+    beside(&mut g, 20);
+    g.touch(TouchPhase::Ended, 0.5, 0.5);
+    assert_eq!((game(&mut g), g.count("raw_venison")), (1, 0), "not without the knife");
+    g.command("give knife 1");
+    g.touch(TouchPhase::Started, 0.5, 0.5);
+    for _ in 0..200 {
+        if game(&mut g) > 0 {
+            beside(&mut g, 1);
+        }
+    }
+    g.touch(TouchPhase::Ended, 0.5, 0.5);
+    assert_eq!((game(&mut g), g.count("raw_venison")), (0, 2));
+    g.command("spawn mire_boar");
+    g.steps(5);
+    {
+        let world = g.app.world_mut();
+        let mut all = world.query::<&mut Critter>();
+        let mut boar = all.iter_mut(world).find(|c| c.0.is_prey()).unwrap();
+        assert!(!boar.0.hurt(10.0));
+    }
+    g.steps(120);
+    assert!(g.get::<Condition>().needs.life < 90.0, "{}", g.get::<Condition>().needs.life);
+}
+
+#[test]
+fn korbin_below_gets_his_piece_of_meat() {
+    let mut g = Game::new("seed=731&time=10&world=-1");
+    let ask = |g: &mut Game| {
+        if g.get::<Chat>().with.is_some() {
+            g.press("bye");
+        }
+        g.app.world_mut().resource_mut::<Chat>().greet(Who::Hunter, &mut Default::default());
+        g.steps(4);
+        g.get::<Chat>().line.clone()
+    };
+    let has = |g: &Game, deed| g.get::<Tale>().story.has(deed);
+    let there = |g: &mut Game| {
+        let world = g.app.world_mut();
+        world.query::<&Neighbour>().iter(world).any(|n| n.who == Who::Hunter)
+    };
+    let [x, y, z] = bricks_world::hunt::stands(731);
+    g.command(&format!("teleport {x} {y} {}", z - 2.5));
+    g.steps(90);
+    assert!(!there(&mut g), "only a note");
+    g.command("set hunt 0");
+    g.steps(5);
+    assert!(there(&mut g));
+    assert_eq!(g.get::<Chat>().line, bricks_world::hunt::HELLO);
+    ask(&mut g);
+    assert_eq!((g.count("knife"), g.count("maggot"), has(&g, Deed::Knife)), (1, 3, true));
+    assert_eq!(ask(&mut g), bricks_world::hunt::HARE_ASKED);
+    g.press("bye");
+    // Meat is roasted on the grill only, and makes strong.
+    g.command("set hunt 3");
+    g.command("give raw_hare 2");
+    let make = |g: &mut Game, item: &str| {
+        g.tip(KeyCode::KeyE);
+        g.press(&format!("recipe:{item}"));
+        g.press("craft");
+        g.tip(KeyCode::KeyE);
+        g.count(item)
+    };
+    assert_eq!(make(&mut g, "roast_hare"), 0);
+    let [x, y, z] = g.feet().to_array().map(|v| v.floor() as i32);
+    g.app.world_mut().resource_mut::<Blocks>().0.set(x, y + 1, z - 2, Block::Grill);
+    assert_eq!((make(&mut g, "roast_hare"), make(&mut g, "roast_hare")), (1, 2));
+    ask(&mut g);
+    assert!(has(&g, Deed::Hare) && g.count("roast_hare") == 1);
+    g.press("bye");
+    let slot = g.get::<Bag>().items.slots.iter().position(|s| s.is_some_and(|(i, _)| i == Item::RoastHare));
+    g.app.world_mut().resource_mut::<Hotbar>().selected = slot.unwrap();
+    // Into the air, away from him.
+    let mut me = g.app.world_mut().resource_mut::<Player>();
+    (me.yaw, me.pitch) = (0.0, 1.2);
+    g.steps(2);
+    g.tap(0.5, 0.4);
+    g.steps(2);
+    assert!(g.get::<Condition>().needs.strong > 100.0 && g.count("roast_hare") == 0);
+    g.command("world 0");
+    g.steps(5);
+    assert!(!there(&mut g));
+}

@@ -130,13 +130,13 @@ noch nicht entschieden.
 
 ### Nahrung
 - [M] Nahrung zu beschaffen wird ein zentraler Bestandteil. Die vielen Beeren gibt es nur am Anfang, in anderen Welten so nicht mehr.
-- [M] Anbauen wird ein Thema, vielleicht auch die Jagd. Bisher sind alle Tiere unverwundbar.
+- [M] Anbauen wird ein Thema, vielleicht auch die Jagd (beides gebaut).
 - [M] Hunger kommt schneller und wirkt spürbar, mit Symbolen für Schwächungen (später auch für Kämpfe). Oben bleibt alles vegetarisch, Tiere kann man dort
   nicht töten. Essbares wächst nur oben und im befriedeten Land unten (Nutzer, 2027-01-01). Erste Stufe: Apfelbäume (selten).
 - [M] Getreide und Karotten gibt es nicht von Anfang an, sie kommen mit einer eigenen Questreihe (Nutzer, 2027-01-01). Aussäen, Wachsen, Brot aus Bolkos Ofen und die obere Questreihe von Korbin sind fertig.
   Beides wächst nur auf Acker, den man mit einer Harke aus Gras oder Erde macht und genauso wieder zurück (gebaut).
 - [M] Unten wird gejagt: eine kleine Auswahl von Tieren, daraus wird Nahrung; der untere Korbin erlaubt und zeigt es (Nutzer, 2027-01-01, `docs/story.md`).
-  Bisher leben unten kaum Tiere. [V] Möglich wären oben noch Fischen, Milch, Eier und Wolle; zahme Tiere werden nie gejagt.
+  Gebaut: dürrer Hase in -1, Hirsch in -2, Moorschwein ab -3, alle selten; Grill, Braten, Dörrfleisch und die Stärkung. [V] Möglich wären oben noch Fischen, Milch, Eier und Wolle; zahme Tiere werden nie gejagt.
 
 ### Magier (neuer Bewohner in zwei Fassungen)
 - [M] Oben ein guter Magier mit hilfreichen Zaubern, z. B. Pflanzen schneller wachsen lassen (passt zum Anbauen).

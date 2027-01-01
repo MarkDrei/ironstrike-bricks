@@ -167,6 +167,7 @@ impl Block {
             | Block::OvenEast
             | Block::OvenSouth
             | Block::OvenWest
+            | Block::Grill
             | Block::CrystalRose
             | Block::CrystalBlue
             | Block::CrystalMint

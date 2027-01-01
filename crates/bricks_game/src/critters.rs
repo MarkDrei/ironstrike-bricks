@@ -6,14 +6,15 @@ use std::f32::consts::{PI, TAU};
 use bevy::asset::RenderAssetUsages;
 use bevy::light::NotShadowCaster;
 use bevy::mesh::skinning::{SkinnedMesh, SkinnedMeshInverseBindposes};
-use bevy::mesh::{Indices, PrimitiveTopology};
+use bevy::mesh::{Indices, MeshTag, PrimitiveTopology};
 use bevy::prelude::*;
-use bricks_world::animals::{Animal, Doing, Someone, Species, apart, group};
+use bricks_world::animals::{Animal, Doing, Someone, Species, TUSKS, apart, group};
 use bricks_world::creatures::{Habitat, Home};
+use bricks_world::guard::Blow;
 use bricks_world::noise::hash2;
 use bricks_world::{Block, Item};
 
-use crate::beasts::{BeastParts, Rig};
+use crate::beasts::{BeastParts, Harm, Rig, state};
 use crate::hotbar::Hotbar;
 use crate::inventory::Bag;
 use crate::player::{MainCamera, Mode, Player};
@@ -54,12 +55,22 @@ struct Gait {
     /// 0 = strolls, 1 = runs.
     run: f32,
     graze: f32,
+    /// Paws the ground.
+    paw: f32,
     /// Turn of the head.
     look: f32,
     afloat: f32,
     /// Its own moment, so that not all do the same.
     own: f32,
 }
+
+/// Shines for a moment after a blow.
+#[derive(Component)]
+pub struct Hurt(pub f32);
+
+/// Falls over and is gone; seconds since it was hit.
+#[derive(Component)]
+pub struct Killed(pub f32);
 
 /// Every body fine and coarse.
 #[derive(Resource)]
@@ -89,6 +100,7 @@ impl CritterParts {
             walk: 0.0,
             run: 0.0,
             graze: 0.0,
+            paw: 0.0,
             look: 0.0,
             afloat: 0.0,
             own: r * 60.0,
@@ -122,8 +134,10 @@ pub struct CrittersPlugin;
 
 impl Plugin for CrittersPlugin {
     fn build(&self, app: &mut App) {
-        app.add_systems(Startup, setup)
-            .add_systems(Update, (appear, live.after(crate::player::move_player), pose, rise).chain());
+        app.add_systems(Startup, setup).add_systems(
+            Update,
+            (appear, live.after(crate::player::move_player), pose, shine, fall, rise).chain(),
+        );
     }
 }
 
@@ -163,6 +177,9 @@ fn setup(
             Species::Ibex => files!("ibex"),
             Species::Turtle => files!("turtle"),
             Species::Flamingo => files!("flamingo"),
+            Species::GauntHare => files!("gaunt_hare"),
+            Species::GauntStag => files!("gaunt_stag"),
+            Species::Boar => files!("mire_boar"),
         };
         (s, files.map(|file| Rig::new(file, &mut meshes, &mut bindposes)))
     });
@@ -273,7 +290,8 @@ fn live(
     blocks: Res<Blocks>,
     (player, bag, hotbar): (Res<Player>, Res<Bag>, Res<Hotbar>),
     mut sounds: ResMut<Sounds>,
-    mut critters: Query<&mut Critter>,
+    mut harm: ResMut<Harm>,
+    mut critters: Query<(Entity, &mut Critter)>,
     mut before: Local<Option<Vec3>>,
 ) {
     if clock.dt <= 0.0 {
@@ -291,24 +309,29 @@ fn live(
     let water = |x, y, z| blocks.0.block(x, y, z) == Some(Block::Water);
     let solid = |x, y, z| blocks.solid(x, y, z);
     let mut alarms = vec![];
-    let places: Vec<_> = critters.iter().map(|c| (c.0.body.pos, c.0.species.size()[0])).collect();
-    for (i, mut critter) in critters.iter_mut().enumerate() {
+    let places: Vec<_> = critters.iter().map(|(_, c)| (c.0.body.pos, c.0.species.size()[0])).collect();
+    for (i, (e, mut critter)) in critters.iter_mut().enumerate() {
         let Critter(a, home) = &mut *critter;
         let others = places.iter().enumerate().filter(|(j, _)| *j != i);
         let push = others.map(|(_, &other)| Vec2::from(apart(places[i], other)));
         a.shove = push.sum::<Vec2>().to_array();
         let boxes = parts.boxes_near(a.body.pos, 3.0);
+        let doing = a.doing;
         if a.step(clock.dt, someone, &water, &solid, &boxes) && home.is_some() {
             alarms.push((*home, Vec3::from(a.body.pos)));
         }
-        if a.calls {
+        if a.rams {
+            harm.0.push((Blow { damage: TUSKS, from: a.body.pos, ranged: false }, e));
+        }
+        // A charge can be heard coming.
+        if a.calls || a.doing != doing && matches!(a.doing, Doing::Paw | Doing::Charge) {
             let (sound, speed, volume) = a.species.voice();
             let near = (1.0 - me.distance(a.body.pos.into()) / EARSHOT).max(0.0);
             sounds.play_as(sound, volume * near * near, speed * (0.94 + 0.12 * a.yaw.sin().abs()));
         }
     }
     for (herd, at) in alarms {
-        for mut critter in &mut critters {
+        for (_, mut critter) in &mut critters {
             if critter.1 == herd && at.distance(critter.0.body.pos.into()) < ALARM {
                 critter.0.scare();
             }
@@ -318,6 +341,34 @@ fn live(
 
 fn yes(b: bool) -> f32 {
     b as u8 as f32
+}
+
+fn shine(mut commands: Commands, clock: Res<SimClock>, mut hurt: Query<(Entity, &mut Hurt, &mut MeshTag)>) {
+    for (e, mut hurt, mut tag) in &mut hurt {
+        hurt.0 -= clock.dt / 0.18;
+        tag.value = state(0.55 * hurt.0, 0.0, 0.0);
+        if hurt.0 <= 0.0 {
+            commands.entity(e).remove::<Hurt>();
+        }
+    }
+}
+
+/// Onto its side, then it dissolves.
+fn fall(
+    mut commands: Commands,
+    clock: Res<SimClock>,
+    mut killed: Query<(Entity, &mut Killed, &Gait, &mut Transform, &mut MeshTag), Without<Hurt>>,
+) {
+    for (e, mut killed, gait, mut tf, mut tag) in &mut killed {
+        killed.0 += clock.dt;
+        let t = killed.0;
+        let over = (t / 0.45).min(1.0).powi(2);
+        tf.rotation = Quat::from_euler(EulerRot::YZX, gait.yaw, 1.45 * over, 0.0);
+        tag.value = state(0.0, (t - 1.2) / 0.9, 0.0);
+        if t > 2.1 {
+            commands.entity(e).despawn();
+        }
+    }
 }
 
 fn rise(
@@ -362,8 +413,10 @@ fn pose(
         g.walk += (yes(pace > 0.1) - g.walk) * ease(8.0);
         g.run += (((pace - 1.5) / 3.0).clamp(0.0, 1.0) - g.run) * ease(6.0);
         g.graze += (yes(a.doing == Doing::Graze && a.watch.is_none()) - g.graze) * ease(3.0);
+        g.paw += (yes(a.doing == Doing::Paw) - g.paw) * ease(9.0);
         g.afloat += (yes(a.afloat) - g.afloat) * ease(6.0);
-        g.yaw += round(a.yaw - g.yaw) * ease(if a.doing == Doing::Flee { 9.0 } else { 3.5 });
+        g.yaw +=
+            round(a.yaw - g.yaw) * ease(if matches!(a.doing, Doing::Flee | Doing::Paw) { 9.0 } else { 3.5 });
         let look = match a.watch {
             Some(way) => round(way - g.yaw).clamp(-1.3, 1.3),
             // Now and then a look to the side.
@@ -372,12 +425,13 @@ fn pose(
         g.look += (look - g.look) * ease(5.0);
         // Steps for every metre, longer ones when running.
         let steps = match a.species {
-            Stag | Doe | Reindeer => 4.4,
+            Stag | Doe | Reindeer | GauntStag => 4.4,
+            Boar => 6.5,
             Fawn => 6.5,
             Fox => 8.0,
             Fennec => 11.0,
             Hedgehog => 26.0,
-            Hare | SnowHare | Squirrel => 9.0,
+            Hare | SnowHare | GauntHare | Squirrel => 9.0,
             Duck | Penguin | Owl => 20.0,
             RedPanda | Sheep => 9.0,
             Bear => 4.0,
@@ -417,7 +471,7 @@ fn joints_of(species: Species, g: &Gait, t: f32) -> ([f32; 3], [Quat; 12]) {
     let mut tail = rz(0.15 * (t * 1.7).sin());
     let bow;
     match species {
-        Hare | SnowHare | Squirrel => {
+        Hare | SnowHare | GauntHare | Squirrel => {
             // Hops: hind legs push together, front legs land first.
             up = p.sin().max(0.0) * (0.07 + 0.16 * run) * walk;
             lean = p.cos() * (0.12 + 0.16 * run) * walk;
@@ -467,11 +521,12 @@ fn joints_of(species: Species, g: &Gait, t: f32) -> ([f32; 3], [Quat; 12]) {
                 let lift = q.cos().max(0.0) * (0.6 + 0.5 * run) * walk;
                 shins[i] = if i < 2 { -lift } else { lift * 0.6 };
             }
-            let k = if matches!(species, Stag | Doe | Reindeer | Ibex) { 1.0 } else { 0.5 };
+            let k = if matches!(species, Stag | Doe | Reindeer | GauntStag | Ibex) { 1.0 } else { 0.5 };
             up = k * (0.015 * (p * 2.0).cos() * walk + 0.1 * p.sin().max(0.0) * run);
             lean = 0.1 * p.cos() * run - 0.08 * k * g.graze;
+            legs[0] += g.paw * 0.55 * (t * 13.0).sin();
             bow = match species {
-                Fox | Fennec => 0.6,
+                Fox | Fennec | Boar => 0.6,
                 Hedgehog => 0.12,
                 RedPanda => 0.5,
                 Turtle => 0.15,
@@ -484,8 +539,9 @@ fn joints_of(species: Species, g: &Gait, t: f32) -> ([f32; 3], [Quat; 12]) {
         }
     }
     // Bites off something, then chews.
-    let bow =
-        g.graze * (bow + 0.05 * (t * 5.0).sin() * (t * 0.7).sin().max(0.0)) + 0.3 * run * yes(bow > 1.0);
+    let bow = g.graze * (bow + 0.05 * (t * 5.0).sin() * (t * 0.7).sin().max(0.0))
+        + 0.3 * run * yes(bow > 1.0)
+        + 0.45 * g.paw;
     let turns = [
         rx(0.012 * (t * 2.1).sin()),
         ry(g.look * 0.35) * rx(-bow + 0.02 * (t * 1.3).sin()),

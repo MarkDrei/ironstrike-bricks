@@ -411,6 +411,7 @@ fn model_place(world: &World, [x, y, z]: [i32; 3], block: Block) -> Transform {
         }
         _ if let Some([x, z]) = block.oven_back() => Transform::from_translation(middle)
             .with_rotation(Quat::from_rotation_y((x as f32).atan2(z as f32))),
+        Block::Grill => Transform::from_translation(middle).with_scale(Vec3::splat(0.85)),
         Block::BedHead => {
             let [fx, _, fz] = world.bed_partner([x, y, z]).unwrap_or([x, y, z + 1]);
             let turn = Quat::from_rotation_y(((fx - x) as f32).atan2((fz - z) as f32));
@@ -524,7 +525,10 @@ fn set_models(
             dark.push((at * Vec3::new(0.5, 0.1, 0.5), IVec3::from(cell).as_vec3()));
         }
         if block.oven_back().is_some() {
-            ovens.push(at);
+            ovens.push((Prop::Oven, at));
+        }
+        if block == Block::Grill {
+            ovens.push((Prop::Grill, at));
         }
         if block == Block::Campfire {
             fires.push((at * Vec3::new(0.5, 0.0, 0.5), IVec3::from(cell).as_vec3()));
@@ -544,8 +548,8 @@ fn set_models(
             for (tip, seed) in torches {
                 fire.light_torch(g, tip, seed);
             }
-            for at in ovens {
-                g.spawn((Prop::Oven, at, Visibility::default()));
+            for (prop, at) in ovens {
+                g.spawn((prop, at, Visibility::default()));
             }
             for (foot, seed) in fires {
                 fire.light_campfire(g, foot, seed);

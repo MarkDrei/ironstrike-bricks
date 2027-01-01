@@ -57,6 +57,13 @@ pub enum Deed {
     Bread,
     /// Korbin came to the party.
     Feast,
+    /// The same below (`hunt.rs`): a knife, the plan of the grill from Bolko's mirror image, and three kinds of meat.
+    Knife,
+    Grill,
+    Hare,
+    Venison,
+    Boar,
+    Supper,
 }
 
 /// How a letter gets to the player.
@@ -348,6 +355,67 @@ pub const SIDES: &[Side] = &[
         reward: None,
         teaches: &[],
         said: "",
+    },
+    Side {
+        title: "Ein Messer für die Jagd",
+        text: "",
+        from: 0,
+        goal: |d| d == Deed::Knife,
+        reward: Some((Item::Knife, 1)),
+        teaches: &[Item::Knife],
+        said: "Hier wächst nichts mehr. Kein Apfel, keine Ähre, nichts. Ich esse, was unter Steinen wohnt. Manchmal auch den \
+               Stein. Einmal noch ein ordentliches Stück Fleisch, mehr will ich nicht. Nimm mein Messer, meine Hände zittern zu \
+               sehr. Und ein paar Maden für den Weg.",
+    },
+    Side {
+        title: "Der Spieß, der sich dreht",
+        text: "",
+        from: 0,
+        goal: |d| d == Deed::Grill,
+        reward: None,
+        teaches: &[Item::Block(Block::Grill), Item::RoastHare, Item::RoastVenison],
+        said: "Fleisch braten. Das habe ich vor vier Jahren gelöst. Der Spieß dreht sich allein. Man zieht ihn auf, wie mich. Hier \
+               ist die Zeichnung: 8 Steine, 4 Stöcke und 2 Kohle, an der Werkbank. Drei Umdrehungen. Nicht vier.",
+    },
+    Side {
+        title: "Ein Hasenbraten",
+        text: "",
+        from: 0,
+        goal: |d| d == Deed::Hare,
+        reward: None,
+        teaches: &[],
+        said: "Heiß. ... Heiß! ... Ich hatte vergessen, dass Essen warm sein kann. Ich weine nicht. Das ist der Rauch.",
+    },
+    Side {
+        title: "Ein Hirschbraten",
+        text: "",
+        from: 0,
+        goal: |d| d == Deed::Venison,
+        reward: None,
+        teaches: &[],
+        said: "Das ist ... ein ordentliches Stück Fleisch. Das erste seit elf Wintern. Ich habe es den Maden gesagt. Sie sind \
+               erleichtert.",
+    },
+    Side {
+        title: "Fleisch vom Moorschwein",
+        text: "",
+        from: 0,
+        goal: |d| d == Deed::Boar,
+        reward: None,
+        teaches: &[Item::DriedBoar],
+        said: "Dünne Streifen, viel Rauch, viel Geduld. Auf dem Grill, mit einer Kohle. Dörrfleisch macht stark, und es hält \
+               länger als wir. Du bist zur Seite gegangen. Klug.",
+    },
+    Side {
+        title: "Der letzte Samen",
+        text: "",
+        from: 0,
+        goal: |d| d == Deed::Supper,
+        reward: None,
+        teaches: &[],
+        said: "Hier wächst nichts mehr, das habe ich dir gesagt. Ich habe nicht gesagt, warum. ... Es gab noch einen Samen. Den \
+               letzten. Drei Winter habe ich ihn bewacht. Im vierten hatte ich Hunger. ... Er hat nach nichts geschmeckt. ... So. \
+               Jetzt weiß es jemand. Iss, bevor es kalt wird.",
     },
 ];
 /// The numbers of the two that belong to the lantern of the boat.
@@ -664,6 +732,8 @@ pub enum Goal {
     /// For Korbin: where his signs lead, and what he wants: a tree, grain, carrots, an oven, bread, company.
     Signs,
     Garden(usize),
+    /// For his mirror image: a grill, a hare, a stag, a boar, a supper.
+    Hunt(usize),
 }
 
 impl Goal {
@@ -699,6 +769,7 @@ impl Goal {
             Self::Start => "start".into(),
             Self::Signs => "signs".into(),
             Self::Garden(n) => format!("garden{n}"),
+            Self::Hunt(n) => format!("hunt{n}"),
         }
     }
 
@@ -735,6 +806,7 @@ impl Goal {
                 task.or(guest)
                     .or(number("side").map(Self::Side))
                     .or(number("seal").filter(|n| *n < 3).map(Self::Seal))
+                    .or(number("hunt").filter(|n| *n < HUNT.len()).map(Self::Hunt))
                     .or(number("garden").filter(|n| *n < GARDEN.len()).map(Self::Garden))
                     .or(number("find").filter(|n| *n < FINDS.len()).map(Self::Find))
             }
@@ -757,9 +829,17 @@ pub struct Quest {
 }
 
 /// All but the last belong to the main story and go on side by side.
-pub const CHAPTERS: [&str; 6] =
-    ["Fietes Spur", "Die Reisenden", "Nimms Geschwister", "Am Wegesrand", "Marlas Schiff", "Lass es wachsen"];
-/// The deed that ends each `Goal::Garden`.
+pub const CHAPTERS: [&str; 7] = [
+    "Fietes Spur",
+    "Die Reisenden",
+    "Nimms Geschwister",
+    "Am Wegesrand",
+    "Marlas Schiff",
+    "Lass es wachsen",
+    "Ein ordentliches Stück Fleisch",
+];
+/// The deed that ends each `Goal::Hunt` and `Goal::Garden`.
+const HUNT: [Deed; 5] = [Deed::Grill, Deed::Hare, Deed::Venison, Deed::Boar, Deed::Supper];
 const GARDEN: [Deed; 6] = [Deed::Rake, Deed::Grain, Deed::Carrots, Deed::Oven, Deed::Bread, Deed::Feast];
 
 impl Quest {
@@ -790,6 +870,7 @@ impl Quest {
             Goal::Start => return "Jederzeit",
             Goal::Side(_) => 3,
             Goal::Signs | Goal::Garden(_) => 5,
+            Goal::Hunt(_) => 6,
             Goal::Board | Goal::Find(_) | Goal::Show | Goal::Descent | Goal::Deep | Goal::Confess => 4,
             Goal::Siblings
             | Goal::Seal(_)
@@ -958,6 +1039,11 @@ impl Story {
     /// Bolko draws the oven once Korbin wants bread.
     pub fn wants_oven(&self) -> bool {
         self.has(Deed::Carrots) && !self.has(Deed::Oven)
+    }
+
+    /// His mirror image draws the grill once Korbin below wants meat.
+    pub fn wants_grill(&self) -> bool {
+        self.has(Deed::Knife) && !self.has(Deed::Grill)
     }
 
     fn is_lit(&self) -> bool {
@@ -1453,6 +1539,56 @@ impl Story {
             let place = at.map(|[x, _, z]| [x as f32 + 0.5, z as f32 + front]);
             add(Goal::Garden(i), title, text, place, self.has(deed), None);
         }
+        for (i, deed) in HUNT.into_iter().enumerate() {
+            if !self.has(if i == 0 { Deed::Knife } else { HUNT[i - 1] }) {
+                break;
+            }
+            let low = self.reach()[0];
+            let deep =
+                |world| if low > world { " (so tief reicht deine Bootslaterne noch nicht)" } else { "" };
+            let (title, text) = match i {
+                0 => (
+                    "Der Spieß, der sich dreht",
+                    "Korbin in Welt -1 isst Maden und wünscht sich Fleisch, aber gebraten. Den Grill dafür kann der andere Bolko \
+                     aufzeichnen, der in Welt -1. Erfüll ihm seinen Wunsch, wenn er noch einen hat, und besuch ihn in seinem Zuhause. \
+                     Hat er noch keins, bau ihm eins mit Bett, Licht und Werkbank unter einem Himmelsbaum."
+                        .into(),
+                ),
+                1 => (
+                    "Nur seine Ohren",
+                    "Korbin in Welt -1 möchte einen Hasenbraten. Durch Welt -1 hoppelt hin und wieder ein dürrer Hase. Schleich dich an \
+                     (C halten, am Handy den Stick nur leicht schieben) und nimm das Jagdmesser mit. Brate das Fleisch auf dem Grill aus 8 \
+                     Steinen, 4 Stöcken und 2 Kohle und bring es Korbin."
+                        .into(),
+                ),
+                2 => (
+                    "Er hört sogar Hunger",
+                    format!(
+                        "Korbin in Welt -1 möchte einen Hirschbraten. Selten zieht ein dürrer Hirsch durch Welt -2{}. Schleich dich ganz \
+                         langsam an (C halten, am Handy den Stick nur leicht schieben): Ein Schlag, den er nicht kommen sieht, trifft \
+                         dreimal so hart. Brate das Fleisch auf dem Grill und bring es Korbin.",
+                        deep(-2)
+                    ),
+                ),
+                3 => (
+                    "Wenn es scharrt",
+                    format!(
+                        "Korbin in Welt -1 möchte Fleisch vom Moorschwein, roh, zum Dörren. Es lebt in Welt -3{} und tiefer und wehrt \
+                         sich. Erst scharrt es, dann rennt es geradeaus: Geh zur Seite und schlag zu, wenn es verschnauft.",
+                        deep(-3)
+                    ),
+                ),
+                _ => (
+                    "Essen wie Leute",
+                    "Korbin in Welt -1 will feiern und dir etwas sagen. Bring einen Hirschbraten mit: Der dürre Hirsch lebt in Welt -2, \
+                     gebraten wird er auf dem Grill."
+                        .into(),
+                ),
+            };
+            let [x, _, z] = Site::Burrow.place(generator.seed).map(|v| v as f32);
+            let place = matches!(i, 1 | 4).then_some([x + 0.5, z - 1.5]);
+            add(Goal::Hunt(i), title, text, place, self.has(deed), None);
+        }
         if self.fire_lacks != 0 {
             let text = format!(
                 "Abends kommen Reisende ans Feuer, wenn sie irgendwo in der Heimat einen Platz dafür finden. Es fehlt: {}.",
@@ -1480,6 +1616,7 @@ impl Story {
                 Goal::Hammer => Site::Crater.world(),
                 Goal::Vaults => Site::Fortress.world(),
                 Goal::Song => Site::Hall.world(),
+                Goal::Hunt(1 | 4) => Site::Burrow.world(),
                 Goal::Garden(1) => Site::Grain.world(),
                 Goal::Garden(2) => Site::Carrots.world(),
                 _ => quest.world,
@@ -1639,20 +1776,25 @@ mod tests {
         }
         assert_eq!(
             (s.bottle(), known(&s)),
-            (None, all - 5),
-            "all but hammer, sky tree, board, rake and oven"
+            (None, all - 7),
+            "all but hammer, sky tree, board, rake, oven and what belongs to the hunt"
         );
         s.side_deed(Deed::Met(Who::Bolko));
         s.side_deed(Deed::Quartz);
-        assert_eq!(known(&s), all - 4);
+        assert_eq!(known(&s), all - 6);
         s.wreck = Wreck { asked: true, ..Wreck::default() };
-        assert_eq!(known(&s), all - 3);
+        assert_eq!(known(&s), all - 5);
         s.wreck = SHIP.after(8);
         s.side_deed(Deed::Sky);
         (s.below, s.moved) = (true, Who::Mirror.bit());
         s.side_deed(Deed::Rake);
         s.side_deed(Deed::Oven);
+        for deed in [Deed::Knife, Deed::Grill, Deed::Boar] {
+            s.side_deed(deed);
+        }
         assert_eq!(known(&s), all);
+        // That line has a test of its own.
+        s.sides &= !(63 << (SIDES.len() - 6));
         s.visited = true;
         assert_eq!(open(&s).iter().map(|q| q.goal).collect::<Vec<_>>(), [Goal::Debt]);
         // Everything stays in the log book: six tasks, the house, the ferryman, the glass, the sky, the board and

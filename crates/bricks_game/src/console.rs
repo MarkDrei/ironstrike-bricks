@@ -299,6 +299,20 @@ fn run(
             tale.story.signs = if n > 0 { 3 } else { 0 };
             (format!("Korbin: Stufe {n}"), true)
         }
+        Ok(Command::Hunt(n)) => {
+            use Deed::*;
+            let all = [Knife, Grill, Hare, Venison, Boar, Supper];
+            for (i, side) in SIDES.iter().enumerate() {
+                if let Some(k) = all.iter().position(|d| (side.goal)(*d)) {
+                    tale.story.sides = tale.story.sides & !(1 << i) | ((k + 1 < n) as u32) << i;
+                }
+            }
+            // He is at home as soon as Bolko's mirror image can be found.
+            tale.story.key = true;
+            tale.story.met &= !Who::Hunter.bit();
+            tale.story.met |= if n > 0 { Who::Hunter.bit() } else { 0 };
+            (format!("Der untere Korbin: Stufe {n}"), true)
+        }
         Ok(Command::SpawnCreature(kind)) => {
             let at = ahead();
             let number = world.generator.world;

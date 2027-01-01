@@ -176,7 +176,7 @@ fn arrive(
             }
         }
         // Never comes to this fire.
-        Who::Lumm | Who::Fenn | Who::Ilk | Who::Mirror | Who::Iron | Who::Korbin => {}
+        Who::Lumm | Who::Fenn | Who::Ilk | Who::Mirror | Who::Iron | Who::Korbin | Who::Hunter => {}
     }
     now.expected = None;
     tale.story.arrived |= who.bit();

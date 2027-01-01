@@ -5,7 +5,7 @@ use bevy::input::mouse::AccumulatedMouseMotion;
 use bevy::prelude::*;
 use bevy::window::{CursorGrabMode, CursorOptions, PrimaryWindow};
 use bricks_world::dodge::{self, Dodge};
-use bricks_world::physics::{EYE_HEIGHT, SWIM_FACTOR, WALK_SPEED};
+use bricks_world::physics::{EYE_HEIGHT, SNEAK_FACTOR, SWIM_FACTOR, WALK_SPEED};
 use bricks_world::sound::Sound;
 use bricks_world::stamina::Effort;
 use bricks_world::{Body, MoveInput, Skill};
@@ -13,6 +13,7 @@ use bricks_world::{Body, MoveInput, Skill};
 use crate::beasts::Beast;
 use crate::config::Settings;
 use crate::console::Console;
+use crate::critters::Critter;
 use crate::guard::Parry;
 use crate::inventory::Bag;
 use crate::needs::Condition;
@@ -74,6 +75,8 @@ pub struct Controls {
     /// Sink while flying, dive while swimming.
     pub down: bool,
     pub fast: bool,
+    /// Walk slowly, to get close to game.
+    pub sneak: bool,
     /// Board or leave the boat.
     pub boat: bool,
     /// Cross to the next (1) or previous (-1) parallel world.
@@ -153,7 +156,10 @@ pub fn keyboard_mouse(
     controls.up |= keys.pressed(KeyCode::Space);
     let shift = keys.pressed(KeyCode::ShiftLeft) || keys.pressed(KeyCode::ShiftRight);
     controls.fast |= shift;
-    controls.down |= keys.pressed(KeyCode::ControlLeft) || keys.pressed(KeyCode::ControlRight);
+    let ctrl = keys.pressed(KeyCode::ControlLeft) || keys.pressed(KeyCode::ControlRight);
+    controls.down |= ctrl;
+    // With Ctrl alone, W would close the page.
+    controls.sneak |= ctrl || keys.pressed(KeyCode::KeyC);
     controls.boat |= keys.just_pressed(KeyCode::KeyB);
     // Neighbours on every keyboard: X and, left of it, Y on German ones.
     controls.travel += keys.just_pressed(KeyCode::KeyX) as i32 - keys.just_pressed(KeyCode::KeyZ) as i32;
@@ -184,7 +190,7 @@ pub fn move_player(
     blocks: Res<Blocks>,
     mut condition: ResMut<Condition>,
     parry: Res<Parry>,
-    beasts: Query<&Beast>,
+    (beasts, critters): (Query<&Beast>, Query<&Critter>),
     mut dodge: Local<Dodge>,
     mut sounds: ResMut<Sounds>,
     mut bag: ResMut<Bag>,
@@ -211,7 +217,7 @@ pub fn move_player(
             let water_depth = if depth > 0.0 { depth + 0.5 } else { 0.0 };
             p.swimming = water_depth > 1.0;
             if m.length() > 0.1 {
-                let runs = controls.fast && !condition.stamina.winded;
+                let runs = controls.fast && !controls.sneak && !condition.stamina.winded;
                 effort = if runs { Effort::Run } else { Effort::Walk };
             }
             if parry.guard.up {
@@ -223,6 +229,7 @@ pub fn move_player(
                 * match effort {
                     Effort::Run => SPRINT_FACTOR,
                     Effort::Guard => GUARD_FACTOR,
+                    _ if controls.sneak && !p.swimming => SNEAK_FACTOR,
                     _ => 1.0,
                 }
                 * if p.swimming {
@@ -232,9 +239,14 @@ pub fn move_player(
                 };
             let here = Vec3::from(p.body.pos);
             let quick = bag.skills.factor(Skill::Sprinting);
+            let angry = critters.iter().filter(|c| c.0.is_furious()).map(|c| c.0.body.pos);
             let may = p.body.on_ground
                 && !condition.stamina.winded
-                && beasts.iter().any(|b| here.distance(b.0.body.pos.into()) < DODGE_NEAR);
+                && beasts
+                    .iter()
+                    .map(|b| b.0.body.pos)
+                    .chain(angry)
+                    .any(|b| here.distance(b.into()) < DODGE_NEAR);
             if let Some([x, y]) = dodge.step(dt, if may { m.to_array() } else { [0.0; 2] }) {
                 p.dash = Some((right * x + forward * y, 0.0));
                 condition.stamina.spend(dodge::COST, quick);

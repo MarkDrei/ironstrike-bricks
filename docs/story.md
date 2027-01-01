@@ -199,7 +199,7 @@ Regie: wenn der Hunger das erste Mal schwächt (Text vom Nutzer am 2027-01-01 be
      nach elf Jahren wieder, alle feiern. Wer mag, baut ihnen das „Haus für zwei“.
   Welt +7 ist dann nicht mehr die Grenze der Flusslaterne. Vor den Kapiteln mit Schuld und Lager sollen noch neue Kapitel eingefügt werden.
 
-## Korbin Moos, Einsiedler (Nutzer, 2027-01-01: gewählt; obere Reihe gebaut: `bricks_world::korbin`)
+## Korbin Moos, Einsiedler (Nutzer, 2027-01-01: gewählt; gebaut: oben `bricks_world::korbin`, unten `bricks_world::hunt`)
 Bringt Harke, Getreide und Karotten. Lebt seit zwanzig Jahren im Wald und redet lieber mit Pflanzen als mit Menschen. Zieht nicht ein, sondern hat
 einen eigenen Unterschlupf (Nutzer).
 - **Aussehen** (Nutzer, 2027-01-01, aus Bildern gewählt): oben im Moosumhang mit Pilzen, Blättern und Zweigen (`korbin`), unten grimmig im Flickenmantel mit
@@ -207,7 +207,7 @@ einen eigenen Unterschlupf (Nutzer).
   derselbe Ort mit totem Baum, vernagelter Tür und leerem Bratspieß.
 - **Derselbe Ort in Welt 0 und -1** (Nutzer): Wer ihn oben kennt, findet ihn unten. Das Spiel erklärt das nicht, der Spieler soll selbst darauf kommen.
 - **Oben „Lass es wachsen“** (Aufbau angenommen), Waldland der Heimatwelt. Er zieht nicht ein. An wilden Apfelbäumen hängen Schilder und weisen den Weg.
-  Textentwürfe vom 2027-01-01, noch nicht bestätigt:
+  Texte vom 2027-01-01, vom Nutzer freigegeben:
   - Schilder: „Das ist Gerda. Höchstens drei Äpfel. Sie zählt mit.“ / „Das ist Ottokar. Er ist schüchtern. Bitte nicht starren.“ / „Hier wohnt niemand. Schon
     gar nicht hinter dem nächsten Hügel, unter dem großen Baum.“
   - Durch die Tür: „Nicht da! ... Immer noch nicht da! ... Du hast von Gerda gegessen, oder? Ich rieche das. Wer einen Apfel nimmt, pflanzt einen Baum. So ist
@@ -229,7 +229,7 @@ einen eigenen Unterschlupf (Nutzer).
     hinter einen Baum.“
   - Am Fest: „Zehn Minuten sind um. ... Ich bleibe noch zehn.“ Er kommt von da an zu jedem Fest.
   - Danach plaudert er: „Du bist noch da. Das ist in Ordnung.“ / „Gerda lässt grüßen. Sie hat vier Äpfel gezählt. Ich sage nichts dazu.“ /
-    „Ottokar hat geblüht. Nur kurz. Er wollte nicht, dass es jemand erfährt.“ (noch nicht bestätigt)
+    „Ottokar hat geblüht. Nur kurz. Er wollte nicht, dass es jemand erfährt.“
   Kein Kräuterbeutel (Nutzer, 2027-01-01).
 - **Unten** (Nutzer, 2027-01-01): Oben ist alles vegetarisch, unten geht es Richtung Fleisch. Dort gibt es keine Samen mehr, Korbin sitzt in seinem Erdloch und
   isst Würmer und Maden. Er wünscht sich ein ordentliches Stück Fleisch, erlaubt dem Spieler die Jagd und zeigt, wie daraus Essen wird. Dafür sollen unten genug
@@ -238,8 +238,21 @@ einen eigenen Unterschlupf (Nutzer).
   Fleisch braten, aber erst mit dem Grill, dessen Bauplan Bolkos Spiegelbild gibt (Nutzer, 2027-01-01). 3. Hirsch in -2: langsam anschleichen. 4. Moorschwein in -3, wehrt sich; Dörrfleisch stärkt eine Weile. 5. Festessen am
   Erdloch. Geheimnis: Den letzten Samen hat er selbst gegessen, in einem Winter, aus Hunger. Regeln: nur unter der Heimat, nie zahme Tiere, nicht im Land
   der Himmelsbäume; eigene, dürre Gestalten statt der niedlichen Tiere von oben.
-  Entwurf für den anderen Bolko: „Fleisch braten. Das habe ich vor vier Jahren gelöst. Der Spieß dreht sich allein. Man zieht ihn auf, wie mich. Hier ist die
-  Zeichnung. Drei Umdrehungen. Nicht vier.“ Die untere Reihe beginnt erst, wenn es diesen Bolko gibt (Nimm wohnt unten), sonst wäre der Grill eine Sackgasse.
+  Texte vom 2027-01-01 (dem Nutzer gezeigt):
+  - Zettel an der Tür, solange es den anderen Bolko noch nicht gibt (sonst wäre der Grill eine Sackgasse): „Bin Würmer suchen. Nichts anfassen. Es ist sowieso nichts da.“
+  - Begrüßung: „Halt! ... Kein Hase. Schade. Ich bin Korbin. Setz dich, aber nicht auf das Abendessen. Das ist eine Made. Nimm dir eine, die weißen sind mild.“
+  - Messer: „Hier wächst nichts mehr. Kein Apfel, keine Ähre, nichts. Ich esse, was unter Steinen wohnt. Manchmal auch den Stein. Einmal noch ein ordentliches Stück Fleisch, mehr will ich nicht. Nimm mein Messer, meine Hände zittern zu sehr. Und ein paar Maden für den Weg.“
+  - Hase: „In dieser Welt lebt noch ein Hase. Vielleicht zwei, dann mögen sie sich nicht. Geh langsam, sonst siehst du nur seine Ohren. Roh esse ich ihn nicht, ich habe Grundsätze. Seit gestern. Für den Grill brauchst du Bolko. Der ist zur Hälfte aus Blech und ganz aus Ideen.“
+  - Der andere Bolko, Grill: „Fleisch braten. Das habe ich vor vier Jahren gelöst. Der Spieß dreht sich allein. Man zieht ihn auf, wie mich. Hier ist die Zeichnung: 8 Steine, 4 Stöcke und 2 Kohle, an der Werkbank. Drei Umdrehungen. Nicht vier.“
+  - Hasenbraten gebracht: „Heiß. ... Heiß! ... Ich hatte vergessen, dass Essen warm sein kann. Ich weine nicht. Das ist der Rauch.“
+  - Hirsch: „Ein Hase ist eine Vorspeise. Durch Welt -2 zieht noch ein Hirsch. Selten. Er hört alles, sogar Hunger. Geh ganz langsam heran und triff beim ersten Mal. Brate ihn und bring mir ein Stück.“
+  - Hirschbraten gebracht: „Das ist ... ein ordentliches Stück Fleisch. Das erste seit elf Wintern. Ich habe es den Maden gesagt. Sie sind erleichtert.“
+  - Moorschwein: „Fleisch verdirbt, und der Winter dauert hier unten das ganze Jahr. Das Moorschwein aus Welt -3 wird beim Trocknen nur besser. Aber es wehrt sich. Wenn es scharrt, geh zur Seite. Ich bin einmal stehen geblieben. Seitdem sitze ich viel. Bring mir sein Fleisch, roh, dann zeige ich dir das Dörren.“
+  - Fleisch gebracht: „Dünne Streifen, viel Rauch, viel Geduld. Auf dem Grill, mit einer Kohle. Dörrfleisch macht stark, und es hält länger als wir. Du bist zur Seite gegangen. Klug.“
+  - Festessen: „Heute wird gefeiert. Ich habe den Tisch gedeckt. Der Tisch ist ein Stein. Bring einen Hirschbraten mit, dann essen wir zusammen, wie Leute. Ich muss dir dabei etwas sagen.“
+  - Das Geständnis: „Hier wächst nichts mehr, das habe ich dir gesagt. Ich habe nicht gesagt, warum. ... Es gab noch einen Samen. Den letzten. Drei Winter habe ich ihn bewacht. Im vierten hatte ich Hunger. ... Er hat nach nichts geschmeckt. ... So. Jetzt weiß es jemand. Iss, bevor es kalt wird.“
+  - Danach plaudert er: „Ich habe heute eine Made freigelassen. Man wird weich.“ / „Nimm nur, was du auch isst. Ich weiß, wovon ich rede.“ /
+    „Wenn du irgendwo einen Samen findest, zeig ihn mir nicht. ... Doch. Zeig ihn mir.“
   Wild bleibt spärlich, viel seltener als die Tiere oben, denn Fleisch bringt einen starken Bonus: ein Hirsch in -2 nur hin und wieder (Nutzer).
 
 Nicht gewählt: Hedda Notnagel (auf jede Katastrophe vorbereitet), Arvid Fährte (Expeditionsleiter).

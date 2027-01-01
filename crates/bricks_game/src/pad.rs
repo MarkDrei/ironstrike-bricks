@@ -150,6 +150,7 @@ pub fn read(
         controls.fast |= pad.runs;
         controls.up |= held(South) && !pad.spent;
         controls.down |= held(East) && !pad.spent;
+        controls.sneak |= controls.down;
         // The triggers are the two mouse buttons.
         controls.mine |= held(RightTrigger2);
         controls.right |= held(LeftTrigger2);

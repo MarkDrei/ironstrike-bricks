@@ -109,12 +109,14 @@ pub enum Block {
     OvenEast,
     OvenSouth,
     OvenWest,
+    /// Meat is roasted on it. Bolko's mirror image draws the plan.
+    Grill,
 }
 
 impl Block {
     /// The block with this number, the reverse of `block as u8`.
     pub fn from_number(n: u8) -> Option<Block> {
-        const ALL: [Block; 79] = [
+        const ALL: [Block; 80] = [
             Block::Air,
             Block::Grass,
             Block::Dirt,
@@ -194,6 +196,7 @@ impl Block {
             Block::OvenEast,
             Block::OvenSouth,
             Block::OvenWest,
+            Block::Grill,
         ];
         ALL.get(n as usize).copied()
     }
@@ -203,7 +206,12 @@ impl Block {
         self.is_solid()
             && !matches!(
                 self,
-                Block::Workbench | Block::BedHead | Block::BedFoot | Block::Bench | Block::SkyTree
+                Block::Workbench
+                    | Block::BedHead
+                    | Block::BedFoot
+                    | Block::Bench
+                    | Block::SkyTree
+                    | Block::Grill
             )
             && !self.is_seal()
             && self.oven_back().is_none()
@@ -352,6 +360,7 @@ impl Block {
             Block::BerryBush | Block::PickedBush => [70, 130, 52],
             Block::Torch | Block::Campfire => [255, 190, 90],
             Block::Oven | Block::OvenEast | Block::OvenSouth | Block::OvenWest => [200, 130, 90],
+            Block::Grill => [96, 92, 86],
             Block::GloomGrass => [74, 88, 92],
             Block::GloomLeaves => [92, 58, 104],
             Block::Mud => [84, 72, 62],
@@ -432,7 +441,7 @@ impl Block {
             Block::Gravel => 1.3,
             Block::Workbench | Block::BedHead | Block::BedFoot | Block::Bench | Block::Board => 1.5,
             Block::Planks => 2.0,
-            Block::Oven | Block::OvenEast | Block::OvenSouth | Block::OvenWest => 2.0,
+            Block::Oven | Block::OvenEast | Block::OvenSouth | Block::OvenWest | Block::Grill => 2.0,
             Block::Wood | Block::Ice | Block::SkyTree => 3.0,
             Block::Sandstone => 4.0,
             Block::Stone | Block::Ashlar | Block::Sunstone | Block::Mossstone => 6.0,
@@ -474,7 +483,8 @@ impl Block {
             | Block::Oven
             | Block::OvenEast
             | Block::OvenSouth
-            | Block::OvenWest => Some(Tool::Pickaxe),
+            | Block::OvenWest
+            | Block::Grill => Some(Tool::Pickaxe),
             Block::Dirt
             | Block::Field
             | Block::Grass
@@ -529,7 +539,7 @@ mod tests {
     #[test]
     fn numbers_round_trip() {
         let all: Vec<Block> = (0..=255).map_while(Block::from_number).collect();
-        assert_eq!(all.last(), Some(&Block::OvenWest), "add new blocks to from_number");
+        assert_eq!(all.last(), Some(&Block::Grill), "add new blocks to from_number");
         assert!(all.iter().enumerate().all(|(i, &b)| b as usize == i));
     }
 

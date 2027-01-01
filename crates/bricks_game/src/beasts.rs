@@ -595,7 +595,7 @@ fn peak(t: f32, start: f32, top: f32, end: f32) -> f32 {
 }
 
 /// For `beasts.wesl`: bright after a hit, dissolved, turned to mist.
-fn state(flash: f32, gone: f32, faded: f32) -> u32 {
+pub fn state(flash: f32, gone: f32, faded: f32) -> u32 {
     let byte = |v: f32| (v.clamp(0.0, 1.0) * 255.0) as u32;
     byte(flash) + (byte(gone) << 8) + (byte(faded) << 16)
 }

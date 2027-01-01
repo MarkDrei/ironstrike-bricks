@@ -84,8 +84,12 @@ features and keep its status table current; brainstorm open points with the user
   whose plan Bolko draws once Korbin wants bread (user decision 2027-01-01).
 - Korbin Moos (`bricks_world::korbin`, game side `korbin.rs`, chapter "Lass es wachsen"): a hermit in a house of his own in a forest of home (`Site::Den`; up to
   5 km away is fine, user 2027-01-01), never moves in. Signs at apple trees lead there (`Story::signs`). His door opens for a new apple tree (`Deed::Grown`), then he wants
-  grain, a carrot (three hares lead to them: `Animal::leads`), an oven, bread, and comes to the party. `/set korbin 0..7`. His mirror image will live at the same place in
-  world -1, which is never explained: not built, outline in `docs/story.md`.
+  grain, a carrot (three hares lead to them: `Animal::leads`), an oven, bread, and comes to the party. `/set korbin 0..7`.
+- His mirror image (`Who::Hunter`, `bricks_world::hunt`, model `korbin_dark`, chapter "Ein ordentliches Stück Fleisch", user 2027-01-01) lives at the same place in
+  world -1 (`Site::Burrow`), which is never explained; a note hangs there until Bolko's mirror image can be found, who draws the grill (`Block::Grill`). `/set hunt 0..7`.
+- Hunting (user decision 2027-01-01): only below home, only with the knife in the bag, only `Species::game`: lean hare (-1), stag (-2), boar (from -3, paws the ground, then
+  charges straight: step aside). They stay rare (`animals::group`), never in the land of sky trees. A blow they do not see coming counts three times. Sneaking: C or Ctrl, on
+  the phone and gamepad the stick pushed a little. Roasts and dried meat make strong for a while (`Effect::Strong`: harder blows, faster breath); raw meat is not eaten.
 - Stamina (user decision 2026-12-31, `bricks_world::stamina`): green bar. Running (Shift, on the phone the stick pulled far out of its ring) costs, walking
   gives a little back, standing more; blows cost too. Practice lowers the cost: skill "Rennen" and "Kampf". Out of breath: no running until 30, weak blows.
 - Skills grow by use (user decision, like the old Elder Scrolls games): `bricks_world::skills`, one per tool
@@ -266,7 +270,7 @@ features and keep its status table current; brainstorm open points with the user
 
 ## Animals
 - User wish 2026-12-29: friendly, cute animals in all worlds, mostly >= 0 (few below). Twenty kinds, behaviour in
-  `bricks_world::animals` (`group`: who lives where), game side `critters.rs`; nobody can hit them, monsters ignore them.
+  `bricks_world::animals` (`group`: who lives where), game side `critters.rs`; nobody can hit them (but see Hunting), monsters ignore them.
 - They graze and stroll about their place, look at the player from 7 m, and shy ones run: the faster the player, the
   sooner (never from someone who stands still); a herd runs together. Hedgehog and penguin trust everyone. Water is ground
   for `Species::swims`, the others never enter it. At most 14 at once, settled with the same `Habitat` as the creatures.

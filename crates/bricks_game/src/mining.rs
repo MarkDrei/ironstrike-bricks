@@ -22,7 +22,7 @@ use crate::boat::Ship;
 use crate::building::Building;
 use crate::config::Settings;
 use crate::console::Console;
-use crate::critters::{Critter, CritterParts};
+use crate::critters::{Critter, CritterParts, Hurt, Killed};
 use crate::ferryman::Ferryman;
 use crate::hotbar::Hotbar;
 use crate::inventory::Bag;
@@ -268,7 +268,9 @@ fn mine(
     }
     if used
         && let Some((o, d)) = ray
-        && let Some(e) = critter_at(&hands, &blocks, o.to_array(), d.to_array())
+        && let Some((e, far)) = critter_at(&hands, &blocks, o.to_array(), d.to_array())
+        // A tap at game that can be reached is a blow.
+        && !(far < BLOW_REACH && hands.hunts(e))
     {
         feed(&mut commands, &mut hands, e);
         return;
@@ -293,7 +295,9 @@ fn mine(
     let foe = ray.and_then(|(o, d)| {
         let (start, dir) = (o.to_array(), d.to_array());
         let near = hands.beasts.iter().filter_map(|(e, b, _)| Some((b.0.hit_by(start, dir)?, e)));
-        let (far, e) = near.min_by(|a, b| a.0.total_cmp(&b.0))?;
+        let game = hands.critters.iter().filter(|(e, _)| hands.hunts(*e));
+        let game = game.filter_map(|(e, c)| Some((c.0.hit_by(start, dir)?, e)));
+        let (far, e) = near.chain(game).min_by(|a, b| a.0.total_cmp(&b.0))?;
         let clear = raycast(start, dir, far, |x, y, z| blocks.solid(x, y, z)).is_none()
             && blocks.0.parts().hit(start, dir, far).is_none();
         (far < BLOW_REACH && clear).then_some((e, o + d * far))
@@ -305,6 +309,7 @@ fn mine(
         && let Some((aimed, at)) = state.blow.take()
         && let Some((foe, at)) = foe.or(aimed.map(|e| (e, at)))
         && let Some(last) = strike(&mut commands, &mut hands, foe, at, clock.seconds, heavy)
+            .or_else(|| hunt(&mut commands, &mut hands, foe, heavy))
     {
         state.mark = (MARK_SECONDS, state.mark.1, last);
     }
@@ -447,12 +452,12 @@ fn mine(
 }
 
 /// The animal in reach that the player points at.
-fn critter_at(hands: &Hands, blocks: &Blocks, o: [f32; 3], d: [f32; 3]) -> Option<Entity> {
+fn critter_at(hands: &Hands, blocks: &Blocks, o: [f32; 3], d: [f32; 3]) -> Option<(Entity, f32)> {
     let near = hands.critters.iter().filter_map(|(e, c)| Some((c.0.hit_by(o, d)?, e)));
     let (far, e) = near.min_by(|a, b| a.0.total_cmp(&b.0))?;
     let clear = raycast(o, d, far, |x, y, z| blocks.solid(x, y, z)).is_none()
         && blocks.0.parts().hit(o, d, far).is_none();
-    (far < REACH && clear).then_some(e)
+    (far < REACH && clear).then_some((e, far))
 }
 
 /// Gives a berry from the hand, or tells that berries are welcome.
@@ -461,6 +466,15 @@ fn feed(commands: &mut Commands, hands: &mut Hands, e: Entity) {
     let Ok((_, mut critter)) = hands.critters.get_mut(e) else { return };
     let animal = &mut critter.0;
     let name = animal.species.traits().name;
+    if animal.species.game().is_some() {
+        let words = if hands.bag.items.count(Item::Knife) > 0 {
+            "zu weit weg. Schleich dich an und schlag zu"
+        } else {
+            "lässt sich nicht füttern. Für die Jagd brauchst du ein Jagdmesser"
+        };
+        hands.console.say(format!("{name}: {words}"));
+        return;
+    }
     if !held {
         hands.console.say(format!("{name}: mag Beeren"));
         return;
@@ -476,6 +490,43 @@ fn feed(commands: &mut Commands, hands: &mut Hands, e: Entity) {
     hands.sounds.play_as(voice, volume, speed * 1.08);
 }
 
+impl Hands<'_, '_> {
+    /// Only who has the knife can hit game, and nobody any other animal.
+    fn hunts(&self, e: Entity) -> bool {
+        self.bag.items.count(Item::Knife) > 0 && self.critters.get(e).is_ok_and(|(_, c)| c.0.is_prey())
+    }
+
+    /// Of a blow with the thing in the hand.
+    fn damage(&self, heavy: bool) -> f32 {
+        let held = self.bag.items.slots[self.hotbar.selected].map(|(item, _)| item);
+        let strength = self.condition.needs.force()
+            * self.condition.stamina.force()
+            * if heavy { HEAVY_FORCE } else { 1.0 };
+        Item::damage(held) * self.bag.skills.factor(Skill::Fighting) * strength
+    }
+}
+
+/// The same as `strike` for game: what falls gives meat.
+fn hunt(commands: &mut Commands, hands: &mut Hands, e: Entity, heavy: bool) -> Option<bool> {
+    let damage = hands.damage(heavy);
+    let (_, mut critter) = hands.critters.get_mut(e).ok()?;
+    let animal = &mut critter.0;
+    let (species, (_, meat, n)) = (animal.species, animal.species.game()?);
+    let last = animal.hurt(damage);
+    let (voice, speed, volume) = species.voice();
+    hands.sounds.play(Sound::Blow);
+    hands.sounds.play_as(voice, volume, speed * 1.2);
+    hands.bag.practise(Skill::Fighting, damage / 8.0, &mut hands.console);
+    commands.entity(e).insert(Hurt(1.0));
+    if last {
+        commands.entity(e).remove::<Critter>().insert(Killed(0.0));
+        let lost = hands.bag.items.add(meat, n);
+        let bag = if lost > 0 { ". Die Tasche ist voll" } else { "" };
+        hands.console.say(format!("{} erlegt, {}x {}{bag}", species.traits().name, n - lost, meat.name()));
+    }
+    Some(last)
+}
+
 /// One blow with whatever is in the hand lands; tells whether it was the last one, or None if the
 /// creature got away.
 fn strike(
@@ -486,13 +537,10 @@ fn strike(
     now: f32,
     heavy: bool,
 ) -> Option<bool> {
-    let Hands { beasts, bag, hotbar, player, console, condition, sounds, parts, land, .. } = hands;
+    let damage = hands.damage(heavy);
+    let Hands { beasts, bag, player, console, sounds, parts, land, .. } = hands;
     let (e, mut beast, mut motion) = beasts.get_mut(foe).ok()?;
     let c = &mut beast.0;
-    let held = bag.items.slots[hotbar.selected].map(|(item, _)| item);
-    let strength =
-        condition.needs.strength() * condition.stamina.force() * if heavy { HEAVY_FORCE } else { 1.0 };
-    let damage = Item::damage(held) * bag.skills.factor(Skill::Fighting) * strength;
     let hit = c.hurt(damage, player.body.pos, heavy);
     let last = hit.last;
     motion.flash = if hit.blocked { 0.3 } else { 1.0 };
@@ -632,7 +680,7 @@ fn use_item(
             return;
         }
         match world.block(x, y, z) {
-            Some(b) if b == Block::Workbench || b.oven_back().is_some() => {
+            Some(b) if matches!(b, Block::Workbench | Block::Grill) || b.oven_back().is_some() => {
                 return hands.bag.set_open(true, &mut hands.cursor);
             }
             Some(plant) if plant.harvest().is_some() => {
@@ -732,13 +780,16 @@ fn use_item(
             }
         }
         Some((item, _)) if item.food().is_some() => {
-            let full = item.food().is_some_and(|f| !hands.condition.needs.eat(f));
+            let full = item.food().is_some_and(|f| !hands.condition.needs.eat(f, item.strengthens()));
             if full {
                 hands.console.say("Du bist satt".into());
             } else {
                 hands.bag.items.take_one(slot);
                 hands.sounds.play(Sound::Eat);
             }
+        }
+        Some((Item::RawHare | Item::RawVenison | Item::RawBoar, _)) => {
+            hands.console.say("Roh isst du das nicht. Auf einem Grill wird es ein Braten".into());
         }
         Some((Item::Block(block), _)) => {
             let Some((_, free)) = hit else { return };

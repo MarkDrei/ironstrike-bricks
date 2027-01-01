@@ -60,8 +60,14 @@ pub fn talk(story: &Story, bag: &mut Inventory, turn: usize) -> (&'static str, O
 
 /// Where his feet are: at the door (nobody sees him while it is closed), and in front of it once it is open.
 pub fn stands(seed: u64, open: bool) -> [f32; 3] {
-    let [x, y, z] = Site::Den.place(seed).map(|v| v as f32);
-    [x + 0.5, y + 1.0, z + if open { -1.5 } else { -0.7 }]
+    let at = Site::Den.place(seed);
+    if open { front(at) } else { [at[0] as f32 + 0.5, at[1] as f32 + 1.0, at[2] as f32 - 0.7] }
+}
+
+/// In front of the door of a house here.
+pub(crate) fn front(at: [i32; 3]) -> [f32; 3] {
+    let [x, y, z] = at.map(|v| v as f32);
+    [x + 0.5, y + 1.0, z - 1.5]
 }
 
 /// Half the axes of his house from its middle, a little smaller than it is drawn (`korbin_hut`).
@@ -70,7 +76,7 @@ const MOUND: [f32; 3] = [2.3, 1.9, 2.0];
 impl World {
     /// Whether this cell is inside his house, its doorway or the trunk above.
     pub fn is_den(&self, [x, y, z]: [i32; 3]) -> bool {
-        self.ruins.iter().filter(|r| r.site == Site::Den).any(|r| {
+        self.ruins.iter().filter(|r| matches!(r.site, Site::Den | Site::Burrow)).any(|r| {
             let [dx, dy, dz] = [x - r.at[0], y - r.at[1] - 1, z - r.at[2]];
             let [mx, my, mz] = [dx as f32, dy as f32 + 0.5, dz as f32 - 1.0].map(|v| v.abs());
             let mound = (mx / MOUND[0]).powi(2) + (my / MOUND[1]).powi(2) + (mz / MOUND[2]).powi(2) < 1.0;

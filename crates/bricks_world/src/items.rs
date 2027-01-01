@@ -36,6 +36,15 @@ pub enum Item {
     Apple,
     Carrot,
     Bread,
+    /// From Korbin below: who has it gets meat from game (`hunt.rs`).
+    Knife,
+    Maggot,
+    RawHare,
+    RawVenison,
+    RawBoar,
+    RoastHare,
+    RoastVenison,
+    DriedBoar,
     /// Fat of creatures, burns well.
     Tallow,
     /// In the hand: build with board parts.
@@ -57,7 +66,7 @@ use Material as M;
 use Tool as T;
 
 /// Every item with the word used in saves and the console, and its display name.
-pub const ITEMS: [(Item, &str, &str); 116] = [
+pub const ITEMS: [(Item, &str, &str); 125] = [
     (Item::Block(Block::Wood), "wood", "Holz"),
     (Item::Block(Block::Planks), "planks", "Bretter"),
     (Stick, "stick", "Stock"),
@@ -138,6 +147,15 @@ pub const ITEMS: [(Item, &str, &str); 116] = [
     (Item::Block(Block::Bench), "bench", "Sitzbank"),
     (Item::Block(Block::Campfire), "campfire", "Lagerfeuer"),
     (Item::Block(Block::Oven), "oven", "Ofen"),
+    (Item::Block(Block::Grill), "grill", "Grill"),
+    (Item::Knife, "knife", "Jagdmesser"),
+    (Item::Maggot, "maggot", "Made"),
+    (Item::RawHare, "raw_hare", "Hasenfleisch"),
+    (Item::RawVenison, "raw_venison", "Hirschfleisch"),
+    (Item::RawBoar, "raw_boar", "Schweinefleisch"),
+    (Item::RoastHare, "roast_hare", "Hasenbraten"),
+    (Item::RoastVenison, "roast_venison", "Hirschbraten"),
+    (Item::DriedBoar, "dried_boar", "Dörrfleisch"),
     (Item::Block(Block::BerryBush), "berry_bush", "Beerenstrauch"),
     (Item::Block(Block::Stone), "stone", "Stein"),
     (Item::Block(Block::Dirt), "dirt", "Erde"),
@@ -201,6 +219,7 @@ impl Item {
             Some(Item::Tool(T::Sword, M::Diamond)) => 68.0,
             Some(Item::Tool(T::Sword, M::Star)) => 82.0,
             Some(Item::StarHammer) => 40.0,
+            Some(Item::Knife) => 20.0,
             Some(Item::Tool(T::Axe, _)) => 12.0,
             Some(Item::Tool(..)) => 9.0,
             _ => 6.0,
@@ -214,8 +233,22 @@ impl Item {
             Item::Carrot => 10.0,
             Item::Apple => 12.0,
             Item::Bread => 40.0,
+            Item::Maggot => 4.0,
+            Item::RoastHare => 50.0,
+            Item::RoastVenison => 90.0,
+            Item::DriedBoar => 40.0,
             _ => return None,
         })
+    }
+
+    /// Seconds for which eating it makes strong. Game is rare, so its meat does a lot (user decision 2027-01-01).
+    pub fn strengthens(self) -> f32 {
+        match self {
+            Item::RoastHare => 120.0,
+            Item::RoastVenison => 300.0,
+            Item::DriedBoar => 600.0,
+            _ => 0.0,
+        }
     }
 
     pub fn from_id(id: &str) -> Option<Item> {
@@ -224,7 +257,7 @@ impl Item {
 
     /// How many fit into one slot.
     pub fn stack(self) -> u32 {
-        if matches!(self, Item::Tool(..) | Item::Shield(_) | Boat | Hammer | Item::StarHammer) {
+        if matches!(self, Item::Tool(..) | Item::Shield(_) | Boat | Hammer | Item::StarHammer | Item::Knife) {
             1
         } else {
             99
@@ -269,11 +302,18 @@ pub struct Recipe {
 }
 
 impl Recipe {
-    /// Whether the menu shows it: what is made of ore or grain appears with it.
+    fn is_plan(&self) -> bool {
+        matches!(self.result, Item::Block(Block::Oven | Block::Grill))
+    }
+
+    /// Whether the menu shows it: what is made of ore, grain or meat appears with it.
     pub fn is_listed(&self, bag: &Inventory) -> bool {
-        let ore = |item| matches!(item, Item::Block(b) if b.is_ore() || b == Block::Wheat);
-        // The plan of the oven is known to those who asked for it.
-        let first = self.needs.iter().find(|(i, _)| ore(*i) && self.result != Item::Block(Block::Oven));
+        let ore = |item| match item {
+            Item::Block(b) => b.is_ore() || b == Block::Wheat,
+            item => matches!(item, Item::RawHare | Item::RawVenison | Item::RawBoar),
+        };
+        // Whoever knows the plans of oven and grill asked for them.
+        let first = self.needs.iter().find(|(i, _)| ore(*i) && !self.is_plan());
         first.is_none_or(|(i, _)| bag.count(*i) > 0)
     }
 }
@@ -292,7 +332,11 @@ const fn bench(result: Item, needs: &'static [(Item, u32)]) -> Recipe {
     Recipe { result, count: 1, needs, at: Some(Block::Workbench) }
 }
 
-pub const RECIPES: [Recipe; 51] = [
+const fn grill(result: Item, needs: &'static [(Item, u32)]) -> Recipe {
+    Recipe { result, count: 1, needs, at: Some(Block::Grill) }
+}
+
+pub const RECIPES: [Recipe; 56] = [
     hand(PLANKS, 4, &[(WOOD, 1)]),
     hand(Stick, 4, &[(PLANKS, 2)]),
     hand(Hammer, 1, &[(PLANKS, 1), (Stick, 2)]),
@@ -303,6 +347,11 @@ pub const RECIPES: [Recipe; 51] = [
     bench(Item::Block(Block::Oven), &[(STONE, 12), (COAL, 2)]),
     Recipe { at: Some(Block::Oven), ..bench(Item::Bread, &[(Item::Block(Block::Wheat), 3)]) },
     hand(Item::Rake, 1, &[(PLANKS, 1), (Stick, 3)]),
+    bench(Item::Block(Block::Grill), &[(STONE, 8), (Stick, 4), (COAL, 2)]),
+    grill(Item::RoastHare, &[(Item::RawHare, 1)]),
+    grill(Item::RoastVenison, &[(Item::RawVenison, 1)]),
+    grill(Item::DriedBoar, &[(Item::RawBoar, 1), (COAL, 1)]),
+    hand(Item::Knife, 1, &[(STONE, 2), (Stick, 1)]),
     // Stuffed with whatever grows nearby.
     bench(BED, &[(PLANKS, 6), (Item::Block(Block::Leaves), 8)]),
     bench(BED, &[(PLANKS, 6), (Item::Block(Block::Needles), 8)]),

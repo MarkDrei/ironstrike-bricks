@@ -1512,6 +1512,24 @@ pub fn hammer() -> Mesh {
     s.build()
 }
 
+/// The hunting knife: a short grip of wood and a broad blade.
+pub fn knife() -> Mesh {
+    let mut s = Shape::new();
+    s.color = DARK_WOOD;
+    s.tube(&[(Vec3::Y * -0.1, 0.022), (Vec3::Y * -0.02, 0.018), (Vec3::Y * 0.08, 0.021)]);
+    (s.color, s.grain) = (STONE, false);
+    s.rounded_box(Vec3::Y * 0.09, Vec3::new(0.035, 0.018, 0.085), 0.006);
+    for side in [-1.0, 1.0] {
+        s.surface(14, 7, |i, j| {
+            let (t, u) = (i as f32 / 13.0, j as f32 / 3.0 - 1.0);
+            // The back is straight, the edge runs up to the point.
+            let half = 0.033 * (1.0 - t.powf(3.0)).max(0.02);
+            Vec3::new(side * 0.008 * (1.0 - u * u), 0.1 + 0.3 * t, u * half + 0.033 - half)
+        });
+    }
+    s.build()
+}
+
 /// The rake: a long handle, a bar across and iron teeth.
 pub fn rake() -> Mesh {
     let mut s = Shape::new();

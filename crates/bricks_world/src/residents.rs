@@ -170,6 +170,8 @@ pub enum Who {
     Iron,
     /// Lives alone in the woods of home, in a house of his own (`korbin.rs`).
     Korbin,
+    /// His mirror image, hungry and grim, in the same place below (`hunt.rs`).
+    Hunter,
 }
 
 /// What a resident asks for once living there.
@@ -215,7 +217,7 @@ pub const GIFT: &str = "Das ist für dich.";
 pub const STAYS: &str = "Ein Himmel. Hier unten. ... Nimm bleibt.";
 
 /// The most demanding first: who moves in depends on what is in the house.
-pub const PEOPLE: [Person; 9] = [
+pub const PEOPLE: [Person; 10] = [
     Person {
         who: Who::Korbin,
         id: "korbin",
@@ -236,6 +238,31 @@ pub const PEOPLE: [Person; 9] = [
                 "Du bist noch da. Das ist in Ordnung.",
                 "Gerda lässt grüßen. Sie hat vier Äpfel gezählt. Ich sage nichts dazu.",
                 "Ottokar hat geblüht. Nur kurz. Er wollte nicht, dass es jemand erfährt.",
+            ],
+        ],
+        trades: &[],
+        gift: None,
+    },
+    Person {
+        who: Who::Hunter,
+        id: "jaeger",
+        name: "Korbin",
+        // What he wants is in `hunt.rs`; he never moves in.
+        seeks: ["", ""],
+        again: "",
+        party: "",
+        needs: "",
+        hello: "",
+        wish: Wish::EntranceTorch,
+        asks: "",
+        thanks: "",
+        reward: (PLANKS, 0),
+        talk: [
+            &[],
+            &[
+                "Ich habe heute eine Made freigelassen. Man wird weich.",
+                "Nimm nur, was du auch isst. Ich weiß, wovon ich rede.",
+                "Wenn du irgendwo einen Samen findest, zeig ihn mir nicht. ... Doch. Zeig ihn mir.",
             ],
         ],
         trades: &[],
@@ -360,8 +387,8 @@ pub const PEOPLE: [Person; 9] = [
                 einem Himmelsbaum, unterhalb der Heimat.",
         hello: "Diese Wände! Alle leer! Ich verspreche nichts.",
         wish: Wish::Bring(&[(Item::Berries, 6), (Item::Block(Block::Glowcap), 3)]),
-        asks: "Mir fehlt Farbe. 6 Beeren für Rot und 3 Leuchtpilze für alles, was leuchten soll. Bringst du mir welche?",
-        thanks: "Das ist das schönste Rot, das ich je fast gegessen hätte. Hier, die Steine habe ich angemalt. Es hält ewig. Ich \
+        asks: "Mir fehlt Farbe. 6 Beeren für Violett und 3 Leuchtpilze für alles, was leuchten soll. Bringst du mir welche?",
+        thanks: "Das ist das schönste Violett, das ich je fast gegessen hätte. Hier, die Steine habe ich angemalt. Es hält ewig. Ich \
                  habe es an Lumms Stiefeln ausprobiert.",
         reward: (Item::Block(Block::Redstone), 16),
         talk: [
@@ -566,7 +593,7 @@ impl Who {
             // Also has to be below home, see `newcomer`.
             Who::Lumm | Who::Fenn | Who::Ilk => place.peaceful,
             // With crutches, and with a wall for her board.
-            Who::Korbin => false,
+            Who::Korbin | Who::Hunter => false,
             Who::Mirror => place.entrance_lit && place.home.area >= BOARD_SPACE,
         }
     }
@@ -597,8 +624,8 @@ pub fn newcomer(world: i32, bed: Cell, place: &Place, residents: &[Resident], me
     let right = |w: Who| match w {
         Who::Marla | Who::Bolko => world >= 0,
         Who::Nimm => true,
-        // Has a house of his own.
-        Who::Korbin => false,
+        // Have a house of their own.
+        Who::Korbin | Who::Hunter => false,
         _ => world < 0,
     };
     all.find(|&w| {
@@ -624,7 +651,7 @@ pub fn guest(night: u32, story: &Story, residents: &[Resident]) -> Option<Who> {
             Who::Marla => true,
             Who::Bolko => story.housed,
             Who::Nimm => story.travelled(),
-            Who::Lumm | Who::Fenn | Who::Ilk | Who::Mirror | Who::Iron | Who::Korbin => false,
+            Who::Lumm | Who::Fenn | Who::Ilk | Who::Mirror | Who::Iron | Who::Korbin | Who::Hunter => false,
         };
         w.is_homeless(residents) && (free || w.is_known(residents, story.met))
     };

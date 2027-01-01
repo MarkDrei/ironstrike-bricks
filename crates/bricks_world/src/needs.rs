@@ -22,28 +22,32 @@ pub struct Needs {
     pub food: f32,
     /// Only measured and shown for now; effects follow later (user decision 2026-12-28).
     pub unease: f32,
+    /// Seconds for which good food still makes strong.
+    pub strong: f32,
 }
 
 impl Default for Needs {
     fn default() -> Self {
-        Self { life: FULL, unhurt: HEAL_AFTER, food: FULL, unease: 0.0 }
+        Self { life: FULL, unhurt: HEAL_AFTER, food: FULL, unease: 0.0, strong: 0.0 }
     }
 }
 
-/// Something that weakens the player, shown as a symbol; fights may add more.
+/// Something that weakens or strengthens the player, shown as a symbol; fights may add more.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum Effect {
     Hungry,
     Starving,
+    Strong,
 }
 
 impl Effect {
-    pub const ALL: [Effect; 2] = [Effect::Hungry, Effect::Starving];
+    pub const ALL: [Effect; 3] = [Effect::Hungry, Effect::Starving, Effect::Strong];
 
     /// Its name and what it does.
     pub fn text(self) -> [&'static str; 2] {
         match self {
             Effect::Hungry => ["Hungrig", "Wunden heilen nicht, Ausdauer kommt nur halb so schnell zurück"],
+            Effect::Strong => ["Gestärkt", "Härtere Schläge, Ausdauer kommt schneller zurück"],
             Effect::Starving => ["Ausgehungert", "Langsam und schwach, Wunden heilen nicht. Iss etwas!"],
         }
     }
@@ -72,6 +76,7 @@ impl Surroundings {
 impl Needs {
     pub fn step(&mut self, dt: f32, around: &Surroundings) {
         self.food = (self.food - dt * FULL / FOOD_SECONDS).max(0.0);
+        self.strong = (self.strong - dt).max(0.0);
         self.unhurt = (self.unhurt + dt).min(HEAL_AFTER);
         if self.unhurt >= HEAL_AFTER && self.food >= HUNGRY {
             self.life = (self.life + dt * HEAL_PER_SECOND).min(FULL);
@@ -93,12 +98,13 @@ impl Needs {
         *self = Self { food: self.food.max(50.0), ..Self::default() };
     }
 
-    /// Eat something; false when already full, so nothing is wasted.
-    pub fn eat(&mut self, food: f32) -> bool {
-        if self.food > FULL - 1.0 {
+    /// Eat something that makes strong for some seconds; false when it would be wasted.
+    pub fn eat(&mut self, food: f32, strong: f32) -> bool {
+        if self.food > FULL - 1.0 && strong <= self.strong + 1.0 {
             return false;
         }
         self.food = (self.food + food).min(FULL);
+        self.strong = self.strong.max(strong);
         true
     }
 
@@ -113,18 +119,24 @@ impl Needs {
         if self.food < STARVING { 0.6 } else { 1.0 }
     }
 
-    /// How fast breath comes back.
-    pub fn recovery(&self) -> f32 {
-        if self.food < HUNGRY { 0.5 } else { 1.0 }
+    /// Of blows.
+    pub fn force(&self) -> f32 {
+        self.strength() * if self.strong > 0.0 { 1.35 } else { 1.0 }
     }
 
-    /// What weakens the player now.
+    /// How fast breath comes back.
+    pub fn recovery(&self) -> f32 {
+        (if self.food < HUNGRY { 0.5 } else { 1.0 }) * if self.strong > 0.0 { 1.6 } else { 1.0 }
+    }
+
+    /// What weakens or strengthens the player now.
     pub fn effects(&self) -> Vec<Effect> {
-        match self.food {
-            f if f < STARVING => vec![Effect::Starving],
-            f if f < HUNGRY => vec![Effect::Hungry],
-            _ => vec![],
-        }
+        let hunger = match self.food {
+            f if f < STARVING => Some(Effect::Starving),
+            f if f < HUNGRY => Some(Effect::Hungry),
+            _ => None,
+        };
+        hunger.into_iter().chain((self.strong > 0.0).then_some(Effect::Strong)).collect()
     }
 }
 
@@ -135,7 +147,7 @@ mod tests {
     #[test]
     fn hunger_comes_slowly_and_berries_help() {
         let mut n = Needs::default();
-        assert!(!n.eat(8.0));
+        assert!(!n.eat(8.0, 0.0));
         n.step(600.0, &Surroundings::default());
         assert!((n.food - 33.3).abs() < 0.1 && n.effects().is_empty() && n.recovery() == 1.0);
         n.step(60.0, &Surroundings::default());
@@ -144,7 +156,7 @@ mod tests {
         n.hit(50.0);
         n.step(60.0, &Surroundings::default());
         assert_eq!(n.life, 50.0);
-        assert!(n.eat(40.0) && n.effects().is_empty());
+        assert!(n.eat(40.0, 0.0) && n.effects().is_empty());
         n.step(1e5, &Surroundings::default());
         assert!(n.food == 0.0 && n.strength() < 1.0 && n.effects() == [Effect::Starving]);
     }
@@ -179,5 +191,18 @@ mod tests {
         n.unease = 40.0;
         n.sleep();
         assert_eq!((n.food, n.unease), (100.0 - 180.0 / 9.0 - 15.0, 0.0));
+    }
+
+    #[test]
+    fn meat_makes_strong_for_a_while() {
+        let mut n = Needs::default();
+        assert!(n.eat(40.0, 600.0) && !n.eat(40.0, 600.0), "also when full, but not twice");
+        assert!(
+            n.force() > 1.3 && n.recovery() > 1.5 && n.strength() == 1.0 && n.effects() == [Effect::Strong]
+        );
+        n.step(599.0, &Surroundings::default());
+        assert!(n.force() > 1.3);
+        n.step(2.0, &Surroundings::default());
+        assert!(n.force() == 1.0 && !n.effects().contains(&Effect::Strong));
     }
 }

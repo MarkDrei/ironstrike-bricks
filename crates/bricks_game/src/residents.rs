@@ -6,6 +6,7 @@ use std::collections::{HashMap, VecDeque};
 use bevy::mesh::skinning::SkinnedMeshInverseBindposes;
 use bevy::prelude::*;
 use bevy::window::{CursorGrabMode, CursorOptions, PrimaryWindow};
+use bricks_world::hunt::{self, MAGGOTS};
 use bricks_world::iron::STILL;
 use bricks_world::korbin;
 use bricks_world::noise::hash2;
@@ -138,12 +139,7 @@ impl Neighbour {
         let half = Vec3::new(0.35, 0.0, 0.35);
         let high = at
             + half
-            + Vec3::Y
-                * if matches!(self.who, Who::Marla | Who::Bolko | Who::Mirror | Who::Iron | Who::Korbin) {
-                    1.9
-                } else {
-                    1.45
-                };
+            + Vec3::Y * if self.who == Who::Nimm || Who::SIBLINGS.contains(&self.who) { 1.45 } else { 1.9 };
         Some(Aabb::new((at - half).into(), high.into()).hit(origin.into(), dir.into())?.0)
     }
 }
@@ -238,6 +234,7 @@ fn setup(
         (Who::Mirror, files!("marla_dark")),
         (Who::Iron, files!("bolko_dark")),
         (Who::Korbin, files!("korbin")),
+        (Who::Hunter, files!("korbin_dark")),
     ];
     let rigs = files.map(|(who, f)| (who, f.map(|f| Rig::new(f, &mut meshes, &mut bindposes))));
     commands.insert_resource(Bodies(rigs.into(), skins.add(SkinMaterial::default())));
@@ -623,6 +620,10 @@ fn talk(
                 let side = { tale.story }.side_deed(Deed::Ironwork).pop();
                 tale.deeds.push(Deed::Ironwork);
                 side.map_or(String::new(), |s| s.said.into())
+            } else if r.who == Who::Iron && r.happy && tale.story.wants_grill() {
+                let side = { tale.story }.side_deed(Deed::Grill).pop();
+                tale.deeds.push(Deed::Grill);
+                side.map_or(String::new(), |s| s.said.into())
             } else if r.fulfil(n.place.as_ref(), &mut bag.items) {
                 console.say(format!("Bekommen: {}", things(person.reward)));
                 person.thanks.into()
@@ -681,12 +682,17 @@ fn talk(
             }
             chat.line = first.into();
         }
-    } else if n.who == Who::Korbin && n.post.is_some() {
+    } else if matches!(n.who, Who::Korbin | Who::Hunter) && n.post.is_some() {
         if fresh || matches!(pressed, Some(Button::More)) {
             chat.turn += 1;
-            let (words, deed) = korbin::talk(&tale.story, &mut bag.items, chat.turn);
+            let talk = if n.who == Who::Korbin { korbin::talk } else { hunt::talk };
+            let (words, deed) = talk(&tale.story, &mut bag.items, chat.turn);
             chat.line = words.into();
-            tale.story.met |= Who::Korbin.bit();
+            tale.story.met |= n.who.bit();
+            if deed == Some(Deed::Knife) {
+                bag.items.add(Item::Maggot, MAGGOTS);
+                console.say(format!("Bekommen: {}", things((Item::Maggot, MAGGOTS))));
+            }
             if deed == Some(Deed::Bread) {
                 // They celebrate this evening, if everybody has a home.
                 tale.story.party = 0;

@@ -69,6 +69,7 @@ impl Save {
         }
         floats("life", &[self.needs.life]);
         floats("needs", &[self.needs.food, self.needs.unease]);
+        floats("strong", &[self.needs.strong]);
         if self.aboard {
             out += "aboard yes\n";
         }
@@ -163,6 +164,7 @@ impl Save {
                 "boat" => save.boat = Some(numbers(rest)?),
                 "aboard" => save.aboard = true,
                 "life" => save.needs.life = rest.parse().ok()?,
+                "strong" => save.needs.strong = rest.parse().ok()?,
                 "needs" => [save.needs.food, save.needs.unease] = numbers(rest)?,
                 "letters" => save.story.get_or_insert_default().found = letter_bits(rest.split(' ')),
                 "done" => save.story.get_or_insert_default().done = letter_bits(rest.split(' ')),
@@ -320,7 +322,7 @@ mod tests {
             name: "Fietes Bucht ä 2".into(),
             played: 1_800_000_000,
             inventory,
-            needs: Needs { life: 80.0, food: 42.5, unease: 7.0, ..Needs::default() },
+            needs: Needs { life: 80.0, food: 42.5, unease: 7.0, strong: 31.5, ..Needs::default() },
             skills: Skills([1.5, 0.0, 77.25, 1e4, 0.0, 3.0, 0.5, 2.0]),
             seed: u64::MAX - 5,
             story: Some(Story {

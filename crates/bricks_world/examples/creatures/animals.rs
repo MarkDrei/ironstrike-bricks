@@ -1255,7 +1255,7 @@ fn boar() -> Vec<(Part, usize)> {
         bushy: 0.04,
     };
     let body = Part {
-        name: "boar",
+        name: "mire_boar",
         bones: limbs.bones(),
         lo: v(-0.34, -0.02, -1.08),
         hi: v(0.34, 1.16, 0.76),

@@ -1,5 +1,7 @@
-//! Friendly animals of all worlds, most of them above. Nobody can hurt them (user decision 2026-12-29).
+//! Friendly animals of all worlds, most of them above. Nobody can hurt them (user decision 2026-12-29), except the lean
+//! game below home (2027-01-01, `hunt.rs`).
 
+use crate::Item;
 use crate::generate::Biome;
 use crate::noise::hash2;
 use crate::parts::Aabb;
@@ -30,6 +32,10 @@ pub enum Species {
     Ibex,
     Turtle,
     Flamingo,
+    // Game of the worlds below.
+    GauntHare,
+    GauntStag,
+    Boar,
 }
 
 use Species::*;
@@ -47,9 +53,9 @@ pub struct Traits {
 }
 
 impl Species {
-    pub const ALL: [Species; 20] = [
+    pub const ALL: [Species; 23] = [
         Stag, Doe, Fawn, Reindeer, Hare, SnowHare, Fox, Fennec, Hedgehog, Squirrel, Duck, Penguin, RedPanda,
-        Peacock, Sheep, Bear, Owl, Ibex, Turtle, Flamingo,
+        Peacock, Sheep, Bear, Owl, Ibex, Turtle, Flamingo, GauntHare, GauntStag, Boar,
     ];
 
     pub fn traits(self) -> Traits {
@@ -75,13 +81,17 @@ impl Species {
             Ibex => t("ibex", "Steinbock", 1.1, 7.5, 5.0),
             Turtle => t("turtle", "Schildkröte", 0.25, 0.25, 0.0),
             Flamingo => t("flamingo", "Flamingo", 0.6, 3.0, 3.0),
+            GauntHare => t("gaunt_hare", "Dürrer Hase", 1.3, 8.0, 6.0),
+            GauntStag => t("gaunt_stag", "Dürrer Hirsch", 1.1, 8.5, 7.5),
+            Boar => t("mire_boar", "Moorschwein", 0.8, 8.5, 0.0),
         }
     }
 
     /// Half width and height for being pointed at.
     pub fn size(self) -> [f32; 2] {
         match self {
-            Stag | Doe | Reindeer => [0.55, 1.6],
+            Stag | Doe | Reindeer | GauntStag => [0.55, 1.6],
+            Boar => [0.55, 1.1],
             Bear => [0.65, 1.3],
             Peacock | Ibex => [0.5, 1.3],
             Flamingo => [0.35, 1.5],
@@ -114,6 +124,19 @@ impl Species {
             Ibex => (Sound::Bleat, 0.55, 0.7),
             Turtle => (Sound::Snuffle, 0.8, 0.4),
             Flamingo => (Sound::Honk, 1.35, 0.5),
+            GauntHare => (Sound::Squeak, 0.8, 0.5),
+            GauntStag => (Sound::Bell, 0.75, 0.8),
+            Boar => (Sound::Snuffle, 0.6, 1.0),
+        }
+    }
+
+    /// What can be hunted: its life, and the meat it gives.
+    pub fn game(self) -> Option<(f32, Item, u32)> {
+        match self {
+            GauntHare => Some((12.0, Item::RawHare, 1)),
+            GauntStag => Some((60.0, Item::RawVenison, 2)),
+            Boar => Some((150.0, Item::RawBoar, 2)),
+            _ => None,
         }
     }
 
@@ -128,13 +151,22 @@ pub fn group(world: i32, biome: Biome, shore: f32, [here, who, size]: [f32; 3]) 
     if world == SHOWCASE || here > if world < 0 { 0.12 } else { 0.4 } {
         return vec![];
     }
+    // Game is rare (user decision 2027-01-01).
+    let (prey, rare) = match world {
+        -1 => (GauntHare, 0.05),
+        -2 => (GauntStag, 0.035),
+        _ => (Boar, 0.05),
+    };
+    if world < 0 && biome != Biome::River && here < rare {
+        return vec![prey];
+    }
     let some = |s: Species, from: usize, to: usize| vec![s; from + (size * (to + 1 - from) as f32) as usize];
     let deer = || {
         let mut herd = some(Doe, 1, 3);
         herd.extend([Fawn, Stag].into_iter().take((size * 7.0) as usize % 3));
         herd
     };
-    match biome {
+    let all = match biome {
         // Not far out, where nobody sees them.
         Biome::River if shore > -14.0 => some(Duck, 2, 4),
         Biome::River => vec![],
@@ -159,9 +191,11 @@ pub fn group(world: i32, biome: Biome, shore: f32, [here, who, size]: [f32; 3]) 
         Biome::Crystal => some(Ibex, 2, 4),
         Biome::Lagoon if who < 0.4 => some(Turtle, 1, 3),
         Biome::Lagoon => some(Flamingo, 3, 5),
-        Biome::Gloomwood if who < 0.5 => some(Hare, 1, 1),
         _ => some(Hedgehog, 1, 1),
-    }
+    };
+    // Below these are only there as game.
+    let gone = |s: &Species| matches!(s, Stag | Doe | Fawn | Reindeer | Hare | SnowHare);
+    if world < 0 && all.iter().any(gone) { some(Hedgehog, 1, 1) } else { all }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -174,7 +208,22 @@ pub enum Doing {
     /// To the player, for berries or as a friend.
     Come,
     Flee,
+    /// Paws the ground before it charges.
+    Paw,
+    Charge,
 }
+
+/// A boar that was hurt paws the ground, charges straight ahead and gets its breath back, again and again.
+const PAW_SECONDS: f32 = 1.0;
+const CHARGE_SECONDS: f32 = 1.3;
+const BREATH_SECONDS: f32 = 1.6;
+/// Calms down when the player is further away than this.
+const GRUDGE: f32 = 24.0;
+/// Of its tusks; they reach this far.
+pub const TUSKS: f32 = 24.0;
+const TUSK_REACH: f32 = 1.35;
+/// A blow that it does not see coming counts this many times.
+const SURPRISE: f32 = 3.0;
 
 /// Strolls this far from its place.
 const ROAM: f32 = 6.0;
@@ -228,6 +277,11 @@ pub struct Animal {
     /// Its place; a new one after running away.
     home: [f32; 2],
     fear: f32,
+    life: f32,
+    /// Seconds since a hurt boar began to paw the ground, and where it charges to.
+    fury: Option<(f32, [f32; 2])>,
+    /// Its tusks hit the player in this step.
+    pub rams: bool,
     age: f32,
     seed: u64,
 }
@@ -251,6 +305,9 @@ impl Animal {
             silent: 3.0 + start(3) * 25.0,
             home: [pos[0], pos[2]],
             fear: 0.0,
+            life: species.game().map_or(0.0, |g| g.0),
+            fury: None,
+            rams: false,
             age: start(2) * 100.0,
             seed,
         }
@@ -264,6 +321,27 @@ impl Animal {
             self.fear = FLEE_SECONDS;
         }
         shy && calm
+    }
+
+    /// Game that is no friend.
+    pub fn is_prey(&self) -> bool {
+        self.species.game().is_some() && !self.tame
+    }
+
+    /// Angry at the player.
+    pub fn is_furious(&self) -> bool {
+        self.fury.is_some()
+    }
+
+    /// A blow; true if it was the last one. Three times as hard while it has noticed nothing.
+    pub fn hurt(&mut self, damage: f32) -> bool {
+        let calm = self.fear == 0.0 && self.fury.is_none();
+        self.life -= damage * if calm { SURPRISE } else { 1.0 };
+        if self.species == Boar {
+            self.fury = self.fury.or(Some((0.0, [0.0, 1.0])));
+        }
+        self.scare();
+        self.life <= 0.0
     }
 
     /// Gets a berry: trusts the player from now on and comes along for a while.
@@ -303,7 +381,7 @@ impl Animal {
         if let Some((.., p)) = to
             && near(t.shy * (p.speed / WALK_SPEED).min(1.8)).is_some()
             // Someone with berries may walk, but not run.
-            && !(p.berries && p.speed < WALK_SPEED * 1.25)
+            && !(p.berries && self.species.game().is_none() && p.speed < WALK_SPEED * 1.25)
         {
             frightened = self.scare();
         }
@@ -313,14 +391,41 @@ impl Animal {
             self.silent = 12.0 + 30.0 * hash2(self.seed, (self.age * 10.0) as i32, 3);
         }
         // Berries draw everyone, a friend comes along from everywhere.
-        let wanted = near(LURE).filter(|(.., p)| p.berries).or(to.filter(|_| self.follow > 0.0));
+        let berries = self.species.game().is_none();
+        let wanted = near(LURE).filter(|(.., p)| p.berries && berries).or(to.filter(|_| self.follow > 0.0));
         let close = if self.doing == Doing::Come { 1.7 } else { 2.6 };
         let wanted = wanted.map(|(to, ..)| (to, to[0].hypot(to[1]))).filter(|w| w.1 > close);
 
         let part = (self.age / PART_SECONDS) as i32;
         let r = |salt| hash2(self.seed, part, salt);
         let back = [self.home[0] - x, self.home[1] - z];
-        let (way, speed) = if self.fear > 0.0 {
+        self.rams = false;
+        let foe = near(GRUDGE).map(|(to, ..)| to);
+        if let (Some((t, way)), Some(to)) = (&mut self.fury, foe) {
+            *t += dt;
+            if *t < PAW_SECONDS {
+                *way = to;
+            } else if *t < PAW_SECONDS + CHARGE_SECONDS && to[0].hypot(to[1]) < TUSK_REACH {
+                self.rams = true;
+                *t = PAW_SECONDS + CHARGE_SECONDS;
+            } else if *t > PAW_SECONDS + CHARGE_SECONDS + BREATH_SECONDS {
+                *t = 0.0;
+            }
+        } else {
+            self.fury = None;
+        }
+        let (way, speed) = if let Some((seconds, way)) = self.fury {
+            self.home = [x, z];
+            self.doing = match seconds {
+                s if s < PAW_SECONDS => Doing::Paw,
+                s if s < PAW_SECONDS + CHARGE_SECONDS => Doing::Charge,
+                _ => Doing::Rest,
+            };
+            if self.doing == Doing::Paw {
+                self.yaw = (-way[0]).atan2(-way[1]);
+            }
+            (way, if self.doing == Doing::Charge { t.run } else { 0.0 })
+        } else if self.fear > 0.0 {
             self.home = [x, z];
             self.doing = Doing::Flee;
             (to.map_or([1.0, 0.0], |([dx, dz], ..)| [-dx, -dz]), t.run)
@@ -333,7 +438,7 @@ impl Animal {
             // Slow ones hurry a little; nobody unfed dares to run.
             let most = if self.tame { t.run.max(1.5) } else { t.pace * 1.3 };
             (to, ((far - 1.0) * 1.5).clamp(t.pace, most.max(t.pace)))
-        } else if self.doing == Doing::Come || near(LURE).is_some_and(|(.., p)| p.berries) {
+        } else if self.doing == Doing::Come || near(LURE).is_some_and(|(.., p)| p.berries && berries) {
             // Waits for the berry, or for the friend to walk on.
             self.doing = Doing::Rest;
             ([0.0; 2], 0.0)
@@ -375,14 +480,16 @@ impl Animal {
         };
         let mut wish = [0.0; 2];
         let far = way[0].hypot(way[1]);
-        if far > 0.01 {
+        if far > 0.01 && speed > 0.0 {
             let [dx, dz] = way.map(|v| v / far);
             // The nearest direction that is free.
+            // A charge goes straight ahead or ends.
+            let turns = if self.doing == Doing::Charge { 1 } else { 9 };
             let turned = [0.0f32, 0.6, -0.6, 1.2, -1.2, 1.9, -1.9, 2.6, -2.6].map(|a| {
                 let (s, c) = a.sin_cos();
                 [dx * c - dz * s, dx * s + dz * c]
             });
-            if let Some([dx, dz]) = turned.into_iter().find(|&w| fits(w)) {
+            if let Some([dx, dz]) = turned.into_iter().take(turns).find(|&w| fits(w)) {
                 wish = [dx * speed, dz * speed];
                 self.yaw = (-dx).atan2(-dz);
             } else if self.doing == Doing::Stroll {
@@ -475,8 +582,59 @@ mod tests {
                 seen.extend(all);
             }
         }
+        // Game only below, one kind in each world, and none of the other deer and hares.
+        for (world, prey) in [(-1, GauntHare), (-2, GauntStag), (-3, Boar), (-4, Boar)] {
+            assert_eq!(group(world, Biome::Mountains, 50.0, [0.03, 0.2, 0.5]), [prey]);
+            assert_eq!(group(world, Biome::Mountains, 50.0, [0.1, 0.2, 0.5]), [Hedgehog]);
+            seen.push(prey);
+        }
         assert!(Species::ALL.iter().all(|s| seen.contains(s)));
         assert!(group(SHOWCASE, Biome::Forest, 99.0, [0.0; 3]).is_empty());
+    }
+
+    #[test]
+    fn a_stag_runs_from_steps_but_not_from_who_sneaks() {
+        let near = |speed: f32| {
+            let mut a = Animal::new(GauntStag, [0.5, 0.0, 0.5], 3);
+            let mut far = 14.0;
+            while a.fear == 0.0 && far > 3.2 {
+                far -= speed / 30.0;
+                let [x, y, z] = a.body.pos;
+                live(&mut a, someone([x - far, y, z], speed), 1.0 / 30.0);
+            }
+            (far, a)
+        };
+        assert!(near(WALK_SPEED).0 > 6.0);
+        let (far, mut a) = near(WALK_SPEED * crate::physics::SNEAK_FACTOR);
+        assert!(far <= 3.2, "{far}");
+        // A blow with the knife is enough now; one that sees it coming lives on.
+        assert!(a.clone().hurt(20.0));
+        a.scare();
+        assert!(!a.hurt(20.0) && a.is_prey());
+    }
+
+    #[test]
+    fn a_boar_paws_the_ground_and_charges_straight_ahead() {
+        let mut a = Animal::new(Boar, [0.5, 0.0, 0.5], 3);
+        live(&mut a, someone([-8.0, 0.0, 0.5], 4.0), 1.0);
+        assert!(!a.is_furious(), "peaceful until somebody hurts it");
+        assert!(!a.hurt(20.0));
+        let (mut pawed, mut hits) = (0, 0);
+        for _ in 0..90 {
+            live(&mut a, someone([-5.0, 0.0, 0.5], 0.0), 1.0 / 30.0);
+            (pawed, hits) = (pawed + (a.doing == Doing::Paw) as i32, hits + a.rams as i32);
+        }
+        assert!(pawed > 25 && hits == 1, "{pawed} {hits}");
+        // Who steps aside once it runs is not hit.
+        let mut a = Animal::new(Boar, [0.5, 0.0, 0.5], 3);
+        a.hurt(20.0);
+        for _ in 0..90 {
+            let z = if a.doing == Doing::Charge { 3.5 } else { 0.5 };
+            live(&mut a, someone([-5.0, 0.0, z], 0.0), 1.0 / 30.0);
+            assert!(!a.rams);
+        }
+        live(&mut a, someone([60.0, 0.0, 0.5], 0.0), 0.1);
+        assert!(!a.is_furious());
     }
 
     #[test]

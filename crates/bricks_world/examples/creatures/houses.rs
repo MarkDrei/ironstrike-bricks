@@ -24,8 +24,13 @@ pub fn all() -> Vec<Vec<(Part, usize)>> {
             let q = hut(p * (1. / HALF), false);
             S { d: q.d * HALF, ..q }
         }),
+        part("korbin_hut_dark", v(-1.55, -0.05, -1.15), v(1.55, 3.9, 1.65), 0.022, |p| {
+            let q = hut(p * (1. / HALF), true);
+            S { d: q.d * HALF, ..q }
+        }),
         part("korbin_door", v(-0.05, -0.02, -0.12), v(1.3, 2., 0.12), 0.012, door),
         part("oven", v(-0.56, -0.02, -0.56), v(0.56, 1.3, 0.56), 0.014, oven),
+        part("grill", v(-0.72, -0.02, -0.5), v(0.72, 1.1, 0.5), 0.012, grill),
     ]
 }
 
@@ -289,6 +294,62 @@ fn loaf(m: S, p: V, c: V) -> S {
         0.,
     )
 }
+
+fn iron(p: V, d: f32) -> S {
+    let rust = ss(0.15, 0.5, noise(p * 7.) + 0.4 * noise(p * 21.));
+    s(d, rgb(0x4a4d52).lerp(rgb(0x7a4a2c), rust), 0.5 + 0.35 * rust, 0.4)
+}
+
+fn gear(p: V, c: V, r: f32, h: f32, turn: f32) -> f32 {
+    let q = p - c;
+    let (a, far) = (q.y.atan2(q.x) + turn, q.x.hypot(q.y));
+    let d = far - r - 0.028 * ((a * 10.).cos() * 3.).clamp(-1., 1.);
+    let gaps = (far - r * 0.62).max(r * 0.28 - far).max((0.35 - (a * 2.5).cos().abs()) * 0.1);
+    smax(smax(d, -gaps, 0.006), q.z.abs() - h, 0.008)
+}
+
+/// The spit of Bolko's mirror image: clockwork with a key turns a haunch over a ring of stones.
+fn grill(p: V) -> S {
+    let mut m = embers(s(9., rgb(0), 1., 0.), p, v(0., 0.04, 0.), v(0.27, 0.035, 0.25));
+    for i in 0..11 {
+        let a = i as f32 * 2. * PI / 11.;
+        let stone = rock(p, v(a.cos() * 0.36, 0.07, a.sin() * 0.34), v(0.11, 0.09, 0.1), i as u32, 8, 0.02);
+        m = m.u(s(stone, rgb(0x66625c) * (0.8 + 0.4 * hash(i, 2, 2, 2)), 0.9, 0.5), 0.);
+    }
+    m = log(m, p, v(-0.2, 0.08, -0.1), v(0.2, 0.1, 0.1), 0.05);
+    m = log(m, p, v(-0.18, 0.09, 0.12), v(0.2, 0.13, -0.1), 0.05);
+    m = flames(m, p, v(0., 0.1, 0.), 0.13, 7, 0.3);
+    for x in [-0.52f32, 0.52] {
+        m = m.u(iron(p, limb(p, v(x, 0., 0.), v(x, 0.84, 0.), 0.032, 0.026)), 0.);
+        for z in [-1f32, 1.] {
+            m = m.u(iron(p, limb(p, v(x, 0.82, 0.), v(x, 0.95, 0.07 * z), 0.02, 0.016)), 0.);
+            m = m.u(iron(p, limb(p, v(x, 0.3, 0.), v(x, 0., 0.16 * z), 0.02, 0.02)), 0.);
+        }
+    }
+    m = m.u(iron(p, limb(p, v(-0.64, 0.87, 0.), v(0.6, 0.87, 0.), 0.017, 0.017)), 0.);
+    m = m.u(iron(p, bx(p, v(0.53, 0.56, -0.09), v(0.085, 0.17, 0.05), 0.02)), 0.);
+    let brass = rgb(0xa8823c);
+    m = m.u(s(gear(p, v(0.52, 0.84, -0.1), 0.12, 0.02, 0.2), brass, 0.4, 0.3), 0.);
+    m = m.u(s(gear(p, v(0.54, 0.62, -0.16), 0.075, 0.018, 0.), rgb(0x8a5a36), 0.45, 0.3), 0.);
+    m = m.u(s(limb(p, v(0.53, 0.47, -0.1), v(0.53, 0.47, -0.26), 0.015, 0.015), brass, 0.4, 0.2), 0.);
+    for x in [-1f32, 1.] {
+        let q = p - v(0.53 + 0.055 * x, 0.47, -0.27);
+        m = m.u(s((q.x.hypot(q.y) - 0.042).hypot(q.z) - 0.014, brass, 0.4, 0.2), 0.);
+    }
+    let haunch = smin(
+        egg(p, v(-0.06, 0.87, 0.), v(0.23, 0.145, 0.145)),
+        limb(p, v(-0.2, 0.87, 0.), v(-0.36, 0.87, 0.), 0.07, 0.04),
+        0.06,
+    );
+    let roast = rgb(0xa04e24).lerp(rgb(0x5c2b16), ss(0., 0.5, noise(p * 7.)));
+    m = m.u(s(haunch + 0.01 * noise(p * 12.), roast, 0.4, 0.4), 0.);
+    for x in [-0.16f32, 0., 0.12] {
+        let string = egg(p, v(-0.06, 0.87, 0.), v(0.235, 0.15, 0.15)).abs() - 0.008;
+        m = m.u(s(string.max((p.x - x).abs() - 0.009), rgb(0xd8c49a), 0.9, 0.2), 0.);
+    }
+    m
+}
+
 /// Bolko's oven: a clay dome on a foot of bricks, wood below (chosen by the user from two).
 fn oven(p: V) -> S {
     let foot = bricks(p, v(0., 0.24, 0.), v(0.48, 0.24, 0.46), [0xb9a893, 0xa08f7c, 0xcab9a2], 8., 4.);

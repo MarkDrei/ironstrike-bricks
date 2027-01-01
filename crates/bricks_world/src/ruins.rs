@@ -36,6 +36,8 @@ pub enum Site {
     Den,
     Grain,
     Carrots,
+    /// The same place as the house, in world -1 (`hunt.rs`).
+    Burrow,
 }
 
 /// Drawn on a boulder that shows the way.
@@ -92,7 +94,7 @@ const LANDMARKS: usize = 5;
 
 impl Site {
     /// The ones with seals first, in the order of the bits in `Story::seals`.
-    pub const ALL: [Site; 11] = [
+    pub const ALL: [Site; 12] = [
         Site::Fortress,
         Site::Tomb,
         Site::Temple,
@@ -104,6 +106,7 @@ impl Site {
         Site::Den,
         Site::Grain,
         Site::Carrots,
+        Site::Burrow,
     ];
 
     pub fn world(self) -> i32 {
@@ -122,7 +125,7 @@ impl Site {
         match self {
             Site::Fortress => Biome::Snow,
             Site::Tomb => Biome::Desert,
-            Site::Temple => Biome::Mire,
+            Site::Temple | Site::Burrow => Biome::Mire,
             Site::Gate | Site::Mine => Biome::Mountains,
             Site::Cave | Site::Crater | Site::Hall => Biome::Ice,
             Site::Den => Biome::Forest,
@@ -149,7 +152,7 @@ impl Site {
             Site::Temple => [33.0, 44.0],
             Site::Gate | Site::Mine | Site::Cave | Site::Hall => [30.0, 44.0],
             Site::Crater => [22.0, 36.0],
-            Site::Den => [6.0, 12.0],
+            Site::Den | Site::Burrow => [6.0, 12.0],
             Site::Grain | Site::Carrots => [7.0, 13.0],
         }
     }
@@ -167,6 +170,11 @@ impl Site {
                 let mut places: Vec<[i32; 3]> = Vec::new();
                 for site in Site::ALL {
                     let g = worlds.iter().find(|g| g.world == site.world()).unwrap();
+                    if site == Site::Burrow {
+                        let [x, _, z] = places[Site::Den as usize];
+                        places.push([x, g.height(x, z), z]);
+                        continue;
+                    }
                     // A world without such a land has it somewhere else: nobody gets stuck.
                     let place = find(g, site, true, &places).or_else(|| find(g, site, false, &places));
                     places.push(place.unwrap_or([900 * (places.len() as i32 + 1), 5, 0]));
@@ -339,7 +347,7 @@ impl Ruin {
                 ruin.arrows(g);
             }
             Site::Crater => ruin.crater(),
-            Site::Den => {}
+            Site::Den | Site::Burrow => {}
             Site::Grain => ruin.sow(Wheat, 6, 0.4),
             Site::Carrots => ruin.sow(Carrots, 3, 0.5),
             Site::Hall => ruin.hall(),
@@ -1395,7 +1403,8 @@ mod tests {
                 let [x, y, z] = places[i];
                 let c = Generator::new(seed, site.world()).column(x, z);
                 assert!(c.shore > 34.0 && y < 45, "{seed} {site:?} {places:?}");
-                for [ox, _, oz] in &places[..i] {
+                // The burrow is in the place of the den.
+                for [ox, _, oz] in places[..i].iter().filter(|_| site != Site::Burrow) {
                     assert!(((x - ox) as f32).hypot((z - oz) as f32) >= 88.0, "{seed} {site:?} apart");
                 }
             }
