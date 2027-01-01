@@ -2283,7 +2283,9 @@ fn leaves_come_down_after_the_trunk_is_gone() {
     g.touch(TouchPhase::Ended, 0.5, 0.5);
     let all = left(&g);
     assert!(all > 10, "{all} leaves, {:?}", g.get::<Blocks>().0.block(x, y, z));
+    let changes = g.get::<Blocks>().0.changes;
     g.steps(12 * 30);
+    assert_eq!(g.get::<Blocks>().0.changes, changes, "nobody looks through the world for every leaf");
     let half = left(&g);
     assert!(half > all / 3 && half < all * 4 / 5, "{half} of {all} after 12 s");
     let world = g.app.world_mut();
@@ -2292,8 +2294,10 @@ fn leaves_come_down_after_the_trunk_is_gone() {
     // The rest falls after a break.
     let mut g = Game::new("save&seed=4717");
     assert!(left(&g) > 0);
+    let changes = g.get::<Blocks>().0.changes;
     g.steps(31 * 30);
     assert_eq!(left(&g), 0);
+    assert_eq!(g.get::<Blocks>().0.changes, changes + 1, "once at the end");
     g.steps(12 * 30);
     let world = g.app.world_mut();
     assert_eq!(world.query::<&crate::leaves::Leaf>().iter(world).count(), 0);

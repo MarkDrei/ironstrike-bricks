@@ -171,7 +171,8 @@ features and keep its status table current; brainstorm open points with the user
   Tools of copper, iron, silver, diamond and star: workbench, ore, one coal, sticks. Such recipes are only listed while the ore is in the bag (`Recipe::is_listed`).
 - Felled trees (user wish 2026-12-29): once the last block of a trunk is gone (a giant: once its trunk is cut through at one height), the crown comes down over 30 s (`World::loose_leaves`,
   `leaves.rs`). Known from the generator, nothing extra is saved: after loading or a change of worlds the rest goes on falling.
-  Leaves that a neighbour tree holds or the player placed stay.
+  Leaves that a neighbour tree holds or the player placed stay. A falling block is no change of the world (`World::shed`) until the crown is down: `World::changes`
+  makes homes, the fireside and the save look again.
 - `world.rs`: columns load around the player (8 ms per frame), dropped 2 chunks beyond the view distance.
 - RAM: 1 byte per block; chunks of one block type are `Chunk::Uniform`. View 8 chunks: ~400 chunks, ~13 MB.
 - `mesh.rs` merges equal neighbouring faces into rectangles (38 % fewer). They reach 1 mm over their edges, or bright

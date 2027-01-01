@@ -1,7 +1,7 @@
 //! Keeps the block world around the player built: loads, meshes and drops chunk columns, spread over
 //! frames (wasm has a single thread).
 
-use std::collections::{HashMap, HashSet};
+use std::collections::{HashMap, HashSet, VecDeque};
 use std::time::Duration;
 
 use bevy::asset::RenderAssetUsages;
@@ -91,6 +91,8 @@ pub struct Terrain {
     meshed: HashSet<[i32; 2]>,
     /// Chunks whose blocks changed and need a new mesh.
     dirty: HashSet<ChunkPos>,
+    /// The same where only leaves fell: one per frame, and their models stay as they are.
+    shed: VecDeque<ChunkPos>,
     /// Ground mesh, water mesh, 3D models and the shadow of the ground of each chunk.
     entities: HashMap<ChunkPos, [Option<Entity>; 4]>,
     /// For the distances of `MODEL_DISTANCES`.
@@ -118,15 +120,34 @@ impl Terrain {
         self.meshed.clear();
         self.levels.clear();
         self.dirty.clear();
+        self.shed.clear();
         self.radius = 0;
     }
 
     /// Remesh the chunk holding this block, and neighbours whose faces touch it.
-    pub fn changed(&mut self, [x, y, z]: [i32; 3]) {
-        for [dx, dy, dz] in [[0, 0, 0], [1, 0, 0], [-1, 0, 0], [0, 1, 0], [0, -1, 0], [0, 0, 1], [0, 0, -1]] {
-            self.dirty.insert(World::split(x + dx, y + dy, z + dz).0);
+    pub fn changed(&mut self, cell: [i32; 3]) {
+        self.dirty.extend(touching(cell).map(|[x, y, z]| World::split(x, y, z).0));
+    }
+
+    /// A leaf fell that no model is or leans on.
+    pub fn shed(&mut self, cell: [i32; 3]) {
+        for pos in touching(cell).map(|[x, y, z]| World::split(x, y, z).0) {
+            if !self.shed.contains(&pos) {
+                self.shed.push_back(pos);
+            }
         }
     }
+
+    /// Whether a block or one next to it is a model.
+    pub fn has_model(&self, world: &World, cell: [i32; 3]) -> bool {
+        touching(cell).iter().any(|&[x, y, z]| world.block(x, y, z).is_some_and(|b| b.is_model()))
+    }
+}
+
+/// A cell and its neighbours.
+fn touching([x, y, z]: [i32; 3]) -> [[i32; 3]; 7] {
+    [[0, 0, 0], [1, 0, 0], [-1, 0, 0], [0, 1, 0], [0, -1, 0], [0, 0, 1], [0, 0, -1]]
+        .map(|[dx, dy, dz]| [x + dx, y + dy, z + dz])
 }
 
 pub struct WorldPlugin;
@@ -189,6 +210,7 @@ fn setup(
         centre: [i32::MAX; 2],
         meshed: HashSet::new(),
         dirty: HashSet::new(),
+        shed: VecDeque::new(),
         entities: HashMap::new(),
         models: HashMap::from([
             (Block::Workbench, [0, 1, 2].map(shapes::workbench)),
@@ -306,7 +328,11 @@ fn build_chunks(
     }
     for pos in std::mem::take(&mut terrain.dirty) {
         world.ensure(pos);
-        remesh(pos, world, terrain, eye, &mut commands, &mut meshes, &fire);
+        set_models(pos, world, terrain, eye, &mut commands, &mut meshes, &fire);
+        remesh(pos, world, terrain, &mut commands, &mut meshes);
+    }
+    if let Some(pos) = terrain.shed.pop_front() {
+        remesh(pos, world, terrain, &mut commands, &mut meshes);
     }
     // One chunk per frame gets finer or coarser models; the margin avoids switching back and forth.
     let other = terrain.levels.iter().find(|&(&pos, &level)| {
@@ -335,7 +361,8 @@ fn build_chunks(
             continue;
         }
         for pos in world.column_chunks(c).collect::<Vec<_>>() {
-            remesh(pos, world, terrain, eye, &mut commands, &mut meshes, &fire);
+            set_models(pos, world, terrain, eye, &mut commands, &mut meshes, &fire);
+            remesh(pos, world, terrain, &mut commands, &mut meshes);
         }
         terrain.meshed.insert(c);
         *next += 1;
@@ -562,14 +589,13 @@ fn set_models(
     }
 }
 
+/// Ground, water and their shadow.
 fn remesh(
     pos: ChunkPos,
     world: &World,
     terrain: &mut Terrain,
-    eye: Vec3,
     commands: &mut Commands,
     meshes: &mut Assets<Mesh>,
-    fire: &FireParts,
 ) {
     let Some(chunk) = world.chunk(pos) else { return };
     let [ox, oy, oz] = pos.origin();
@@ -582,7 +608,6 @@ fn remesh(
             c[2] *= 1.7;
         }
     }
-    set_models(pos, world, terrain, eye, commands, meshes, fire);
     let slots = terrain.entities.entry(pos).or_default();
     let shadow = (!data.solid.is_empty()).then(|| shadow_mesh(&data.solid));
     match (shadow, slots[3]) {

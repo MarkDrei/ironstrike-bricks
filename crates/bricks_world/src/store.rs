@@ -352,6 +352,14 @@ impl World {
         true
     }
 
+    /// A leaf lets go. Not counted as a change: homes and fires would be looked through again for every one of a crown.
+    pub fn shed(&mut self, [x, y, z]: [i32; 3]) -> bool {
+        let changes = self.changes;
+        let gone = self.set(x, y, z, Block::Air);
+        self.changes = changes;
+        gone
+    }
+
     /// Take a block away. Below the water level, water next to it flows in and fills connected
     /// hollows. Returns all changed cells.
     pub fn dig(&mut self, [x, y, z]: [i32; 3]) -> Vec<[i32; 3]> {

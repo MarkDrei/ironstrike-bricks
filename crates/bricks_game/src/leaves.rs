@@ -15,8 +15,11 @@ use crate::world::{Blocks, Terrain};
 const SECONDS: f32 = 30.0;
 /// Blocks go in groups this far apart, as every change builds a chunk's mesh again.
 const BEAT: f32 = 0.75;
-/// Leaves that sail down from one block.
+/// Leaves that sail down from one block, and while several crowns fall at once.
 const LEAVES: i32 = 10;
+const FEW: i32 = 3;
+/// So many in the air are enough; one crown has about 100.
+const MANY: usize = 200;
 const LYING_SECONDS: f32 = 1.5;
 
 /// Blocks of leaves without a trunk, and when they fall.
@@ -87,6 +90,7 @@ fn drop(
     mut terrain: ResMut<Terrain>,
     mut sounds: ResMut<Sounds>,
     mut here: Local<Option<i32>>,
+    flying: Query<(), With<Leaf>>,
 ) {
     let world = &mut blocks.0;
     let number = world.generator.world;
@@ -98,6 +102,8 @@ fn drop(
         }
     }
     let mut nearest = f32::MAX;
+    let leaves = if flying.iter().len() < MANY { LEAVES } else { FEW };
+    let falling = !loose.0.is_empty();
     for (_, cell @ [x, y, z]) in loose.0.extract_if(.., |(at, _)| *at <= clock.seconds) {
         // Somebody was faster.
         if world.is_changed(cell) {
@@ -107,15 +113,20 @@ fn drop(
             Block::AppleLeaves | Block::PickedApples => Block::Leaves,
             b => b,
         });
-        if !world.set(x, y, z, Block::Air) {
+        let model = terrain.has_model(world, cell);
+        if !world.shed(cell) {
             world.furnish(number, [(cell, Block::Air)]);
             continue;
         }
-        terrain.changed(cell);
+        if model {
+            terrain.changed(cell);
+        } else {
+            terrain.shed(cell);
+        }
         let corner = IVec3::from(cell).as_vec3();
         nearest = nearest.min(corner.distance(player.body.pos.into()));
         let Some((_, material)) = parts.1.iter().find(|(b, _)| Some(*b) == block) else { continue };
-        for i in 0..LEAVES {
+        for i in 0..leaves {
             let r = |salt: u64| hash2(salt ^ (y as u64) << 8, x * LEAVES + i, z);
             commands.spawn((
                 Mesh3d(parts.0.clone()),
@@ -126,6 +137,10 @@ fn drop(
                 NotShadowCaster,
             ));
         }
+    }
+    if falling && loose.0.is_empty() {
+        // Now it counts: saved, and seen by all who look at the world.
+        world.changes += 1;
     }
     if nearest < 16.0 {
         sounds.play_as(Sound::Step(Stuff::Grass), 0.5 * (1.0 - nearest / 16.0), 1.3);

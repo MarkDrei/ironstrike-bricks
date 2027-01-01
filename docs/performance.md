@@ -41,6 +41,9 @@ front of it with a fire in view. The user is content with this.
 - `/perf` in the game measures on the user's device; ask for a screenshot after one or two minutes. "Proberechnung" grows: the device slows down its processor.
   Only "Grafikchip" grows with the same counts: the graphics chip is slowed down. "Spiel" or "Zeichenbefehle" alone grow: it is our code.
 - User, 2027-01-01 (Pixel 7, looking at the ground): FPS jump between 12 and 25 every 10 to 15 s. In headless Chromium the work of the game was the same in every second.
+  Fewer pixels hardly helped there. The user suspected falling leaves: every block of a crown counted as a change of the world, so the fireside was searched (4 ms on
+  the VPS) and homes checked (up to 7 ms per bed) again and again for 30 s per tree. With six crowns the longest frame went from 170 to 100 ms (96 without leaves).
+  Whether that was all of it is open until the user has measured with `/perf`.
 
 ## Open ends, if it has to be faster
 - Directly in front of the castle with a fire in view is the slowest known place. The cause is not known yet: compare
