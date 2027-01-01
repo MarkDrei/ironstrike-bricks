@@ -34,6 +34,7 @@ use crate::arms::{Limb, MOST_BEND};
 use crate::beasts::shots::{Flying, Puddle};
 use crate::beasts::{Beast, Falling};
 use crate::boat::Ship;
+use crate::building::Building;
 use crate::config::Settings;
 use crate::critters::Critter;
 use crate::hotbar::Hotbar;
@@ -45,6 +46,7 @@ use crate::quests::Tale;
 use crate::residents::{Chat, Neighbour, Residents};
 use crate::save::SaveState;
 use crate::sky::DayTime;
+use crate::touch::Button;
 use crate::ui::Clickable;
 use crate::voice::Voice;
 use crate::world::{Blocks, Terrain, WorldProgress, distance, model_level};
@@ -140,6 +142,17 @@ impl Game {
     fn tap(&mut self, x: f32, y: f32) {
         self.touch(TouchPhase::Started, x, y);
         self.touch(TouchPhase::Ended, x, y);
+    }
+
+    /// A finger taps a button of the controller.
+    fn push(&mut self, button: Button) {
+        let world = self.app.world_mut();
+        let mut all = world.query::<(&Button, &Node, &Visibility)>();
+        let (_, node, _) =
+            all.iter(world).find(|(b, _, v)| **b == button && **v != Visibility::Hidden).unwrap();
+        let (Val::Px(x), Val::Px(y), Val::Px(w)) = (node.left, node.top, node.width) else { panic!() };
+        let at = Vec2::new(x + w / 2.0, y + w / 2.0) / SIZE;
+        self.tap(at.x, at.y);
     }
 
     /// Names and places of the visible buttons.
@@ -1049,11 +1062,31 @@ fn kinds(g: &Game, kind: Kind) -> usize {
 #[test]
 fn builds_with_the_hammer_and_opens_the_door() {
     let mut g = building_site("");
+    // A finger puts up a plan, which stands while the player looks around and chooses another part.
     g.tap(0.5, 0.6);
-    assert_eq!((kinds(&g, Kind::Floor), g.count("planks")), (1, 95), "a tap lays a floor");
+    g.steps(1);
+    g.press("part1");
+    g.touch(TouchPhase::Started, 0.6, 0.3);
+    g.touch(TouchPhase::Moved, 0.7, 0.3);
+    g.touch(TouchPhase::Ended, 0.7, 0.3);
+    assert!(g.get::<Blocks>().0.parts().0.is_empty() && g.count("planks") == 99, "only a plan");
+    g.push(Button::Discard);
+    g.steps(1);
+    assert!(!g.get::<Building>().waits());
+    g.press("part0");
+    g.app.world_mut().resource_mut::<Player>().yaw = 0.0;
+    g.steps(1);
+    g.tap(0.5, 0.6);
+    g.steps(1);
+    g.push(Button::Build);
+    assert_eq!((kinds(&g, Kind::Floor), g.count("planks")), (1, 95), "the button lays a floor");
+    g.steps(1);
+    assert!(!g.get::<Building>().waits(), "once");
     // A held finger pulls up a whole house without turning the view.
     g.press("part9");
     g.tap(0.5, 0.6);
+    g.steps(1);
+    g.push(Button::Build);
     assert_eq!((kinds(&g, Kind::Floor), g.count("planks")), (0, 99), "and it comes back");
     g.press("part8");
     let yaw = g.get::<Player>().yaw;
@@ -1061,6 +1094,9 @@ fn builds_with_the_hammer_and_opens_the_door() {
     g.steps(12);
     g.touch(TouchPhase::Moved, 0.6, 0.55);
     g.touch(TouchPhase::Ended, 0.6, 0.55);
+    g.steps(1);
+    assert_eq!(kinds(&g, Kind::Door), 0);
+    g.push(Button::Build);
     g.steps(1);
     let rest = g.count("planks");
     assert!(kinds(&g, Kind::Floor) >= 4 && kinds(&g, Kind::Door) == 1 && rest < 45, "{rest} left");
@@ -1088,11 +1124,44 @@ fn builds_with_the_hammer_and_opens_the_door() {
     assert!(g.get::<Blocks>().0.has_roof(g.feet().to_array()));
 }
 
+/// With the mouse there is a crosshair, so letting go builds at once.
+#[test]
+fn the_mouse_builds_without_asking() {
+    let mut g = building_site("");
+    g.app.world_mut().resource_mut::<Player>().pitch = -0.6;
+    let (button, window) = (MouseButton::Left, g.window);
+    for (state, floors) in [(ButtonState::Pressed, 0), (ButtonState::Released, 1)] {
+        g.app.world_mut().write_message(bevy::input::mouse::MouseButtonInput { button, state, window });
+        g.steps(3);
+        assert_eq!(kinds(&g, Kind::Floor), floors);
+    }
+}
+
+/// The stick has the lower left corner; above it a finger turns the view (and digs).
+#[test]
+fn the_stick_leaves_room_to_dig() {
+    let mut g = Game::new("");
+    g.steps(30);
+    let pull = |g: &mut Game, y: f32| {
+        let (feet, pitch) = (g.feet(), g.get::<Player>().pitch);
+        g.touch(TouchPhase::Started, 0.2, y);
+        g.touch(TouchPhase::Moved, 0.2, y - 0.15);
+        g.steps(10);
+        g.touch(TouchPhase::Ended, 0.2, y - 0.15);
+        (g.feet().distance(feet) > 0.3, g.get::<Player>().pitch != pitch)
+    };
+    assert_eq!(pull(&mut g, 0.7), (true, false));
+    g.steps(20);
+    assert_eq!(pull(&mut g, 0.3), (false, true));
+}
+
 #[test]
 fn a_house_becomes_a_home() {
     let mut g = building_site("");
     g.press("part8");
     g.tap(0.5, 0.6);
+    g.steps(1);
+    g.push(Button::Build);
     g.steps(2);
     let (at, _) = g.get::<Blocks>().0.parts().0.iter().find(|(_, p)| p.kind == Kind::Door).unwrap();
     let door = at.at;
@@ -1100,7 +1169,7 @@ fn a_house_becomes_a_home() {
     player.body.pos = [door[0] as f32 + 1.0, door[1] as f32 + 0.2, door[2] as f32 - 0.6];
     (player.yaw, player.pitch) = (0.0, -0.7);
     g.steps(3);
-    let home = |g: &Game| g.get::<crate::building::Building>().home.clone();
+    let home = |g: &Game| g.get::<Building>().home.clone();
     assert!(home(&g).ends_with("es fehlt: Bett, Licht"), "{}", home(&g));
     // Bed and torch stand on the boards.
     for item in ["bed", "torch"] {
@@ -1125,6 +1194,8 @@ fn furnished(g: &mut Game, things: &[(i32, i32, Block)]) -> [i32; 3] {
     g.app.world_mut().resource_mut::<Tale>().story.met = 7;
     g.press("part8");
     g.tap(0.5, 0.6);
+    g.steps(1);
+    g.push(Button::Build);
     g.steps(2);
     let mut blocks = g.app.world_mut().resource_mut::<Blocks>();
     let (door, _) = blocks.0.parts().0.iter().find(|(_, p)| p.kind == Kind::Door).unwrap();
@@ -1999,9 +2070,11 @@ fn a_door_makes_a_home_of_stones() {
     (player.yaw, player.pitch) = (0.0, -0.5);
     g.press("part3");
     g.steps(3);
-    let home = |g: &Game| g.get::<crate::building::Building>().home.clone();
+    let home = |g: &Game| g.get::<Building>().home.clone();
     assert_eq!(home(&g), "");
     g.tap(0.5, 0.5);
+    g.steps(1);
+    g.push(Button::Build);
     g.steps(3);
     assert_eq!(kinds(&g, Kind::Door), 1);
     // Looking at the door from outside.
@@ -2023,6 +2096,8 @@ fn towers_are_pulled_up_and_carry_torches() {
     // The finger goes up: three storeys.
     g.touch(TouchPhase::Moved, 0.5, 0.1);
     g.touch(TouchPhase::Ended, 0.5, 0.1);
+    g.steps(1);
+    g.push(Button::Build);
     g.steps(1);
     assert_eq!((kinds(&g, Kind::Cone), kinds(&g, Kind::RoundDoor)), (4, 1));
     let storeys = kinds(&g, Kind::Spiral) + 1;
@@ -2063,7 +2138,7 @@ fn finished_buildings_are_chosen_with_the_wheel() {
         }
     };
     let row = |g: &Game| {
-        let b = g.get::<crate::building::Building>();
+        let b = g.get::<Building>();
         (b.set, b.chosen, b.paint)
     };
     turn(&mut g, 10);
@@ -2085,11 +2160,13 @@ fn finished_buildings_are_chosen_with_the_wheel() {
     // From there on to the first one, then to the house with two storeys.
     turn(&mut g, 4);
     g.tip(KeyCode::KeyQ);
-    assert_eq!(g.get::<crate::building::Building>().turn, 1);
+    assert_eq!(g.get::<Building>().turn, 1);
     g.press("part12");
     g.steps(2);
-    assert_eq!(g.get::<crate::building::Building>().turn, 2);
+    assert_eq!(g.get::<Building>().turn, 2);
     g.tap(0.5, 0.6);
+    g.steps(1);
+    g.push(Button::Build);
     g.steps(2);
     assert_eq!((kinds(&g, Kind::Stairs), kinds(&g, Kind::Door)), (1, 2));
 }
@@ -2114,9 +2191,13 @@ fn boards_run_out_and_buildings_are_saved() {
     g.app.world_mut().resource_mut::<Bag>().items.remove(bricks_world::Item::Block(Block::Planks), 81);
     g.tap(0.5, 0.6);
     g.steps(1);
+    g.push(Button::Build);
+    g.steps(1);
     assert_eq!((kinds(&g, Kind::Floor), g.count("planks")), (4, 2), "only as far as they last");
     g.command("give planks 99");
     g.tap(0.5, 0.6);
+    g.steps(1);
+    g.push(Button::Build);
     g.steps(40);
     assert_eq!((kinds(&g, Kind::Door), kinds(&g, Kind::Roof)), (1, 4), "and it goes on");
     let built = g.get::<Blocks>().0.buildings.clone();

@@ -111,7 +111,7 @@ features and keep its status table current; brainstorm open points with the user
   gives a little back, standing more; blows cost too. Practice lowers the cost: skill "Rennen" and "Kampf". Out of breath: no running until 30, weak blows.
 - Skills grow by use (user decision, like the old Elder Scrolls games): `bricks_world::skills`, one per tool
   type plus running, swimming, rowing. Right tool and level make breaking faster (`Block::hand_seconds`, `tool`).
-- Phone: landscape, overlay controller: floating stick left, drag right half to look, buttons
+- Phone: landscape, overlay controller: floating stick in the lower left quarter of the screen (user wish 2027-01-01: the rest is for digging), drag right half to look, buttons
   right (jump/up, down, boat). Fullscreen button locks landscape where supported.
 
 ## Buildings of board parts
@@ -119,8 +119,10 @@ features and keep its status table current; brainstorm open points with the user
   optional extra. Blocks stay beside it. Several storeys and inner stairs. Parts need no support.
 - `bricks_world::parts`: grid of 2 x 2 m cells, storeys of 3 m; the first part decides where the grid lies. Slots (cell +
   layer), snapping (`spot`), pulling (`plan`), costs, collision boxes, roofs, gables. Saved as `part` lines.
-- `building.rs`: item "Bauhammer" (1 plank, 2 sticks, recipe from Bolko) shows the row of parts; mouse wheel or tap chooses, click / tap
+- `building.rs`: item "Bauhammer" (1 plank, 2 sticks, recipe from Bolko) shows the row of parts; mouse wheel or tap chooses, a click
   builds one, holding and pulling builds many, as far as the boards last. Taking away gives all boards back.
+  On the phone in two steps (user wish 2027-01-01): tap or pull puts up the plan (`Building::plan`), which stands while the player looks and walks around
+  and changes part, colour or turn; the tick builds (or takes away), the cross discards. With the mouse letting go builds, as before.
   Posts, beams, gables and roof edges follow from the neighbours. Doors open without the hammer.
 - Prices were doubled by the user (2026-12-29). Two switches at the end of the row, reached with the wheel too: set (R: straight,
   round, finished buildings, `CHOICES`), wood / white with blue roofs (C, `Part::paint`). Q or "Drehen" turns stairs and finished buildings by quarters (`Look::turn`). Models are in `boards.rs`.

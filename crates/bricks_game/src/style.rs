@@ -46,6 +46,8 @@ pub enum Icon {
     Core = 19,
     Stick = 20,
     Knob = 21,
+    Tick = 22,
+    Cross = 23,
     Parchment = 30,
     Wax = 31,
     /// The open log book; "pressed" with the ribbon of the active quest.
@@ -162,7 +164,7 @@ impl Plugin for StylePlugin {
         use Icon::*;
         for icon in [
             Up, Down, Boat, Leave, WorldDown, WorldUp, Bag, Console, Pause, Options, Log, Anchor, Book,
-            Shield,
+            Shield, Tick, Cross,
         ] {
             draw(icon, false, 0.0, ACCENT);
             draw(icon, true, 1.0, ACCENT);

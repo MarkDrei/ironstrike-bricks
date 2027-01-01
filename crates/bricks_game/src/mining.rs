@@ -201,7 +201,7 @@ fn spawn(
     ));
 }
 
-fn uses_crosshair(touch: &TouchState, settings: &Settings) -> bool {
+pub fn uses_crosshair(touch: &TouchState, settings: &Settings) -> bool {
     !touch.seen && !settings.orbit_view && settings.cam.is_none()
 }
 

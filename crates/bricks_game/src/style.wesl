@@ -137,6 +137,7 @@ fn symbol(kind: i32, p: vec2<f32>) -> f32 {
             let core = max(m.x - 0.08 - 1.1 * y * y, abs(y) - 0.42) * 0.8 - 0.07;
             return min(core, seg(p, vec2(0.0, -0.4), vec2(0.14, -0.7)) - 0.06);
         }
+        case 23 { return seg(abs(p), vec2(0.0), vec2(0.28)) - 0.07; }
         // Tick.
         default { return min(seg(p, vec2(-0.3, 0.02), vec2(-0.08, 0.25)), seg(p, vec2(-0.08, 0.25), vec2(0.34, -0.24))) - 0.07; }
     }

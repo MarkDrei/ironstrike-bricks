@@ -94,6 +94,9 @@ pub struct Controls {
     pub place: bool,
     /// Place a block at this screen point (short tap).
     pub tap_at: Option<Vec2>,
+    /// Build or give up the plan of the hammer (phone).
+    pub build: bool,
+    pub discard: bool,
 }
 
 #[derive(Component)]
