@@ -584,7 +584,7 @@ fn running_takes_breath_and_makes_better() {
     assert!(breath(&g).left < 80.0 && level(&g) > 0.0);
     g.hold(KeyCode::KeyW, 250);
     assert!(breath(&g).left < 31.0, "ran until out of breath");
-    assert!(g.get::<Player>().swimming && g.feet().y > -2.0, "ran into the river and did not dive");
+    assert!(g.get::<Player>().swimming && g.feet().y > -2.0, "ran into the river and swims on");
     g.send_key(KeyCode::ShiftLeft, Key::Shift, None, ButtonState::Released);
     g.steps(240);
     assert_eq!(breath(&g).left, 100.0);
@@ -765,9 +765,8 @@ fn swims_rows_and_changes_worlds() {
     g.command("fly");
     let y = g.after(45).y;
     assert!((-1.9..-0.9).contains(&y), "floats at {y}");
-    g.hold(KeyCode::ShiftLeft, 20);
+    g.hold(KeyCode::ControlLeft, 20);
     assert!(g.feet().y < -2.5, "dives");
-    assert_eq!(g.get::<Condition>().stamina.left, 100.0, "Shift runs on land only");
     g.steps(45);
     // Typed letters must not trigger game keys.
     g.command("spawn boat");
@@ -796,7 +795,7 @@ fn swims_rows_and_changes_worlds() {
     assert_eq!(g.get::<Player>().mode, Mode::Fly);
     g.command("fly");
     g.steps(45);
-    g.hold(KeyCode::ShiftLeft, 40);
+    g.hold(KeyCode::ControlLeft, 40);
     g.tip(KeyCode::KeyB);
     assert_eq!(g.get::<Player>().mode, Mode::Walk, "dives at {}", g.feet().y);
     g.steps(90);
@@ -2253,4 +2252,101 @@ fn everyone_arrives_in_an_own_way() {
     g.steps(60);
     assert_eq!(sitting(&mut g).len(), 3);
     assert!(Who::ALL.into_iter().all(|w| guest(&mut g, w).unwrap().0));
+}
+
+#[test]
+fn a_gamepad_plays_and_uses_the_menus() {
+    use bevy::input::gamepad::*;
+    let mut g = Game::new("time=12");
+    g.command("give wood 9");
+    let pad = g.app.world_mut().spawn_empty().id();
+    let connection = GamepadConnection::Connected { name: "test".into(), vendor_id: None, product_id: None };
+    g.app.world_mut().write_message(GamepadConnectionEvent::new(pad, connection));
+    g.steps(2);
+    let axis = |g: &mut Game, axis, value| {
+        let event = RawGamepadAxisChangedEvent::new(pad, axis, value);
+        g.app.world_mut().write_message(RawGamepadEvent::Axis(event));
+    };
+    let button = |g: &mut Game, button, steps| {
+        for (value, steps) in [(1.0, steps), (0.0, 2)] {
+            let event = RawGamepadButtonChangedEvent::new(pad, button, value);
+            g.app.world_mut().write_message(RawGamepadEvent::Button(event));
+            g.steps(steps);
+        }
+    };
+    // A worn stick does not move anybody; walking, then running.
+    let start = g.feet();
+    axis(&mut g, GamepadAxis::LeftStickY, 0.12);
+    assert_eq!(g.after(20), start);
+    axis(&mut g, GamepadAxis::LeftStickY, 1.0);
+    let walked = g.after(20).distance(start);
+    assert!(walked > 1.0 && g.get::<Condition>().stamina.left == 100.0, "walks {walked}");
+    button(&mut g, GamepadButton::LeftThumb, 1);
+    g.steps(20);
+    assert!(g.get::<Condition>().stamina.left < 100.0, "runs on without holding the button");
+    axis(&mut g, GamepadAxis::LeftStickY, 0.0);
+    let yaw = g.get::<Player>().yaw;
+    axis(&mut g, GamepadAxis::RightStickX, 1.0);
+    g.steps(10);
+    axis(&mut g, GamepadAxis::RightStickX, 0.0);
+    g.steps(2);
+    assert!(g.get::<Player>().yaw < yaw - 0.5, "looks to the right");
+    let chosen = |g: &Game| g.get::<Hotbar>().selected;
+    button(&mut g, GamepadButton::RightTrigger, 1);
+    button(&mut g, GamepadButton::DPadRight, 1);
+    assert_eq!(chosen(&g), 2);
+    button(&mut g, GamepadButton::LeftTrigger, 1);
+    assert_eq!(chosen(&g), 1);
+    // The bag: the cross goes to a slot, A takes what is there and puts it into the next one.
+    button(&mut g, GamepadButton::North, 1);
+    assert!(g.get::<Bag>().open);
+    let slots = g.get::<Bag>().items.slots;
+    let full = slots.iter().position(Option::is_some).expect("wood");
+    let spot = |g: &mut Game, i: usize| {
+        let name = format!("slot{i}");
+        g.buttons().into_iter().find(|(n, _)| *n == name).expect("a slot").1 * SIZE
+    };
+    let goal = spot(&mut g, full);
+    for _ in 0..40 {
+        let d = goal - g.get::<crate::pad::Pad>().pointer();
+        if d.length() < 2.0 {
+            break;
+        }
+        let way = match d.x.abs() > d.y.abs() {
+            true if d.x > 0.0 => GamepadButton::DPadRight,
+            true => GamepadButton::DPadLeft,
+            false if d.y > 0.0 => GamepadButton::DPadDown,
+            false => GamepadButton::DPadUp,
+        };
+        button(&mut g, way, 1);
+    }
+    assert!(g.get::<crate::pad::Pad>().pointer().distance(goal) < 2.0, "the cross reaches every slot");
+    button(&mut g, GamepadButton::South, 1);
+    button(&mut g, GamepadButton::DPadRight, 1);
+    button(&mut g, GamepadButton::South, 1);
+    assert!(g.get::<Bag>().items.slots[full + 1] == slots[full], "moved to the next slot");
+    let y = g.feet().y;
+    button(&mut g, GamepadButton::East, 4);
+    assert!(!g.get::<Bag>().open && g.feet().y == y);
+    // Every menu opens and closes again; the pause, too.
+    let paused = |g: &Game| g.get::<crate::pause::Pause>().0;
+    button(&mut g, GamepadButton::Start, 1);
+    assert!(paused(&g));
+    button(&mut g, GamepadButton::East, 1);
+    assert!(!paused(&g));
+    button(&mut g, GamepadButton::DPadDown, 1);
+    assert!(g.get::<crate::gfx::Graphics>().open);
+    button(&mut g, GamepadButton::East, 1);
+    assert!(!g.get::<crate::gfx::Graphics>().open && !paused(&g));
+    button(&mut g, GamepadButton::Select, 1);
+    assert!(g.get::<Tale>().open());
+    button(&mut g, GamepadButton::East, 1);
+    assert!(!g.get::<Tale>().open() && !paused(&g));
+    // The triggers: looking down, the right one digs.
+    axis(&mut g, GamepadAxis::RightStickY, -1.0);
+    g.steps(40);
+    axis(&mut g, GamepadAxis::RightStickY, 0.0);
+    let changes = g.get::<Blocks>().0.changes;
+    button(&mut g, GamepadButton::RightTrigger2, 150);
+    assert!(g.get::<Blocks>().0.changes > changes, "digs");
 }

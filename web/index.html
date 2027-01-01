@@ -28,6 +28,10 @@
 <div id="rotate">Bitte quer halten</div>
 <script type="module">
   const msg = document.getElementById('msg');
+  // Ctrl dives and W swims forward, but together they close the tab: ask first.
+  let ctrl = false;
+  for (const e of ['keydown', 'keyup']) window.addEventListener(e, (k) => { ctrl = k.ctrlKey; }, true);
+  window.addEventListener('beforeunload', (e) => { if (ctrl) e.preventDefault(); });
   document.getElementById('fs').addEventListener('click', async () => {
     try {
       await document.documentElement.requestFullscreen();

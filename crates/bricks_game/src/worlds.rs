@@ -13,7 +13,7 @@ const LONGEST: usize = 28;
 
 #[derive(Resource, Default)]
 pub struct Worlds {
-    open: bool,
+    pub open: bool,
     list: Vec<Entry>,
     /// First of the list that is shown.
     first: usize,

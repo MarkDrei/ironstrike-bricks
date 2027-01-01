@@ -31,6 +31,7 @@ mod mining;
 mod narrator;
 mod needs;
 mod orbit;
+mod pad;
 mod paint;
 mod passes;
 mod pause;
@@ -89,7 +90,7 @@ fn game(settings: Settings, engine: impl PluginGroup) -> App {
             world::WorldPlugin,
             orbit::OrbitCameraPlugin,
             player::PlayerPlugin,
-            touch::TouchPlugin,
+            (touch::TouchPlugin, pad::PadPlugin),
             boat::BoatPlugin,
             mining::MiningPlugin,
             skytree::SkytreePlugin,

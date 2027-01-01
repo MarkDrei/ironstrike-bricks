@@ -55,13 +55,16 @@ features and keep its status table current; brainstorm open points with the user
 - 1 block = 1 m. Jump apex exactly 1.5 m (v = √(2·g·h), gravity integrated exactly), so 1.5-block
   steps become jumpable later. Physics lives in `bricks_world::physics` with tests.
 - Walk mode (collision, gravity) and fly mode (free, no collision), switchable.
-- PC: WASD, mouse look (click captures the mouse), Space jump/up, Shift runs on land (user wish 2027-01-01) and leads down in water and flying, where Ctrl is fast; running into water does not dive. Flying only with `/fly` (user wish 2026-12-31).
+- PC: WASD, mouse look (click captures the mouse), Space jump/up, Shift always faster, Ctrl down (user wish 2027-01-01; the page asks before Ctrl+W closes it). Flying only with `/fly` (user wish 2026-12-31).
+- Gamepad (user wish 2027-01-01, `pad.rs`): sticks fill `Controls`, triggers are the mouse buttons, most buttons press the keys of the keyboard, so a new key
+  only needs a line there. In menus a pointer: stick, or the cross from button to button (`UiHits::next`, needs a `Name`). Help for 30 s once one is found.
+  While paused the game wakes 20 times a second if a gamepad is there. Linux has no driver in the build (no libudev): tests send the messages themselves.
 - Boat (`boat.rs` in both crates): one boat, created with `/spawn boat`, boarded within 5 m with B / "Boot" and from everywhere by whoever
   swims at the surface: it comes there, wherever it was (user wish 2026-12-31); rows
   10 m/s, current runs south; first-person, look stays free. In the boat on natural water Y / X (keys Z / X on US keyboards) or
   "Welt -/+" change the parallel world at the same position, unless something solid was built there. Carry limits
   are not built yet. Fog closes and opens while the new world loads (`sky.rs`, `sight`).
-- Swimming: floats by itself, Shift / Down dives, jump against a bank climbs out.
+- Swimming: floats by itself, Ctrl / Down dives, jump against a bank climbs out.
 - Building (`hotbar.rs`, `mining.rs`): the bar is the first row of the bag; PC right click, 1-9 or wheel;
   phone short tap (< 0.25 s, still), tap a slot. Never inside the player's own body.
 - Menus (bag, log book, letters, options) stop the game clock, and a tap beside them closes them (user wish 2026-12-29).

@@ -62,7 +62,7 @@ impl Plugin for ConsolePlugin {
     fn build(&self, app: &mut App) {
         app.init_resource::<Console>()
             .add_systems(Startup, spawn)
-            .add_systems(PreUpdate, read_keys.after(bevy::input::InputSystems).before(crate::ui::ui_click))
+            .add_systems(PreUpdate, read_keys.after(crate::pad::read).before(crate::ui::ui_click))
             .add_systems(Update, (tap, show).chain());
     }
 }

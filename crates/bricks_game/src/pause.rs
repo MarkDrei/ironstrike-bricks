@@ -73,6 +73,7 @@ fn pause(
     mut touches: ResMut<Touches>,
     click: Res<UiClick>,
     buttons: Query<(), With<PauseButton>>,
+    pads: Query<(), With<Gamepad>>,
     settings: Res<Settings>,
     bag: Res<Bag>,
     (tale, chat): (Res<Tale>, Res<Chat>),
@@ -109,7 +110,10 @@ fn pause(
         release(&mut cursor);
         // Only wake up for input.
         let sleep = UpdateMode::reactive_low_power(Duration::from_secs(3600));
-        *winit = WinitSettings { focused_mode: sleep, unfocused_mode: sleep };
+        // A gamepad wakes nobody, it has to be asked.
+        let ask = UpdateMode::reactive_low_power(Duration::from_millis(50));
+        *winit =
+            WinitSettings { focused_mode: if pads.is_empty() { sleep } else { ask }, unfocused_mode: sleep };
     } else {
         *winit = WinitSettings::game();
     }
