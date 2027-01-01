@@ -1637,6 +1637,12 @@ pub fn shield(stuff: Stuff) -> Mesh {
             Vec3::new(r * a.sin(), r * a.cos(), bulge(r) + side * 0.008)
         });
     }
+    // The grip behind it, held like the handle of a tool.
+    s.color = DARK_WOOD;
+    s.tube(&curve(12, |t| {
+        let y = t * 2.0 - 1.0;
+        (Vec3::new(0.0, 0.13 * y, -0.045 * y.abs().powi(4)), 0.02)
+    }));
     let metal = stuff.shine().map_or(Color::srgb(0.3, 0.2, 0.13), Color::srgb_from_array);
     (s.color, s.grain) = (metal, false);
     let ring = |r: f32, thick: f32| {

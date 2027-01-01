@@ -278,6 +278,10 @@ features and keep its status table current; brainstorm open points with the user
   how much depends on the thing (`Cover`), costs stamina, slow steps meanwhile. Raised at most 0.3 s before the hit (`MOMENT`): all of it, and the attacker
   is thrown back and helpless for 1.6 s (`Creature::stun`). A sword only weakens shots; shields (wood from letter 2, then from each ore) stop them and send the lights of the
   guard back. The best shield of the bar hangs on the left arm by itself. With a sword every third blow of a row is heavy and also moves a golem.
+- Hands of the player (user wish 2027-01-01, from pictures; `arms.rs`, models `hand_grip_*` from `examples/creatures/hands.rs`): closed blue-black gloves, no skin is ever
+  seen (brown leather looked like skin), around every tool and the shield. The wrist stays in line with the forearm (`MOST_BEND`), also in blows; the elbow gives way. Blocks,
+  food and torches are not shown in the hand yet. Spells in the left, right or both hands are an idea for later, drafted (fire, frost, lightning over an open hand) in the local
+  branch `entwurf-haende`, never to be merged as it is: where they come from and what they cost is open.
 - Step aside (`bricks_world::dodge`): twice the same direction (A A, D D, S S, or the stick) within 0.4 s, 2.5 m, costs stamina; only with a creature
   within 12 m, so that nobody falls off a roof while building.
   Whoever hurts the player adds to `Harm`, `suffer` applies it. Creatures do not hunt flyers: for pictures use `--do 'fly;spawn golem'`.

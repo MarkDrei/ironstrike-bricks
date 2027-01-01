@@ -37,7 +37,7 @@ pub fn is_armed(bag: &Bag, bar: &Hotbar) -> bool {
 }
 
 #[derive(Component)]
-struct Arm;
+pub struct Arm;
 
 pub struct GuardPlugin;
 
@@ -116,7 +116,7 @@ fn show(
         material.0 = if stuff.shine().is_some() { wood.1.clone() } else { wood.0.clone() };
     }
     let (u, jolt) = (parry.raised, parry.jolt);
-    let (low, high) = (Vec3::new(-0.5, -0.56, -0.7), Vec3::new(-0.2, -0.33, -0.62));
+    let (low, high) = (Vec3::new(-0.52, -0.44, -0.72), Vec3::new(-0.2, -0.33, -0.62));
     tf.translation = low.lerp(high, u) + Vec3::new(0.0, -0.02, 0.13) * jolt;
     tf.rotation =
         Quat::from_euler(EulerRot::YXZ, 0.85 - 0.75 * u, -0.25 + 0.2 * u + 0.25 * jolt, 0.25 * (1.0 - u));

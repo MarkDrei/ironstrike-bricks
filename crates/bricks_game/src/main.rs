@@ -1,6 +1,7 @@
 #![cfg_attr(all(windows, not(debug_assertions)), windows_subsystem = "windows")]
 //! Ironstrike Bricks: Bevy shell around the engine-free `bricks_world` crate.
 
+mod arms;
 mod arrivals;
 mod beasts;
 mod boards;
@@ -113,7 +114,7 @@ fn game(settings: Settings, engine: impl PluginGroup) -> App {
             shapes::ShapesPlugin,
             icons::IconsPlugin,
             inventory::InventoryPlugin,
-            (hand::HandPlugin, guard::GuardPlugin),
+            (hand::HandPlugin, guard::GuardPlugin, arms::ArmsPlugin),
             (needs::NeedsPlugin, dread::DreadPlugin),
             (beasts::BeastsPlugin, critters::CrittersPlugin, flutter::FlutterPlugin),
             quests::QuestsPlugin,

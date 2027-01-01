@@ -34,7 +34,7 @@ pub fn tremble(t: f32, much: f32) -> (Vec3, Quat) {
 }
 
 #[derive(Component)]
-struct Hand;
+pub struct Hand;
 
 pub struct HandPlugin;
 
@@ -119,8 +119,8 @@ fn hold(
             1.2 * (1.0 - (t - BLOW_LANDS) / (BLOW_SECONDS - BLOW_LANDS))
         };
     }
-    let mut at = [0.34 - 0.05 * s.max(0.0), -0.36 - 0.03 * s.max(0.0), -0.62 - 0.1 * s.max(0.0)];
-    let mut turn = [0.35, -0.35 - 0.75 * s, 0.12];
+    let mut at = [0.4 - 0.05 * s.max(0.0), -0.26 - 0.03 * s.max(0.0), -0.62 - 0.1 * s.max(0.0)];
+    let mut turn = [0.35, -0.2 - 0.9 * s, 0.12];
     let sword = matches!(held, Some(Item::Tool(Tool::Sword, _) | Item::StarHammer));
     let length = if mining.row == 2 { HEAVY_SECONDS } else { BLOW_SECONDS };
     if sword && t < length {
@@ -155,7 +155,7 @@ fn pose_of(tf: &Transform) -> [f32; 6] {
 
 /// The sword in the moment `t` of a blow: from the right, back from the left, then heavily from above.
 fn sword_blow(row: usize, t: f32, from: [f32; 6]) -> [f32; 6] {
-    let rest = [0.34, -0.36, -0.62, 0.35, -0.35, 0.12];
+    let rest = [0.4, -0.26, -0.62, 0.35, -0.2, 0.12];
     let keys: &[(f32, [f32; 6])] = match row {
         0 => &[
             (0.0, from),

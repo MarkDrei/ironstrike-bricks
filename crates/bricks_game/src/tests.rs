@@ -30,6 +30,7 @@ use bricks_world::story::{Deed, Goal, ferryman_place};
 use crate::ferryman::Barge;
 use bricks_world::wreck::{DEEP, SHIP};
 
+use crate::arms::{Limb, MOST_BEND};
 use crate::beasts::shots::{Flying, Puddle};
 use crate::beasts::{Beast, Falling};
 use crate::boat::Ship;
@@ -642,6 +643,40 @@ fn parrying_helps_and_throws_back_in_the_right_moment() {
     assert!(less > 0.0 && less < part, "{less} with a shield");
     let (mut g, none) = slam_at(&["wood_sword"], Some(0.2));
     assert!(none == 0.0 && stunned(&mut g), "{none}");
+}
+
+#[test]
+fn gloved_hands_hold_tool_and_shield() {
+    // Which hands are seen; they must sit at the handle, and no wrist may be bent much.
+    fn hands(g: &mut Game) -> Vec<f32> {
+        let world = g.app.world_mut();
+        let held = world.query_filtered::<&Transform, With<crate::hand::Hand>>().single(world).unwrap();
+        let held = held.translation;
+        let mut limbs = world.query::<(&Limb, &Visibility)>();
+        let seen = limbs.iter(world).filter(|(_, v)| **v != Visibility::Hidden);
+        let mut sides = vec![];
+        for (limb, _) in seen {
+            let [palm, arm] = limb.joints.map(|j| *world.get::<Transform>(j).unwrap());
+            assert!(palm.rotation.angle_between(arm.rotation) < MOST_BEND + 0.01);
+            assert!(limb.side < 0.0 || palm.translation == held);
+            sides.push(limb.side);
+        }
+        sides.sort_by(f32::total_cmp);
+        sides
+    }
+    let mut g = Game::new("time=12");
+    assert!(hands(&mut g).is_empty());
+    g.command("give wood_pickaxe 1");
+    assert_eq!(hands(&mut g), [1.0]);
+    let mut g = Game::new("time=12");
+    g.command("give iron_sword 1");
+    g.command("give iron_shield 1");
+    assert_eq!(hands(&mut g), [-1.0, 1.0]);
+    g.touch(TouchPhase::Started, 0.51, 0.55);
+    for _ in 0..90 {
+        g.steps(1);
+        hands(&mut g);
+    }
 }
 
 #[test]
