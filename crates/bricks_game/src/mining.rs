@@ -6,6 +6,7 @@ use bevy::ecs::system::SystemParam;
 use bevy::light::NotShadowCaster;
 use bevy::prelude::*;
 use bevy::window::{CursorOptions, PrimaryWindow};
+use bricks_world::items::Tool;
 use bricks_world::noise::hash2;
 use bricks_world::parts::{Look, cell_distance};
 use bricks_world::physics::raycast;
@@ -43,6 +44,13 @@ const BLOW_REACH: f32 = 3.2;
 pub const BLOW_SECONDS: f32 = 0.45;
 /// From the begin of a swing until it lands.
 pub const BLOW_LANDS: f32 = 0.13;
+/// With a sword the third blow in a row is a heavy one from above: seconds, when it lands, its strength and its cost.
+pub const HEAVY_SECONDS: f32 = 0.75;
+pub const HEAVY_LANDS: f32 = 0.24;
+const HEAVY_FORCE: f32 = 1.7;
+const HEAVY_COST: f32 = 1.5;
+/// A row goes on when the next blow begins this soon after the last one.
+const ROW_SECONDS: f32 = 1.1;
 const MARK_SECONDS: f32 = 0.22;
 
 #[derive(Resource)]
@@ -58,6 +66,8 @@ pub struct Mining {
     pub working: bool,
     /// Seconds since the last blow at a creature or into the air began.
     pub swing: f32,
+    /// Which blow of a row it is: from the right, from the left, from above.
+    pub row: usize,
     /// The blow that is about to land: at whom, seen from where to where.
     blow: Option<(Option<Entity>, Vec3)>,
     /// A creature can be hit right now.
@@ -93,6 +103,7 @@ struct Hands<'w, 's> {
     cursor: Single<'w, 's, &'static mut CursorOptions, With<PrimaryWindow>>,
     loose: ResMut<'w, Loose>,
     choir: ResMut<'w, crate::ilk::Choir>,
+    parry: Res<'w, crate::guard::Parry>,
 }
 
 impl Default for Mining {
@@ -105,6 +116,7 @@ impl Default for Mining {
             placed: 0,
             working: false,
             swing: 9.0,
+            row: 0,
             blow: None,
             in_reach: false,
             mark: (0.0, None, false),
@@ -288,19 +300,24 @@ fn mine(
     });
     state.in_reach = foe.is_some();
     state.swing += clock.dt;
-    if state.swing >= BLOW_LANDS
+    let heavy = state.row == 2;
+    if state.swing >= if heavy { HEAVY_LANDS } else { BLOW_LANDS }
         && let Some((aimed, at)) = state.blow.take()
         && let Some((foe, at)) = foe.or(aimed.map(|e| (e, at)))
-        && let Some(last) = strike(&mut commands, &mut hands, foe, at, clock.seconds)
+        && let Some(last) = strike(&mut commands, &mut hands, foe, at, clock.seconds, heavy)
     {
         state.mark = (MARK_SECONDS, state.mark.1, last);
     }
     let finger = hands.controls.hold_at.or(hands.controls.tap_at);
     let skill = hands.bag.skills.factor(Skill::Fighting);
+    let sword = matches!(hands.hotbar.held(&hands.bag), Some(Item::Tool(Tool::Sword, _) | Item::StarHammer));
+    let parries = hands.parry.guard.up;
     let blow = |state: &mut Mining, sounds: &mut Sounds, stamina: &mut Stamina| {
-        if state.rest == 0.0 {
-            state.rest = BLOW_SECONDS;
-            stamina.spend(stamina::BLOW, skill);
+        if state.rest == 0.0 && !parries {
+            state.row = if sword && state.swing < ROW_SECONDS { (state.row + 1) % 3 } else { 0 };
+            let heavy = state.row == 2;
+            state.rest = if heavy { HEAVY_SECONDS } else { BLOW_SECONDS };
+            stamina.spend(stamina::BLOW * if heavy { HEAVY_COST } else { 1.0 }, skill);
             state.swing = 0.0;
             state.blow = Some((foe.map(|f| f.0), foe.map_or(Vec3::ZERO, |f| f.1)));
             state.mark.1 = finger;
@@ -461,14 +478,22 @@ fn feed(commands: &mut Commands, hands: &mut Hands, e: Entity) {
 
 /// One blow with whatever is in the hand lands; tells whether it was the last one, or None if the
 /// creature got away.
-fn strike(commands: &mut Commands, hands: &mut Hands, foe: Entity, at: Vec3, now: f32) -> Option<bool> {
+fn strike(
+    commands: &mut Commands,
+    hands: &mut Hands,
+    foe: Entity,
+    at: Vec3,
+    now: f32,
+    heavy: bool,
+) -> Option<bool> {
     let Hands { beasts, bag, hotbar, player, console, condition, sounds, parts, land, .. } = hands;
     let (e, mut beast, mut motion) = beasts.get_mut(foe).ok()?;
     let c = &mut beast.0;
     let held = bag.items.slots[hotbar.selected].map(|(item, _)| item);
-    let strength = condition.needs.strength() * condition.stamina.force();
+    let strength =
+        condition.needs.strength() * condition.stamina.force() * if heavy { HEAVY_FORCE } else { 1.0 };
     let damage = Item::damage(held) * bag.skills.factor(Skill::Fighting) * strength;
-    let hit = c.hurt(damage, player.body.pos);
+    let hit = c.hurt(damage, player.body.pos, heavy);
     let last = hit.last;
     motion.flash = if hit.blocked { 0.3 } else { 1.0 };
     sounds.play(Sound::Blow);
@@ -489,12 +514,11 @@ fn strike(commands: &mut Commands, hands: &mut Hands, foe: Entity, at: Vec3, now
         commands,
         c,
         at,
-        if last {
-            24
-        } else if hit.blocked {
-            3
-        } else {
-            9
+        match hit {
+            _ if last => 24,
+            _ if hit.blocked => 3,
+            _ if heavy => 16,
+            _ => 9,
         },
     );
     if !hit.blocked {

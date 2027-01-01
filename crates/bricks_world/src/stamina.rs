@@ -31,6 +31,8 @@ impl Default for Stamina {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Effort {
     Rest,
+    /// Sword or shield raised: nothing comes back.
+    Guard,
     Walk,
     Run,
 }
@@ -48,7 +50,7 @@ impl Stamina {
             return self.spend(RUN * dt, skill);
         }
         self.pause = (self.pause - dt).max(0.0);
-        if self.pause == 0.0 {
+        if self.pause == 0.0 && effort != Effort::Guard {
             let back = if effort == Effort::Walk { WALKING } else { RESTING };
             self.left = (self.left + back * dt).min(FULL);
         }

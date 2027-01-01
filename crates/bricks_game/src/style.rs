@@ -41,6 +41,7 @@ pub enum Icon {
     Bolt = 15,
     Log = 16,
     Anchor = 17,
+    Shield = 18,
     Stick = 20,
     Knob = 21,
     Parchment = 30,
@@ -157,9 +158,10 @@ impl Plugin for StylePlugin {
             drawings.insert((icon, pressed), all.add(Drawing { look }));
         };
         use Icon::*;
-        for icon in
-            [Up, Down, Boat, Leave, WorldDown, WorldUp, Bag, Console, Pause, Options, Log, Anchor, Book]
-        {
+        for icon in [
+            Up, Down, Boat, Leave, WorldDown, WorldUp, Bag, Console, Pause, Options, Log, Anchor, Book,
+            Shield,
+        ] {
             draw(icon, false, 0.0, ACCENT);
             draw(icon, true, 1.0, ACCENT);
         }

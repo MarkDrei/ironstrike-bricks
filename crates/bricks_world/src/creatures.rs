@@ -253,6 +253,9 @@ pub fn density(world: i32) -> f32 {
 const STAGGER_SECONDS: f32 = 0.3;
 /// After it staggered no hit throws it off balance for this long, so nobody is helpless under quick blows.
 const STEADY_SECONDS: f32 = 2.0;
+/// Helpless after a parry in the right moment; blows do this much more then.
+const STUN_SECONDS: f32 = 1.6;
+const OPEN_FACTOR: f32 = 1.5;
 /// Rest between two attacks.
 const REST_SECONDS: f32 = 0.8;
 /// It cannot turn any more this long before it hits: time to step aside.
@@ -287,6 +290,8 @@ pub struct Creature {
     pub guards: bool,
     /// No hit throws it off balance for this long.
     steady: f32,
+    /// Its attack was parried in the right moment: helpless for this long.
+    pub stunned: f32,
     /// Pushed back by a hit for this long.
     pub stagger: f32,
     push: [f32; 2],
@@ -347,6 +352,7 @@ impl Creature {
             touched: false,
             guards: false,
             steady: 0.0,
+            stunned: 0.0,
             stagger: 0.0,
             push: [0.0; 2],
             age: 0.0,
@@ -383,18 +389,21 @@ impl Creature {
         let &Around { prey, lit, turn, water_depth, solid, boxes, .. } = around;
         let t = self.kind.traits();
         self.age += dt;
-        for timer in [&mut self.rest, &mut self.special, &mut self.stagger, &mut self.steady] {
+        for timer in
+            [&mut self.rest, &mut self.special, &mut self.stagger, &mut self.steady, &mut self.stunned]
+        {
             *timer = (*timer - dt).max(0.0);
         }
         let [x, y, z] = self.body.pos;
         let to = prey.map(|p| [p[0] - x, p[1] - y, p[2] - z]);
         let seen = to.filter(|d| d[0].hypot(d[2]) < t.sight && d[1].abs() < 8.0);
         let afraid = lit && self.kind == Kind::Shade;
-        if afraid || self.stagger > 0.0 {
+        let helpless = self.stagger > 0.0 || self.stunned > 0.0;
+        if afraid || helpless {
             self.attack = None;
         }
         let near = seen.map_or(f32::MAX, |d| d[0].hypot(d[2]));
-        self.guards = self.kind == Kind::Crab && self.attack.is_none() && near < GUARD_REACH;
+        self.guards = self.kind == Kind::Crab && self.attack.is_none() && !helpless && near < GUARD_REACH;
 
         let mut speed = t.speed * if self.guards { 0.7 } else { 1.0 };
         let [dx, dz] = match seen {
@@ -435,7 +444,7 @@ impl Creature {
                 if m == Move::Leap { FLIGHT[0] } else { m.script().lands.last().unwrap() - LOCK_SECONDS };
             since > last
         });
-        if far > 0.01 && !locked {
+        if far > 0.01 && !locked && !helpless {
             self.yaw = (-dx).atan2(-dz);
         }
         let mut jump = self.body.blocked;
@@ -455,14 +464,15 @@ impl Creature {
                 self.hop = 0.0;
             }
         }
-        if self.stagger > 0.0 {
-            wish = self.push;
+        if helpless {
+            wish = if self.stagger > 0.0 { self.push } else { [0.0; 2] };
+            jump = false;
         }
         // The river spirit follows to the ground and rests there.
         let dive = self.kind == Kind::Spirit && seen.is_none_or(|d| d[1] < -0.3);
         let input = MoveInput { wish, jump, water_depth, dive };
         self.body.step_among(input, dt, &|x, y, z| solid(x, y, z), boxes);
-        if afraid || self.stagger > 0.0 {
+        if afraid || helpless {
             return Done::default();
         }
         if self.attack.is_some() {
@@ -576,20 +586,34 @@ impl Creature {
         })
     }
 
-    /// Take a hit from someone at `from`.
-    pub fn hurt(&mut self, damage: f32, from: [f32; 3]) -> Hit {
-        let [dx, dz] = [self.body.pos[0] - from[0], self.body.pos[2] - from[2]];
-        let far = dx.hypot(dz).max(0.01);
+    /// Take a hit from someone at `from`; a heavy one throws off balance whoever it is.
+    pub fn hurt(&mut self, damage: f32, from: [f32; 3], heavy: bool) -> Hit {
+        let (way, far) = self.away_from(from);
         let [ax, az] = self.ahead();
-        let blocked = self.guards && -(ax * dx + az * dz) > 0.3 * far;
-        self.life -= damage * if blocked { GUARD_LEAK } else { 1.0 };
-        if !blocked && self.kind != Kind::Golem && self.steady == 0.0 {
-            self.push = [dx / far * 5.0, dz / far * 5.0];
+        let blocked = self.guards && ax * way[0] + az * way[1] < -0.3 && far > 0.0;
+        let open = if self.stunned > 0.0 { OPEN_FACTOR } else { 1.0 };
+        self.life -= damage * if blocked { GUARD_LEAK } else { open };
+        let light = self.kind != Kind::Golem && (heavy || self.steady == 0.0);
+        if !blocked && (light || heavy && self.steady == 0.0) {
+            self.push = way.map(|v| v * if self.kind == Kind::Golem { 1.5 } else { 5.0 });
             self.stagger = STAGGER_SECONDS;
-            self.steady = STEADY_SECONDS;
+            self.steady = STEADY_SECONDS * if self.kind == Kind::Golem { 2.0 } else { 1.0 };
             self.rest = self.rest.max(0.5);
         }
         Hit { last: self.life <= 0.0, blocked }
+    }
+
+    /// Its attack was parried in the right moment by someone at `from`.
+    pub fn stun(&mut self, from: [f32; 3]) {
+        let (way, _) = self.away_from(from);
+        self.push = way.map(|v| v * if self.kind == Kind::Golem { 2.5 } else { 5.5 });
+        (self.stagger, self.stunned, self.attack) = (STAGGER_SECONDS, STUN_SECONDS, None);
+    }
+
+    fn away_from(&self, from: [f32; 3]) -> ([f32; 2], f32) {
+        let [dx, dz] = [self.body.pos[0] - from[0], self.body.pos[2] - from[2]];
+        let far = dx.hypot(dz);
+        ([dx, dz].map(|v| v / far.max(0.01)), far)
     }
 
     /// Distance at which a ray (normalised direction) meets this creature.
@@ -793,10 +817,27 @@ mod tests {
         let me = [1.5, 0.0, 0.0];
         let mut c = Creature::new(Kind::Crab, false, [0.0; 3], -1, 1);
         c.step(0.02, &meadow(Some(me)));
-        assert!(c.hurt(10.0, me).blocked && c.life == c.max_life - 2.0 && c.stagger == 0.0);
-        assert!(!c.clone().hurt(10.0, [-1.5, 0.0, 0.0]).blocked, "from behind");
+        assert!(c.hurt(10.0, me, false).blocked && c.life == c.max_life - 2.0 && c.stagger == 0.0);
+        assert!(!c.clone().hurt(10.0, [-1.5, 0.0, 0.0], false).blocked, "from behind");
         until(&mut c, &meadow(Some(me)), Move::Pincers, 1.0);
-        assert!(!c.hurt(10.0, me).blocked);
+        assert!(!c.hurt(10.0, me, false).blocked);
+    }
+
+    #[test]
+    fn a_parried_golem_is_helpless_and_heavy_blows_move_it() {
+        let me = [1.5, 0.0, 0.0];
+        let mut c = Creature::new(Kind::Golem, false, [0.0; 3], -2, 1);
+        until(&mut c, &meadow(Some(me)), Move::Slam, 1.0);
+        assert!(!c.hurt(10.0, me, false).last && c.attack.is_some() && c.stagger == 0.0);
+        c.stun(me);
+        assert_eq!(walk(&mut c, &meadow(Some(me)), 1.5), 0.0);
+        assert!(c.body.pos[0] < -0.3, "thrown back");
+        let before = c.life;
+        c.hurt(10.0, me, false);
+        assert_eq!(before - c.life, 15.0);
+        walk(&mut c, &meadow(Some(me)), 1.0);
+        c.hurt(10.0, me, true);
+        assert!(c.stagger > 0.0);
     }
 
     #[test]
@@ -812,12 +853,12 @@ mod tests {
     #[test]
     fn a_hit_pushes_back_and_enough_hits_kill() {
         let mut c = Creature::new(Kind::Toad, false, [2.0, 0.0, 0.0], -1, 1);
-        assert!(!c.hurt(15.0, [0.0; 3]).last && c.stagger > 0.0);
+        assert!(!c.hurt(15.0, [0.0; 3], false).last && c.stagger > 0.0);
         c.step(0.1, &meadow(Some([0.0; 3])));
         assert!(c.body.pos[0] > 2.3);
         walk(&mut c, &meadow(Some([0.0; 3])), 0.4);
-        assert!(!c.hurt(15.0, [0.0; 3]).last && c.stagger == 0.0, "not helpless under quick blows");
-        assert!(c.hurt(15.0, [0.0; 3]).last);
+        assert!(!c.hurt(15.0, [0.0; 3], false).last && c.stagger == 0.0, "not helpless under quick blows");
+        assert!(c.hurt(15.0, [0.0; 3], false).last);
         assert!(Creature::new(Kind::Toad, true, [0.0; 3], -1, 1).life > c.max_life);
     }
 

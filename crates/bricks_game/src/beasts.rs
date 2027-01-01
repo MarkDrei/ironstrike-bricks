@@ -12,19 +12,23 @@ use bevy::pbr::{ExtendedMaterial, MaterialExtension};
 use bevy::prelude::*;
 use bevy::render::render_resource::AsBindGroup;
 use bevy::shader::ShaderRef;
-use bricks_world::combat::{ATTACKERS, Move, pack};
+use bricks_world::Skill;
+use bricks_world::combat::{ATTACKERS, Missile, Move, Shot, pack};
 use bricks_world::creatures::{Around, Creature, Habitat, Home, Kind, awake, density, is_strong, pick};
+use bricks_world::guard::{Blow, Caught};
 use bricks_world::noise::hash2;
 use bricks_world::physics::raycast;
 use bricks_world::sound::{Sound, Stuff};
 use bricks_world::story::{Goal, Quest};
 
-mod moves;
+pub mod moves;
 pub mod shots;
 
 use self::shots::{Looks, Shake};
 use crate::console::Console;
 use crate::fire::Flicker;
+use crate::guard::Parry;
+use crate::inventory::Bag;
 use crate::needs::Condition;
 use crate::player::Mode;
 use crate::quests::Tale;
@@ -66,6 +70,8 @@ pub struct Motion {
     act: Option<(Move, f32)>,
     mix: f32,
     guard: f32,
+    /// Dazed by a parry.
+    dazed: f32,
 }
 
 /// Which land had its creatures already.
@@ -80,9 +86,9 @@ pub struct Fading(pub f32);
 #[derive(Component)]
 pub struct Falling(pub Creature, pub f32);
 
-/// Damage at the player in this step.
+/// Hits at the player in this step, and by whom.
 #[derive(Resource, Default)]
-pub struct Harm(pub f32);
+pub struct Harm(pub Vec<(Blow, Entity)>);
 
 /// A splinter that flies off after a hit.
 #[derive(Component)]
@@ -483,7 +489,9 @@ fn live(
                 clear: &|from, to| clear(&blocks, from, to),
             },
         );
-        harm.0 += done.damage;
+        if done.damage > 0.0 {
+            harm.0.push((Blow { damage: done.damage, from: c.body.pos, ranged: false }, e));
+        }
         let volume = loudness(Vec3::from(c.body.pos).distance(me.into()));
         if let (None, Some((m, _))) = (before, c.attack) {
             busy += 1;
@@ -504,7 +512,7 @@ fn live(
             }
         }
         if let Some(shot) = done.shot {
-            looks.throw(&mut commands, shot);
+            looks.throw(&mut commands, shot, e, false);
             sounds.play_as(Sound::Swish, volume, 0.7);
         }
         if let Some(at) = done.thud {
@@ -523,24 +531,60 @@ fn live(
     }
 }
 
-/// The player takes the damage of this step.
+/// The player takes the hits of this step, as far as sword and shield let them through.
 fn suffer(
+    mut commands: Commands,
     mut harm: ResMut<Harm>,
+    mut parry: ResMut<Parry>,
+    mut beasts: Query<&mut Beast>,
+    looks: Res<Looks>,
+    mut shake: ResMut<Shake>,
+    mut bag: ResMut<Bag>,
     mut condition: ResMut<Condition>,
     mut console: ResMut<Console>,
     mut sounds: ResMut<Sounds>,
     mut voice: ResMut<Voice>,
     mut travel: Travel,
 ) {
-    let damage = std::mem::take(&mut harm.0);
-    if damage > 0.0 && condition.needs.hit(damage) {
-        // Dying only ends a bad dream; the bag stays as it is.
-        condition.needs.wake();
-        condition.eyelids = 1.0;
-        travel.go_home();
-        sounds.play(Sound::Dream);
-        console.say("Du schreckst hoch. Es war nur ein böser Traum ...".into());
-        voice.say("traum");
+    let (me, yaw) = (travel.player.body.pos, travel.player.yaw);
+    for (blow, by) in std::mem::take(&mut harm.0) {
+        let taken = parry.guard.take(&blow, me, yaw, parry.cover);
+        if taken.caught != Caught::No {
+            parry.caught(taken.caught);
+            condition.stamina.spend(taken.breath, bag.skills.factor(Skill::Fighting));
+            let shield = parry.cover.is_some_and(|c| c.shield);
+            let ahead = Quat::from_rotation_y(yaw) * Vec3::new(0.0, 0.0, -1.2);
+            let at = Vec3::from(me) + Vec3::Y * 1.45 + ahead;
+            if taken.caught == Caught::Moment {
+                bag.practise(Skill::Fighting, blow.damage / 4.0, &mut console);
+                looks.sparks(&mut commands, at);
+                shake.0 += 0.8;
+                sounds.play_as(Sound::ShipBell, 0.5, 2.6);
+                sounds.play(Sound::Blow);
+                if let Ok(mut beast) = beasts.get_mut(by) {
+                    if !blow.ranged {
+                        beast.0.stun(me);
+                    } else if shield && Move::of(beast.0.kind).1 == Some(Move::Cast) {
+                        // Light flies back to where it came from.
+                        let back = Shot::new(Missile::Bolt, at.into(), beast.0.body.pos, blow.damage * 2.5);
+                        looks.throw(&mut commands, back, by, true);
+                    }
+                }
+            } else {
+                shake.0 += 0.35;
+                sounds.play_as(Sound::Break(if shield { Stuff::Wood } else { Stuff::Stone }), 0.8, 1.5);
+            }
+        }
+        if taken.damage > 0.0 && condition.needs.hit(taken.damage) {
+            // Dying only ends a bad dream; the bag stays as it is.
+            condition.needs.wake();
+            condition.eyelids = 1.0;
+            travel.go_home();
+            sounds.play(Sound::Dream);
+            console.say("Du schreckst hoch. Es war nur ein böser Traum ...".into());
+            voice.say("traum");
+            break;
+        }
     }
 }
 
@@ -631,6 +675,8 @@ fn pose(
         m.phase += dt * pace * if c.kind == Kind::Golem { 2.6 } else { 5.0 };
         m.flash = (m.flash - dt / FLASH_SECONDS).max(0.0);
         m.guard += (c.guards as u8 as f32 - m.guard) * ease(9.0);
+        m.dazed +=
+            ((c.stunned > 0.0) as u8 as f32 - m.dazed) * ease(if c.stunned > 0.0 { 20.0 } else { 6.0 });
         // An attack begins and ends softly, also when a hit breaks it off.
         let special = c.attack.filter(|(what, _)| *what != Move::Strike);
         m.act = special.or(m.act);
@@ -765,6 +811,20 @@ fn pose(
             }
             faded = p.faded * mix;
             puff = p.puff.map(|(i, size)| (i, 1.0 + (size - 1.0) * mix));
+        }
+        if m.dazed > 0.01 {
+            // Reels with hanging or outstretched arms.
+            let (dazed, reel) = (m.dazed, (clock.seconds * 7.0).sin());
+            tf.rotation *= rx(0.22 * dazed) * rz(0.1 * reel * dazed);
+            let arms: &[usize] = match c.kind {
+                Kind::Golem | Kind::Shade => &[2, 3],
+                Kind::Crab => &[1, 2],
+                _ => &[],
+            };
+            for (i, s) in arms.iter().zip([1.0, -1.0]) {
+                let wide = rx(1.1 + 0.25 * s + 0.1 * reel) * rz(s * 0.6);
+                turn[*i] = turn[*i].slerp(wide, dazed);
+            }
         }
         tag.set_if_neq(MeshTag::new(state(m.flash * 0.55, 0.0, faded)));
         set_joints(&mut joints, skin, &turn, puff);

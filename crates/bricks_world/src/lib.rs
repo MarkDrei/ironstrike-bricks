@@ -14,6 +14,7 @@ pub mod combat;
 pub mod console;
 pub mod creatures;
 pub mod generate;
+pub mod guard;
 pub mod iron;
 pub mod items;
 pub mod mesh;

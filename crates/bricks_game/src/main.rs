@@ -14,6 +14,7 @@ mod ferryman;
 mod fire;
 mod flutter;
 mod gfx;
+mod guard;
 mod guests;
 mod guide;
 mod hand;
@@ -107,7 +108,7 @@ fn game(settings: Settings, engine: impl PluginGroup) -> App {
             shapes::ShapesPlugin,
             icons::IconsPlugin,
             inventory::InventoryPlugin,
-            hand::HandPlugin,
+            (hand::HandPlugin, guard::GuardPlugin),
             needs::NeedsPlugin,
             (beasts::BeastsPlugin, critters::CrittersPlugin, flutter::FlutterPlugin),
             quests::QuestsPlugin,

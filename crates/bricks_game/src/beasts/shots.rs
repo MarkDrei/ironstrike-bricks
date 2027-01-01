@@ -5,8 +5,13 @@ use crate::player::MainCamera;
 use bevy::transform::TransformSystems;
 use bricks_world::combat::{Missile, Move, PUDDLE_FACTOR, PUDDLE_RADIUS, PUDDLE_SECONDS, Shot};
 
+/// A shot, who threw it, and whether the player sent it back.
 #[derive(Component)]
-pub struct Flying(pub Shot);
+pub struct Flying {
+    shot: Shot,
+    by: Entity,
+    back: bool,
+}
 
 /// Grows at a joint until it is thrown: at which moment of the attack it appears and leaves.
 #[derive(Component)]
@@ -33,8 +38,8 @@ pub struct Looks {
     ball: Handle<Mesh>,
     rock: Handle<Mesh>,
     ring: Handle<Mesh>,
-    /// In the order of `Missile`, then earth.
-    stuff: [Handle<StandardMaterial>; 4],
+    /// In the order of `Missile`, then earth and sparks.
+    stuff: [Handle<StandardMaterial>; 5],
 }
 
 pub struct ShotsPlugin;
@@ -85,6 +90,7 @@ fn setup(
             stuff([0.16, 0.15, 0.155], 0.0, 0.95),
             stuff([0.06, 0.6, 0.5], 2.6, 0.5),
             stuff([0.13, 0.08, 0.045], 0.0, 1.0),
+            stuff([1.0, 0.7, 0.25], 14.0, 0.5),
         ],
     });
 }
@@ -116,6 +122,11 @@ impl Looks {
         self.splash(commands, 3, at, (24.0 * force) as i32, 0.09, 0.4 + 0.6 * force);
     }
 
+    /// Where a blade meets an attack in the right moment.
+    pub fn sparks(&self, commands: &mut Commands, at: Vec3) {
+        self.splash(commands, 4, at, 34, 0.014, 1.5);
+    }
+
     pub fn wave(&self, commands: &mut Commands, at: Vec3, wide: f32) {
         commands.spawn((
             Mesh3d(self.ring.clone()),
@@ -126,10 +137,10 @@ impl Looks {
         ));
     }
 
-    pub fn throw(&self, commands: &mut Commands, shot: Shot) {
+    pub fn throw(&self, commands: &mut Commands, shot: Shot, by: Entity, back: bool) {
         let what = shot.what;
         let place = Transform::from_translation(shot.pos.into()).with_scale(Vec3::splat(shown_radius(what)));
-        let e = commands.spawn((self.body(what), place, Flying(shot))).id();
+        let e = commands.spawn((self.body(what), place, Flying { shot, by, back })).id();
         if what == Missile::Bolt {
             commands.spawn((
                 PointLight {
@@ -195,16 +206,20 @@ fn fly(
     mut shake: ResMut<Shake>,
     mut sounds: ResMut<Sounds>,
     mut flying: Query<(Entity, &mut Flying, &mut Transform)>,
+    mut beasts: Query<&mut Beast>,
 ) {
     if clock.dt <= 0.0 {
         return;
     }
     let me = Vec3::from(player.body.pos);
     let prey = (player.mode != Mode::Fly).then_some(player.body.pos);
-    for (e, mut shot, mut tf) in &mut flying {
-        let what = shot.0.what;
-        let landed = shot.0.step(clock.dt, prey, &|from, to| clear(&blocks, from, to));
-        tf.translation = shot.0.pos.into();
+    for (e, mut f, mut tf) in &mut flying {
+        let Flying { shot, by, back } = &mut *f;
+        let what = shot.what;
+        let thrower = beasts.get_mut(*by).ok();
+        let aim = if *back { thrower.as_ref().map(|b| b.0.body.pos) } else { prey };
+        let landed = shot.step(clock.dt, aim, &|from, to| clear(&blocks, from, to));
+        tf.translation = shot.pos.into();
         tf.rotation *= Quat::from_euler(EulerRot::XYZ, clock.dt * 9.0, clock.dt * 4.0, 0.0);
         let size = shown_radius(what);
         let Some(landed) = landed else {
@@ -222,8 +237,15 @@ fn fly(
         commands.entity(e).despawn();
         let at = Vec3::from(landed.at);
         let volume = loudness(at.distance(me));
-        if landed.hit {
-            harm.0 += shot.0.damage;
+        if landed.hit && *back {
+            // Dazes, but the last blow is up to the player.
+            if let Some(mut b) = thrower {
+                b.0.life = (b.0.life - shot.damage).max(1.0);
+                b.0.stun(player.body.pos);
+            }
+        } else if landed.hit {
+            let from = (at - Vec3::from(shot.vel).normalize_or_zero()).to_array();
+            harm.0.push((Blow { damage: shot.damage, from, ranged: true }, *by));
         }
         looks.splash(&mut commands, what as usize, at, 14, size * 0.5, 0.8);
         let (sound, speed) = match what {

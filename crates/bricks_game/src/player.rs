@@ -10,6 +10,7 @@ use bricks_world::{Body, MoveInput, Skill};
 
 use crate::config::Settings;
 use crate::console::Console;
+use crate::guard::Parry;
 use crate::inventory::Bag;
 use crate::needs::Condition;
 use crate::save::Loaded;
@@ -25,6 +26,8 @@ const METRES_SPRINTING: f32 = 12.0;
 const METRES_SWIMMING: f32 = 4.0;
 const FAST_FACTOR: f32 = 3.0;
 const SPRINT_FACTOR: f32 = 1.6;
+/// Slower behind a raised shield.
+const GUARD_FACTOR: f32 = 0.5;
 const MOUSE_SENSITIVITY: f32 = 0.0025;
 const MAX_PITCH: f32 = 1.54;
 
@@ -71,6 +74,9 @@ pub struct Controls {
     pub mine: bool,
     /// Mine the block under this screen point (touch hold).
     pub hold_at: Option<Vec2>,
+    /// Parry: the button of the phone, or the right mouse button, which does other things, too.
+    pub guard: bool,
+    pub right: bool,
     /// A mouse button is held down (pulling up buildings).
     pub pull: bool,
     /// Place a block at the screen centre (PC).
@@ -154,6 +160,7 @@ pub fn keyboard_mouse(
         controls.look += motion.delta * MOUSE_SENSITIVITY;
         controls.mine = buttons.pressed(MouseButton::Left) && !buttons.just_pressed(MouseButton::Left);
         controls.pull = controls.mine || buttons.pressed(MouseButton::Right);
+        controls.right = buttons.pressed(MouseButton::Right);
         controls.place = buttons.just_pressed(MouseButton::Right);
     }
 }
@@ -164,6 +171,7 @@ pub fn move_player(
     clock: Res<SimClock>,
     blocks: Res<Blocks>,
     mut condition: ResMut<Condition>,
+    parry: Res<Parry>,
     mut bag: ResMut<Bag>,
     mut console: ResMut<Console>,
 ) {
@@ -191,10 +199,17 @@ pub fn move_player(
                 let runs = controls.fast && !condition.stamina.winded;
                 effort = if runs { Effort::Run } else { Effort::Walk };
             }
+            if parry.guard.up {
+                effort = Effort::Guard;
+            }
             let speed = WALK_SPEED
                 * condition.needs.strength()
                 * condition.mired
-                * if effort == Effort::Run { SPRINT_FACTOR } else { 1.0 }
+                * match effort {
+                    Effort::Run => SPRINT_FACTOR,
+                    Effort::Guard => GUARD_FACTOR,
+                    _ => 1.0,
+                }
                 * if p.swimming {
                     SWIM_FACTOR * bag.skills.factor(Skill::Swimming)
                 } else {

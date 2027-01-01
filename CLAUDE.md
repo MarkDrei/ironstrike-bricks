@@ -238,6 +238,10 @@ features and keep its status table current; brainstorm open points with the user
   two attack at once, the others circle. A hit throws off balance only every 2 s, the golem never. In world -1 one alone must stay easy, a group
   is trouble (a test checks it); below they get faster (`pace`) and come in groups more often (`pack`).
   Game side: `beasts/moves.rs` (curves of the bodies, also how the beaten break down: `Falling`), `beasts/shots.rs` (what flies, puddles, trembling camera).
+- Parry (user decision 2026-12-31, `bricks_world::guard`, game side `guard.rs`): right mouse button with a weapon, own button on the phone. Keeps off a part,
+  how much depends on the thing (`Cover`), costs stamina, slow steps meanwhile. Raised at most 0.3 s before the hit (`MOMENT`): all of it, and the attacker
+  is thrown back and helpless for 1.6 s (`Creature::stun`). A sword only weakens shots; shields (wood from letter 2, then from each ore) stop them and send the lights of the
+  guard back. The best shield of the bar hangs on the left arm by itself. With a sword every third blow of a row is heavy and also moves a golem.
   Whoever hurts the player adds to `Harm`, `suffer` applies it. Creatures do not hunt flyers: for pictures use `--do 'fly;spawn golem'`.
   At 0 life the player wakes at the start in world 0 and keeps everything (user decision). Creatures ignore flyers.
 - Access is open for now via `/world -1` and the boat; `/spawn toad|crawler|crab|shade|golem|hooded|spirit` for testing (strong ones in world -3 and below).

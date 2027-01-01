@@ -378,6 +378,7 @@ pub const LETTERS: [Letter; 8] = [
             tool(Tool::Shovel, Material::Stone),
             tool(Tool::Axe, Material::Stone),
             tool(Tool::Sword, Material::Stone),
+            Item::Shield(Material::Wood),
         ],
         goal: |d| matches!(d, Deed::Made(Item::Tool(Tool::Pickaxe, _))),
     },

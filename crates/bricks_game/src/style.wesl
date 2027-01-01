@@ -126,6 +126,11 @@ fn symbol(kind: i32, p: vec2<f32>) -> f32 {
             let tip = triangle(m, vec2(0.28, 0.2), vec2(0.56, 0.24), vec2(0.45, 0.0));
             return min(min(stem - 0.055, arc), min(tip, abs(length(p - vec2(0.0, -0.4)) - 0.11) - 0.045));
         }
+        // Shield.
+        case 18 {
+            let edge = max(length(m - vec2(-0.32, -0.25)) - 0.82, -0.5 - p.y);
+            return min(abs(edge + 0.07) - 0.06, length(p - vec2(0.0, -0.06)) - 0.15);
+        }
         // Tick.
         default { return min(seg(p, vec2(-0.3, 0.02), vec2(-0.08, 0.25)), seg(p, vec2(-0.08, 0.25), vec2(0.34, -0.24))) - 0.07; }
     }

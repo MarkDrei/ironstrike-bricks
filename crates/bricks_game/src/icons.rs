@@ -104,6 +104,7 @@ fn color_at(item: Item, p: Vec2) -> Option<Vec3> {
             (d < 0.045).then(|| WOOD * (1.0 + side * 6.0))
         }
         Item::Tool(tool, stuff) => tool_at(tool, stuff, p),
+        Item::Shield(stuff) => shield(stuff, p),
         Item::Boat => boat(p),
         Item::Hammer => hammer(p),
         Item::SkyShard => {
@@ -663,6 +664,22 @@ fn boat(p: Vec2) -> Option<Vec3> {
     let (oar, _) = bar(p, Vec2::new(0.42, 0.36), Vec2::new(0.7, 0.9));
     let (blade, _) = bar(p, Vec2::new(0.66, 0.82), Vec2::new(0.7, 0.9));
     (oar < 0.018 || blade < 0.045).then_some(LIGHT)
+}
+
+fn shield(stuff: Stuff, p: Vec2) -> Option<Vec3> {
+    let q = p - 0.5;
+    let r = q.length();
+    let metal = stuff.shine().map_or(DARK, Vec3::from);
+    let light = 1.0 - (q.x + q.y) * 0.6;
+    if r > 0.4 {
+        return None;
+    }
+    if r > 0.34 || r < 0.1 || (q.x.abs() - 0.16).abs() < 0.022 {
+        return Some(metal * (light + if r < 0.1 { 0.15 } else { 0.0 }));
+    }
+    // Boards.
+    let gap = ((q.x + 0.5) * 9.0).fract() < 0.1;
+    Some(WOOD * light * if gap { 0.7 } else { 1.15 })
 }
 
 fn tool_at(tool: Tool, stuff: Stuff, p: Vec2) -> Option<Vec3> {

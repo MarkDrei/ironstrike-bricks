@@ -17,6 +17,7 @@ use bricks_world::Block;
 use bricks_world::Skill;
 use bricks_world::animals::{Doing, Species};
 use bricks_world::camp::camp_place;
+use bricks_world::combat::Move;
 use bricks_world::creatures::Home;
 use bricks_world::creatures::Kind as Creatures;
 use bricks_world::items::Item;
@@ -542,6 +543,48 @@ fn running_takes_breath_and_makes_better() {
     g.touch(TouchPhase::Started, 0.51, 0.55);
     g.steps(75);
     assert!(breath(&g).left < 95.0);
+}
+
+/// Life lost at the first slam of a golem; the guard goes up so many seconds (of the move) before it lands.
+fn slam_at(things: &[&str], early: Option<f32>) -> (Game, f32) {
+    let mut g = Game::new("time=12&world=-2");
+    things.iter().for_each(|t| g.command(&format!("give {t} 1")));
+    g.command("spawn golem");
+    let mut up = false;
+    for _ in 0..300 {
+        g.steps(1);
+        let world = g.app.world_mut();
+        let attack = world.query::<&Beast>().iter(world).find_map(|b| b.0.attack);
+        let lands = Move::Slam.script().lands[0];
+        let since = attack.filter(|(m, _)| *m == Move::Slam).map(|(_, t)| t);
+        if since.is_some_and(|t| t > lands + 0.05) || up && since.is_none() {
+            let lost = 100.0 - g.get::<Condition>().needs.life;
+            return (g, lost);
+        }
+        if !up && since.zip(early).is_some_and(|(t, early)| t > lands - early) {
+            // The button with the shield.
+            g.touch(TouchPhase::Started, 0.9225, 0.555);
+            up = true;
+        }
+    }
+    panic!("no slam");
+}
+
+#[test]
+fn parrying_helps_and_throws_back_in_the_right_moment() {
+    let stunned = |g: &mut Game| {
+        let world = g.app.world_mut();
+        world.query::<&Beast>().iter(world).any(|b| b.0.stunned > 0.0)
+    };
+    let (mut g, all) = slam_at(&["iron_sword"], None);
+    assert!(all > 20.0 && !stunned(&mut g));
+    let (mut g, part) = slam_at(&["iron_sword"], Some(0.8));
+    assert!(part > 5.0 && part < 0.6 * all && !stunned(&mut g), "{part} of {all}");
+    assert!(g.get::<Condition>().stamina.left < 90.0);
+    let (_, less) = slam_at(&["iron_sword", "iron_shield"], Some(0.8));
+    assert!(less > 0.0 && less < part, "{less} with a shield");
+    let (mut g, none) = slam_at(&["wood_sword"], Some(0.2));
+    assert!(none == 0.0 && stunned(&mut g), "{none}");
 }
 
 #[test]

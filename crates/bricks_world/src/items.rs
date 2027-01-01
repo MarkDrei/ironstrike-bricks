@@ -29,6 +29,8 @@ pub enum Item {
     Block(Block),
     Stick,
     Tool(Tool, Material),
+    /// In the bar it hangs on the left arm.
+    Shield(Material),
     Boat,
     Berries,
     /// Fat of creatures, burns well.
@@ -50,7 +52,7 @@ use Material as M;
 use Tool as T;
 
 /// Every item with the word used in saves and the console, and its display name.
-pub const ITEMS: [(Item, &str, &str); 99] = [
+pub const ITEMS: [(Item, &str, &str); 105] = [
     (Item::Block(Block::Wood), "wood", "Holz"),
     (Item::Block(Block::Planks), "planks", "Bretter"),
     (Stick, "stick", "Stock"),
@@ -87,6 +89,12 @@ pub const ITEMS: [(Item, &str, &str); 99] = [
     (Item::Tool(T::Shovel, M::Star), "star_shovel", "Sternschaufel"),
     (Item::Tool(T::Axe, M::Star), "star_axe", "Sternaxt"),
     (Item::Tool(T::Sword, M::Star), "star_sword", "Sternschwert"),
+    (Item::Shield(M::Wood), "wood_shield", "Holzschild"),
+    (Item::Shield(M::Copper), "copper_shield", "Kupferschild"),
+    (Item::Shield(M::Iron), "iron_shield", "Eisenschild"),
+    (Item::Shield(M::Silver), "silver_shield", "Silberschild"),
+    (Item::Shield(M::Diamond), "diamond_shield", "Diamantschild"),
+    (Item::Shield(M::Star), "star_shield", "Sternschild"),
     (Item::Block(Block::Coal), "coal", "Kohle"),
     (Item::Block(Block::CopperOre), "copper_ore", "Kupfererz"),
     (Item::Block(Block::IronOre), "iron_ore", "Eisenerz"),
@@ -194,7 +202,11 @@ impl Item {
 
     /// How many fit into one slot.
     pub fn stack(self) -> u32 {
-        if matches!(self, Item::Tool(..) | Boat | Hammer | Item::StarHammer) { 1 } else { 99 }
+        if matches!(self, Item::Tool(..) | Item::Shield(_) | Boat | Hammer | Item::StarHammer) {
+            1
+        } else {
+            99
+        }
     }
 }
 
@@ -256,7 +268,7 @@ const fn bench(result: Item, needs: &'static [(Item, u32)]) -> Recipe {
     Recipe { result, count: 1, needs, workbench: true }
 }
 
-pub const RECIPES: [Recipe; 42] = [
+pub const RECIPES: [Recipe; 48] = [
     hand(PLANKS, 4, &[(WOOD, 1)]),
     hand(Stick, 4, &[(PLANKS, 2)]),
     hand(Hammer, 1, &[(PLANKS, 1), (Stick, 2)]),
@@ -275,6 +287,7 @@ pub const RECIPES: [Recipe; 42] = [
     bench(Item::Tool(T::Axe, M::Stone), &[(STONE, 3), (Stick, 2)]),
     bench(Item::Tool(T::Sword, M::Wood), &[(PLANKS, 2), (Stick, 1)]),
     bench(Item::Tool(T::Sword, M::Stone), &[(STONE, 2), (Stick, 1)]),
+    bench(Item::Shield(M::Wood), &[(PLANKS, 5), (Stick, 2)]),
     hand(Item::Block(Block::Torch), 6, &[(Tallow, 1), (Stick, 2)]),
     bench(Boat, &[(PLANKS, 16), (Stick, 4)]),
     // Loot from below and warmth from above (user wish 2026-12-30).
@@ -305,6 +318,11 @@ pub const RECIPES: [Recipe; 42] = [
     bench(Item::Tool(T::Shovel, M::Star), &[(Item::Block(Block::StarOre), 2), (COAL, 1), (Stick, 2)]),
     bench(Item::Tool(T::Axe, M::Star), &[(Item::Block(Block::StarOre), 3), (COAL, 1), (Stick, 2)]),
     bench(Item::Tool(T::Sword, M::Star), &[(Item::Block(Block::StarOre), 2), (COAL, 1), (Stick, 1)]),
+    bench(Item::Shield(M::Copper), &[(Item::Block(Block::CopperOre), 3), (COAL, 1), (PLANKS, 4)]),
+    bench(Item::Shield(M::Iron), &[(Item::Block(Block::IronOre), 3), (COAL, 1), (PLANKS, 4)]),
+    bench(Item::Shield(M::Silver), &[(Item::Block(Block::SilverOre), 3), (COAL, 1), (PLANKS, 4)]),
+    bench(Item::Shield(M::Diamond), &[(Item::Block(Block::DiamondOre), 3), (COAL, 1), (PLANKS, 4)]),
+    bench(Item::Shield(M::Star), &[(Item::Block(Block::StarOre), 3), (COAL, 1), (PLANKS, 4)]),
 ];
 
 /// Slots of the bar at the bottom of the screen; they are the first ones of the inventory.

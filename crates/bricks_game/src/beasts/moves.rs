@@ -62,7 +62,7 @@ pub fn drop_down(kind: Kind) -> (f32, f32) {
 }
 
 /// Smooth curve through (moment, value).
-fn key(t: f32, keys: &[(f32, f32)]) -> f32 {
+pub fn key(t: f32, keys: &[(f32, f32)]) -> f32 {
     let i = keys.partition_point(|k| k.0 <= t);
     if i == 0 {
         return keys[0].1;

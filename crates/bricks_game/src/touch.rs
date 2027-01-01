@@ -7,6 +7,9 @@ use bevy::window::PrimaryWindow;
 
 use crate::boat::Ship;
 use crate::config::Settings;
+use crate::guard::is_armed;
+use crate::hotbar::Hotbar;
+use crate::inventory::Bag;
 use crate::player::{Controls, Mode, Player};
 use crate::style::{Drawing, Icon, Style};
 use crate::testhook::SimClock;
@@ -29,19 +32,22 @@ pub enum Button {
     Boat,
     WorldDown,
     WorldUp,
+    Guard,
 }
 
 impl Button {
-    const ALL: [Button; 5] = [Button::Jump, Button::Down, Button::Boat, Button::WorldDown, Button::WorldUp];
+    const ALL: [Button; 6] =
+        [Button::Jump, Button::Down, Button::Boat, Button::WorldDown, Button::WorldUp, Button::Guard];
 
     /// Buttons without effect are hidden and let touches through.
-    fn usable(self, player: &Player, ship: &Ship) -> bool {
+    fn usable(self, player: &Player, ship: &Ship, armed: bool) -> bool {
         match self {
             Button::Jump => player.mode != Mode::Boat,
             Button::Down => player.can_sink(),
             Button::Boat => ship.usable,
             Button::WorldDown => ship.passage[0],
             Button::WorldUp => ship.passage[1],
+            Button::Guard => armed && player.mode == Mode::Walk,
         }
     }
 }
@@ -63,7 +69,7 @@ pub struct TouchState {
 struct Layout {
     stick_home: Vec2,
     stick_radius: f32,
-    buttons: [(Button, Vec2, f32); 5],
+    buttons: [(Button, Vec2, f32); 6],
 }
 
 fn layout(w: f32, h: f32) -> Layout {
@@ -77,6 +83,7 @@ fn layout(w: f32, h: f32) -> Layout {
             (Button::Boat, Vec2::new(w - 146.0 * s, h - 146.0 * s), 32.0 * s),
             (Button::WorldDown, Vec2::new(w - 216.0 * s, h - 196.0 * s), 28.0 * s),
             (Button::WorldUp, Vec2::new(w - 136.0 * s, h - 226.0 * s), 28.0 * s),
+            (Button::Guard, Vec2::new(w - 62.0 * s, h - 178.0 * s), 34.0 * s),
         ],
     }
 }
@@ -107,10 +114,13 @@ pub fn read_touches(
     ship: Res<Ship>,
     clock: Res<SimClock>,
     hits: UiHits,
+    bag: Res<Bag>,
+    bar: Res<Hotbar>,
     mut state: ResMut<TouchState>,
     mut controls: ResMut<Controls>,
 ) {
     let l = layout(window.width(), window.height());
+    let armed = is_armed(&bag, &bar);
     for t in touches.iter_just_pressed() {
         state.seen = true;
         let p = t.start_position();
@@ -118,14 +128,14 @@ pub fn read_touches(
             continue;
         }
         if let Some(&(b, ..)) =
-            l.buttons.iter().find(|(b, c, r)| b.usable(&player, &ship) && p.distance(*c) <= *r * 1.15)
+            l.buttons.iter().find(|(b, c, r)| b.usable(&player, &ship, armed) && p.distance(*c) <= *r * 1.15)
         {
             state.buttons.insert(t.id(), b);
             match b {
                 Button::Boat => controls.boat = true,
                 Button::WorldDown => controls.travel = -1,
                 Button::WorldUp => controls.travel = 1,
-                Button::Jump | Button::Down => {}
+                Button::Jump | Button::Down | Button::Guard => {}
             }
         } else if p.x < window.width() * STICK_AREA && state.stick.is_none() {
             state.stick = Some((t.id(), p));
@@ -170,6 +180,7 @@ pub fn read_touches(
         match b {
             Button::Jump => controls.up = true,
             Button::Down => controls.down = true,
+            Button::Guard => controls.guard = true,
             _ => {}
         }
     }
@@ -196,6 +207,7 @@ fn draw_overlay(
     settings: Res<Settings>,
     player: Res<Player>,
     ship: Res<Ship>,
+    (bag, bar): (Res<Bag>, Res<Hotbar>),
     touches: Res<Touches>,
     window: Single<&Window, With<PrimaryWindow>>,
     mut base: Single<(&mut Node, &mut Visibility), (With<StickBase>, Without<StickKnob>, Without<Button>)>,
@@ -227,7 +239,7 @@ fn draw_overlay(
     for (b, mut node, mut v, mut drawing) in &mut buttons {
         let Some(&(_, c, r)) = l.buttons.iter().find(|(x, ..)| x == b) else { continue };
         place(&mut node, c, r);
-        let active = b.usable(&player, &ship);
+        let active = b.usable(&player, &ship, is_armed(&bag, &bar));
         *v = if show && active { Visibility::Inherited } else { Visibility::Hidden };
         let pressed = state.buttons.values().any(|x| x == b);
         let icon = match (b, player.mode) {
@@ -237,6 +249,7 @@ fn draw_overlay(
             (Button::Boat, _) => Icon::Boat,
             (Button::WorldDown, _) => Icon::WorldDown,
             (Button::WorldUp, _) => Icon::WorldUp,
+            (Button::Guard, _) => Icon::Shield,
         };
         drawing.set_if_neq(style.icon(icon, pressed));
     }

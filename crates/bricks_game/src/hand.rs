@@ -4,11 +4,13 @@ use bevy::light::NotShadowCaster;
 use bevy::platform::collections::HashMap;
 use bevy::prelude::*;
 use bricks_world::Item;
-use bricks_world::items::ITEMS;
+use bricks_world::items::{ITEMS, Tool};
 
+use crate::beasts::moves::key;
+use crate::guard::Parry;
 use crate::hotbar::Hotbar;
 use crate::inventory::Bag;
-use crate::mining::{BLOW_LANDS, BLOW_SECONDS, Mining};
+use crate::mining::{BLOW_LANDS, BLOW_SECONDS, HEAVY_LANDS, HEAVY_SECONDS, Mining};
 use crate::player::MainCamera;
 use crate::shapes::{self, Wood};
 use crate::testhook::SimClock;
@@ -48,6 +50,9 @@ fn hold(
     mut meshes: ResMut<Assets<Mesh>>,
     mut made: Local<HashMap<Item, Handle<Mesh>>>,
     mut swing: Local<f32>,
+    parry: Res<Parry>,
+    // Where a blow with the sword began.
+    mut from: Local<[f32; 6]>,
     wood: Res<Wood>,
     mut hand: Single<
         (&mut Mesh3d, &mut MeshMaterial3d<StandardMaterial>, &mut Transform, &mut Visibility),
@@ -97,6 +102,61 @@ fn hold(
             1.2 * (1.0 - (t - BLOW_LANDS) / (BLOW_SECONDS - BLOW_LANDS))
         };
     }
-    tf.translation = Vec3::new(0.34, -0.36, -0.62) + Vec3::new(-0.05, -0.03, -0.1) * s.max(0.0);
-    tf.rotation = Quat::from_euler(EulerRot::YXZ, 0.35, -0.35 - 0.75 * s, 0.12);
+    let mut at = [0.34 - 0.05 * s.max(0.0), -0.36 - 0.03 * s.max(0.0), -0.62 - 0.1 * s.max(0.0)];
+    let mut turn = [0.35, -0.35 - 0.75 * s, 0.12];
+    let sword = matches!(held, Some(Item::Tool(Tool::Sword, _) | Item::StarHammer));
+    let length = if mining.row == 2 { HEAVY_SECONDS } else { BLOW_SECONDS };
+    if sword && t < length {
+        if t <= clock.dt {
+            *from = pose_of(tf);
+        }
+        let blow = sword_blow(mining.row, t, *from);
+        (at, turn) = ([blow[0], blow[1], blow[2]], [blow[3], blow[4], blow[5]]);
+    }
+    // Across in front of the face; a shield does that better.
+    let raised = if parry.cover.is_some_and(|c| !c.shield) { parry.raised } else { 0.0 };
+    let guard = ([0.24, -0.16, -0.55 + 0.13 * parry.jolt], [0.3, 0.1 + 0.2 * parry.jolt, 1.25]);
+    let mix = |a: [f32; 3], b: [f32; 3]| std::array::from_fn(|i| a[i] + (b[i] - a[i]) * raised);
+    (at, turn) = (mix(at, guard.0), mix(turn, guard.1));
+    tf.translation = at.into();
+    tf.rotation = Quat::from_euler(EulerRot::YXZ, turn[0], turn[1], turn[2]);
+}
+
+/// Place, then the turns around the upright, the sideways and the forward axis.
+fn pose_of(tf: &Transform) -> [f32; 6] {
+    let (p, (a, b, c)) = (tf.translation, tf.rotation.to_euler(EulerRot::YXZ));
+    [p.x, p.y, p.z, a, b, c]
+}
+
+/// The sword in the moment `t` of a blow: from the right, back from the left, then heavily from above.
+fn sword_blow(row: usize, t: f32, from: [f32; 6]) -> [f32; 6] {
+    let rest = [0.34, -0.36, -0.62, 0.35, -0.35, 0.12];
+    let keys: &[(f32, [f32; 6])] = match row {
+        0 => &[
+            (0.0, from),
+            (0.06, [0.42, -0.12, -0.6, -0.5, 0.0, -0.9]),
+            (BLOW_LANDS + 0.06, [-0.34, -0.26, -0.62, 0.9, -0.9, 1.2]),
+            (BLOW_LANDS + 0.14, [-0.34, -0.28, -0.6, 0.9, -0.9, 1.2]),
+            (BLOW_SECONDS, rest),
+        ],
+        1 => &[
+            (0.0, from),
+            (0.06, [-0.4, -0.12, -0.6, 0.6, 0.0, 1.0]),
+            (BLOW_LANDS + 0.06, [0.4, -0.3, -0.62, -0.7, -0.9, -1.1]),
+            (BLOW_LANDS + 0.14, [0.4, -0.32, -0.6, -0.7, -0.9, -1.1]),
+            (BLOW_SECONDS, rest),
+        ],
+        _ => &[
+            (0.0, from),
+            (0.15, [0.16, 0.12, -0.5, 0.1, 0.7, 0.05]),
+            (HEAVY_LANDS + 0.03, [0.08, -0.4, -0.75, 0.1, -1.5, 0.0]),
+            (HEAVY_LANDS + 0.22, [0.08, -0.4, -0.75, 0.1, -1.5, 0.0]),
+            (HEAVY_SECONDS, rest),
+        ],
+    };
+    std::array::from_fn(|i| {
+        let mut curve = [(0.0, 0.0); 5];
+        curve.iter_mut().zip(keys).for_each(|(c, (at, pose))| *c = (*at, pose[i]));
+        key(t, &curve)
+    })
 }

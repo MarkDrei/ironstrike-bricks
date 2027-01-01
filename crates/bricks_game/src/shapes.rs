@@ -1354,6 +1354,41 @@ pub fn hammer() -> Mesh {
     s.build()
 }
 
+/// A round shield, seen from behind by whoever carries it: boards, a rim, two bands and a boss.
+pub fn shield(stuff: Stuff) -> Mesh {
+    const WIDE: f32 = 0.25;
+    let mut s = Shape::new();
+    let bulge = |r: f32| -0.07 * (1.0 - (r / WIDE).powi(2));
+    for (side, color) in [(1.0, WOOD), (-1.0, LIGHT_WOOD)] {
+        (s.color, s.grain) = (color, true);
+        s.surface(9, 41, |i, j| {
+            let (r, a) = (WIDE * i as f32 / 8.0, -side * j as f32 / 40.0 * TAU);
+            Vec3::new(r * a.sin(), r * a.cos(), bulge(r) + side * 0.008)
+        });
+    }
+    let metal = stuff.shine().map_or(Color::srgb(0.3, 0.2, 0.13), Color::srgb_from_array);
+    (s.color, s.grain) = (metal, false);
+    let ring = |r: f32, thick: f32| {
+        curve(33, move |t| {
+            let (sin, cos) = (t * TAU).sin_cos();
+            (Vec3::new(r * sin, r * cos, bulge(r)), thick)
+        })
+    };
+    s.tube(&ring(WIDE, 0.016));
+    for x in [-0.09, 0.09f32] {
+        let half = (WIDE * WIDE - x * x).sqrt();
+        s.tube(&curve(9, |t| {
+            let y = (t * 2.0 - 1.0) * half;
+            (Vec3::new(x, y, bulge(x.hypot(y))), 0.012)
+        }));
+    }
+    s.surface(7, 21, |i, j| {
+        let (t, a) = (i as f32 / 6.0, j as f32 / 20.0 * TAU);
+        Vec3::new(0.06 * t * a.sin(), 0.06 * t * a.cos(), -0.072 - 0.035 * (1.0 - t * t).sqrt())
+    });
+    s.build()
+}
+
 /// Made from a fallen star, held like the tools: a heavy head with a star on both cheeks.
 pub fn star_hammer() -> Mesh {
     let mut s = Shape::new();
