@@ -2,9 +2,10 @@
 //! berries that grow again every morning.
 
 use bevy::prelude::*;
-use bricks_world::Needs;
 use bricks_world::needs::{Effect, FULL, Surroundings};
 use bricks_world::stamina::Stamina;
+use bricks_world::story::Deed;
+use bricks_world::{Block, Needs};
 
 use crate::fire::Flicker;
 use crate::player::{Mode, Player};
@@ -254,11 +255,16 @@ fn morning(
     day: Res<DayTime>,
     mut blocks: ResMut<Blocks>,
     mut terrain: ResMut<Terrain>,
+    mut tale: ResMut<crate::quests::Tale>,
     mut was: Local<Option<bool>>,
 ) {
     let light = (6.0..18.0).contains(&day.hours);
     if was.replace(light) == Some(false) && light {
-        for cell in blocks.0.regrow() {
+        for cell @ [x, y, z] in blocks.0.regrow() {
+            // Only a sapling becomes a trunk.
+            if blocks.0.block(x, y, z) == Some(Block::Wood) && !tale.story.has(Deed::Grown) {
+                tale.deeds.push(Deed::Grown);
+            }
             terrain.changed(cell);
         }
     }

@@ -18,6 +18,7 @@ use bricks_world::{Biome, Block, Body, CHUNK_SIZE, ChunkPos, Generator, MeshData
 use crate::config::Settings;
 use crate::fire::FireParts;
 use crate::gfx::Graphics;
+use crate::korbin::Prop;
 use crate::player::{Mode, Player};
 use crate::save::{Loaded, load_game};
 use crate::shadows::ONLY_SHADOW;
@@ -49,7 +50,9 @@ pub struct Blocks(pub World);
 impl Blocks {
     /// Whether a block cell stops the player. Columns not loaded yet are invisible walls.
     pub fn solid(&self, x: i32, y: i32, z: i32) -> bool {
-        self.0.block(x, y, z).is_none_or(|b| b.is_solid()) || self.0.peace.is_trunk([x, y, z])
+        self.0.block(x, y, z).is_none_or(|b| b.is_solid())
+            || self.0.peace.is_trunk([x, y, z])
+            || self.0.is_den([x, y, z])
     }
 
     /// Metres of water above a point, 0 when it is dry. The surface is always at y = 0.
@@ -406,6 +409,8 @@ fn model_place(world: &World, [x, y, z]: [i32; 3], block: Block) -> Transform {
                 None => Transform::from_translation(middle),
             }
         }
+        _ if let Some([x, z]) = block.oven_back() => Transform::from_translation(middle)
+            .with_rotation(Quat::from_rotation_y((x as f32).atan2(z as f32))),
         Block::BedHead => {
             let [fx, _, fz] = world.bed_partner([x, y, z]).unwrap_or([x, y, z + 1]);
             let turn = Quat::from_rotation_y(((fx - x) as f32).atan2((fz - z) as f32));
@@ -490,7 +495,7 @@ fn set_models(
     }
     let mut group = Shape::new();
     let mut glowing = vec![Shape::new(); terrain.glow.len()];
-    let (mut torches, mut fires, mut dark) = (Vec::new(), Vec::new(), Vec::new());
+    let (mut torches, mut fires, mut dark, mut ovens) = (Vec::new(), Vec::new(), Vec::new(), Vec::new());
     for ([x, y, z], block) in world.models(pos) {
         let cell = [ox + x as i32, oy + y as i32, oz + z as i32];
         let at = Transform::from_xyz(x as f32, y as f32, z as f32) * model_place(world, cell, block);
@@ -518,11 +523,14 @@ fn set_models(
         if block == Block::Darkflame {
             dark.push((at * Vec3::new(0.5, 0.1, 0.5), IVec3::from(cell).as_vec3()));
         }
+        if block.oven_back().is_some() {
+            ovens.push(at);
+        }
         if block == Block::Campfire {
             fires.push((at * Vec3::new(0.5, 0.0, 0.5), IVec3::from(cell).as_vec3()));
         }
     }
-    if !group.is_empty() || !dark.is_empty() {
+    if !group.is_empty() || !dark.is_empty() || !ovens.is_empty() {
         terrain.levels.insert(pos, level);
         let mut group = commands.spawn((
             Mesh3d(meshes.add(group.build())),
@@ -535,6 +543,9 @@ fn set_models(
             }
             for (tip, seed) in torches {
                 fire.light_torch(g, tip, seed);
+            }
+            for at in ovens {
+                g.spawn((Prop::Oven, at, Visibility::default()));
             }
             for (foot, seed) in fires {
                 fire.light_campfire(g, foot, seed);

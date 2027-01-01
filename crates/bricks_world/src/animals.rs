@@ -184,6 +184,8 @@ const FLEE_SECONDS: f32 = 3.0;
 const WATCH: f32 = 7.0;
 /// Berries in the hand are noticed from here.
 const LURE: f32 = 10.0;
+/// One that knows the way waits until the player is this close.
+const LEADS: f32 = 18.0;
 /// A fed animal comes along for this long.
 const FOLLOW_SECONDS: f32 = 120.0;
 const CHEW_SECONDS: f32 = 2.5;
@@ -218,6 +220,8 @@ pub struct Animal {
     follow: f32,
     /// Away from others that stand too close, in m/s.
     pub shove: [f32; 2],
+    /// Hops there when it is calm, as long as the player comes along (`korbin.rs`).
+    pub leads: Option<[f32; 2]>,
     chew: f32,
     /// Seconds until the next call.
     silent: f32,
@@ -242,6 +246,7 @@ impl Animal {
             tame: false,
             follow: 0.0,
             shove: [0.0; 2],
+            leads: None,
             chew: 0.0,
             silent: 3.0 + start(3) * 25.0,
             home: [pos[0], pos[2]],
@@ -332,6 +337,15 @@ impl Animal {
             // Waits for the berry, or for the friend to walk on.
             self.doing = Doing::Rest;
             ([0.0; 2], 0.0)
+        } else if let Some([gx, gz]) = self.leads {
+            self.home = [x, z];
+            let way = [gx - x, gz - z];
+            if way[0].hypot(way[1]) < 3.0 {
+                self.leads = None;
+            }
+            let comes = near(LEADS).is_some();
+            self.doing = if comes { Doing::Stroll } else { Doing::Graze };
+            (if comes { way } else { [0.0; 2] }, t.pace * 1.3)
         } else if r(1) < 0.4 {
             self.doing = Doing::Stroll;
             let turn = r(2) * std::f32::consts::TAU;
@@ -463,6 +477,19 @@ mod tests {
         }
         assert!(Species::ALL.iter().all(|s| seen.contains(s)));
         assert!(group(SHOWCASE, Biome::Forest, 99.0, [0.0; 3]).is_empty());
+    }
+
+    #[test]
+    fn a_hare_leads_who_comes_along_slowly() {
+        let mut a = Animal::new(Hare, [0.5, 0.0, 0.5], 3);
+        a.leads = Some([-30.0, 0.5]);
+        live(&mut a, someone([30.0, 0.0, 0.5], 0.0), 5.0);
+        assert!(a.body.pos[0].abs() < 1.0, "waits");
+        for _ in 0..1800 {
+            let behind = [a.body.pos[0] + 8.0, 0.0, 0.5];
+            live(&mut a, someone(behind, 2.0), 1.0 / 30.0);
+        }
+        assert!(a.leads.is_none() && a.body.pos[0] < -24.0, "{:?}", a.body.pos);
     }
 
     #[test]

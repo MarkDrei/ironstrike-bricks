@@ -6,6 +6,7 @@ mod animals;
 mod ferrymen;
 mod forms;
 mod highland;
+mod houses;
 mod mesh;
 mod people;
 mod sdf;
@@ -24,6 +25,7 @@ fn main() {
         .into_iter()
         .chain(animals::all())
         .chain(highland::all())
+        .chain(houses::all())
         .map(coarse)
         .map(|p| (p, "_far"));
     let near = creatures
@@ -32,6 +34,7 @@ fn main() {
         .chain(people::all())
         .chain(animals::all())
         .chain(highland::all())
+        .chain(houses::all())
         .map(|p| (p, ""));
     for (parts, far) in near.chain(far).filter(|(p, _)| p[0].0.name.starts_with(&only)) {
         let name = parts[0].0.name;

@@ -72,7 +72,9 @@ fn paint(color_at: impl Fn(Vec2) -> Option<Vec3>) -> Image {
 
 const WOOD: Vec3 = Vec3::new(0.62, 0.43, 0.26);
 const DARK: Vec3 = Vec3::new(0.4, 0.27, 0.16);
-const BERRY: Vec3 = Vec3::new(0.86, 0.12, 0.18);
+/// Like blueberries, not to be taken for apples (user wish 2027-01-01).
+const BERRY: Vec3 = Vec3::new(0.38, 0.3, 0.82);
+const RED: Vec3 = Vec3::new(0.86, 0.12, 0.18);
 const LEAF: Vec3 = Vec3::new(0.32, 0.6, 0.25);
 const LIGHT: Vec3 = Vec3::new(0.8, 0.61, 0.4);
 
@@ -83,6 +85,7 @@ fn color_at(item: Item, p: Vec2) -> Option<Vec3> {
         Item::Block(Block::BerryBush) => bush(p),
         Item::Block(Block::Torch) => torch(p),
         Item::Block(Block::Campfire) => campfire(p),
+        Item::Block(Block::Oven) => oven(p),
         Item::Block(Block::BedHead) => bed(p),
         Item::Block(Block::Bench) => bench(p),
         Item::Block(Block::Board) => board(p),
@@ -97,7 +100,7 @@ fn color_at(item: Item, p: Vec2) -> Option<Vec3> {
         Item::Block(Block::CarrotSprout) => seeds(p),
         Item::Block(Block::AppleLeaves) => [(0.3, 0.6), (0.44, 0.78), (0.68, 0.62), (0.52, 0.3)]
             .into_iter()
-            .find_map(|(x, y)| ball(p, Vec2::new(x, y), 0.075, BERRY))
+            .find_map(|(x, y)| ball(p, Vec2::new(x, y), 0.075, RED))
             .or_else(|| cube(Block::PickedApples, p)),
         Item::Block(b) if b.is_crystal() => crystal(b, p),
         Item::Block(b) => cube(b, p),
@@ -562,7 +565,7 @@ fn board(p: Vec2) -> Option<Vec3> {
     }
     let label = |x: f32, y: f32| (q - Vec2::new(x, y)).abs().max_element() < 0.075;
     Some(match () {
-        _ if ball(p, Vec2::new(0.28, 0.33), 0.03, BERRY).is_some() => BERRY,
+        _ if ball(p, Vec2::new(0.28, 0.33), 0.03, RED).is_some() => RED,
         _ if label(-0.22, -0.1) || label(0.2, 0.12) => Vec3::new(0.93, 0.87, 0.7),
         _ if (q.y - 0.05 * (q.x * 12.0).sin()).abs() < 0.03 => Vec3::new(0.28, 0.5, 0.62),
         _ => LIGHT,
@@ -716,6 +719,23 @@ fn campfire(p: Vec2) -> Option<Vec3> {
         .or_else(|| flame(p, Vec2::new(0.5, 0.76), 0.68))
         .or_else(|| flame(p, Vec2::new(0.31, 0.74), 0.42))
         .or_else(|| flame(p, Vec2::new(0.69, 0.74), 0.46))
+}
+
+fn oven(p: Vec2) -> Option<Vec3> {
+    let mouth =
+        p.distance(Vec2::new(0.5, 0.56)) < 0.13 || (p.x - 0.5).abs() < 0.13 && (0.56..0.62).contains(&p.y);
+    if mouth {
+        return flame(p, Vec2::new(0.5, 0.62), 0.2).or(Some(Vec3::new(0.2, 0.12, 0.1)));
+    }
+    let clay = Vec3::new(0.84, 0.55, 0.35) * (1.15 - 0.5 * (p.x - 0.3).abs());
+    let dome = ((p.x - 0.5) / 0.36).hypot((p.y - 0.62) / 0.4) < 1.0 && p.y < 0.62;
+    if dome || (p.x - 0.62).abs() < 0.06 && (0.12..0.4).contains(&p.y) {
+        return Some(clay);
+    }
+    let foot = (p.x - 0.5).abs() < 0.42 && (0.62..0.9).contains(&p.y);
+    let row = ((p.y - 0.62) / 0.093) as i32;
+    let joint = ((p.y - 0.62) % 0.093) < 0.014 || ((p.x + 0.07 * (row % 2) as f32) % 0.21) < 0.014;
+    foot.then(|| Vec3::new(0.7, 0.64, 0.56) * if joint { 0.6 } else { 1.0 })
 }
 
 fn torch(p: Vec2) -> Option<Vec3> {

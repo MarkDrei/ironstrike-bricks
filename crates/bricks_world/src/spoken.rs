@@ -3,6 +3,7 @@
 use std::sync::LazyLock;
 
 use crate::arrival::{GRUMBLES, LOST};
+use crate::korbin;
 use crate::residents::{GIFT, PEOPLE, STAYS, Who};
 use crate::story::{GLASS_ASKED, HEARTS_ASKED, HIDING, ORE_ASKED, RESCUE, SIDES, SINGING};
 use crate::wreck::{DEEP, SHIP};
@@ -13,6 +14,10 @@ pub static LINES: LazyLock<Vec<(&str, &str)>> = LazyLock::new(|| {
     let mut all: Vec<(String, &str)> = Vec::new();
     for p in &PEOPLE {
         let mut add = |name: &str, words| all.push((format!("{}_{name}", p.id), words));
+        if p.who == Who::Korbin {
+            add("fest", p.party);
+            continue;
+        }
         add("einzug", p.hello);
         add("wunsch", p.asks);
         add("danke", p.thanks);
@@ -46,6 +51,7 @@ pub static LINES: LazyLock<Vec<(&str, &str)>> = LazyLock::new(|| {
     row("mirror_fund", &DEEP.finds().iter().map(|f| f.said).collect::<Vec<_>>());
     row("mirror_plaudern", Who::Mirror.person().talk[1]);
     row("iron_plaudern", Who::Iron.person().talk[1]);
+    row("korbin_plaudern", Who::Korbin.person().talk[1]);
     row("lumm_bergwerk", &RESCUE);
     row("fenn_hoehle", &HIDING);
     row("ilk_eis", &SINGING);
@@ -69,15 +75,26 @@ pub static LINES: LazyLock<Vec<(&str, &str)>> = LazyLock::new(|| {
         ("fenn_erz_wunsch", ORE_ASKED),
         ("fenn_zeichen", side("Fenns Zeichen")),
         ("iron_bauteile", side("Eisenwerk")),
+        ("korbin_tuer", korbin::DOOR),
+        ("korbin_harke", side("Korbins Harke")),
+        ("korbin_getreide_wunsch", korbin::GRAIN_ASKED),
+        ("korbin_getreide", side("Die letzten wilden Ähren")),
+        ("korbin_karotten_wunsch", korbin::CARROTS_ASKED),
+        ("korbin_karotten", side("Die letzten Karotten")),
+        ("korbin_brot_wunsch", korbin::BREAD_ASKED),
+        ("korbin_brot", side("Ein Brot für Korbin")),
+        ("bolko_ofen", side("Bolkos Ofen")),
     ];
     all.extend(single.map(|(id, words)| (id.to_string(), words)));
     all.into_iter().map(|(id, words)| (&*id.leak(), words)).collect()
 });
 
 /// These have words but are not recorded yet, and stay silent: all of the mirror images of Bolko
-/// and the ferryman, the narrator about hunger, and what changed for Marla's.
+/// and the ferryman, Korbin and the oven, the narrator about hunger, and what changed for Marla's.
 pub fn is_missing(id: &str) -> bool {
     id.starts_with("iron_")
+        || id.starts_with("korbin_")
+        || id == "bolko_ofen"
         || id.starts_with("faehrmann_unten_")
         || id == "erzaehler_hunger"
         || ["mirror_tafel_wunsch", "mirror_plaudern_1", "mirror_plaudern_2", "mirror_plaudern_3"]
@@ -97,7 +114,7 @@ mod tests {
 
     #[test]
     fn every_line_has_words_and_its_own_recording() {
-        assert_eq!(LINES.len(), 139);
+        assert_eq!(LINES.len(), 152);
         for (i, (id, words)) in LINES.iter().enumerate() {
             assert!(!words.is_empty(), "{id}");
             assert!(LINES[..i].iter().all(|other| other.0 != *id && other.1 != *words), "{id}");

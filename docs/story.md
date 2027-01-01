@@ -199,7 +199,7 @@ Regie: wenn der Hunger das erste Mal schwächt (Text vom Nutzer am 2027-01-01 be
      nach elf Jahren wieder, alle feiern. Wer mag, baut ihnen das „Haus für zwei“.
   Welt +7 ist dann nicht mehr die Grenze der Flusslaterne. Vor den Kapiteln mit Schuld und Lager sollen noch neue Kapitel eingefügt werden.
 
-## Korbin Moos, Einsiedler (Nutzer, 2027-01-01: gewählt; obere Reihe angenommen, noch nicht gebaut)
+## Korbin Moos, Einsiedler (Nutzer, 2027-01-01: gewählt; obere Reihe gebaut: `bricks_world::korbin`)
 Bringt Harke, Getreide und Karotten. Lebt seit zwanzig Jahren im Wald und redet lieber mit Pflanzen als mit Menschen. Zieht nicht ein, sondern hat
 einen eigenen Unterschlupf (Nutzer).
 - **Aussehen** (Nutzer, 2027-01-01, aus Bildern gewählt): oben im Moosumhang mit Pilzen, Blättern und Zweigen (`korbin`), unten grimmig im Flickenmantel mit
@@ -224,11 +224,13 @@ einen eigenen Unterschlupf (Nutzer).
   - Brot: „Drei Ähren, ein Ofen, ein Brot. Das konnte ich einmal. In meinem Ofen wohnt jetzt ein Vogel, und der war zuerst da. Aber es gibt einen Tüftler, Bolko.
     Ich höre ihn bis hierher hämmern. Lass dir von ihm einen Ofen aufzeichnen, back ein Brot und bring es mir. Ich möchte nur daran riechen.“
   - Bolko gibt den Bauplan (Nutzer, 2027-01-01: gebacken wird erst mit Bolkos Ofen, nicht mehr an der Werkbank): „Ein Ofen für Brot? Habe ich längst erfunden!
-    Es sollte eine Uhr werden. Hier ist die Zeichnung: 12 Steine und 2 Kohle, an der Werkbank. Die Uhr habe ich drangelassen. Sie geht vor, dafür ist das
-    Brot immer pünktlich.“
+    Es sollte ein Helm werden. Hier ist die Zeichnung: 12 Steine und 2 Kohle, an der Werkbank. Die Öffnung gehört nach vorn. Beim ersten war sie oben.“
   - Brot gebracht: „Das riecht nach früher. Früher saßen da noch Leute dabei. ... Am Feuer, sagst du? Abends? Alle? ... Ich komme. Zehn Minuten. Ich stelle mich
     hinter einen Baum.“
-  - Am Fest: „Zehn Minuten sind um. ... Ich bleibe noch zehn.“ Er kommt von da an zu jedem Fest. Kein Kräuterbeutel (Nutzer, 2027-01-01).
+  - Am Fest: „Zehn Minuten sind um. ... Ich bleibe noch zehn.“ Er kommt von da an zu jedem Fest.
+  - Danach plaudert er: „Du bist noch da. Das ist in Ordnung.“ / „Gerda lässt grüßen. Sie hat vier Äpfel gezählt. Ich sage nichts dazu.“ /
+    „Ottokar hat geblüht. Nur kurz. Er wollte nicht, dass es jemand erfährt.“ (noch nicht bestätigt)
+  Kein Kräuterbeutel (Nutzer, 2027-01-01).
 - **Unten** (Nutzer, 2027-01-01): Oben ist alles vegetarisch, unten geht es Richtung Fleisch. Dort gibt es keine Samen mehr, Korbin sitzt in seinem Erdloch und
   isst Würmer und Maden. Er wünscht sich ein ordentliches Stück Fleisch, erlaubt dem Spieler die Jagd und zeigt, wie daraus Essen wird. Dafür sollen unten genug
   Tiere leben, eine kleine Auswahl, vielleicht Rehe und Hasen.

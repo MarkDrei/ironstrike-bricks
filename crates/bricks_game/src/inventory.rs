@@ -1,5 +1,5 @@
 //! What the player carries and can do, and the player menu: skills, bag and crafting side by side.
-//! Opened with I or Tab, its button, or by using a workbench.
+//! Opened with I or Tab, its button, or by using a workbench or oven.
 
 use bevy::prelude::*;
 use bevy::window::{CursorOptions, PrimaryWindow};
@@ -21,7 +21,7 @@ use crate::style::{ACCENT, DIM, FIELD, GOLD, INK, Icon, RED, Style, TEXT, panel,
 use crate::ui::{Clickable, UiClick, capture, release};
 use crate::world::Blocks;
 
-/// A workbench within this many blocks can be used.
+/// A workbench or oven within this many blocks can be used.
 const BENCH_REACH: i32 = 4;
 
 #[derive(Resource, Default)]
@@ -59,7 +59,7 @@ struct View {
     skills: Vec<(u32, u32)>,
     /// In percent, in the order of `Gauge::ALL`.
     gauges: Vec<u32>,
-    bench: bool,
+    at: Vec<Block>,
     story: Story,
     /// Slot that the next tap moves.
     picked: Option<usize>,
@@ -163,7 +163,10 @@ fn menu(
         return;
     }
 
-    view.bench = blocks.0.is_near(player.body.pos, Block::Workbench, BENCH_REACH);
+    view.at = [Block::Workbench, Block::Oven]
+        .into_iter()
+        .filter(|b| blocks.0.is_near(player.body.pos, *b, BENCH_REACH))
+        .collect();
     match pressed {
         Some(Button::Slot(i)) => match view.picked.take() {
             Some(from) => bag.items.shift(from, i),
@@ -173,10 +176,10 @@ fn menu(
         Some(Button::Craft) => {
             let recipe = &RECIPES[view.recipe];
             // Without room for the result nothing is used up.
-            if bag.items.craft(recipe, view.bench) {
+            if bag.items.craft(recipe, &view.at) {
                 sounds.play(Sound::Craft);
                 tale.deeds.push(Deed::Made(recipe.result));
-            } else if bag.items.can_craft(recipe, view.bench) {
+            } else if bag.items.can_craft(recipe, &view.at) {
                 console.say("Die Tasche ist voll".into());
             }
         }
@@ -285,7 +288,7 @@ fn draw_crafting(c: &mut ChildSpawnerCommands, view: &View, icons: &Icons) {
     c.spawn(Node { flex_wrap: FlexWrap::Wrap, column_gap: Val::Px(4.0), row_gap: Val::Px(4.0), ..default() })
         .with_children(|tiles| {
             for (i, recipe) in RECIPES.iter().enumerate().filter(|(_, r)| listed(r)) {
-                let possible = view.items.can_craft(recipe, view.bench);
+                let possible = view.items.can_craft(recipe, &view.at);
                 let edge = if view.recipe == i { ACCENT } else { Color::NONE };
                 tiles
                     .spawn((
@@ -334,10 +337,11 @@ fn draw_recipe(c: &mut ChildSpawnerCommands, view: &View, recipe: &Recipe, icons
                 line.spawn(label(format!("{} {have}/{n}", item.name()), 14.0, color));
             });
     }
-    if recipe.workbench && !view.bench {
-        c.spawn(label("Braucht eine Werkbank", 14.0, RED));
+    if let Some(at) = recipe.at.filter(|b| !view.at.contains(b)) {
+        let words = if at == Block::Oven { "Braucht einen Ofen" } else { "Braucht eine Werkbank" };
+        c.spawn(label(words, 14.0, RED));
     }
-    let possible = view.items.can_craft(recipe, view.bench);
+    let possible = view.items.can_craft(recipe, &view.at);
     c.spawn((pill(possible), Name::new("craft"), Button::Craft)).with_children(|b| {
         b.spawn(label("Herstellen", 15.0, if possible { INK } else { DIM }));
     });

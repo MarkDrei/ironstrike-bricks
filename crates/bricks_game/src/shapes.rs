@@ -586,7 +586,7 @@ pub fn bush(berries: bool, level: usize) -> Shape {
         s.blob(centre, r, leaves, 0.1);
     }
     if berries {
-        s.color = Color::srgb(0.85, 0.07, 0.13);
+        s.color = Color::srgb(0.3, 0.22, 0.72);
         for i in 0..14 {
             // Spread over the outside of the blobs.
             let (centre, r) = blobs[i % blobs.len()];

@@ -18,6 +18,7 @@ pub mod generate;
 pub mod guard;
 pub mod iron;
 pub mod items;
+pub mod korbin;
 pub mod mesh;
 pub mod needs;
 pub mod noise;

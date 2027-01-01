@@ -74,10 +74,15 @@ features and keep its status table current; brainstorm open points with the user
   `Biome::growth`; around the start of world 0 there are always many bushes.
 - What weakens the player is an `Effect` (symbol above the bars, explains itself for 9 s and on a tap); effects of fights shall be added there.
 - Food (user decision 2027-01-01): vegetarian in the worlds >= 0, animals cannot be killed. Food grows only there and in
-  peaceful land below (`World::can_grow`). Apple trees are rare (`Biome::apples`). Grain and carrots are finished but never wild: a quest line, not built yet,
-  shall bring them (until then only `/give`).
-  They grow on `Block::Field` only, made and undone with the rake (`World::rake`; no recipe yet, the quest shall teach it). A tap picks (`Block::harvest`), `Block::next_morning` lets it grow again; a sapling (from
-  apple leaves) becomes a tree overnight. Bread: workbench, 3 grain.
+  peaceful land below (`World::can_grow`). Apple trees are rare (`Biome::apples`). Grain and carrots come with Korbin's quest line, wild only in one place
+  each (`Site::Grain` in world 1, `Site::Carrots` in world 3).
+  They grow on `Block::Field` only, made and undone with the rake (`World::rake`; Korbin gives it and teaches the recipe). A tap picks (`Block::harvest`), `Block::next_morning` lets it grow again; a sapling (from
+  apple leaves) becomes a tree overnight. Bread: 3 grain in the oven (`Block::Oven`, `Recipe::at`),
+  whose plan Bolko draws once Korbin wants bread (user decision 2027-01-01).
+- Korbin Moos (`bricks_world::korbin`, game side `korbin.rs`, chapter "Lass es wachsen"): a hermit in a house of his own in a forest of home (`Site::Den`; up to
+  5 km away is fine, user 2027-01-01), never moves in. Signs at apple trees lead there (`Story::signs`). His door opens for a new apple tree (`Deed::Grown`), then he wants
+  grain, a carrot (three hares lead to them: `Animal::leads`), an oven, bread, and comes to the party. `/set korbin 0..7`. His mirror image will live at the same place in
+  world -1, which is never explained: not built, outline in `docs/story.md`.
 - Stamina (user decision 2026-12-31, `bricks_world::stamina`): green bar. Running (Shift, on the phone the stick pulled far out of its ring) costs, walking
   gives a little back, standing more; blows cost too. Practice lowers the cost: skill "Rennen" and "Kampf". Out of breath: no running until 30, weak blows.
 - Skills grow by use (user decision, like the old Elder Scrolls games): `bricks_world::skills`, one per tool
@@ -326,6 +331,7 @@ features and keep its status table current; brainstorm open points with the user
   `corner` buttons). Symbols, touch controls, parchment and wax seal are drawn by `style.wesl` (`Icon`); no text on
   touch buttons. Alpha blends in linear space: light fields need tiny alphas. Fonts in `crates/bricks_game/fonts` (OFL):
   Chakra Petch replaces Bevy's default (umlauts work), Caveat for letters.
+- Row "Modelle": oven and Korbin's house in all detail when close (`Prop`). The PC program starts with "fein", the browser with "einfach" (user decision 2027-01-01).
 - The choice is kept in localStorage (web) or `gfx.txt` with the saves (Windows).
 
 ## Performance (user wish 2026-12-29: much weaker devices, without giving up any quality)

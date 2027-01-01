@@ -163,6 +163,10 @@ impl Block {
             | Block::Nightstone
             | Block::Runestone
             | Block::Chalk
+            | Block::Oven
+            | Block::OvenEast
+            | Block::OvenSouth
+            | Block::OvenWest
             | Block::CrystalRose
             | Block::CrystalBlue
             | Block::CrystalMint

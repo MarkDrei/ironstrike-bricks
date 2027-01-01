@@ -7,6 +7,7 @@ use bevy::mesh::skinning::SkinnedMeshInverseBindposes;
 use bevy::prelude::*;
 use bevy::window::{CursorGrabMode, CursorOptions, PrimaryWindow};
 use bricks_world::iron::STILL;
+use bricks_world::korbin;
 use bricks_world::noise::hash2;
 use bricks_world::parts::Aabb;
 use bricks_world::residents::{GIFT, Place, Resident, STAYS, Who, feet, newcomer, returns, trade};
@@ -138,7 +139,7 @@ impl Neighbour {
         let high = at
             + half
             + Vec3::Y
-                * if matches!(self.who, Who::Marla | Who::Bolko | Who::Mirror | Who::Iron) {
+                * if matches!(self.who, Who::Marla | Who::Bolko | Who::Mirror | Who::Iron | Who::Korbin) {
                     1.9
                 } else {
                     1.45
@@ -236,6 +237,7 @@ fn setup(
         (Who::Ilk, files!("ilk")),
         (Who::Mirror, files!("marla_dark")),
         (Who::Iron, files!("bolko_dark")),
+        (Who::Korbin, files!("korbin")),
     ];
     let rigs = files.map(|(who, f)| (who, f.map(|f| Rig::new(f, &mut meshes, &mut bindposes))));
     commands.insert_resource(Bodies(rigs.into(), skins.add(SkinMaterial::default())));
@@ -577,6 +579,10 @@ fn talk(
                 let side = { tale.story }.side_deed(Deed::Seals).pop();
                 tale.deeds.push(Deed::Seals);
                 side.map_or(String::new(), |s| s.said.into())
+            } else if r.who == Who::Bolko && tale.story.wants_oven() {
+                let side = { tale.story }.side_deed(Deed::Oven).pop();
+                tale.deeds.push(Deed::Oven);
+                side.map_or(String::new(), |s| s.said.into())
             } else if r.who == Who::Bolko && tale.story.wants_glass() {
                 if bag.items.count(QUARTZ.0) < QUARTZ.1 {
                     GLASS_ASKED.into()
@@ -675,6 +681,18 @@ fn talk(
             }
             chat.line = first.into();
         }
+    } else if n.who == Who::Korbin && n.post.is_some() {
+        if fresh || matches!(pressed, Some(Button::More)) {
+            chat.turn += 1;
+            let (words, deed) = korbin::talk(&tale.story, &mut bag.items, chat.turn);
+            chat.line = words.into();
+            tale.story.met |= Who::Korbin.bit();
+            if deed == Some(Deed::Bread) {
+                // They celebrate this evening, if everybody has a home.
+                tale.story.party = 0;
+            }
+            tale.deeds.extend(deed);
+        }
     } else if n.post.is_some() && !tale.story.is_free(n.who) {
         // In the mine or the cave.
         if fresh && n.who == Who::Fenn {
@@ -699,6 +717,9 @@ fn talk(
         };
         chat.turn = if fresh { 0 } else { chat.turn + 1 };
         chat.line = lines[chat.turn % lines.len()].into();
+        if n.who == Who::Korbin && !tale.story.has(Deed::Feast) {
+            tale.deeds.push(Deed::Feast);
+        }
         if chat.line == person.seeks[1] {
             tale.story.met |= bit;
         }

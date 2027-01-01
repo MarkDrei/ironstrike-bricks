@@ -110,6 +110,7 @@ impl Save {
                 out += "key yes\n";
             }
             let _ = writeln!(out, "painted {}", s.painted);
+            let _ = writeln!(out, "signs {}", s.signs);
             let _ = writeln!(out, "active {}", s.active.map_or("-".into(), |g| g.id()));
         }
         for (i, slot) in self.inventory.slots.iter().enumerate() {
@@ -211,6 +212,7 @@ impl Save {
                 }
                 "seals" => save.story.get_or_insert_default().seals = rest.parse().ok()?,
                 "painted" => save.story.get_or_insert_default().painted = rest.parse().ok()?,
+                "signs" => save.story.get_or_insert_default().signs = rest.parse().ok()?,
                 "active" => save.story.get_or_insert_default().active = Goal::from_id(rest),
                 "item" => {
                     let [slot, id, n] = rest.split(' ').collect::<Vec<_>>().try_into().ok()?;
@@ -342,6 +344,7 @@ mod tests {
                 anchored: true,
                 key: true,
                 painted: 0b10,
+                signs: 2,
                 led: false,
                 hungry: false,
                 trail: None,

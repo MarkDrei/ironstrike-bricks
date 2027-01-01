@@ -251,6 +251,10 @@ impl Tree {
             .filter(|&[x, y, z]| self.block(x, y, z).is_some_and(|b| b.is_leaves()))
     }
 
+    pub fn bears(&self) -> bool {
+        matches!(self.kind, TreeKind::Apple)
+    }
+
     /// What grows from a sapling.
     pub fn apple(foot: [i32; 3]) -> Self {
         Self { foot, trunk: 3 + (hash2(0xA8, foot[0], foot[2]) * 2.0) as i32, kind: TreeKind::Apple }

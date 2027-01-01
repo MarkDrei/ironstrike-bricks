@@ -1408,6 +1408,116 @@ fn bolko_makes_tools_of_granite() {
     assert_eq!(talk(&mut g), bricks_world::story::SIDES[1].said);
     g.steps(1);
     assert_eq!((g.count("quartz"), g.get::<Tale>().story.reach()), (1, [0, 3]));
+    // And the plan of the oven, once Korbin wants bread.
+    g.command("set korbin 5");
+    let oven = bricks_world::story::SIDES.iter().find(|s| (s.goal)(Deed::Oven)).unwrap().said;
+    assert_eq!(talk(&mut g), oven);
+    g.steps(1);
+    assert!(g.get::<Tale>().story.has(Deed::Oven) && talk(&mut g) != oven);
+}
+
+#[test]
+fn korbin_opens_the_door_for_a_tree_and_comes_to_the_party_for_bread() {
+    let mut g = Game::new("seed=731&time=10");
+    let ask = |g: &mut Game| {
+        if g.get::<Chat>().with.is_some() {
+            g.press("bye");
+        }
+        g.app.world_mut().resource_mut::<Chat>().greet(Who::Korbin, &mut Default::default());
+        g.steps(4);
+        g.get::<Chat>().line.clone()
+    };
+    let has = |g: &Game, deed| g.get::<Tale>().story.has(deed);
+    let hidden = |g: &mut Game| {
+        let world = g.app.world_mut();
+        let mut all = world.query::<(&Neighbour, &Visibility)>();
+        all.iter(world).find(|(n, _)| n.who == Who::Korbin).map(|(_, v)| *v == Visibility::Hidden)
+    };
+    let to = |g: &mut Game, [x, y, z]: [f32; 3]| {
+        g.command(&format!("teleport {x} {y} {z}"));
+        g.steps(90);
+    };
+    let [x, y, z] = bricks_world::korbin::signs(731)[0].map(|v| v as f32);
+    to(&mut g, [x + 0.5, y, z + 1.5]);
+    assert_eq!(g.get::<Tale>().story.signs, 1);
+    assert!(g.get::<Tale>().quests.iter().any(|q| q.goal == Goal::Signs && !q.done));
+    // A sapling grows overnight, and nobody has asked for it yet: it counts all the same.
+    let [fx, fy, fz] = g.feet().to_array().map(|v| v.floor() as i32);
+    let mut blocks = g.app.world_mut().resource_mut::<Blocks>();
+    blocks.0.set(fx + 6, fy - 1, fz, Block::Grass);
+    (0..8).for_each(|up| assert!(blocks.0.set(fx + 6, fy + up, fz, Block::Air)));
+    blocks.0.set(fx + 6, fy, fz, Block::Sapling);
+    for hour in [22, 7] {
+        g.command(&format!("set time {hour}"));
+        g.steps(3);
+    }
+    assert!(has(&g, Deed::Grown));
+    g.app.world_mut().resource_mut::<Tale>().story.sides = 0;
+    // He calls through the closed door by himself.
+    let [x, y, z] = bricks_world::korbin::stands(731, false);
+    to(&mut g, [x, y, z - 2.5]);
+    assert_eq!((g.get::<Chat>().with, hidden(&mut g)), (Some(Who::Korbin), Some(true)));
+    assert_eq!(g.get::<Chat>().line, bricks_world::korbin::DOOR);
+    g.command("set korbin 2");
+    assert_eq!(g.count("rake"), 0);
+    ask(&mut g);
+    assert_eq!((g.count("rake"), hidden(&mut g)), (1, Some(false)));
+    g.command("give grain 3");
+    ask(&mut g);
+    assert!(has(&g, Deed::Grain) && !has(&g, Deed::Carrots));
+    g.command("give carrot 1");
+    ask(&mut g);
+    assert_eq!((has(&g, Deed::Carrots), g.count("carrot_seeds")), (true, 3));
+    g.press("bye");
+    // Bread comes out of the oven only.
+    g.command("set korbin 6");
+    g.command("give workbench 1");
+    g.command("give stone 12");
+    g.command("give coal 2");
+    let [x, y, z] = g.feet().to_array().map(|v| v.floor() as i32);
+    g.app.world_mut().resource_mut::<Blocks>().0.set(x, y + 1, z - 3, Block::Workbench);
+    let make = |g: &mut Game, item: &str| {
+        g.tip(KeyCode::KeyE);
+        g.press(&format!("recipe:{item}"));
+        g.press("craft");
+        g.tip(KeyCode::KeyE);
+        g.count(item)
+    };
+    assert_eq!((make(&mut g, "oven"), make(&mut g, "bread")), (1, 0));
+    g.app.world_mut().resource_mut::<Blocks>().0.set(x, y + 1, z - 3, Block::Oven);
+    assert_eq!(make(&mut g, "bread"), 1);
+    ask(&mut g);
+    assert!(has(&g, Deed::Bread) && g.count("bread") == 0);
+    g.press("bye");
+    // That evening he sits with the others.
+    for (i, who) in [Who::Marla, Who::Bolko, Who::Nimm].into_iter().enumerate() {
+        let far = Resident::new(who, 0, [5000, 3, i as i32 * 900]);
+        g.app.world_mut().resource_mut::<Residents>().0.push(far);
+    }
+    g.command("respawn");
+    g.app.world_mut().resource_mut::<DayTime>().hours = 18.5;
+    g.steps(60);
+    assert!(sitting(&mut g).contains(&Who::Korbin), "{:?}", sitting(&mut g));
+    assert_eq!(ask_at_the_fire(&mut g, Who::Korbin), Who::Korbin.person().party);
+    g.steps(1);
+    assert!(has(&g, Deed::Feast));
+}
+
+#[test]
+fn hares_lead_to_the_last_carrots() {
+    let mut g = Game::new("seed=731&world=3&time=10");
+    let count = |g: &mut Game| {
+        let world = g.app.world_mut();
+        world.query::<&Critter>().iter(world).filter(|c| c.0.leads.is_some()).count()
+    };
+    let [x, y, z] = bricks_world::korbin::hares(731);
+    let to = format!("teleport {x} {y} {}", z + 9);
+    g.command(&to);
+    g.steps(90);
+    assert_eq!(count(&mut g), 0, "not asked for yet");
+    g.command("set korbin 4");
+    g.steps(30);
+    assert_eq!(count(&mut g), 3);
 }
 
 #[test]

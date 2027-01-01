@@ -5,6 +5,7 @@ use crate::beach;
 use crate::camp::{CAMP_WORLD, camp_place};
 use crate::iron;
 use crate::items::{Material, Recipe, Tool};
+use crate::korbin;
 use crate::residents::{PEOPLE, Who};
 use crate::ruins::{self, Site};
 use crate::wreck::{DEEP, FINDS, LENS, LOGBOOK, Line, SHIP, SNUFFER, Wreck, find_place};
@@ -46,6 +47,16 @@ pub enum Deed {
     Song,
     /// Bolko's mirror image explained how to build of iron.
     Ironwork,
+    /// A sapling has become a tree. For that Korbin gives the rake, and then wants grain, carrots and bread (`korbin.rs`).
+    Grown,
+    Rake,
+    Grain,
+    Carrots,
+    /// Bolko drew the plan of the oven.
+    Oven,
+    Bread,
+    /// Korbin came to the party.
+    Feast,
 }
 
 /// How a letter gets to the player.
@@ -84,7 +95,7 @@ pub struct Side {
     pub text: &'static str,
     /// Offered after this many letters.
     from: u32,
-    goal: fn(Deed) -> bool,
+    pub goal: fn(Deed) -> bool,
     pub reward: Option<(Item, u32)>,
     teaches: &'static [Item],
     /// Words of the resident who is met for it.
@@ -268,6 +279,75 @@ pub const SIDES: &[Side] = &[
         said: "Deine Häuser sind aus Holz. Holz gibt nach. Hier ist meine Zeichnung für Häuser aus Eisen: Platten, Nieten, Zahnräder. \
                Stell deinen Bauhammer von Holz auf Eisen um, dann baut er so. Es kostet gleich viele Bretter. Ich habe \
                nachgezählt.",
+    },
+    Side {
+        title: "Ein neuer Apfelbaum",
+        text: "",
+        from: 0,
+        goal: |d| d == Deed::Grown,
+        reward: None,
+        teaches: &[],
+        said: "",
+    },
+    Side {
+        title: "Korbins Harke",
+        text: "",
+        from: 0,
+        goal: |d| d == Deed::Rake,
+        reward: Some((Item::Rake, 1)),
+        teaches: &[Item::Rake],
+        said: "Er steht. Und du hast ihn nicht einmal angebrüllt, damit er schneller wächst. Gut. Ich bin Korbin. Korbin Moos. Zwanzig Jahre \
+               hatte ich keinen Besuch. Es war herrlich. Hier, eine Harke und die Zeichnung dazu. Kratz damit Gras auf, dann wird \
+               es Acker. Nicht streicheln. Kratzen.",
+    },
+    Side {
+        title: "Die letzten wilden Ähren",
+        text: "",
+        from: 0,
+        goal: |d| d == Deed::Grain,
+        reward: None,
+        teaches: &[],
+        said: "Da seid ihr ja! Nicht du. Die Ähren. Steck sie in den Acker und warte zwei Nächte. Nicht ziehen. Gras wächst nicht \
+               schneller, wenn man daran zieht, und Getreide ist auch nur Gras mit Ehrgeiz.",
+    },
+    Side {
+        title: "Die letzten Karotten",
+        text: "",
+        from: 0,
+        goal: |d| d == Deed::Carrots,
+        reward: Some((Item::Block(Block::CarrotSprout), 3)),
+        teaches: &[],
+        said: "Orange! Ich hatte vergessen, dass es das gibt. Samen in den Acker, eine Nacht, fertig. Und rede mit ihnen. Nichts \
+               Persönliches. Wetter.",
+    },
+    Side {
+        title: "Bolkos Ofen",
+        text: "",
+        from: 0,
+        goal: |d| d == Deed::Oven,
+        reward: None,
+        teaches: &[Item::Block(Block::Oven)],
+        said: "Ein Ofen für Brot? Habe ich längst erfunden! Es sollte ein Helm werden. Hier ist die Zeichnung: 12 Steine und 2 Kohle, an \
+               der Werkbank. Die Öffnung gehört nach vorn. Beim ersten war sie oben.",
+    },
+    Side {
+        title: "Ein Brot für Korbin",
+        text: "",
+        from: 0,
+        goal: |d| d == Deed::Bread,
+        reward: None,
+        teaches: &[],
+        said: "Das riecht nach früher. Früher saßen da noch Leute dabei. ... Am Feuer, sagst du? Abends? Alle? ... Ich komme. Zehn \
+               Minuten. Ich stelle mich hinter einen Baum.",
+    },
+    Side {
+        title: "Korbin am Feuer",
+        text: "",
+        from: 0,
+        goal: |d| d == Deed::Feast,
+        reward: None,
+        teaches: &[],
+        said: "",
     },
 ];
 /// The numbers of the two that belong to the lantern of the boat.
@@ -471,7 +551,7 @@ pub const NARRATIONS: [Narration; 9] = [
     Narration { id: "erzaehler_welten", when: |_, world| world > 0 },
     Narration { id: "erzaehler_unten", when: |_, world| world < 0 },
     Narration { id: "erzaehler_alle", when: |s, _| Who::ALL.iter().all(|w| s.moved & w.bit() != 0) },
-    Narration { id: "erzaehler_lager", when: |s, _| s.has("brief_8") },
+    Narration { id: "erzaehler_lager", when: |s, _| s.has_letter("brief_8") },
     Narration { id: "erzaehler_hunger", when: |s, _| s.hungry },
 ];
 
@@ -522,6 +602,8 @@ pub struct Story {
     pub anchored: bool,
     /// Has the key for the back of Bolko's mirror image. Once he is wound up he is one of `met`.
     pub key: bool,
+    /// How many of Korbin's signs were read, in their order.
+    pub signs: usize,
     /// One bit per memory in the cave that the player painted again.
     pub painted: u32,
     /// Lumm or Fenn comes along. Not saved: then it begins again where they were found.
@@ -579,6 +661,9 @@ pub enum Goal {
     Song,
     /// The way back to the start, always there.
     Start,
+    /// For Korbin: where his signs lead, and what he wants: a tree, grain, carrots, an oven, bread, company.
+    Signs,
+    Garden(usize),
 }
 
 impl Goal {
@@ -612,6 +697,8 @@ impl Goal {
             Self::Sign => "sign".into(),
             Self::Song => "song".into(),
             Self::Start => "start".into(),
+            Self::Signs => "signs".into(),
+            Self::Garden(n) => format!("garden{n}"),
         }
     }
 
@@ -641,12 +728,14 @@ impl Goal {
             "sign" => Some(Self::Sign),
             "song" => Some(Self::Song),
             "start" => Some(Self::Start),
+            "signs" => Some(Self::Signs),
             _ => {
                 let guest = PEOPLE.iter().find(|p| p.id == id).map(|p| Self::Guest(p.who));
                 let task = LETTERS.iter().position(|l| l.id == id).map(Self::Task);
                 task.or(guest)
                     .or(number("side").map(Self::Side))
                     .or(number("seal").filter(|n| *n < 3).map(Self::Seal))
+                    .or(number("garden").filter(|n| *n < GARDEN.len()).map(Self::Garden))
                     .or(number("find").filter(|n| *n < FINDS.len()).map(Self::Find))
             }
         }
@@ -668,8 +757,10 @@ pub struct Quest {
 }
 
 /// All but the last belong to the main story and go on side by side.
-pub const CHAPTERS: [&str; 5] =
-    ["Fietes Spur", "Die Reisenden", "Nimms Geschwister", "Am Wegesrand", "Marlas Schiff"];
+pub const CHAPTERS: [&str; 6] =
+    ["Fietes Spur", "Die Reisenden", "Nimms Geschwister", "Am Wegesrand", "Marlas Schiff", "Lass es wachsen"];
+/// The deed that ends each `Goal::Garden`.
+const GARDEN: [Deed; 6] = [Deed::Rake, Deed::Grain, Deed::Carrots, Deed::Oven, Deed::Bread, Deed::Feast];
 
 impl Quest {
     /// No task, but the way back is always in the log book.
@@ -688,7 +779,9 @@ impl Quest {
 
     /// Becomes the active one by itself when it is new: the main story does, but not what was only taken apart.
     pub fn leads(&self) -> bool {
-        !self.done && !self.is_side() && !matches!(self.goal, Goal::Fireside | Goal::Siblings | Goal::Start)
+        !self.done
+            && !self.is_side()
+            && !matches!(self.goal, Goal::Fireside | Goal::Siblings | Goal::Start | Goal::Signs)
     }
 
     /// Its part of the log book.
@@ -696,6 +789,7 @@ impl Quest {
         CHAPTERS[match self.goal {
             Goal::Start => return "Jederzeit",
             Goal::Side(_) => 3,
+            Goal::Signs | Goal::Garden(_) => 5,
             Goal::Board | Goal::Find(_) | Goal::Show | Goal::Descent | Goal::Deep | Goal::Confess => 4,
             Goal::Siblings
             | Goal::Seal(_)
@@ -750,7 +844,7 @@ impl Story {
         NARRATIONS.iter().enumerate().position(|(i, n)| self.told & 1 << i == 0 && (n.when)(self, world))
     }
 
-    fn has(&self, id: &str) -> bool {
+    fn has_letter(&self, id: &str) -> bool {
         self.found & letter_bits([id].into_iter()) != 0
     }
 
@@ -854,6 +948,16 @@ impl Story {
     /// Berta's shadow keeps enemies away from Marla's home below.
     pub fn has_shadow(&self) -> bool {
         self.deep.hung > 2
+    }
+
+    /// Whether one of `SIDES` that ends with this is done.
+    pub fn has(&self, deed: Deed) -> bool {
+        SIDES.iter().enumerate().any(|(i, s)| self.sides & 1 << i != 0 && (s.goal)(deed))
+    }
+
+    /// Bolko draws the oven once Korbin wants bread.
+    pub fn wants_oven(&self) -> bool {
+        self.has(Deed::Carrots) && !self.has(Deed::Oven)
     }
 
     fn is_lit(&self) -> bool {
@@ -1037,7 +1141,7 @@ impl Story {
             let place = Some(bottle_place(generator, n));
             add(Goal::Bottle, title, text.into(), place, false, None);
         }
-        if self.has("brief_4") {
+        if self.has_letter("brief_4") {
             let [x, _, z] = house_place(generator);
             let text = "Fiete schreibt von einem Haus, dessen Dach er zweimal gebaut hat. Das Bett soll noch stehen.";
             let place = Some([x as f32 + 3.5, z as f32 + 3.0]);
@@ -1273,6 +1377,82 @@ impl Story {
             );
             add(Goal::Confess, "Fundstücke für die andere Marla", text, None, false, None);
         }
+        let knows_korbin = self.met & Who::Korbin.bit() != 0;
+        if self.signs > 0 || knows_korbin {
+            let text = "Jemand hat Schilder neben die wilden Apfelbäume gestellt. Auf dem ersten steht, dass der Baum Gerda heißt und die \
+                        Äpfel mitzählt. Geh von Schild zu Schild und sieh nach, wer dort wohnt.";
+            let next = korbin::signs(generator.seed).get(self.signs).copied();
+            let [x, _, z] = next.unwrap_or_else(|| Site::Den.place(generator.seed));
+            let place = Some([x as f32 + 0.5, z as f32 + if next.is_some() { 0.5 } else { -1.5 }]);
+            add(Goal::Signs, "Gerda zählt mit", text.into(), place, knows_korbin, None);
+        }
+        for (i, deed) in GARDEN.into_iter().enumerate() {
+            // Each begins where the one before ends.
+            if !(knows_korbin && (i == 0 || self.has(GARDEN[i - 1]))) {
+                break;
+            }
+            let high = self.reach()[1];
+            let (title, text) = match i {
+                0 if self.has(Deed::Grown) => (
+                    "Ein Baum für Korbin",
+                    "Aus deinem Setzling ist über Nacht ein Apfelbaum geworden. Das wollte Korbin, der hinter seiner Tür unter dem \
+                     großen Baum im Wald wohnt. Klopf noch einmal bei Korbin."
+                        .into(),
+                ),
+                0 => (
+                    "Ein Baum für Korbin",
+                    "Im Wald der Heimat wohnt Korbin unter einem großen Baum und macht die Tür nicht auf. Erst soll ein neuer Apfelbaum \
+                     stehen. Bau Apfellaub mit Äpfeln ab, das gibt einen Setzling. Pflanz den Setzling auf Gras und lass ihn über \
+                     Nacht wachsen."
+                        .into(),
+                ),
+                1 => (
+                    "Die letzten wilden Ähren",
+                    format!(
+                        "Korbin will auf einem Acker Getreide säen. Die letzten wilden Ähren stehen in einer Steppe in Welt +1{}. \
+                         Pflück mindestens 3 Getreide und bring es Korbin in den Wald der Heimat.",
+                        if high < 1 { " (dafür braucht deine Bootslaterne das Licht vom Fährmann)" } else { "" }
+                    ),
+                ),
+                2 => (
+                    "Was die Hasen wissen",
+                    format!(
+                        "Korbin sucht die letzten Karotten. Sie wachsen in Welt +3{}, und nur die Hasen wissen, wo. Geh langsam hinter den \
+                         Hasen her, dann führen sie dich hin. Bring Korbin eine Karotte.",
+                        if high < 3 { " (erst mit klarem Glas von Bolko)" } else { "" }
+                    ),
+                ),
+                3 => (
+                    "Ein Ofen von Bolko",
+                    "Korbin möchte an einem frischen Brot riechen. Dafür braucht es einen Ofen, und den kann Bolko aufzeichnen. Besuch \
+                     Bolko in seinem Zuhause. Hat Bolko noch keins, bau ihm eins mit Bett, Licht und Werkbank."
+                        .into(),
+                ),
+                4 => (
+                    "Nur daran riechen",
+                    "Bau an der Werkbank Bolkos Ofen aus 12 Steinen und 2 Kohle und stell ihn auf. Back darin ein Brot aus 3 Getreide \
+                     und bring es Korbin in den Wald der Heimat."
+                        .into(),
+                ),
+                _ => (
+                    "Zehn Minuten am Feuer",
+                    "Korbin will zum Fest der Bewohner kommen, zum ersten Mal seit zwanzig Jahren unter Leute. Gefeiert wird abends am Feuer, \
+                     sobald Marla, Bolko und Nimm alle ein Zuhause haben. Setz dich dazu und sprich Korbin an."
+                        .into(),
+                ),
+            };
+            let at = match i {
+                0 if !self.has(Deed::Grown) => None,
+                0 | 4 => Some(Site::Den.place(generator.seed)),
+                1 => Some(Site::Grain.place(generator.seed)),
+                2 => Some(korbin::hares(generator.seed)),
+                _ => None,
+            };
+            // In front of his door.
+            let front = if matches!(i, 0 | 4) { -1.5 } else { 0.5 };
+            let place = at.map(|[x, _, z]| [x as f32 + 0.5, z as f32 + front]);
+            add(Goal::Garden(i), title, text, place, self.has(deed), None);
+        }
         if self.fire_lacks != 0 {
             let text = format!(
                 "Abends kommen Reisende ans Feuer, wenn sie irgendwo in der Heimat einen Platz dafür finden. Es fehlt: {}.",
@@ -1300,6 +1480,8 @@ impl Story {
                 Goal::Hammer => Site::Crater.world(),
                 Goal::Vaults => Site::Fortress.world(),
                 Goal::Song => Site::Hall.world(),
+                Goal::Garden(1) => Site::Grain.world(),
+                Goal::Garden(2) => Site::Carrots.world(),
                 _ => quest.world,
             };
         }
@@ -1455,15 +1637,21 @@ mod tests {
                 assert_eq!((s.deed(deed), s.deed(deed)), (Some(i), None));
             }
         }
-        assert_eq!((s.bottle(), known(&s)), (None, all - 3), "all but hammer, sky tree and board");
+        assert_eq!(
+            (s.bottle(), known(&s)),
+            (None, all - 5),
+            "all but hammer, sky tree, board, rake and oven"
+        );
         s.side_deed(Deed::Met(Who::Bolko));
         s.side_deed(Deed::Quartz);
-        assert_eq!(known(&s), all - 2);
+        assert_eq!(known(&s), all - 4);
         s.wreck = Wreck { asked: true, ..Wreck::default() };
-        assert_eq!(known(&s), all - 1);
+        assert_eq!(known(&s), all - 3);
         s.wreck = SHIP.after(8);
         s.side_deed(Deed::Sky);
         (s.below, s.moved) = (true, Who::Mirror.bit());
+        s.side_deed(Deed::Rake);
+        s.side_deed(Deed::Oven);
         assert_eq!(known(&s), all);
         s.visited = true;
         assert_eq!(open(&s).iter().map(|q| q.goal).collect::<Vec<_>>(), [Goal::Debt]);

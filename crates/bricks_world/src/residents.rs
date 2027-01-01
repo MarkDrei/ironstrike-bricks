@@ -168,6 +168,8 @@ pub enum Who {
     Mirror,
     /// Bolko's: the one project he finished is himself (`iron.rs`). Lives below home only too.
     Iron,
+    /// Lives alone in the woods of home, in a house of his own (`korbin.rs`).
+    Korbin,
 }
 
 /// What a resident asks for once living there.
@@ -213,7 +215,32 @@ pub const GIFT: &str = "Das ist für dich.";
 pub const STAYS: &str = "Ein Himmel. Hier unten. ... Nimm bleibt.";
 
 /// The most demanding first: who moves in depends on what is in the house.
-pub const PEOPLE: [Person; 8] = [
+pub const PEOPLE: [Person; 9] = [
+    Person {
+        who: Who::Korbin,
+        id: "korbin",
+        name: "Korbin",
+        // What he wants is in `korbin.rs`; he never moves in.
+        seeks: ["", ""],
+        again: "",
+        party: "Zehn Minuten sind um. ... Ich bleibe noch zehn.",
+        needs: "",
+        hello: "",
+        wish: Wish::EntranceTorch,
+        asks: "",
+        thanks: "",
+        reward: (PLANKS, 0),
+        talk: [
+            &[],
+            &[
+                "Du bist noch da. Das ist in Ordnung.",
+                "Gerda lässt grüßen. Sie hat vier Äpfel gezählt. Ich sage nichts dazu.",
+                "Ottokar hat geblüht. Nur kurz. Er wollte nicht, dass es jemand erfährt.",
+            ],
+        ],
+        trades: &[],
+        gift: None,
+    },
     Person {
         who: Who::Mirror,
         id: "mirror",
@@ -539,6 +566,7 @@ impl Who {
             // Also has to be below home, see `newcomer`.
             Who::Lumm | Who::Fenn | Who::Ilk => place.peaceful,
             // With crutches, and with a wall for her board.
+            Who::Korbin => false,
             Who::Mirror => place.entrance_lit && place.home.area >= BOARD_SPACE,
         }
     }
@@ -569,6 +597,8 @@ pub fn newcomer(world: i32, bed: Cell, place: &Place, residents: &[Resident], me
     let right = |w: Who| match w {
         Who::Marla | Who::Bolko => world >= 0,
         Who::Nimm => true,
+        // Has a house of his own.
+        Who::Korbin => false,
         _ => world < 0,
     };
     all.find(|&w| {
@@ -594,7 +624,7 @@ pub fn guest(night: u32, story: &Story, residents: &[Resident]) -> Option<Who> {
             Who::Marla => true,
             Who::Bolko => story.housed,
             Who::Nimm => story.travelled(),
-            Who::Lumm | Who::Fenn | Who::Ilk | Who::Mirror | Who::Iron => false,
+            Who::Lumm | Who::Fenn | Who::Ilk | Who::Mirror | Who::Iron | Who::Korbin => false,
         };
         w.is_homeless(residents) && (free || w.is_known(residents, story.met))
     };

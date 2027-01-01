@@ -104,12 +104,17 @@ pub enum Block {
     CarrotSprout,
     /// Raked ground, the only place for grain and carrots.
     Field,
+    /// Bread is baked in it. Bolko draws the plan. Four blocks for where its back is, this one to -z.
+    Oven,
+    OvenEast,
+    OvenSouth,
+    OvenWest,
 }
 
 impl Block {
     /// The block with this number, the reverse of `block as u8`.
     pub fn from_number(n: u8) -> Option<Block> {
-        const ALL: [Block; 75] = [
+        const ALL: [Block; 79] = [
             Block::Air,
             Block::Grass,
             Block::Dirt,
@@ -185,6 +190,10 @@ impl Block {
             Block::Carrots,
             Block::CarrotSprout,
             Block::Field,
+            Block::Oven,
+            Block::OvenEast,
+            Block::OvenSouth,
+            Block::OvenWest,
         ];
         ALL.get(n as usize).copied()
     }
@@ -197,6 +206,23 @@ impl Block {
                 Block::Workbench | Block::BedHead | Block::BedFoot | Block::Bench | Block::SkyTree
             )
             && !self.is_seal()
+            && self.oven_back().is_none()
+    }
+
+    const OVENS: [(Block, [i32; 2]); 4] = [
+        (Block::Oven, [0, -1]),
+        (Block::OvenEast, [1, 0]),
+        (Block::OvenSouth, [0, 1]),
+        (Block::OvenWest, [-1, 0]),
+    ];
+
+    /// The oven with its back in this direction, and the other way round.
+    pub fn oven(back: [i32; 2]) -> Block {
+        Self::OVENS.iter().find(|o| o.1 == back).map_or(Block::Oven, |o| o.0)
+    }
+
+    pub fn oven_back(self) -> Option<[i32; 2]> {
+        Self::OVENS.iter().find(|o| o.0 == self).map(|o| o.1)
     }
 
     pub fn is_seal(self) -> bool {
@@ -266,6 +292,7 @@ impl Block {
         match self {
             Block::PickedBush => Block::BerryBush,
             Block::BedFoot => Block::BedHead,
+            Block::OvenEast | Block::OvenSouth | Block::OvenWest => Block::Oven,
             Block::AppleLeaves => Block::Sapling,
             Block::PickedApples => Block::Leaves,
             Block::WheatGreen | Block::WheatSprout => Block::Wheat,
@@ -324,6 +351,7 @@ impl Block {
             | Block::Board => [176, 130, 80],
             Block::BerryBush | Block::PickedBush => [70, 130, 52],
             Block::Torch | Block::Campfire => [255, 190, 90],
+            Block::Oven | Block::OvenEast | Block::OvenSouth | Block::OvenWest => [200, 130, 90],
             Block::GloomGrass => [74, 88, 92],
             Block::GloomLeaves => [92, 58, 104],
             Block::Mud => [84, 72, 62],
@@ -404,6 +432,7 @@ impl Block {
             Block::Gravel => 1.3,
             Block::Workbench | Block::BedHead | Block::BedFoot | Block::Bench | Block::Board => 1.5,
             Block::Planks => 2.0,
+            Block::Oven | Block::OvenEast | Block::OvenSouth | Block::OvenWest => 2.0,
             Block::Wood | Block::Ice | Block::SkyTree => 3.0,
             Block::Sandstone => 4.0,
             Block::Stone | Block::Ashlar | Block::Sunstone | Block::Mossstone => 6.0,
@@ -441,7 +470,11 @@ impl Block {
             | Block::StarOre
             | Block::CrystalRose
             | Block::CrystalBlue
-            | Block::CrystalMint => Some(Tool::Pickaxe),
+            | Block::CrystalMint
+            | Block::Oven
+            | Block::OvenEast
+            | Block::OvenSouth
+            | Block::OvenWest => Some(Tool::Pickaxe),
             Block::Dirt
             | Block::Field
             | Block::Grass
@@ -485,9 +518,18 @@ mod tests {
     use super::*;
 
     #[test]
+    fn ovens_keep_their_direction_and_are_one_item() {
+        for back in [[0, -1], [1, 0], [0, 1], [-1, 0]] {
+            let b = Block::oven(back);
+            assert_eq!((b.oven_back(), b.drops()), (Some(back), Block::Oven));
+            assert!(b.is_solid() && b.is_model() && b.tool() == Some(Tool::Pickaxe));
+        }
+    }
+
+    #[test]
     fn numbers_round_trip() {
         let all: Vec<Block> = (0..=255).map_while(Block::from_number).collect();
-        assert_eq!(all.last(), Some(&Block::Field), "add new blocks to from_number");
+        assert_eq!(all.last(), Some(&Block::OvenWest), "add new blocks to from_number");
         assert!(all.iter().enumerate().all(|(i, &b)| b as usize == i));
     }
 

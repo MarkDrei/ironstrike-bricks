@@ -8,6 +8,7 @@ use bricks_world::Generator;
 use bricks_world::beach::{Fireside, fires};
 use bricks_world::noise::hash2;
 use bricks_world::residents::{Who, guest, party};
+use bricks_world::story::Deed;
 
 use crate::config::Settings;
 use crate::console::Console;
@@ -162,7 +163,11 @@ pub fn evening(
     now.sitting = match now.forced {
         _ if !dark || !complete => vec![],
         Some(Some(who)) => vec![who],
-        _ if now.party => Who::ALL.to_vec(),
+        // Korbin comes too, once he has smelled the bread.
+        _ if now.party => {
+            let korbin = tale.story.has(Deed::Bread).then_some(Who::Korbin);
+            Who::ALL.into_iter().chain(korbin).collect()
+        }
         // The first night is number 1.
         _ => guest(now.night - 1, &tale.story, &residents.0).into_iter().collect(),
     };

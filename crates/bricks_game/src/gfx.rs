@@ -13,7 +13,7 @@ use crate::save::{load, store};
 use crate::style::{self, ACCENT, DIM, FIELD, INK, Icon, Style, TEXT, panel, pill};
 use crate::ui::{Clickable, UiClick, release};
 
-const ROWS: [(&str, &[&str]); 9] = [
+const ROWS: [(&str, &[&str]); 10] = [
     ("Bildpunkte", &["100 %", "75 %", "50 %"]),
     ("Schatten", &["alle", "nur Sonne", "aus"]),
     ("Glatte Kanten", &["an", "aus"]),
@@ -23,6 +23,7 @@ const ROWS: [(&str, &[&str]); 9] = [
     ("Musik", &["an", "leise", "aus"]),
     ("Klang", &["an", "leise", "aus"]),
     ("Wegweiser", &["Licht und Richtung", "nur Richtung", "aus"]),
+    ("Modelle", &["fein", "einfach"]),
 ];
 const SCALES: [f32; 3] = [1.0, 0.75, 0.5];
 
@@ -55,6 +56,11 @@ impl Graphics {
     /// 0 = lights and compass, 1 = compass only, 2 = nothing shows the way.
     pub fn guide(&self) -> usize {
         self.levels[8]
+    }
+
+    /// Large models like the oven with all details when they are close.
+    pub fn fine_models(&self) -> bool {
+        self.levels[9] == 0
     }
 
     pub fn textures(&self) -> bool {
@@ -94,7 +100,12 @@ impl Plugin for GraphicsPlugin {
     fn build(&self, app: &mut App) {
         let settings = app.world().resource::<Settings>();
         let saved = if settings.test { None } else { load("gfx") };
-        let levels = parse(&settings.gfx.clone().or(saved).unwrap_or_default());
+        let chosen = settings.gfx.clone().or(saved).unwrap_or_default();
+        let mut levels = parse(&chosen);
+        // In the browser the simple models, unless chosen otherwise (user decision 2027-01-01).
+        if cfg!(target_arch = "wasm32") && !settings.test && chosen.len() < ROWS.len() {
+            levels[9] = 1;
+        }
         let open = settings.menu;
         app.insert_resource(Graphics { levels, open })
             .add_systems(Startup, spawn)

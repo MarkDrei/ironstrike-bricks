@@ -232,7 +232,9 @@ impl World {
     pub fn is_near(&self, [x, y, z]: [f32; 3], block: Block, reach: i32) -> bool {
         let [x, y, z] = [x, y, z].map(|v| v.floor() as i32);
         let around = |c: i32| c - reach..=c + reach;
-        around(y).any(|y| around(z).any(|z| around(x).any(|x| self.block(x, y, z) == Some(block))))
+        around(y).any(|y| {
+            around(z).any(|z| around(x).any(|x| self.block(x, y, z).map(Block::drops) == Some(block)))
+        })
     }
 
     /// Closest dry place to stand within `reach` metres of a point at the water, as feet position.

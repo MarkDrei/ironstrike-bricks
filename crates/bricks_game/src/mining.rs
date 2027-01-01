@@ -632,7 +632,9 @@ fn use_item(
             return;
         }
         match world.block(x, y, z) {
-            Some(Block::Workbench) => return hands.bag.set_open(true, &mut hands.cursor),
+            Some(b) if b == Block::Workbench || b.oven_back().is_some() => {
+                return hands.bag.set_open(true, &mut hands.cursor);
+            }
             Some(plant) if plant.harvest().is_some() => {
                 let (item, least, rest) = plant.harvest().unwrap();
                 let n = least + (hash2(world.changes, x, z) * (least + 1) as f32) as u32;
@@ -758,6 +760,8 @@ fn use_item(
                 // Bears berries the next morning.
                 Block::BerryBush => vec![(free, Block::PickedBush)],
                 Block::Wheat => vec![(free, Block::WheatSprout)],
+                // The front to the player.
+                Block::Oven => vec![(free, Block::oven(ahead))],
                 _ => vec![(free, block)],
             };
             let fits = |&([x, y, z], b): &([i32; 3], Block)| {

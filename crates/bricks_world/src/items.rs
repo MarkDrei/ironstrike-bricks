@@ -57,7 +57,7 @@ use Material as M;
 use Tool as T;
 
 /// Every item with the word used in saves and the console, and its display name.
-pub const ITEMS: [(Item, &str, &str); 115] = [
+pub const ITEMS: [(Item, &str, &str); 116] = [
     (Item::Block(Block::Wood), "wood", "Holz"),
     (Item::Block(Block::Planks), "planks", "Bretter"),
     (Stick, "stick", "Stock"),
@@ -137,6 +137,7 @@ pub const ITEMS: [(Item, &str, &str); 115] = [
     (Item::Block(Block::Board), "board", "Wandtafel"),
     (Item::Block(Block::Bench), "bench", "Sitzbank"),
     (Item::Block(Block::Campfire), "campfire", "Lagerfeuer"),
+    (Item::Block(Block::Oven), "oven", "Ofen"),
     (Item::Block(Block::BerryBush), "berry_bush", "Beerenstrauch"),
     (Item::Block(Block::Stone), "stone", "Stein"),
     (Item::Block(Block::Dirt), "dirt", "Erde"),
@@ -263,15 +264,17 @@ pub struct Recipe {
     pub result: Item,
     pub count: u32,
     pub needs: &'static [(Item, u32)],
-    /// Only next to a workbench.
-    pub workbench: bool,
+    /// Only next to this block.
+    pub at: Option<Block>,
 }
 
 impl Recipe {
     /// Whether the menu shows it: what is made of ore or grain appears with it.
     pub fn is_listed(&self, bag: &Inventory) -> bool {
         let ore = |item| matches!(item, Item::Block(b) if b.is_ore() || b == Block::Wheat);
-        self.needs.iter().find(|(i, _)| ore(*i)).is_none_or(|(i, _)| bag.count(*i) > 0)
+        // The plan of the oven is known to those who asked for it.
+        let first = self.needs.iter().find(|(i, _)| ore(*i) && self.result != Item::Block(Block::Oven));
+        first.is_none_or(|(i, _)| bag.count(*i) > 0)
     }
 }
 
@@ -282,14 +285,14 @@ const STONE: Item = Item::Block(Block::Stone);
 const BED: Item = Item::Block(Block::BedHead);
 
 const fn hand(result: Item, count: u32, needs: &'static [(Item, u32)]) -> Recipe {
-    Recipe { result, count, needs, workbench: false }
+    Recipe { result, count, needs, at: None }
 }
 
 const fn bench(result: Item, needs: &'static [(Item, u32)]) -> Recipe {
-    Recipe { result, count: 1, needs, workbench: true }
+    Recipe { result, count: 1, needs, at: Some(Block::Workbench) }
 }
 
-pub const RECIPES: [Recipe; 49] = [
+pub const RECIPES: [Recipe; 51] = [
     hand(PLANKS, 4, &[(WOOD, 1)]),
     hand(Stick, 4, &[(PLANKS, 2)]),
     hand(Hammer, 1, &[(PLANKS, 1), (Stick, 2)]),
@@ -297,7 +300,9 @@ pub const RECIPES: [Recipe; 49] = [
     hand(Item::Block(Block::Torch), 4, &[(WOOD, 1), (Stick, 2)]),
     hand(Item::Block(Block::Campfire), 1, &[(WOOD, 2), (Stick, 4)]),
     hand(Item::Block(Block::Bench), 2, &[(PLANKS, 4)]),
-    bench(Item::Bread, &[(Item::Block(Block::Wheat), 3)]),
+    bench(Item::Block(Block::Oven), &[(STONE, 12), (COAL, 2)]),
+    Recipe { at: Some(Block::Oven), ..bench(Item::Bread, &[(Item::Block(Block::Wheat), 3)]) },
+    hand(Item::Rake, 1, &[(PLANKS, 1), (Stick, 3)]),
     // Stuffed with whatever grows nearby.
     bench(BED, &[(PLANKS, 6), (Item::Block(Block::Leaves), 8)]),
     bench(BED, &[(PLANKS, 6), (Item::Block(Block::Needles), 8)]),
@@ -425,13 +430,14 @@ impl Inventory {
         self.slots.swap(from, to);
     }
 
-    pub fn can_craft(&self, recipe: &Recipe, at_workbench: bool) -> bool {
-        (at_workbench || !recipe.workbench) && recipe.needs.iter().all(|&(i, n)| self.count(i) >= n)
+    /// `at`: what stands within reach.
+    pub fn can_craft(&self, recipe: &Recipe, at: &[Block]) -> bool {
+        recipe.at.is_none_or(|b| at.contains(&b)) && recipe.needs.iter().all(|&(i, n)| self.count(i) >= n)
     }
 
     /// Make a recipe once; false if something is missing or the result does not fit.
-    pub fn craft(&mut self, recipe: &Recipe, at_workbench: bool) -> bool {
-        if !self.can_craft(recipe, at_workbench) {
+    pub fn craft(&mut self, recipe: &Recipe, at: &[Block]) -> bool {
+        if !self.can_craft(recipe, at) {
             return false;
         }
         let mut after = self.clone();
@@ -495,7 +501,7 @@ mod tests {
         let mut inv = Inventory::default();
         let make = |inv: &mut Inventory, id: &str, bench: bool| {
             let r = RECIPES.iter().find(|r| r.result.id() == id).unwrap();
-            inv.craft(r, bench)
+            inv.craft(r, if bench { &[Block::Workbench] } else { &[] })
         };
         inv.add(WOOD, 5);
         for _ in 0..4 {
@@ -520,7 +526,7 @@ mod tests {
         inv.add(Stick, 2);
         assert!(!recipe.is_listed(&inv) && RECIPES[0].is_listed(&inv));
         inv.add(Item::Block(Block::IronOre), 3);
-        assert!(recipe.is_listed(&inv) && inv.craft(recipe, true));
+        assert!(recipe.is_listed(&inv) && inv.craft(recipe, &[Block::Workbench]));
         assert_eq!(inv.slots.iter().flatten().count(), 1, "all used up");
         // Every kind is better than the one before.
         let kinds = [M::Wood, M::Stone, M::Granite, M::Copper, M::Iron, M::Silver, M::Diamond, M::Star];
@@ -529,11 +535,19 @@ mod tests {
     }
 
     #[test]
+    fn bread_needs_an_oven() {
+        let recipe = RECIPES.iter().find(|r| r.result == Item::Bread).unwrap();
+        let mut inv = Inventory::default();
+        inv.add(Item::Block(Block::Wheat), 3);
+        assert!(!inv.craft(recipe, &[Block::Workbench]) && inv.craft(recipe, &[Block::Oven]));
+    }
+
+    #[test]
     fn a_full_inventory_loses_nothing() {
         let mut inv = Inventory { slots: [Some((Boat, 1)); SLOTS] };
         inv.slots[3] = Some((WOOD, 2));
         let before = inv.clone();
-        assert!(!inv.craft(&RECIPES[0], false));
+        assert!(!inv.craft(&RECIPES[0], &[]));
         assert_eq!(inv, before);
     }
 }

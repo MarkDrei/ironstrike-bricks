@@ -21,8 +21,6 @@ pub const MINE_WORLD: i32 = -2;
 pub const CAVE_WORLD: i32 = -3;
 /// Here Ilk hums in the ice.
 pub const HALL_WORLD: i32 = -4;
-/// Nothing of it is closer to the middle of the world than this, the gate even further away.
-const FAR: [f32; 2] = [300.0, 500.0];
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Site {
@@ -34,6 +32,10 @@ pub enum Site {
     Cave,
     Crater,
     Hall,
+    /// Korbin's house, and what he looks for (`korbin.rs`).
+    Den,
+    Grain,
+    Carrots,
 }
 
 /// Drawn on a boulder that shows the way.
@@ -90,7 +92,7 @@ const LANDMARKS: usize = 5;
 
 impl Site {
     /// The ones with seals first, in the order of the bits in `Story::seals`.
-    pub const ALL: [Site; 8] = [
+    pub const ALL: [Site; 11] = [
         Site::Fortress,
         Site::Tomb,
         Site::Temple,
@@ -99,6 +101,9 @@ impl Site {
         Site::Cave,
         Site::Crater,
         Site::Hall,
+        Site::Den,
+        Site::Grain,
+        Site::Carrots,
     ];
 
     pub fn world(self) -> i32 {
@@ -106,6 +111,9 @@ impl Site {
             Site::Mine => MINE_WORLD,
             Site::Cave | Site::Crater => CAVE_WORLD,
             Site::Hall => HALL_WORLD,
+            Site::Den => 0,
+            Site::Grain => 1,
+            Site::Carrots => 3,
             _ => RUINS_WORLD,
         }
     }
@@ -117,6 +125,19 @@ impl Site {
             Site::Temple => Biome::Mire,
             Site::Gate | Site::Mine => Biome::Mountains,
             Site::Cave | Site::Crater | Site::Hall => Biome::Ice,
+            Site::Den => Biome::Forest,
+            Site::Grain => Biome::Steppe,
+            Site::Carrots => Biome::Lavender,
+        }
+    }
+
+    /// Not closer to the middle of the world than this.
+    fn far(self) -> f32 {
+        match self {
+            Site::Gate => 500.0,
+            Site::Den => 170.0,
+            Site::Grain | Site::Carrots => 0.0,
+            _ => 300.0,
         }
     }
 
@@ -128,28 +149,30 @@ impl Site {
             Site::Temple => [33.0, 44.0],
             Site::Gate | Site::Mine | Site::Cave | Site::Hall => [30.0, 44.0],
             Site::Crater => [22.0, 36.0],
+            Site::Den => [6.0, 12.0],
+            Site::Grain | Site::Carrots => [7.0, 13.0],
         }
     }
 
     /// Where it is for this seed. The height is that of the ground, or of the water around the temple.
     pub fn place(self, seed: u64) -> [i32; 3] {
         // Looking for them takes a moment, and the log book asks often.
-        static FOUND: Mutex<Option<(u64, [[i32; 3]; Site::ALL.len()])>> = Mutex::new(None);
+        static FOUND: Mutex<Vec<(u64, [[i32; 3]; Site::ALL.len()])>> = Mutex::new(Vec::new());
         let mut found = FOUND.lock().unwrap_or_else(|e| e.into_inner());
-        let places = match *found {
-            Some((s, places)) if s == seed => places,
-            _ => {
-                let worlds =
-                    [RUINS_WORLD, MINE_WORLD, CAVE_WORLD, HALL_WORLD].map(|w| Generator::new(seed, w));
+        let places = match found.iter().find(|f| f.0 == seed) {
+            Some((_, places)) => *places,
+            None => {
+                let worlds = [RUINS_WORLD, MINE_WORLD, CAVE_WORLD, HALL_WORLD, 0, 1, 3]
+                    .map(|w| Generator::new(seed, w));
                 let mut places: Vec<[i32; 3]> = Vec::new();
                 for site in Site::ALL {
-                    let g = &worlds[(RUINS_WORLD - site.world()) as usize];
+                    let g = worlds.iter().find(|g| g.world == site.world()).unwrap();
                     // A world without such a land has it somewhere else: nobody gets stuck.
                     let place = find(g, site, true, &places).or_else(|| find(g, site, false, &places));
                     places.push(place.unwrap_or([900 * (places.len() as i32 + 1), 5, 0]));
                 }
                 let places = std::array::from_fn(|i| places[i]);
-                *found = Some((seed, places));
+                found.push((seed, places));
                 places
             }
         };
@@ -172,7 +195,7 @@ fn find(g: &Generator, site: Site, right: bool, others: &[[i32; 3]]) -> Option<[
             return false;
         };
         let near = |[ox, _, oz]: &[i32; 3]| ((x - ox) as f32).hypot((z - oz) as f32) < 200.0;
-        if others.iter().any(near) || (x as f32).hypot(z as f32) < FAR[(site == Site::Gate) as usize] {
+        if others.iter().any(near) || (x as f32).hypot(z as f32) < site.far() {
             return false;
         }
         let around =
@@ -316,6 +339,9 @@ impl Ruin {
                 ruin.arrows(g);
             }
             Site::Crater => ruin.crater(),
+            Site::Den => {}
+            Site::Grain => ruin.sow(Wheat, 6, 0.4),
+            Site::Carrots => ruin.sow(Carrots, 3, 0.5),
             Site::Hall => ruin.hall(),
             Site::Cave => {
                 ruin.cave();
@@ -420,6 +446,13 @@ impl Ruin {
                 self.put([dx, y - base, dz], block);
             }
         }
+    }
+
+    /// Wild plants in a circle on this part of its places (`korbin.rs`).
+    fn sow(&mut self, plant: Block, r: i32, part: f32) {
+        self.fill([-r, 1, -r], [r, 1, r], |x, _, z| {
+            (x * x + z * z <= r * r && hash2(0x6B, x, z) < part).then_some(plant)
+        });
     }
 
     /// A chamber of nightstone with a way in at its front (+z), and the seal on a stone inside. `low` is the corner of the

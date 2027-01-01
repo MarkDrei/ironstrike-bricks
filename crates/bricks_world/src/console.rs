@@ -29,6 +29,7 @@ pub enum Command {
     Marla(usize),
     Deep(usize),
     Iron(usize),
+    Korbin(usize),
     Respawn,
     /// Begin to fly, or stop it.
     Fly,
@@ -148,6 +149,10 @@ fn choices(words: &[&str]) -> Vec<Choice> {
             ("food", "Wie satt du bist, 0 bis 100"),
             ("marla", "Fundstücke von Marlas Schiff, 0 bis 8"),
             ("deep", "Marlas gesunkene Fundstücke, 0 bis 4"),
+            (
+                "korbin",
+                "Korbin: 1 = angesprochen, 2 = Baum, 3 = Harke, 4 = Getreide, 5 = Karotten, 6 = Ofen, 7 = Brot",
+            ),
             ("bolko", "Der andere Bolko: 1 = Schlüssel gefunden, 2 = aufgezogen, 3 = Eisenwerk"),
             ("story", "Gefundene Briefe, 6 = alle Rezepte"),
             ("time", "Uhrzeit, 0 bis 24"),
@@ -162,6 +167,7 @@ fn choices(words: &[&str]) -> Vec<Choice> {
         ["set", "deep"] => {
             &[("0", "Tafel hängt"), ("1", "Uhr"), ("2", "Anker"), ("3", "Bertas Schatten"), ("4", "alles")]
         }
+        ["set", "korbin"] => &[("0", "von vorn"), ("2", "Baum"), ("5", "Karotten"), ("7", "Brot")],
         ["set", "bolko"] => &[("0", "von vorn"), ("1", "Schlüssel"), ("2", "aufgezogen"), ("3", "Eisenwerk")],
         ["set", "story"] => &[("0", "von vorn"), ("6", "alle Rezepte"), ("7", "bezahlt")],
         ["teleport"] => &[("0 0", "Mitte der Welt"), ("1000 0", "nach Osten"), ("0 1000", "nach Süden")],
@@ -286,6 +292,7 @@ pub fn parse(line: &str) -> Result<Command, String> {
         ["set", "food", n] => number(n, 100.0).map(Command::Food),
         ["set", "marla", n] => number(n, 8.0).map(|n| Command::Marla(n as usize)),
         ["set", "deep", n] => number(n, 4.0).map(|n| Command::Deep(n as usize)),
+        ["set", "korbin", n] => number(n, 7.0).map(|n| Command::Korbin(n as usize)),
         ["set", "bolko", n] => number(n, 3.0).map(|n| Command::Iron(n as usize)),
         ["set", "story", n] => number(n, 8.0).map(|n| Command::Story(n as usize)),
         ["give", id, n] => {

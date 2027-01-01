@@ -80,7 +80,7 @@ impl CritterParts {
         animal: Animal,
         home: Option<Home>,
         r: f32,
-    ) {
+    ) -> Entity {
         let gait = Gait {
             size: 0.93 + 0.14 * r,
             age: 0.0,
@@ -97,6 +97,7 @@ impl CritterParts {
         let [rig, _] = &self.0[&animal.species];
         let root = commands.spawn((at, gait, Critter(animal, home))).id();
         rig.dress(commands, root, &beasts.skin);
+        root
     }
 
     /// Hearts rise above an animal.

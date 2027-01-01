@@ -10,7 +10,7 @@ use bricks_world::console::{Command, Input, choose, complete, help, options, par
 use bricks_world::creatures::{Creature, STRONG_WORLD};
 use bricks_world::residents::Who;
 use bricks_world::showcase;
-use bricks_world::story::Deed;
+use bricks_world::story::{Deed, SIDES, Side};
 use bricks_world::wreck::{DEEP, SHIP};
 
 use crate::beasts::BeastParts;
@@ -286,6 +286,18 @@ fn run(
                 ["steht still", "sein Schlüssel ist gefunden", "ist aufgezogen", "hat das Eisenwerk erklärt"]
                     [n];
             (format!("Der andere Bolko: {state}"), true)
+        }
+        Ok(Command::Korbin(n)) => {
+            use Deed::*;
+            let all = [Grown, Rake, Grain, Carrots, Oven, Bread, Feast];
+            let done = |s: &Side| all[..n.saturating_sub(1)].iter().any(|d| (s.goal)(*d));
+            for (i, side) in SIDES.iter().enumerate().filter(|(_, s)| all.iter().any(|d| (s.goal)(*d))) {
+                tale.story.sides = tale.story.sides & !(1 << i) | (done(side) as u32) << i;
+            }
+            tale.story.met &= !Who::Korbin.bit();
+            tale.story.met |= if n > 0 { Who::Korbin.bit() } else { 0 };
+            tale.story.signs = if n > 0 { 3 } else { 0 };
+            (format!("Korbin: Stufe {n}"), true)
         }
         Ok(Command::SpawnCreature(kind)) => {
             let at = ahead();
