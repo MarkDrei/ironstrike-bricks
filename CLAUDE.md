@@ -71,6 +71,8 @@ features and keep its status table current; brainstorm open points with the user
   (night, no light within 9 m, no roof, cold). Unease has no effect yet (user decision). Bed: from 19:00, skips to 6:30.
   Berries: right click / tap on a bush; picked bushes bear again every morning (`World::regrow`). What grows where:
   `Biome::growth`; around the start of world 0 there are always many bushes.
+- Stamina (user decision 2026-12-31, `bricks_world::stamina`): green bar. Running (Ctrl, on the phone the stick pulled far out of its ring) costs, walking
+  gives a little back, standing more; blows cost too. Practice lowers the cost: skill "Rennen" and "Kampf". Out of breath: no running until 30, weak blows.
 - Skills grow by use (user decision, like the old Elder Scrolls games): `bricks_world::skills`, one per tool
   type plus running, swimming, rowing. Right tool and level make breaking faster (`Block::hand_seconds`, `tool`).
 - Phone: landscape, overlay controller: floating stick left, drag right half to look, buttons

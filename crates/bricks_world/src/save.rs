@@ -319,7 +319,7 @@ mod tests {
             played: 1_800_000_000,
             inventory,
             needs: Needs { life: 80.0, food: 42.5, unease: 7.0, ..Needs::default() },
-            skills: Skills([1.5, 0.0, 77.25, 1e4, 0.0, 3.0, 0.5]),
+            skills: Skills([1.5, 0.0, 77.25, 1e4, 0.0, 3.0, 0.5, 2.0]),
             seed: u64::MAX - 5,
             story: Some(Story {
                 found: 0b1000011,

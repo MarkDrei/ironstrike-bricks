@@ -12,6 +12,7 @@ use bricks_world::physics::raycast;
 use bricks_world::residents::feet;
 use bricks_world::ruins::{HANDS, Picture, SEALS, Site};
 use bricks_world::sound::{Sound, Stuff};
+use bricks_world::stamina::{self, Stamina};
 use bricks_world::story::{Deed, INSCRIPTIONS, MEMORIES, ORE};
 use bricks_world::{Block, Generator, Item, Skill, World};
 
@@ -295,9 +296,11 @@ fn mine(
         state.mark = (MARK_SECONDS, state.mark.1, last);
     }
     let finger = hands.controls.hold_at.or(hands.controls.tap_at);
-    let blow = |state: &mut Mining, sounds: &mut Sounds| {
+    let skill = hands.bag.skills.factor(Skill::Fighting);
+    let blow = |state: &mut Mining, sounds: &mut Sounds, stamina: &mut Stamina| {
         if state.rest == 0.0 {
             state.rest = BLOW_SECONDS;
+            stamina.spend(stamina::BLOW, skill);
             state.swing = 0.0;
             state.blow = Some((foe.map(|f| f.0), foe.map_or(Vec3::ZERO, |f| f.1)));
             state.mark.1 = finger;
@@ -309,7 +312,7 @@ fn mine(
         state.seconds = 0.0;
         *highlight.1 = Visibility::Hidden;
         if hands.controls.mine || finger.is_some() {
-            blow(&mut state, &mut hands.sounds);
+            blow(&mut state, &mut hands.sounds, &mut hands.condition.stamina);
         }
         return;
     }
@@ -344,7 +347,7 @@ fn mine(
     let mining = hands.controls.mine || hands.controls.hold_at.is_some();
     state.working = mining && target.is_some();
     if mining && target.is_none() {
-        blow(&mut state, &mut hands.sounds);
+        blow(&mut state, &mut hands.sounds, &mut hands.condition.stamina);
     }
 
     if used {
@@ -463,7 +466,8 @@ fn strike(commands: &mut Commands, hands: &mut Hands, foe: Entity, at: Vec3, now
     let (e, mut beast, mut motion) = beasts.get_mut(foe).ok()?;
     let c = &mut beast.0;
     let held = bag.items.slots[hotbar.selected].map(|(item, _)| item);
-    let damage = Item::damage(held) * bag.skills.factor(Skill::Fighting) * condition.needs.strength();
+    let strength = condition.needs.strength() * condition.stamina.force();
+    let damage = Item::damage(held) * bag.skills.factor(Skill::Fighting) * strength;
     let hit = c.hurt(damage, player.body.pos);
     let last = hit.last;
     motion.flash = if hit.blocked { 0.3 } else { 1.0 };

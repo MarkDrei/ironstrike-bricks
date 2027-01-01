@@ -14,6 +14,7 @@ use bevy::window::PrimaryWindow;
 use bevy::winit::{WinitPlugin, WinitSettings};
 
 use bricks_world::Block;
+use bricks_world::Skill;
 use bricks_world::animals::{Doing, Species};
 use bricks_world::camp::camp_place;
 use bricks_world::creatures::Home;
@@ -510,6 +511,37 @@ fn toads_spit_mud_that_holds_back() {
         "hit, and stands in the mud: {slowest}, {}",
         condition.needs.life
     );
+}
+
+#[test]
+fn running_takes_breath_and_makes_better() {
+    let mut g = Game::new("time=12");
+    g.command("teleport 60 60");
+    g.steps(60);
+    let level = |g: &Game| g.get::<Bag>().skills.0[Skill::Sprinting as usize];
+    let breath = |g: &Game| g.get::<Condition>().stamina;
+    g.hold(KeyCode::KeyW, 30);
+    assert_eq!((breath(&g).left, level(&g)), (100.0, 0.0), "walking is free");
+    g.send_key(KeyCode::ControlLeft, Key::Control, None, ButtonState::Pressed);
+    g.hold(KeyCode::KeyW, 60);
+    assert!(breath(&g).left < 80.0 && level(&g) > 0.0);
+    g.hold(KeyCode::KeyW, 250);
+    assert!(breath(&g).left < 31.0, "ran until out of breath");
+    g.send_key(KeyCode::ControlLeft, Key::Control, None, ButtonState::Released);
+    g.steps(240);
+    assert_eq!(breath(&g).left, 100.0);
+    // On the phone the stick is pulled far out of its ring.
+    g.touch(TouchPhase::Started, 0.2, 0.7);
+    g.touch(TouchPhase::Moved, 0.2, 0.3);
+    g.steps(30);
+    assert!(breath(&g).left < 95.0);
+    g.touch(TouchPhase::Ended, 0.2, 0.3);
+    // Blows cost breath, too.
+    g.steps(240);
+    g.command("spawn golem");
+    g.touch(TouchPhase::Started, 0.51, 0.55);
+    g.steps(75);
+    assert!(breath(&g).left < 95.0);
 }
 
 #[test]

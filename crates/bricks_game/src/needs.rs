@@ -4,6 +4,7 @@
 use bevy::prelude::*;
 use bricks_world::Needs;
 use bricks_world::needs::{FULL, Surroundings};
+use bricks_world::stamina::Stamina;
 
 use crate::fire::Flicker;
 use crate::player::{Mode, Player};
@@ -22,6 +23,7 @@ const WAKE_HOUR: f32 = 6.5;
 #[derive(Resource, Default)]
 pub struct Condition {
     pub needs: Needs,
+    pub stamina: Stamina,
     /// 1 = eyes closed, 0 = awake.
     pub eyelids: f32,
     /// Speed on foot, less in mud.
@@ -45,13 +47,15 @@ impl Condition {
 #[derive(Component, Clone, Copy)]
 pub enum Gauge {
     Life,
+    Breath,
     Food,
     Unease,
 }
 
 impl Gauge {
-    pub const ALL: [(Gauge, &str, Color); 3] = [
+    pub const ALL: [(Gauge, &str, Color); 4] = [
         (Gauge::Life, "Leben", Color::srgb(1.0, 0.36, 0.4)),
+        (Gauge::Breath, "Ausdauer", Color::srgb(0.45, 0.9, 0.5)),
         (Gauge::Food, "Satt", Color::srgb(1.0, 0.7, 0.3)),
         (Gauge::Unease, "Unbehagen", Color::srgb(0.68, 0.56, 1.0)),
     ];
@@ -59,13 +63,16 @@ impl Gauge {
     pub fn icon(self) -> Icon {
         match self {
             Gauge::Life => Icon::Heart,
+            Gauge::Breath => Icon::Bolt,
             Gauge::Food => Icon::Berry,
             Gauge::Unease => Icon::Moon,
         }
     }
 
-    pub fn of(self, needs: &Needs) -> f32 {
+    pub fn of(self, condition: &Condition) -> f32 {
+        let needs = &condition.needs;
         match self {
+            Gauge::Breath => condition.stamina.left,
             Gauge::Life => needs.life,
             Gauge::Food => needs.food,
             Gauge::Unease => needs.unease,
@@ -81,7 +88,7 @@ pub struct NeedsPlugin;
 impl Plugin for NeedsPlugin {
     fn build(&self, app: &mut App) {
         let needs = app.world().resource::<Loaded>().0.needs;
-        app.insert_resource(Condition { needs, eyelids: 0.0, mired: 1.0 })
+        app.insert_resource(Condition { needs, mired: 1.0, ..default() })
             .add_systems(Startup, spawn)
             .add_systems(Update, (live, morning, show));
     }
@@ -167,7 +174,7 @@ fn show(
     time: Res<Time<Real>>,
     mut condition: ResMut<Condition>,
     mut eyelids: Single<&mut BackgroundColor, With<Eyelids>>,
-    mut gauges: Query<(&Gauge, &mut Node)>,
+    mut gauges: Query<(&Gauge, &mut Node, &mut BackgroundColor), Without<Eyelids>>,
 ) {
     if condition.eyelids > 0.0 {
         condition.eyelids = (condition.eyelids - time.delta_secs().min(0.1) / WAKE_SECONDS).max(0.0);
@@ -178,8 +185,14 @@ fn show(
     if condition.eyelids <= 0.0 {
         eyelids.set_if_neq(BackgroundColor(Color::srgba(0.7, 0.0, 0.0, pain)));
     }
-    for (gauge, mut node) in &mut gauges {
-        let width = Val::Percent((gauge.of(&condition.needs) / FULL * 100.0).round());
+    for (gauge, mut node, mut color) in &mut gauges {
+        if let Gauge::Breath = gauge {
+            // Pale while out of breath.
+            let strong = if condition.stamina.winded { 0.35 } else { 1.0 };
+            let full = Gauge::ALL[1].2;
+            color.set_if_neq(BackgroundColor(full.with_alpha(strong)));
+        }
+        let width = Val::Percent((gauge.of(&condition) / FULL * 100.0).round());
         if node.width != width {
             node.width = width;
         }

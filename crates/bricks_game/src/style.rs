@@ -38,6 +38,7 @@ pub enum Icon {
     Heart = 12,
     Berry = 13,
     Moon = 14,
+    Bolt = 15,
     Log = 16,
     Anchor = 17,
     Stick = 20,

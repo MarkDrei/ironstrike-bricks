@@ -5,6 +5,7 @@ use bevy::input::mouse::AccumulatedMouseMotion;
 use bevy::prelude::*;
 use bevy::window::{CursorGrabMode, CursorOptions, PrimaryWindow};
 use bricks_world::physics::{EYE_HEIGHT, SWIM_FACTOR, WALK_SPEED};
+use bricks_world::stamina::Effort;
 use bricks_world::{Body, MoveInput, Skill};
 
 use crate::config::Settings;
@@ -20,6 +21,7 @@ use crate::world::{Blocks, Start};
 const FLY_SPEED: f32 = 12.0;
 /// Metres for one unit of practice.
 const METRES_RUNNING: f32 = 10.0;
+const METRES_SPRINTING: f32 = 12.0;
 const METRES_SWIMMING: f32 = 4.0;
 const FAST_FACTOR: f32 = 3.0;
 const SPRINT_FACTOR: f32 = 1.6;
@@ -161,7 +163,7 @@ pub fn move_player(
     controls: Res<Controls>,
     clock: Res<SimClock>,
     blocks: Res<Blocks>,
-    condition: Res<Condition>,
+    mut condition: ResMut<Condition>,
     mut bag: ResMut<Bag>,
     mut console: ResMut<Console>,
 ) {
@@ -177,6 +179,7 @@ pub fn move_player(
     let right = Vec2::new(p.yaw.cos(), -p.yaw.sin());
     let m = controls.movement.clamp_length_max(1.0);
     let dir = right * m.x + forward * m.y;
+    let mut effort = Effort::Rest;
     match p.mode {
         Mode::Walk => {
             // Water at the hips: the feet may already stand on the bank.
@@ -184,10 +187,14 @@ pub fn move_player(
             let depth = blocks.water_depth([x, y + 0.5, z]);
             let water_depth = if depth > 0.0 { depth + 0.5 } else { 0.0 };
             p.swimming = water_depth > 1.0;
+            if m.length() > 0.1 {
+                let runs = controls.fast && !condition.stamina.winded;
+                effort = if runs { Effort::Run } else { Effort::Walk };
+            }
             let speed = WALK_SPEED
                 * condition.needs.strength()
                 * condition.mired
-                * if controls.fast { SPRINT_FACTOR } else { 1.0 }
+                * if effort == Effort::Run { SPRINT_FACTOR } else { 1.0 }
                 * if p.swimming {
                     SWIM_FACTOR * bag.skills.factor(Skill::Swimming)
                 } else {
@@ -203,6 +210,9 @@ pub fn move_player(
             } else if p.body.on_ground {
                 bag.practise(Skill::Running, way / METRES_RUNNING, &mut console);
             }
+            if effort == Effort::Run {
+                bag.practise(Skill::Sprinting, way / METRES_SPRINTING, &mut console);
+            }
         }
         // Moved by the boat.
         Mode::Boat => p.swimming = false,
@@ -215,6 +225,7 @@ pub fn move_player(
             p.body.on_ground = false;
         }
     }
+    condition.stamina.step(dt, effort, bag.skills.factor(Skill::Sprinting));
 }
 
 fn place_camera(

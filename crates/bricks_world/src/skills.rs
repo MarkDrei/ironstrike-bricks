@@ -11,12 +11,13 @@ pub enum Skill {
     Swimming,
     Rowing,
     Fighting,
+    Sprinting,
 }
 
 pub const MAX_LEVEL: u32 = 100;
 
 /// Skill, word used in saves, display name, bonus at the highest level (1.0 = twice as fast).
-pub const SKILLS: [(Skill, &str, &str, f32); 7] = [
+pub const SKILLS: [(Skill, &str, &str, f32); 8] = [
     (Skill::Pickaxe, "pickaxe", "Spitzhacke", 2.0),
     (Skill::Shovel, "shovel", "Schaufel", 2.0),
     (Skill::Axe, "axe", "Axt", 2.0),
@@ -24,6 +25,8 @@ pub const SKILLS: [(Skill, &str, &str, f32); 7] = [
     (Skill::Swimming, "swimming", "Schwimmen", 1.0),
     (Skill::Rowing, "rowing", "Rudern", 0.6),
     (Skill::Fighting, "fighting", "Kampf", 1.0),
+    // Costs less breath, does not make faster.
+    (Skill::Sprinting, "sprinting", "Rennen", 1.5),
 ];
 
 impl From<Tool> for Skill {

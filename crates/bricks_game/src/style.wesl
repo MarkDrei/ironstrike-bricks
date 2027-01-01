@@ -106,6 +106,12 @@ fn symbol(kind: i32, p: vec2<f32>) -> f32 {
         }
         // Moon.
         case 14 { return max(length(p) - 0.52, 0.44 - length(p - vec2(0.26, -0.18))); }
+        // Bolt.
+        case 15 {
+            let upper = triangle(p, vec2(0.16, -0.62), vec2(-0.36, 0.1), vec2(0.08, 0.1));
+            let lower = triangle(p, vec2(-0.16, 0.62), vec2(0.36, -0.1), vec2(-0.08, -0.1));
+            return min(upper, lower) - 0.02;
+        }
         // Open book.
         case 16 {
             let page = abs(slab(m - vec2(0.27, 0.02 + 0.1 * m.x), vec2(0.27, 0.36), 0.05)) - 0.045;

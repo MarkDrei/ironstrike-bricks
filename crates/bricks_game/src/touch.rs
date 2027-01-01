@@ -15,6 +15,8 @@ use crate::ui::UiHits;
 const LOOK_SENSITIVITY: f32 = 0.006;
 /// Touches starting left of this share of the width move the stick.
 const STICK_AREA: f32 = 0.45;
+/// The finger this many times further out than the ring of the stick makes the player run.
+const RUN_PULL: f32 = 1.5;
 /// A look touch that stays within this many pixels is a hold (mining), not a drag.
 const HOLD_SLOP: f32 = 12.0;
 /// A still touch released within this many seconds is a tap (place a block).
@@ -149,7 +151,10 @@ pub fn read_touches(
     if let Some((id, origin)) = state.stick
         && let Some(t) = touches.get_pressed(id)
     {
-        let v = ((t.position() - origin) / l.stick_radius).clamp_length_max(1.0);
+        let v = (t.position() - origin) / l.stick_radius;
+        // Pulled far out of its ring: run.
+        controls.fast |= v.length() > RUN_PULL;
+        let v = v.clamp_length_max(1.0);
         controls.movement += Vec2::new(v.x, -v.y);
     }
     if let Some(t) = state.look.and_then(|id| touches.get_pressed(id)) {
@@ -206,7 +211,12 @@ fn draw_overlay(
     let l = layout(window.width(), window.height());
 
     let (origin, knob_pos) = match state.stick.and_then(|(id, o)| touches.get_pressed(id).map(|t| (o, t))) {
-        Some((o, t)) => (o, o + (t.position() - o).clamp_length_max(l.stick_radius)),
+        // The knob leaves its ring while running.
+        Some((o, t)) => {
+            let pull = t.position() - o;
+            let runs = pull.length() > l.stick_radius * RUN_PULL;
+            (o, o + pull.clamp_length_max(l.stick_radius * if runs { 1.3 } else { 1.0 }))
+        }
         None => (l.stick_home, l.stick_home),
     };
     place(&mut base.0, origin, l.stick_radius);

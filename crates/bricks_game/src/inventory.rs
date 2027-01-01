@@ -184,7 +184,7 @@ fn menu(
     }
     view.items = bag.items.clone();
     view.story = tale.story;
-    view.gauges = Gauge::ALL.iter().map(|(g, ..)| g.of(&condition.needs) as u32).collect();
+    view.gauges = Gauge::ALL.iter().map(|(g, ..)| g.of(&condition) as u32).collect();
     view.skills = SKILLS
         .iter()
         .map(|(s, ..)| bag.skills.level(*s))
@@ -211,7 +211,9 @@ fn draw(root: &mut ChildSpawnerCommands, view: &View, icons: &Icons) {
     // Taps on the panels do not close the menu.
     root.spawn((Node { column_gap: Val::Px(8.0), align_items: AlignItems::Stretch, ..default() }, Clickable))
         .with_children(|row| {
-            row.spawn(panel(column(21.0))).with_children(|c| draw_skills(c, view));
+            // Many lines: closer together, for small phones.
+            let close = Node { row_gap: Val::Px(1.5), ..column(21.0) };
+            row.spawn(panel(close)).with_children(|c| draw_skills(c, view));
             row.spawn(panel(column(44.0))).with_children(|c| draw_bag(c, view, icons));
             row.spawn(panel(column(28.0))).with_children(|c| draw_crafting(c, view, icons));
         });
