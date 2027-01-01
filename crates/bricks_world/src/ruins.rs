@@ -7,6 +7,7 @@ use std::sync::Mutex;
 
 use crate::creatures::Kind;
 use crate::generate::{Biome, Generator};
+use crate::knut;
 use crate::noise::hash2;
 use crate::residents::Who;
 use crate::store::ChunkEdits;
@@ -38,6 +39,9 @@ pub enum Site {
     Carrots,
     /// The same place as the house, in world -1 (`hunt.rs`).
     Burrow,
+    /// The ships of Knut Ballast above and below, in the same place on a bank (`knut.rs`).
+    Keel,
+    Hoard,
 }
 
 /// Drawn on a boulder that shows the way.
@@ -94,7 +98,7 @@ const LANDMARKS: usize = 5;
 
 impl Site {
     /// The ones with seals first, in the order of the bits in `Story::seals`.
-    pub const ALL: [Site; 12] = [
+    pub const ALL: [Site; 14] = [
         Site::Fortress,
         Site::Tomb,
         Site::Temple,
@@ -107,6 +111,8 @@ impl Site {
         Site::Grain,
         Site::Carrots,
         Site::Burrow,
+        Site::Keel,
+        Site::Hoard,
     ];
 
     pub fn world(self) -> i32 {
@@ -114,7 +120,7 @@ impl Site {
             Site::Mine => MINE_WORLD,
             Site::Cave | Site::Crater => CAVE_WORLD,
             Site::Hall => HALL_WORLD,
-            Site::Den => 0,
+            Site::Den | Site::Keel => 0,
             Site::Grain => 1,
             Site::Carrots => 3,
             _ => RUINS_WORLD,
@@ -129,6 +135,8 @@ impl Site {
             Site::Gate | Site::Mine => Biome::Mountains,
             Site::Cave | Site::Crater | Site::Hall => Biome::Ice,
             Site::Den => Biome::Forest,
+            // Looked for in `knut.rs`.
+            Site::Keel | Site::Hoard => Biome::Lowland,
             Site::Grain => Biome::Steppe,
             Site::Carrots => Biome::Lavender,
         }
@@ -153,14 +161,19 @@ impl Site {
             Site::Gate | Site::Mine | Site::Cave | Site::Hall => [30.0, 44.0],
             Site::Crater => [22.0, 36.0],
             Site::Den | Site::Burrow => [6.0, 12.0],
+            Site::Keel | Site::Hoard => [8.0, 13.0],
             Site::Grain | Site::Carrots => [7.0, 13.0],
         }
     }
 
     /// Where it is for this seed. The height is that of the ground, or of the water around the temple.
     pub fn place(self, seed: u64) -> [i32; 3] {
+        if matches!(self, Site::Keel | Site::Hoard) {
+            return knut::place(seed, self.world());
+        }
+        const SEARCHED: usize = Site::Keel as usize;
         // Looking for them takes a moment, and the log book asks often.
-        static FOUND: Mutex<Vec<(u64, [[i32; 3]; Site::ALL.len()])>> = Mutex::new(Vec::new());
+        static FOUND: Mutex<Vec<(u64, [[i32; 3]; SEARCHED])>> = Mutex::new(Vec::new());
         let mut found = FOUND.lock().unwrap_or_else(|e| e.into_inner());
         let places = match found.iter().find(|f| f.0 == seed) {
             Some((_, places)) => *places,
@@ -168,7 +181,7 @@ impl Site {
                 let worlds = [RUINS_WORLD, MINE_WORLD, CAVE_WORLD, HALL_WORLD, 0, 1, 3]
                     .map(|w| Generator::new(seed, w));
                 let mut places: Vec<[i32; 3]> = Vec::new();
-                for site in Site::ALL {
+                for site in Site::ALL.into_iter().take(SEARCHED) {
                     let g = worlds.iter().find(|g| g.world == site.world()).unwrap();
                     if site == Site::Burrow {
                         let [x, _, z] = places[Site::Den as usize];
@@ -347,7 +360,7 @@ impl Ruin {
                 ruin.arrows(g);
             }
             Site::Crater => ruin.crater(),
-            Site::Den | Site::Burrow => {}
+            Site::Den | Site::Burrow | Site::Keel | Site::Hoard => {}
             Site::Grain => ruin.sow(Wheat, 6, 0.4),
             Site::Carrots => ruin.sow(Carrots, 3, 0.5),
             Site::Hall => ruin.hall(),
@@ -1402,9 +1415,10 @@ mod tests {
             for (i, site) in Site::ALL.into_iter().enumerate() {
                 let [x, y, z] = places[i];
                 let c = Generator::new(seed, site.world()).column(x, z);
-                assert!(c.shore > 34.0 && y < 45, "{seed} {site:?} {places:?}");
+                let bank = matches!(site, Site::Keel | Site::Hoard);
+                assert!((c.shore > 34.0 || bank) && y < 45, "{seed} {site:?} {places:?}");
                 // The burrow is in the place of the den.
-                for [ox, _, oz] in places[..i].iter().filter(|_| site != Site::Burrow) {
+                for [ox, _, oz] in places[..i].iter().filter(|_| site != Site::Burrow && !bank) {
                     assert!(((x - ox) as f32).hypot((z - oz) as f32) >= 88.0, "{seed} {site:?} apart");
                 }
             }

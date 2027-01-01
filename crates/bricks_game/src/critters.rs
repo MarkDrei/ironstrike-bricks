@@ -305,7 +305,6 @@ fn live(
         speed: if speed < 30.0 { speed } else { 0.0 },
         berries: hotbar.held(&bag) == Some(Item::Berries),
     });
-    let parts = blocks.0.parts();
     let water = |x, y, z| blocks.0.block(x, y, z) == Some(Block::Water);
     let solid = |x, y, z| blocks.solid(x, y, z);
     let mut alarms = vec![];
@@ -315,7 +314,7 @@ fn live(
         let others = places.iter().enumerate().filter(|(j, _)| *j != i);
         let push = others.map(|(_, &other)| Vec2::from(apart(places[i], other)));
         a.shove = push.sum::<Vec2>().to_array();
-        let boxes = parts.boxes_near(a.body.pos, 3.0);
+        let boxes = blocks.0.boxes_near(a.body.pos, 3.0);
         let doing = a.doing;
         if a.step(clock.dt, someone, &water, &solid, &boxes) && home.is_some() {
             alarms.push((*home, Vec3::from(a.body.pos)));

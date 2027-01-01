@@ -478,7 +478,6 @@ fn live(
         let depth = blocks.water_depth([x, y + 0.5, z]);
         let stood = c.body.on_ground;
         let before = c.attack.map(|(m, _)| m);
-        let parts = blocks.0.parts();
         let done = c.step(
             clock.dt,
             &Around {
@@ -490,7 +489,7 @@ fn live(
                 solid: &|x, y, z| {
                     blocks.solid(x, y, z) || blocks.0.peace.depth([x, z].map(|v| v as f32 + 0.5)) > -1.0
                 },
-                boxes: &parts.boxes_near(c.body.pos, 3.0),
+                boxes: &blocks.0.boxes_near(c.body.pos, 3.0),
                 clear: &|from, to| clear(&blocks, from, to),
             },
         );
@@ -643,7 +642,7 @@ fn fall(
             continue;
         };
         // One that was hit in the air still comes down.
-        let boxes = blocks.0.parts().boxes_near(c.body.pos, 3.0);
+        let boxes = blocks.0.boxes_near(c.body.pos, 3.0);
         c.body.step_among(default(), clock.dt, &|x, y, z| blocks.solid(x, y, z), &boxes);
         let (at, way) = (Vec3::from(c.body.pos), Quat::from_rotation_y(m.yaw));
         // Out of the pose in which it was hit.

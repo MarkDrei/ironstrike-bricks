@@ -267,6 +267,28 @@ einen eigenen Unterschlupf (Nutzer).
 
 Nicht gewählt: Hedda Notnagel (auf jede Katastrophe vorbereitet), Arvid Fährte (Expeditionsleiter).
 
+## Knut Ballast, Schmuggler und Pirat (Nutzer, 2027-01-01: Name, Texte und Figuren gewählt; gebaut: `bricks_world::knut`)
+
+- **Sprecher**: oben (`knut_*`) gemütlich und verschmitzt, aber ohne Flüstern (Nutzer); unten (`pirat_*`) knurrig, geizig, langsam weicher.
+- **Aussehen**: oben klein und rund, Kapitänsmütze, grauer Backenbart, Mantel mit elf Taschen, in einem umgedrehten Schiff; unten hager, Dreispitz,
+  Goldketten, ganz oben auf einem überladenen Schiff. Beide liegen an derselben Stelle am Ufer, oben und in Welt -1.
+- **Oben**
+  - `knut_hallo`: „Komm näher, aber unauffällig. Knut Ballast, Schmuggler im Ruhestand. Vierzig Jahre lang habe ich Sachen über den Fluss geschmuggelt. Dann hat mir jemand gesagt, dass nichts davon verboten war.“
+  - Kirschholz, Wunsch: „Deine Bootstruhe ist ehrlich. Das ist ihr Fehler. Der Fluss merkt sofort, wenn Stein darin liegt. Aber Kirschholz riecht so gut, da passt er nicht auf. Bring mir 8 Kirschholz aus Welt +2, dann verkleide ich dir die Truhe.“
+  - Kirschholz, fertig: „Riechst du das? So riecht ein perfektes Verbrechen. Ab heute trägt deine Bootstruhe auch Stein. Wenn jemand fragt: Es ist Kuchen.“
+  - Quarzglas, Wunsch: „Erz klappert, und der Fluss hat gute Ohren. Da hilft nur Quarzglas, innen in der Truhe. Bring mir 10 Quarzsand vom Ufer in Welt +1. Deine Truhe trägt ihn ja jetzt. Gern geschehen.“
+  - Quarzglas, fertig: „Hör mal! Nichts. Genau. Mit dem Quarzglas trägt deine Bootstruhe auch Kohle, Kupfer und Eisen. Ich bin stolz. Leise stolz.“
+  - Eisen und Kristalle, Wunsch: „Jetzt das Meisterstück. Was funkelt, sieht der Fluss meilenweit. Also muss die Truhe selbst mehr funkeln als alles, was darin liegt. Bring mir 6 Eisenerz aus Welt +2 und 3 Kristalle aus Welt +5.“
+  - Eisen und Kristalle, fertig: „Schau sie dir an! Auffälliger geht es nicht. Darum sucht da niemand. Mit Eisen und Kristallen trägt deine Bootstruhe auch Silber, Diamanten und Sternerz. Mehr kann ich dir nicht beibringen. Den Rest habe ich mir nur ausgedacht.“
+  - Danach: „Schönes Wetter zum Schmuggeln. Ich meine: zum Angeln.“ / „In der linken Tasche ist Tee, in der rechten auch. In der dritten ist ein Geheimnis. Es ist Tee.“ / „Wenn dich jemand nach mir fragt: Ich bin ein Schrank.“
+- **Unten**
+  - `pirat_hallo`: „Halt. Nichts anfassen. Viertausendzweihundertelf Teile, und alle gehören mir. Knut Ballast, Pirat. Das Schiff fährt nicht mehr. Es ist zu voll. Ich könnte etwas abwerfen. ... Nein.“
+  - Wurzelgeflecht, Wunsch: „Du willst Beute in deiner Bootstruhe mitnehmen? Der Fluss holt sie sich, Stück für Stück. Außer etwas hält sie fest. Bring mir 6 zähe Wurzeln. Die Wurzelkriecher in Welt -1 haben welche. Was die einmal halten, lassen sie nicht los. Wie ich.“
+  - Wurzelgeflecht, fertig: „Das Wurzelgeflecht sitzt. Deine Bootstruhe hält jetzt auch Beute fest, sogar Steinherzen. Ich habe dabei nichts eingesteckt. ... Fast nichts.“
+  - Steinherzen, Wunsch: „Eine Klinge zieht es nach unten, das kennst du. Der Fluss sammelt Waffen. Er hat mehr als ich, das ärgert mich. Steinherzen sind schwerer als sein Griff. Bring mir 4 Steinherzen aus Welt -2, die lege ich in den Boden deiner Truhe.“
+  - Steinherzen, fertig: „Fertig. Mit den Steinherzen trägt deine Bootstruhe auch Werkzeug und Waffen. Vier Herzen hatte ich in der Hand und habe sie dir alle eingebaut. Ich habe noch nie etwas hergegeben. ... Es war gar nicht so schwer.“
+  - Danach: „Ich habe gestern einen Löffel über Bord geworfen. Das Schiff hat sich bewegt! Einen Fingerbreit. Morgen werfe ich eine Gabel.“ / „Viertausendzweihundertzehn. ... Der Löffel fehlt mir. Aber nur ein bisschen.“ / „Du nimmst nichts mit und kommst trotzdem wieder. Das verstehe ich nicht. ... Bleib ruhig noch.“
+
 ## Zweite Hauptreihe: Die Reisenden
 Vom Nutzer am 2026-12-30 gewählt: Leute, die ein Zuhause suchen, trifft man selbst an einem Lagerfeuer und hört ihnen zu.
 Läuft neben der Flaschenpost und zählt zur Hauptgeschichte. Texte in `crates/bricks_world/src/residents.rs` (`seeks`, `again`,

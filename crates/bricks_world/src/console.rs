@@ -32,6 +32,8 @@ pub enum Command {
     Iron(usize),
     Korbin(usize),
     Hunt(usize),
+    /// How many linings he has made, above or below.
+    Knut(Who, usize),
     Respawn,
     /// Begin to fly, or stop it.
     Fly,
@@ -165,6 +167,8 @@ fn choices(words: &[&str]) -> Vec<Choice> {
                 "korbin",
                 "Korbin: 1 = angesprochen, 2 = Baum, 3 = Harke, 4 = Getreide, 5 = Karotten, 6 = Ofen, 7 = Brot",
             ),
+            ("knut", "Knut oben: 1 = Kirschholz, 2 = Quarzglas, 3 = Eisen und Kristalle"),
+            ("pirat", "Knut unten: 1 = Wurzelgeflecht, 2 = Steinherzen"),
             ("bolko", "Der andere Bolko: 1 = Schlüssel gefunden, 2 = aufgezogen, 3 = Eisenwerk"),
             ("story", "Gefundene Briefe, 6 = alle Rezepte"),
             ("time", "Uhrzeit, 0 bis 24"),
@@ -182,6 +186,8 @@ fn choices(words: &[&str]) -> Vec<Choice> {
         ["set", "deep"] => {
             &[("0", "Tafel hängt"), ("1", "Uhr"), ("2", "Anker"), ("3", "Bertas Schatten"), ("4", "alles")]
         }
+        ["set", "knut"] => &[("0", "von vorn"), ("1", "Kirschholz"), ("3", "alles")],
+        ["set", "pirat"] => &[("0", "von vorn"), ("1", "Wurzelgeflecht"), ("2", "alles")],
         ["set", "hunt"] => &[("0", "von vorn"), ("2", "Messer"), ("3", "Grill"), ("6", "Schwein")],
         ["set", "korbin"] => &[("0", "von vorn"), ("2", "Baum"), ("5", "Karotten"), ("7", "Brot")],
         ["set", "bolko"] => &[("0", "von vorn"), ("1", "Schlüssel"), ("2", "aufgezogen"), ("3", "Eisenwerk")],
@@ -311,6 +317,8 @@ pub fn parse(line: &str) -> Result<Command, String> {
         ["set", "deep", n] => number(n, 4.0).map(|n| Command::Deep(n as usize)),
         ["set", "hunt", n] => number(n, 7.0).map(|n| Command::Hunt(n as usize)),
         ["set", "korbin", n] => number(n, 7.0).map(|n| Command::Korbin(n as usize)),
+        ["set", "knut", n] => number(n, 3.0).map(|n| Command::Knut(Who::Smuggler, n as usize)),
+        ["set", "pirat", n] => number(n, 2.0).map(|n| Command::Knut(Who::Pirate, n as usize)),
         ["set", "bolko", n] => number(n, 3.0).map(|n| Command::Iron(n as usize)),
         ["set", "story", n] => number(n, 8.0).map(|n| Command::Story(n as usize)),
         ["give", id, n] => {

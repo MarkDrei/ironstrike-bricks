@@ -319,7 +319,7 @@ fn menu(
     }
     if let Some((from, to)) = moved {
         let Bag { items, chest, .. } = &mut *bag;
-        view.refused = chest::shift(items, chest, from, to);
+        view.refused = chest::shift(items, chest, tale.story.linings, from, to);
         if view.refused.is_some() {
             sounds.play_as(Sound::Blow, 0.5, 0.6);
         }
@@ -415,7 +415,8 @@ fn draw_bag(c: &mut ChildSpawnerCommands, view: &View, icons: &Icons) {
             for i in SLOTS..SLOTS + CHEST {
                 draw_slot(line, i, there(i), view, icons);
             }
-            let (words, color) = view.refused.map_or((chest::RULE, DIM), |why| (why, GOLD));
+            let rule = || (chest::rule(view.story.linings), DIM);
+            let (words, color) = view.refused.map_or_else(rule, |why| (why.into(), GOLD));
             let beside = Node { flex_shrink: 1.0, margin: UiRect::left(Val::Px(8.0)), ..default() };
             line.spawn(beside).with_children(|n| {
                 n.spawn(label(words, 13.0, color));
@@ -444,7 +445,9 @@ fn draw_slot(line: &mut ChildSpawnerCommands, i: usize, content: Slot, view: &Vi
     .with_children(|s| {
         fill_slot(s, content, icons);
         // In the boat what cannot come along is dimmed.
-        if view.chest.is_some() && content.is_some_and(|(item, _)| chest::refusal(item).is_some()) {
+        if view.chest.is_some()
+            && content.is_some_and(|(item, _)| chest::refusal(item, view.story.linings).is_some())
+        {
             let size = Val::Percent(100.0);
             s.spawn((
                 Node { position_type: PositionType::Absolute, width: size, height: size, ..default() },
@@ -499,7 +502,7 @@ fn draw_recipe(c: &mut ChildSpawnerCommands, view: &View, recipe: &Recipe, icons
     let count = if recipe.count > 1 { format!("{}x ", recipe.count) } else { String::new() };
     c.spawn(label(format!("{count}{}", recipe.result.name()), 16.0, TEXT));
     for &(item, n) in recipe.needs {
-        let have = view.items.count(item);
+        let have = view.items.stock(item);
         c.spawn(Node { align_items: AlignItems::Center, column_gap: Val::Px(6.0), ..default() })
             .with_children(|line| {
                 let size = Val::Px(20.0);

@@ -9,6 +9,7 @@ use bevy::mesh::{Indices, PrimitiveTopology};
 use bevy::prelude::*;
 use bevy::render::render_resource::{Extent3d, TextureDimension, TextureFormat};
 use bricks_world::items::{Material as Stuff, Tool};
+use bricks_world::knut;
 use bricks_world::noise::value2;
 
 pub const LIGHT_WOOD: Color = Color::srgb(0.78, 0.58, 0.37);
@@ -381,16 +382,8 @@ pub fn boat() -> Mesh {
     for x in [-0.27, 0.0, 0.27] {
         s.rounded_box(Vec3::new(x, 0.0, 0.2), Vec3::new(0.24, 0.035, 2.3), 0.015);
     }
-    // The chest in the bow, its lid a little wider.
-    s.rounded_box(Vec3::new(0.0, 0.14, -1.0), Vec3::new(0.56, 0.24, 0.36), 0.02);
-    s.color = WOOD;
-    s.rounded_box(Vec3::new(0.0, 0.3, -1.0), Vec3::new(0.6, 0.09, 0.4), 0.035);
-    // Rowlocks, bands of the chest and the curved lantern post.
+    // Rowlocks and the curved lantern post.
     s.color = IRON;
-    for x in [-0.19, 0.19] {
-        s.rounded_box(Vec3::new(x, 0.18, -1.0), Vec3::new(0.045, 0.345, 0.415), 0.012);
-    }
-    s.rounded_box(Vec3::new(0.0, 0.25, -0.805), Vec3::new(0.08, 0.1, 0.03), 0.01);
     s.grain = false;
     for side in [-1.0, 1.0] {
         s.tube(&curve(10, |t| {
@@ -418,6 +411,83 @@ pub fn boat() -> Mesh {
         let r = if y < 0.071 { 0.15 - 1.5 * y } else { 0.05 - 0.2 * (y - 0.075) };
         (Vec3::Y * (h / 2.0 + 0.035 + y), r)
     }));
+    s.build()
+}
+
+/// The chest in the bow of the boat with the linings of Knut Ballast (`bricks_world::knut`).
+pub fn boat_chest(linings: u32) -> Mesh {
+    let has = |lining: u32| linings & lining != 0;
+    let mut s = Shape::new();
+    let [body, lid] = if has(knut::STONE) {
+        [Color::srgb(0.62, 0.25, 0.18), Color::srgb(0.5, 0.17, 0.13)]
+    } else {
+        [LIGHT_WOOD, WOOD]
+    };
+    s.color = body;
+    s.rounded_box(Vec3::new(0.0, 0.14, -1.0), Vec3::new(0.56, 0.24, 0.36), 0.02);
+    s.color = lid;
+    s.rounded_box(Vec3::new(0.0, 0.3, -1.0), Vec3::new(0.6, 0.09, 0.4), 0.035);
+    s.color = if has(knut::TREASURE) { Color::srgb(0.55, 0.57, 0.62) } else { IRON };
+    for x in [-0.19, 0.19] {
+        s.rounded_box(Vec3::new(x, 0.18, -1.0), Vec3::new(0.045, 0.345, 0.415), 0.012);
+    }
+    s.rounded_box(Vec3::new(0.0, 0.25, -0.805), Vec3::new(0.08, 0.1, 0.03), 0.01);
+    s.grain = false;
+    if has(knut::METAL) {
+        // Panes between the bands.
+        s.color = Color::srgb(0.74, 0.92, 0.97);
+        for (x, wide) in [(-0.1, 0.1), (0.1, 0.1)] {
+            s.rounded_box(Vec3::new(x, 0.13, -0.818), Vec3::new(wide, 0.13, 0.02), 0.006);
+        }
+        s.rounded_box(Vec3::new(0.0, 0.343, -1.0), Vec3::new(0.3, 0.016, 0.24), 0.006);
+    }
+    if has(knut::TREASURE) {
+        // Iron at the corners, crystals along the lid.
+        s.color = Color::srgb(0.55, 0.57, 0.62);
+        for (x, z) in [(-0.27, -0.83), (0.27, -0.83), (-0.27, -1.17), (0.27, -1.17)] {
+            s.rounded_box(Vec3::new(x, 0.15, z), Vec3::new(0.06, 0.26, 0.06), 0.012);
+        }
+        let colors = [[0.98, 0.45, 0.72], [0.4, 0.68, 1.0], [0.45, 0.95, 0.76]];
+        for (i, x) in [-0.25f32, -0.11, 0.0, 0.11, 0.25].into_iter().enumerate() {
+            let [r, g, b] = colors[i % 3];
+            s.color = Color::srgb(r, g, b);
+            let at = Vec3::new(x, 0.33, -0.87);
+            let tip = at + Vec3::new(x * 0.15, 0.1 - 0.03 * (i % 2) as f32, 0.02);
+            s.tube(&[(at, 0.02), (at.lerp(tip, 0.6), 0.024), (tip, 0.002)]);
+        }
+    }
+    if has(knut::LOOT) {
+        // Roots that hold it from all sides.
+        for (i, lean) in [0.06f32, -0.05, 0.03].into_iter().enumerate() {
+            s.color = if i == 1 { Color::srgb(0.36, 0.3, 0.17) } else { Color::srgb(0.27, 0.2, 0.13) };
+            s.tube(&curve(48, |t| {
+                let a = t * TAU;
+                let corner = |v: f32| v.signum() * v.abs().powf(0.45);
+                let y = 0.07 + 0.07 * i as f32 + lean * (a * 2.0 + i as f32).sin();
+                let at = Vec3::new(0.305 * corner(a.sin()), y, -1.0 + 0.205 * corner(a.cos()));
+                (at, 0.014 + 0.005 * (a * 5.0 + i as f32).sin())
+            }));
+        }
+        // Two go over the lid, where the rower sees them.
+        for side in [-1.0f32, 1.0] {
+            s.tube(&curve(40, |t| {
+                let a = t * TAU;
+                let corner = |v: f32| v.signum() * v.abs().powf(0.45);
+                let x = side * (0.235 + 0.035 * (a * 2.0 + side).sin());
+                let at = Vec3::new(x, 0.18 + 0.175 * corner(a.sin()), -1.0 + 0.215 * corner(a.cos()));
+                (at, 0.016 + 0.005 * (a * 5.0).sin())
+            }));
+        }
+    }
+    if has(knut::TOOLS) {
+        // Stone hearts glow in the floor.
+        for (x, z) in [(-0.2, -0.8), (0.2, -0.8), (-0.2, -1.2), (0.2, -1.2)] {
+            s.color = Color::srgb(0.42, 0.4, 0.42);
+            s.blob(Vec3::new(x, 0.05, z), 0.06, [6, 9], 0.15);
+            s.color = Color::srgb(1.0, 0.42, 0.12);
+            s.blob(Vec3::new(x * 1.02, 0.06, -1.0 + (z + 1.0) * 1.18), 0.032, [5, 7], 0.0);
+        }
+    }
     s.build()
 }
 

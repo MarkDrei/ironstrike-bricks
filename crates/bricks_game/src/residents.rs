@@ -8,6 +8,7 @@ use bevy::prelude::*;
 use bevy::window::{CursorGrabMode, CursorOptions, PrimaryWindow};
 use bricks_world::hunt::{self, MAGGOTS};
 use bricks_world::iron::STILL;
+use bricks_world::knut;
 use bricks_world::korbin;
 use bricks_world::noise::hash2;
 use bricks_world::parts::Aabb;
@@ -235,6 +236,8 @@ fn setup(
         (Who::Iron, files!("bolko_dark")),
         (Who::Korbin, files!("korbin")),
         (Who::Hunter, files!("korbin_dark")),
+        (Who::Smuggler, files!("knut")),
+        (Who::Pirate, files!("knut_dark")),
     ];
     let rigs = files.map(|(who, f)| (who, f.map(|f| Rig::new(f, &mut meshes, &mut bindposes))));
     commands.insert_resource(Bodies(rigs.into(), skins.add(SkinMaterial::default())));
@@ -681,6 +684,16 @@ fn talk(
                 sounds.play(Sound::Tick);
             }
             chat.line = first.into();
+        }
+    } else if matches!(n.who, Who::Smuggler | Who::Pirate) {
+        if fresh || matches!(pressed, Some(Button::More)) {
+            chat.turn += 1;
+            let (words, made) = knut::talk(n.who, &mut tale.story, &mut bag.items, chat.turn);
+            chat.line = words.into();
+            if let Some(lining) = made {
+                sounds.play(Sound::LevelUp);
+                console.say(format!("Deine Bootstruhe trägt jetzt auch {}", lining.takes));
+            }
         }
     } else if matches!(n.who, Who::Korbin | Who::Hunter) && n.post.is_some() {
         if fresh || matches!(pressed, Some(Button::More)) {

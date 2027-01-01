@@ -556,11 +556,12 @@ fn cube(block: Block, p: Vec2) -> Option<Vec3> {
             }
         }
         Block::Planks if (uv.y * 4.0).fract() < 0.12 => c *= 0.65,
-        Block::SilverWood if face == 0 => {
+        Block::SilverWood | Block::CherryWood if face == 0 => {
             let ring = ((uv - 0.5).length() * 14.0) as i32 % 2;
             c = base * if ring == 0 { 1.05 } else { 0.88 };
         }
         Block::SilverWood if speck > 0.8 => c *= 0.6,
+        Block::CherryWood if (uv.y * 8.0).fract() < 0.15 && speck > 0.3 => c *= 1.5,
         Block::Wood if face == 0 => {
             let ring = ((uv - 0.5).length() * 14.0) as i32 % 2;
             c = LIGHT * if ring == 0 { 1.0 } else { 0.82 };

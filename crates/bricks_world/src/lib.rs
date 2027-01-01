@@ -20,6 +20,7 @@ pub mod guard;
 pub mod hunt;
 pub mod iron;
 pub mod items;
+pub mod knut;
 pub mod korbin;
 pub mod mesh;
 pub mod needs;

@@ -26,6 +26,7 @@ mod icons;
 mod ilk;
 mod inventory;
 mod iron;
+mod knut;
 mod korbin;
 mod leaves;
 mod lumm;
@@ -122,6 +123,7 @@ fn game(settings: Settings, engine: impl PluginGroup) -> App {
                 wreck::WreckPlugin,
                 iron::IronPlugin,
                 korbin::KorbinPlugin,
+                knut::KnutPlugin,
             ),
             sound::SoundPlugin,
             gfx::GraphicsPlugin,

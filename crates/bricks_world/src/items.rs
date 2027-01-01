@@ -66,7 +66,7 @@ use Material as M;
 use Tool as T;
 
 /// Every item with the word used in saves and the console, and its display name.
-pub const ITEMS: [(Item, &str, &str); 127] = [
+pub const ITEMS: [(Item, &str, &str); 128] = [
     (Item::Block(Block::Wood), "wood", "Holz"),
     (Item::Block(Block::Planks), "planks", "Bretter"),
     (Stick, "stick", "Stock"),
@@ -191,6 +191,7 @@ pub const ITEMS: [(Item, &str, &str); 127] = [
     (Item::Block(Block::WhiteSand), "white_sand", "Weißer Sand"),
     (Item::Block(Block::SilverWood), "silver_wood", "Silberholz"),
     (Item::Block(Block::SilverLeaves), "silver_leaves", "Silberlaub"),
+    (Item::Block(Block::CherryWood), "cherry_wood", "Kirschholz"),
     (Item::Block(Block::PalmLeaves), "palm_leaves", "Palmwedel"),
     (Item::Block(Block::Needles), "needles", "Nadeln"),
     (Item::Block(Block::Cactus), "cactus", "Kaktus"),
@@ -322,6 +323,7 @@ impl Recipe {
 
 const COAL: Item = Item::Block(Block::Coal);
 const WOOD: Item = Item::Block(Block::Wood);
+const CHERRY: Item = Item::Block(Block::CherryWood);
 const PLANKS: Item = Item::Block(Block::Planks);
 const STONE: Item = Item::Block(Block::Stone);
 const BED: Item = Item::Block(Block::BedHead);
@@ -483,7 +485,12 @@ impl Inventory {
 
     /// `at`: what stands within reach.
     pub fn can_craft(&self, recipe: &Recipe, at: &[Block]) -> bool {
-        recipe.at.is_none_or(|b| at.contains(&b)) && recipe.needs.iter().all(|&(i, n)| self.count(i) >= n)
+        recipe.at.is_none_or(|b| at.contains(&b)) && recipe.needs.iter().all(|&(i, n)| self.stock(i) >= n)
+    }
+
+    /// How many there are for crafting: cherry wood is as good as any.
+    pub fn stock(&self, item: Item) -> u32 {
+        self.count(item) + if item == WOOD { self.count(CHERRY) } else { 0 }
     }
 
     /// Make a recipe once; false if something is missing or the result does not fit.
@@ -494,6 +501,10 @@ impl Inventory {
         let mut after = self.clone();
         for &(item, n) in recipe.needs {
             after.remove(item, n);
+            // What was missing of the other wood.
+            if item == WOOD {
+                after.remove(CHERRY, n.saturating_sub(self.count(WOOD)));
+            }
         }
         if after.add(recipe.result, recipe.count) > 0 {
             return false;
@@ -519,6 +530,17 @@ mod tests {
         for r in &RECIPES {
             assert!(r.needs.iter().chain([&(r.result, 1)]).all(|(i, _)| ITEMS.iter().any(|(k, ..)| k == i)));
         }
+    }
+
+    #[test]
+    fn cherry_wood_is_used_when_the_other_runs_out() {
+        let mut inv = Inventory::default();
+        inv.add(WOOD, 1);
+        inv.add(CHERRY, 3);
+        let fire = RECIPES.iter().find(|r| r.result == Item::Block(Block::Campfire)).unwrap();
+        inv.add(Stick, 8);
+        assert!(inv.craft(fire, &[]) && inv.count(WOOD) == 0 && inv.count(CHERRY) == 2);
+        assert!(inv.craft(fire, &[]) && inv.count(CHERRY) == 0 && !inv.can_craft(fire, &[]));
     }
 
     #[test]

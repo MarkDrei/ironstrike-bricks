@@ -146,6 +146,7 @@ impl Block {
             Block::Snow => Stuff::Snow,
             Block::Wood
             | Block::SilverWood
+            | Block::CherryWood
             | Block::Planks
             | Block::Workbench
             | Block::BedHead

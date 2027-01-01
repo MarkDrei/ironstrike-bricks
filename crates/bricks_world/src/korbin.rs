@@ -133,7 +133,11 @@ fn apple_tree(g: &Generator, [x, z]: [i32; 2], others: &[[i32; 3]]) -> [i32; 3] 
     let near = |t: &[i32; 3]| others.iter().any(|o| (o[0] - t[0]).pow(2) + (o[2] - t[2]).pow(2) < 400);
     // Not in the clearing around his house.
     let [dx, _, dz] = Site::Den.place(g.seed);
-    let taken = |t: &[i32; 3]| near(t) || (t[0] - dx).pow(2) + (t[2] - dz).pow(2) < 400;
+    // Nor beside Knut's ship.
+    let [kx, _, kz] = Site::Keel.place(g.seed);
+    let taken = |t: &[i32; 3]| {
+        near(t) || [[dx, dz], [kx, kz]].iter().any(|o| (t[0] - o[0]).pow(2) + (t[2] - o[1]).pow(2) < 400)
+    };
     for r in [48, 96, 192, 384, 768] {
         let trees = g.trees([x - r, x + r], [z - r, z + r]).into_iter().filter(Tree::bears).map(|t| t.foot);
         // The corners of the square do not count: something closer may be outside.

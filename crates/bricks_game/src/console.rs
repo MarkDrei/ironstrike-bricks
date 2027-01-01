@@ -317,6 +317,14 @@ fn run(
             tale.story.met |= if n > 0 { Who::Hunter.bit() } else { 0 };
             (format!("Der untere Korbin: Stufe {n}"), true)
         }
+        Ok(Command::Knut(who, n)) => {
+            let first = if who == Who::Pirate { 3 } else { 0 };
+            let story = &mut tale.story;
+            story.linings &= if first == 0 { !7 } else { 7 };
+            story.linings |= ((1 << n) - 1) << first;
+            story.met = story.met & !who.bit() | if n > 0 { who.bit() } else { 0 };
+            (format!("{}, Verkleidungen der Bootstruhe: {n}", who.person().name), true)
+        }
         Ok(Command::SpawnCreature(kind)) => {
             let at = ahead();
             let number = world.generator.world;

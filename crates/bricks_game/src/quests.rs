@@ -256,7 +256,9 @@ pub fn tell(
                     | Goal::Song
                     | Goal::Signs
                     | Goal::Garden(_)
-                    | Goal::Hunt(_) => {}
+                    | Goal::Hunt(_)
+                    | Goal::Ship(_)
+                    | Goal::Lining(_) => {}
                 }
             }
         }

@@ -67,6 +67,7 @@ const PICKED_APPLES = 67u;
 const FIELD = 74u;
 const SILVER_WOOD = 80u;
 const SILVER_LEAVES = 81u;
+const CHERRY_WOOD = 82u;
 const COAL = 59u;
 const STAR_ORE = 64u;
 
@@ -253,6 +254,21 @@ fn pattern(block: u32, t: vec2<f32>, layer: f32, top: bool, up: f32, base: vec3<
                 look.bump = 0.08;
             }
             look.roughness = 0.45;
+        }
+        case CHERRY_WOOD: {
+            if top {
+                let c = abs((t % vec2(TEXELS) + TEXELS) % vec2(TEXELS) - 7.5);
+                let ring = floor(max(c.x, c.y));
+                look.tint = select(vec3(1.45, 1.55, 1.3), vec3(1.2, 1.2, 1.1), ring % 2.0 == 0.0);
+                if ring > 6.5 { look.tint = vec3(0.7); }
+            } else {
+                // Smooth bark that shines like silk, with pale bands around it.
+                let band = step(0.7, blotch(t, layer, vec2(6.0, 0.9)));
+                look.tint = vec3(0.78 + 0.3 * blotch(t, layer + 3.0, vec2(9.0, 1.6)) + 0.06 * fine);
+                look.tint = mix(look.tint, vec3(1.5, 1.75, 1.6), 0.55 * band);
+                look.bump = 0.12;
+            }
+            look.roughness = 0.5;
         }
         case SILVER_LEAVES: {
             // Green in the shade of the crown, silver at the tips.

@@ -128,7 +128,7 @@ noch nicht entschieden.
 - [M] Knut Ballast (Name vom Nutzer gewählt), oben ein Schmuggler im Ruhestand in seinem umgedrehten Schiff, unten ein Pirat auf seinem überladenen
   Schiff, der nichts hergeben kann. Er verkleidet die Truhe (nur sie, nicht das Boot: Nutzer, 2027-01-01) mit besonderem Material, dann trägt sie mehr.
   Vom Nutzer bestätigt (2027-01-01), oben: Kirschholz aus +2 (Stein), Quarzglas aus +1 (Kohle, Kupfer, Eisen), Eisen mit Kristallen aus +5 (Silber, Diamant, Sternerz).
-  Unten: Wurzelgeflecht aus -1 (Beute), Steinherzen aus -2 (Werkzeug und Waffen).
+  Unten: Wurzelgeflecht aus -1 (Beute), Steinherzen aus -2 (Werkzeug und Waffen). Gebaut; seitdem gelten für die Truhe keine Ausnahmen mehr.
 - Zu beachten, damit keine Aufgabe zur Sackgasse wird: Einige brauchen schon jetzt Dinge aus anderen Welten (Glutblumen aus +2 / +3 für
   Fährmann und Himmelsbaum, Silberholz aus +1 für Bolko, Sternerz für Fenn, Steinherzen für Lumm, Sternhammer aus -3 für die Kammern in -1).
 
@@ -215,7 +215,7 @@ noch nicht entschieden.
 | Welt | endlos | |
 | Wasser und Flüsse | Flussnetz, Seen, Schwimmen, Strömung fürs Boot | |
 | Schiffe | ein Ruderboot, an der Werkbank baubar, Strömung | weitere Typen, Fracht |
-| Parallele Welten | Wechsel im Boot, beliebig viele Welten, Freischalten über die Flusslaterne in mehreren Stufen, oben zuletzt mit Marlas Linse; Inventar je Welt, Truhe im Boot | Knut Ballast |
+| Parallele Welten | Wechsel im Boot, beliebig viele Welten, Freischalten über die Flusslaterne in mehreren Stufen, oben zuletzt mit Marlas Linse; Inventar je Welt, Truhe im Boot, fünf Verkleidungen von Knut Ballast | |
 | Klang | Effekte, Fluss, Wind, Vögel, Grillen, Feuer, ruhige Musik, Stimmen für Briefe, Fährmann, Erzähler und Bewohner | |
 | Welten unten | Dämmerwald, Moor, fünf Gegner je nach Gebiet, ab Welt -3 stärkere Leuchtversionen, eigene Angriffe je Gegner (auch aus der Ferne), Schwerter mit drei Hieben, Parade, Schilde, Ausweichschritt, Ausdauer, Leben, böser Traum, Himmelsbaum mit friedlichem Land, drei alte Bauten mit Siegeln und Wachen, Tor zu Welt -2, Bergwerk mit Lumm, gemalte Höhle mit Fenn, Sternhammer und Kammern, singendes Eis mit Ilk | Himmelsfresser, gespiegelte Aufgaben |
 | Geschichte | sechs Briefe als Flaschenpost, vorgelesen, mit Rezepten, Logbuch mit wählbaren Aufgaben, altes Haus; Neben-Aufgaben vorbereitet; Erzähler an acht Stellen; neue Hauptaufgaben gleich aktiv; Fährmann in der Dämmerung, seine Forderung (drei Glutblumen), Brief 7 und 8, Fietes Lager in Welt +4 | Kapitel davor, Finale: Flaschenpost, Brief von beiden, Rückkehr von Fiete und Trude (`story.md`), weitere Bewohner |

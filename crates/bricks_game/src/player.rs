@@ -255,7 +255,7 @@ pub fn move_player(
             p.dash = p.dash.map(|(way, t)| (way, t + dt)).filter(|(_, t)| *t <= dodge::SECONDS);
             let wish = p.dash.map_or(dir * speed, |(way, _)| way * dodge::SPEED).to_array();
             let input = MoveInput { wish, jump: controls.up, water_depth, dive: controls.down };
-            let boxes = blocks.0.parts().boxes_near(p.body.pos, 3.0);
+            let boxes = blocks.0.boxes_near(p.body.pos, 3.0);
             p.body.step_among(input, dt, &|x, y, z| blocks.solid(x, y, z), &boxes);
             let way = (p.body.pos[0] - x).hypot(p.body.pos[2] - z);
             if p.swimming {

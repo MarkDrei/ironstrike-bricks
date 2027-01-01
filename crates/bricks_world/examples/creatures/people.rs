@@ -20,7 +20,7 @@ struct Frame {
 }
 
 pub fn all() -> Vec<Vec<(Part, usize)>> {
-    let people: [(&'static str, &'static Frame, fn(V) -> S, Face); 10] = [
+    let people: [(&'static str, &'static Frame, fn(V) -> S, Face); 12] = [
         ("lumm", &LUMM, |p| sibling(p, 0), LUMM_FACE),
         ("fenn", &LUMM, |p| sibling(p, 1), LUMM_FACE),
         ("ilk", &LUMM, |p| sibling(p, 2), LUMM_FACE),
@@ -31,6 +31,8 @@ pub fn all() -> Vec<Vec<(Part, usize)>> {
         ("nimm", &NIMM, nimm, NIMM_FACE),
         ("korbin", &KORBIN, korbin, KORBIN_FACE),
         ("korbin_dark", &KORBIN, korbin_dark, HUNGRY_FACE),
+        ("knut", &KNUT, knut, KNUT_FACE),
+        ("knut_dark", &MISER, knut_dark, MISER_FACE),
     ];
     let build = |(name, at, body, face): (&'static str, &'static Frame, fn(V) -> S, Face)| {
         let light = if name.ends_with("_dark") { 0.02 } else { 0.026 };
@@ -1559,4 +1561,298 @@ fn korbin_dark(p: V) -> S {
         m = m.u(bone(p, v(x, y, -0.15), v(x + 0.008, y - 0.075, -0.16), 0.012), 0.);
     }
     knife(m.u(rope(p, 0.9, 0.18, 0.16, 0x5a4a34), 0.))
+}
+
+/// Small and round.
+const KNUT: Frame = Frame {
+    hips: 0.62,
+    chest: 0.82,
+    head: v(0., 1.27, -0.03),
+    size: 0.2,
+    arm: [v(0.2, 1.0, 0.), v(0.325, 0.83, 0.), v(0.345, 0.65, -0.06)],
+    foot: 0.12,
+    wide: 0.21,
+};
+const KNUT_FACE: Face = Face {
+    skin: 0xf0a87e,
+    blush: 0xe8684c,
+    eye: (0.16, 0.185),
+    iris: 0x8a5a24,
+    nose: 0.215,
+    mouth: 0.85,
+    round: 0.9,
+    brow: 0xa9a59c,
+    thick: 1.9,
+    shining: false,
+    grim: false,
+};
+/// The same man without an ounce to spare.
+const MISER: Frame = Frame {
+    arm: [v(0.14, 1.0, 0.), v(0.225, 0.82, 0.01), v(0.24, 0.63, -0.07)],
+    foot: 0.1,
+    wide: 0.13,
+    ..KNUT
+};
+const MISER_FACE: Face = Face {
+    skin: 0xa8a892,
+    blush: 0x85685c,
+    iris: 0xb08a30,
+    mouth: -1.,
+    round: -0.45,
+    brow: 0x77756c,
+    grim: true,
+    ..KNUT_FACE
+};
+
+/// Whiskers from the ears along the cheeks, and hair at the back; chin and mouth stay free.
+fn whiskers(h: V, c: u32, long: f32) -> S {
+    let q = mx(h);
+    let side = [
+        (v(0.86, 0.22, -0.02), 0.13),
+        (v(0.88, -0.2, -0.2), 0.2),
+        (v(0.8, -0.55, -0.42), 0.25),
+        (v(0.86 + 0.1 * long, -0.72 - 0.5 * long, -0.5), 0.07),
+    ];
+    let curl = [(v(0.76, -0.4, -0.5), 0.17), (v(1.02, -0.42, -0.55), 0.1), (v(1.14, -0.22, -0.52), 0.04)];
+    let mut d = smin(path(q, &side, 0.1), path(q, &curl, 0.06), 0.08);
+    let mut back = egg(h, v(0., 0.0, 0.16), v(1.02, 0.98, 0.94));
+    back = smax(back, -egg(h, v(0., -0.1, -0.95), v(0.96, 1.2, 0.95)), 0.1);
+    back = smax(smax(back, -0.7 - h.y, 0.1), h.y - 0.5, 0.05);
+    d = smin(d, back, 0.08);
+    let w = strands(h, 8.);
+    s(d + 0.035 * w, rgb(c) * (0.95 + 0.25 * w), 0.75, 0.35).of(HAIR)
+}
+
+/// A sailor's cap, pulled down to the brows, for a head of radius 1.
+fn cap(h: V) -> S {
+    let t = (h - v(0., 0.36, 0.05)).rx(-0.14).rz(0.05);
+    let r = t.x.hypot(t.z);
+    let felt = |d, c: u32| s(d, rgb(c), 0.9, 0.35).of(CLOTH);
+    let hollow = egg(h, v(0., 0.1, 0.06), v(0.93, 0.95, 0.93));
+    // The crown sags over the band.
+    let sag = 0.05 * (t.x.atan2(-t.z) * 5.).sin();
+    let crown = egg(t, v(0., 0.5, 0.06), v(1.24, 0.34 + 0.4 * sag, 1.22));
+    let wall = smax((r - 0.98).abs() - 0.07, (t.y - 0.2).abs() - 0.2, 0.04);
+    let mut m = felt(smax(smin(crown, wall, 0.06), -hollow, 0.02), 0x24476e);
+    let ribbon = smax((r - 1.03).abs() - 0.05, (t.y - 0.14).abs() - 0.07, 0.03);
+    m = m.u(felt(ribbon, 0xf2c75a), 0.);
+    let e = t - v(0., 0.02, -0.98);
+    let peak = smax(
+        (e.y + 0.42 * (-e.z).max(0.) + 0.3 * t.x * t.x).abs() * 0.8 - 0.03,
+        (t.x / 0.82).hypot((t.z + 0.72) / 0.78) - 1.,
+        0.04,
+    );
+    m = m.u(s(smax(peak, -(r - 0.9), 0.03), rgb(0x1b2c44), 0.3, 0.05), 0.);
+    // A small anchor of brass.
+    let a = v(t.x, t.y - 0.27, 0.);
+    let anchor = smax(
+        (a.x.abs().max(a.y.abs() - 0.1) - 0.018)
+            .min((a.x.hypot(a.y + 0.02) - 0.1).abs().max(a.y + 0.03) - 0.018)
+            .min((a.x.hypot(a.y - 0.13) - 0.03).abs() - 0.014),
+        (t.z + 1.07).abs() - 0.06,
+        0.01,
+    );
+    m.u(s(anchor, rgb(0xf2c75a), 0.3, 0.), 0.)
+}
+
+/// The retired smuggler above, Knut Ballast: a coat with far too many pockets, and something in each of them.
+fn knut(p: V) -> S {
+    let q = mx(p);
+    let h = (p - KNUT.head) * (1. / KNUT.size);
+    let cloth = |d: f32, c: V| s(d, c, 0.9, 0.35).of(CLOTH);
+    let mut m = scaled(whiskers(h, 0xc9c6bd, 0.1).u(cap(h), 0.), KNUT.size);
+    m = m.u(boot(q - v(KNUT.foot, 0., 0.), 0.21, 0x3d4a58, 0xd9a441), 0.);
+    let folds = 0.004 * (p.y * 46. + noise(p * 9.) * 3.).sin();
+    let legs = path(q, &[(v(0.09, 0.6, 0.), 0.13), (v(0.115, 0.2, 0.005), 0.095)], 0.03) + folds;
+    m = m.u(cloth(legs, rgb(0x4c6484)), 0.);
+    let trunk = smin(
+        egg(p, v(0., 0.73, -0.02), v(0.245, 0.24, 0.225)),
+        egg(p, v(0., 0.93, 0.), v(0.2, 0.16, 0.145)),
+        0.08,
+    );
+    let stripes = rgb(CREAM).lerp(rgb(0x2d5f93), ss(-0.2, 0.2, (p.y * 92.).sin()));
+    m = m.u(cloth(trunk, stripes), 0.);
+    let neck = limb(p, v(0., 1.0, 0.), v(0., 1.16, 0.), 0.085, 0.08);
+    m = m.u(s(neck, rgb(KNUT_FACE.skin), 0.55, 0.1).of(SKIN), 0.);
+    let red = rgb(0xa63a4e);
+    let rows =
+        [[1.13, 0.1, 0.1], [1.06, 0.2, 0.155], [0.86, 0.25, 0.235], [0.66, 0.285, 0.27], [0.2, 0.35, 0.32]];
+    let wool = cloth(0., red);
+    m = m.u(S { d: coat(p, &rows, 0.2, 0.013), ..wool }, 0.);
+    // Golden lining along the open edge and the hem.
+    let hem = smax(coat(p, &rows, 0.2, 0.018), p.y - 0.225, 0.006);
+    m = m.u(cloth(hem, rgb(0xf0b548)), 0.);
+    m = m.u(arm(q, KNUT.arm, 0.066, 0.82, 0.064, wool, 0xf0b548, KNUT_FACE.skin), 0.015);
+    // Pockets of whatever cloth was there, four on each side and three behind.
+    let face = coat(p, &rows, 0., 0.024);
+    let deep = coat(p, &rows, 0., 0.034);
+    let pockets: [(f32, f32, f32, f32); 7] = [
+        (0.185, 0.9, 0.04, 1.),
+        (0.17, 0.745, 0.05, 1.),
+        (0.2, 0.55, 0.062, 1.),
+        (0.215, 0.36, 0.062, 1.),
+        (0.0, 0.8, 0.06, -1.),
+        (0.13, 0.52, 0.065, -1.),
+        (0.13, 0.32, 0.06, -1.),
+    ];
+    let colors = [0xd98a3c, 0x3f8f8a, 0xc9b27a, 0x5b6fa8, 0x7d9a4a];
+    for (i, (x, y, r, ahead)) in pockets.into_iter().enumerate() {
+        let own = i * 2 + (p.x < 0. && x > 0.) as usize;
+        let flat = (if x == 0. { p.x } else { q.x - x }).abs();
+        let edge = (flat - r).max((p.y - y).abs() - r * 0.95);
+        let side = p.z * ahead;
+        let patch = smax(smax(face, edge, 0.01), side, 0.01);
+        let c = rgb(colors[own * 3 % 5]);
+        let sewn = ss(0.005, 0.002, (edge + 0.009).abs()) * ss(0.3, 0.5, ((p.y + q.x) * 130.).sin());
+        m = m.u(cloth(patch, c.lerp(rgb(CREAM), sewn)), 0.);
+        let flap = (flat - r * 1.08).max((p.y - y - r * 0.78).abs() - r * 0.3);
+        m = m.u(cloth(smax(smax(deep, flap, 0.008), side, 0.01), c * 0.72), 0.);
+    }
+    for (x, y, z) in [(0.17, 0.79, -0.212), (0.2, 0.608, -0.222), (0.215, 0.418, -0.238)] {
+        m = m.u(button(q, v(x, y - 0.006, z), 0.014, 0xf2c75a), 0.);
+    }
+    // A spoon, a rolled map and a bottle look out.
+    let silver = |d| s(d, rgb(0xc8d2dc), 0.2, 0.);
+    m = m.u(silver(limb(p, v(0.19, 0.9, -0.165), v(0.2, 1.0, -0.185), 0.007, 0.007)), 0.);
+    m = m.u(silver(egg(p, v(0.203, 1.025, -0.19), v(0.02, 0.032, 0.01))), 0.);
+    let map = limb(p, v(-0.155, 0.75, -0.225), v(-0.2, 0.9, -0.24), 0.02, 0.02);
+    m = m.u(s(map, rgb(0xf3dfae) * (0.9 + 0.1 * (p.y * 60.).sin()), 0.8, 0.2), 0.);
+    m = m.u(
+        s(limb(p, v(-0.165, 0.81, -0.232), v(-0.185, 0.84, -0.238), 0.023, 0.023), rgb(RED), 0.6, 0.1),
+        0.,
+    );
+    let flask = smin(
+        egg(p, v(0.23, 0.63, -0.2), v(0.035, 0.05, 0.035)),
+        limb(p, v(0.23, 0.66, -0.2), v(0.235, 0.72, -0.205), 0.014, 0.012),
+        0.015,
+    );
+    m = m.u(s(flask, rgb(0x4fa07a), 0.1, 0.), 0.);
+    m = m.u(
+        s(limb(p, v(0.235, 0.72, -0.205), v(0.236, 0.735, -0.206), 0.011, 0.011), rgb(0xb98a54), 0.9, 0.3),
+        0.,
+    );
+    // Neckerchief.
+    let k = p - v(0., 1.075, -0.005);
+    let ring = (k.x.hypot(k.z) - 0.098).hypot(k.y * 0.8) - 0.032;
+    m = m.u(cloth(ring, rgb(0x2f9a94)), 0.);
+    let knot = ball(p, v(0., 1.05, -0.125), 0.026).min(limb(
+        q,
+        v(0.01, 1.04, -0.13),
+        v(0.045, 0.96, -0.165),
+        0.014,
+        0.028,
+    ));
+    m.u(cloth(knot, rgb(0x2f9a94)), 0.008)
+}
+
+/// A hat with three corners that has seen better days, for a head of radius 1.
+fn tricorn(h: V) -> S {
+    let t = (h - v(0., 0.42, 0.05)).rx(-0.1).rz(-0.06);
+    let (r, a) = (t.x.hypot(t.z), t.x.atan2(-t.z));
+    let felt = |d, c: V| s(d, c, 0.9, 0.5).of(CLOTH);
+    // Turned up between the corners, one of them in front.
+    let up = 0.5 - 0.5 * (a * 3.).cos();
+    let wide = 1.62 - 0.34 * up + 0.05 * noise(v(a * 5., 0., 2.));
+    let brim = smax((t.y - up * 0.95 * ss(0.95, 1.5, r)).abs() * 0.55 - 0.04, r - wide, 0.05);
+    let crown = smax(egg(t, v(0., 0.05, 0.02), v(1.0, 0.72, 1.0)), -t.y, 0.03);
+    let hollow = egg(h, v(0., 0.1, 0.06), v(0.93, 0.95, 0.93));
+    let worn = ss(0.1, 0.5, noise(t * 5.));
+    let c = rgb(0x2d2a30)
+        .lerp(rgb(0x55504a), 0.6 * worn)
+        .lerp(rgb(0x8f7a42), 0.9 * ss(0.1, 0.05, (wide - r).abs()));
+    felt(smax(smin(brim, crown, 0.08), -hollow, 0.02), c)
+}
+
+/// His mirror image below: a pirate who cannot let go of anything, hung with chains, keys and spoons.
+fn knut_dark(p: V) -> S {
+    let q = mx(p);
+    let h = (p - MISER.head) * (1. / MISER.size);
+    let cloth = |d: f32, c: V| s(d, c, 0.95, 0.5).of(CLOTH);
+    let skin = MISER_FACE.skin;
+    let mut m = scaled(whiskers(h, 0x8a887e, 0.9).u(tricorn(h), 0.), MISER.size);
+    m = m.u(boot(q - v(MISER.foot, 0., 0.), 0.2, 0x3a3230, 0x211c1b), 0.);
+    let folds = 0.005 * (p.y * 46. + noise(p * 9.) * 3.).sin();
+    let legs = path(q, &[(v(0.06, 0.6, 0.), 0.09), (v(0.098, 0.2, 0.005), 0.066)], 0.03) + folds;
+    m = m.u(cloth(legs, rgb(0x3b3a42)), 0.);
+    let trunk = smin(
+        egg(p, v(0., 0.85, 0.), v(0.13, 0.22, 0.1)),
+        egg(p, v(0., 0.65, 0.), v(0.125, 0.13, 0.105)),
+        0.06,
+    );
+    let dirt = ss(0., 0.5, noise(p * 11.));
+    let stripes = rgb(0x8f8c7c).lerp(rgb(0x3c4450), ss(-0.2, 0.2, (p.y * 92.).sin())) * (1. - 0.35 * dirt);
+    m = m.u(cloth(trunk, stripes), 0.);
+    let neck = limb(p, v(0., 1.0, 0.), v(0., 1.16, 0.), 0.05, 0.048);
+    m = m.u(s(neck, rgb(skin), 0.55, 0.1).of(SKIN), 0.);
+    let a = p.x.atan2(-p.z);
+    let rows = [
+        [1.11, 0.085, 0.08],
+        [1.04, 0.155, 0.12],
+        [0.84, 0.155, 0.14],
+        [0.66, 0.175, 0.155],
+        [0.2, 0.27, 0.235],
+    ];
+    let tear = 0.3 + 0.07 * noise(v(a * 3.5, 0., 5.)).abs() + 0.05 * (a * 8.).sin().max(0.);
+    let red = rgb(0x5c2a32).lerp(rgb(0x3b2a2a), 0.7 * dirt);
+    let wool = cloth(0., red);
+    m = m.u(S { d: smax(coat(p, &rows, 0.13, 0.012), tear - p.y, 0.008), ..wool }, 0.);
+    m = m.u(arm(q, MISER.arm, 0.046, 0.8, 0.05, wool, 0x7d6a3a, skin), 0.012);
+    for (x, y) in [(0.085, 0.93), (0.092, 0.84), (0.1, 0.75), (0.108, 0.66)] {
+        m = m.u(button(q, v(x, y, -0.128 - 0.1 * (0.9 - y)), 0.015, 0xa08a48), 0.);
+    }
+    let gold = |d: f32| {
+        let old = ss(0.0, 0.5, noise(p * 40.));
+        s(d, rgb(0xd9ab46).lerp(rgb(0x6b5a34), 0.6 * old), 0.25 + 0.3 * old, 0.1)
+    };
+    let silver = |d: f32| s(d, rgb(0xa9b0b2) * (0.75 + 0.3 * noise(p * 50.)), 0.25, 0.1);
+    // Chains around the neck, each one longer.
+    for (i, (wide, low)) in [(0.085f32, 0.93f32), (0.11, 0.84), (0.125, 0.73)].into_iter().enumerate() {
+        let line: [(V, f32); 9] = std::array::from_fn(|k| {
+            let t = k as f32 / 4. - 1.;
+            let y = low + (1.07 - low) * t * t;
+            (v(wide * t * (1.25 - 0.25 * t * t), y, -0.125 - 0.012 * i as f32 - 0.06 * (1. - t * t)), 0.0085)
+        });
+        let links = 0.0035 * (p.y * 210. + p.x * 130.).sin();
+        m = m.u(
+            if i == 1 { silver(path(p, &line, 0.) + links) } else { gold(path(p, &line, 0.) + links) },
+            0.,
+        );
+        let at = line[4].0 - v(0., 0.03, 0.006);
+        let coin = smax((p - at).len() - 0.027, (p.z - at.z).abs() - 0.008, 0.004);
+        m = m.u(gold(coin), 0.);
+    }
+    // Belt, and on it all around keys and spoons.
+    let round = v(p.x / 0.172, 0., p.z / 0.152).len();
+    let belt = smax((round - 1.06).abs() * 0.15 - 0.014, (p.y - 0.665).abs() - 0.022, 0.006);
+    m = m.u(s(belt, rgb(0x2b2120), 0.5, 0.2), 0.);
+    for i in 0..13 {
+        let b = i as f32 / 13. * std::f32::consts::TAU + 0.24;
+        let out = |y: f32| 1.16 + (0.65 - y) * 1.05;
+        let at = |y: f32| v(b.sin() * 0.172 * out(y), y, -b.cos() * 0.152 * out(y));
+        let low = 0.5 - 0.05 * hash(i, 3, 1, 9);
+        let stem = limb(p, at(0.655), at(low), 0.006, 0.006);
+        let e = p - at(low - 0.015);
+        if i % 2 == 0 {
+            // The bowl of a spoon, flat towards the body.
+            let (side, out) = (v(b.cos(), 0., b.sin()), v(b.sin(), 0., -b.cos()));
+            let bowl = egg(v(e.dot(side), e.y + 0.012, e.dot(out)), V::default(), v(0.021, 0.034, 0.009));
+            m = m.u(silver(stem.min(bowl)), 0.);
+        } else {
+            let side = v(b.cos(), 0., b.sin());
+            let bit = limb(p, at(low), at(low) + side * 0.024, 0.007, 0.007).min(limb(
+                p,
+                at(low + 0.022),
+                at(low + 0.022) + side * 0.02,
+                0.007,
+                0.007,
+            ));
+            let bow = ((p - at(0.63)).len() - 0.02).abs() - 0.006;
+            m = m.u(gold(stem.min(bit).min(bow)), 0.);
+        }
+    }
+    // Rings on every finger he has, and one in the ear.
+    let hand = q - MISER.arm[2] - v(0.003, -0.045, -0.018);
+    m = m.u(gold(smax((hand.x.hypot(hand.z) - 0.033).abs() - 0.006, hand.y.abs() - 0.008, 0.004)), 0.);
+    let ear = (p - MISER.head) - v(0.2, -0.06, 0.0);
+    m.u(gold((ear.y.hypot(ear.z) - 0.026).hypot(ear.x) - 0.0065), 0.)
 }

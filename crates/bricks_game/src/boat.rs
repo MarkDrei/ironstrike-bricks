@@ -47,6 +47,9 @@ pub struct Ship {
 struct Oar(f32);
 #[derive(Component)]
 struct Hull;
+/// In the bow, lined by Knut Ballast.
+#[derive(Component)]
+struct Chest;
 #[derive(Component)]
 struct Lantern;
 #[derive(Component)]
@@ -89,7 +92,7 @@ impl Plugin for BoatPlugin {
             (
                 sail.after(crate::touch::read_touches).before(crate::player::move_player),
                 show.after(sail),
-                engrave.after(sail),
+                (engrave, line).after(sail),
             ),
         );
     }
@@ -129,6 +132,7 @@ fn spawn(
                 Numerals { below },
             ));
         }
+        hull.spawn((Mesh3d::default(), MeshMaterial3d(wood.0.clone()), Chest));
         let oar = meshes.add(shapes::oar());
         for side in [-1.0, 1.0] {
             hull.spawn((
@@ -228,6 +232,19 @@ fn sail(
         }
         world.enter(number + go);
         terrain.clear(&mut commands);
+    }
+}
+
+/// The chest shows its linings.
+fn line(
+    tale: Res<Tale>,
+    mut meshes: ResMut<Assets<Mesh>>,
+    mut chest: Single<&mut Mesh3d, With<Chest>>,
+    mut shown: Local<Option<u32>>,
+) {
+    let now = tale.story.linings;
+    if shown.replace(now) != Some(now) {
+        chest.0 = meshes.add(shapes::boat_chest(now));
     }
 }
 

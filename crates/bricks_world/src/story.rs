@@ -5,6 +5,7 @@ use crate::beach;
 use crate::camp::{CAMP_WORLD, camp_place};
 use crate::iron;
 use crate::items::{Material, Recipe, Tool};
+use crate::knut::{LININGS, LOOT, TOOLS, TREASURE};
 use crate::korbin;
 use crate::residents::{PEOPLE, Who};
 use crate::ruins::{self, Site};
@@ -676,6 +677,8 @@ pub struct Story {
     pub anchored: bool,
     /// Has the key for the back of Bolko's mirror image. Once he is wound up he is one of `met`.
     pub key: bool,
+    /// One bit per entry of `LININGS` in the chest of the boat.
+    pub linings: u32,
     /// How many of Korbin's signs were read, in their order.
     pub signs: usize,
     /// One bit per memory in the cave that the player painted again.
@@ -740,6 +743,9 @@ pub enum Goal {
     Garden(usize),
     /// For his mirror image: a grill, a hare, a stag, a boar, a supper.
     Hunt(usize),
+    /// The ship of Knut Ballast above (0) or below, and what he lines the chest of the boat with.
+    Ship(usize),
+    Lining(usize),
 }
 
 impl Goal {
@@ -776,6 +782,8 @@ impl Goal {
             Self::Signs => "signs".into(),
             Self::Garden(n) => format!("garden{n}"),
             Self::Hunt(n) => format!("hunt{n}"),
+            Self::Ship(n) => format!("ship{n}"),
+            Self::Lining(n) => format!("lining{n}"),
         }
     }
 
@@ -812,6 +820,8 @@ impl Goal {
                 task.or(guest)
                     .or(number("side").map(Self::Side))
                     .or(number("seal").filter(|n| *n < 3).map(Self::Seal))
+                    .or(number("ship").filter(|n| *n < 2).map(Self::Ship))
+                    .or(number("lining").filter(|n| *n < LININGS.len()).map(Self::Lining))
                     .or(number("hunt").filter(|n| *n < HUNT.len()).map(Self::Hunt))
                     .or(number("garden").filter(|n| *n < GARDEN.len()).map(Self::Garden))
                     .or(number("find").filter(|n| *n < FINDS.len()).map(Self::Find))
@@ -835,7 +845,7 @@ pub struct Quest {
 }
 
 /// All but the last belong to the main story and go on side by side.
-pub const CHAPTERS: [&str; 7] = [
+pub const CHAPTERS: [&str; 8] = [
     "Fietes Spur",
     "Die Reisenden",
     "Nimms Geschwister",
@@ -843,6 +853,7 @@ pub const CHAPTERS: [&str; 7] = [
     "Marlas Schiff",
     "Lass es wachsen",
     "Ein ordentliches Stück Fleisch",
+    "Knuts Schmuggeltruhe",
 ];
 /// The deed that ends each `Goal::Hunt` and `Goal::Garden`.
 const HUNT: [Deed; 5] = [Deed::Grill, Deed::Hare, Deed::Venison, Deed::Boar, Deed::Supper];
@@ -867,7 +878,10 @@ impl Quest {
     pub fn leads(&self) -> bool {
         !self.done
             && !self.is_side()
-            && !matches!(self.goal, Goal::Fireside | Goal::Siblings | Goal::Start | Goal::Signs)
+            && !matches!(
+                self.goal,
+                Goal::Fireside | Goal::Siblings | Goal::Start | Goal::Signs | Goal::Ship(_)
+            )
     }
 
     /// Its part of the log book.
@@ -877,6 +891,7 @@ impl Quest {
             Goal::Side(_) => 3,
             Goal::Signs | Goal::Garden(_) => 5,
             Goal::Hunt(_) => 6,
+            Goal::Ship(_) | Goal::Lining(_) => 7,
             Goal::Board | Goal::Find(_) | Goal::Show | Goal::Descent | Goal::Deep | Goal::Confess => 4,
             Goal::Siblings
             | Goal::Seal(_)
@@ -1368,7 +1383,19 @@ impl Story {
             let text = "Lumm will die eigene Stirnlampe in deine Bootslaterne setzen, damit du in Welt -3 kommst. Dafür braucht Lumm \
                         3 Steinherzen. Steinlinge tragen sie, es gibt sie ab Welt -2, zum Beispiel im Bergwerk. Jeden Tag kommen \
                         neue.";
-            add(Goal::Lamp, "Lumms Stirnlampe", text.into(), None, self.sides & 1 << LAMP != 0, None);
+            let heavy = if self.linings & LOOT == 0 {
+                " Steinherzen hält deine Bootstruhe erst mit einem Wurzelgeflecht fest. Das macht Knut, der Pirat am Ufer von Welt -1."
+            } else {
+                ""
+            };
+            add(
+                Goal::Lamp,
+                "Lumms Stirnlampe",
+                format!("{text}{heavy}"),
+                None,
+                self.sides & 1 << LAMP != 0,
+                None,
+            );
         }
         if self.sides & 1 << LAMP != 0 {
             let text = "In Welt -3 hat Fenn leuchtende Bilder gemalt. Jedes zeigt, wohin es als Nächstes geht, das erste steht am \
@@ -1396,8 +1423,13 @@ impl Story {
             let text = format!(
                 "In Welt -1 ist in der Festung, im Grabmal und im Tempel je eine Kammer aus Nachtstein verschlossen. Nimm den \
                  Sternhammer in die Hand und brich die Wand mit den leuchtenden Zeichen auf. Geöffnet: {} von 3. Hast du den \
-                 Sternhammer verloren, liegt im Krater in Welt -3 wieder einer.",
-                3 - closed.len()
+                 Sternhammer verloren, liegt im Krater in Welt -3 wieder einer.{}",
+                3 - closed.len(),
+                if self.linings & TOOLS == 0 {
+                    " Werkzeug hält deine Bootstruhe erst mit Steinherzen im Boden fest. Das macht Knut, der Pirat am Ufer von Welt -1."
+                } else {
+                    ""
+                }
             );
             let place = closed.first().map(|&i| Site::ALL[i].place(generator.seed));
             let place = place.map(|[x, _, z]| [x as f32 + 0.5, z as f32 + 0.5]);
@@ -1408,7 +1440,13 @@ impl Story {
             let text = "Fenn will ein Zeichen auf deine Bootslaterne malen, damit du in Welt -4 zu Ilk kommst. Dafür braucht Fenn 1 Sternerz. \
                         Es liegt in der Kammer im Tempel von Welt -1, hinter Nachtstein. Hast du es schon verbraucht, tipp auf den \
                         gefallenen Stern in Welt -3: Dort steckt noch ein Stück.";
-            add(Goal::Sign, "Fenns Zeichen", text.into(), None, has_sign, None);
+            let heavy = if self.linings & TREASURE == 0 {
+                " In eine andere Welt trägt deine Bootstruhe Sternerz erst mit Eisen und Kristallen. Das macht Knut, der Schmuggler am \
+                 Ufer der Heimat."
+            } else {
+                ""
+            };
+            add(Goal::Sign, "Fenns Zeichen", format!("{text}{heavy}"), None, has_sign, None);
         }
         if has_sign {
             let text = "In Welt -4 summt Ilk, das letzte von Nimms Geschwistern. Geh dahin, wo das Summen lauter wird. Die kleinen Noten in \
@@ -1596,6 +1634,34 @@ impl Story {
             let place = matches!(i, 1 | 4).then_some([x + 0.5, z - 1.5]);
             add(Goal::Hunt(i), title, text, place, self.has(deed), None);
         }
+        for (i, who) in [Who::Smuggler, Who::Pirate].into_iter().enumerate() {
+            let known = self.met & who.bit() != 0;
+            if !(known || if i == 0 { self.has_smuggler() } else { self.reach()[0] < 0 }) {
+                continue;
+            }
+            let (title, text) = [
+                (
+                    "Das Schiff auf dem Kopf",
+                    "Am Ufer der Heimat liegt ein Schiff mit dem Kiel nach oben, und daraus ragt ein Ofenrohr. Seit du in einer anderen \
+                     Welt warst, steht dort jemand vor der Tür. Sieh nach, wer in einem umgedrehten Schiff wohnt.",
+                ),
+                (
+                    "Das volle Schiff",
+                    "Am Ufer von Welt -1 liegt ein Schiff auf Grund, so voll, dass Gold über den Rand quillt. Ganz oben sitzt jemand und \
+                     zählt. Geh über die Planke hinauf und sieh nach, wem das alles gehört.",
+                ),
+            ][i];
+            let [x, _, z] = crate::knut::stands(generator.seed, who);
+            // Below at the foot of the plank.
+            let place = Some([x, if i == 0 { z } else { z - 4.5 }]);
+            add(Goal::Ship(i), title, text.into(), place, known, None);
+            let next = self.next_lining(who).unwrap_or(LININGS.len());
+            for (n, l) in LININGS.iter().enumerate().filter(|(n, l)| known && l.who == who && *n <= next) {
+                let [low, high] = self.reach();
+                let far = if (low..=high).contains(&l.far.0) { "" } else { l.far.1 };
+                add(Goal::Lining(n), l.title, format!("{}{far}", l.text), None, n != next, None);
+            }
+        }
         if self.fire_lacks != 0 {
             let text = format!(
                 "Abends kommen Reisende ans Feuer, wenn sie irgendwo in der Heimat einen Platz dafür finden. Es fehlt: {}.",
@@ -1624,6 +1690,7 @@ impl Story {
                 Goal::Vaults => Site::Fortress.world(),
                 Goal::Song => Site::Hall.world(),
                 Goal::Hunt(1 | 4) => Site::Burrow.world(),
+                Goal::Ship(1) => Site::Hoard.world(),
                 Goal::Garden(1) => Site::Grain.world(),
                 Goal::Garden(2) => Site::Carrots.world(),
                 _ => quest.world,
@@ -1803,7 +1870,7 @@ mod tests {
         // That line has a test of its own.
         s.sides &= !(63 << (SIDES.len() - 6));
         s.visited = true;
-        assert_eq!(open(&s).iter().map(|q| q.goal).collect::<Vec<_>>(), [Goal::Debt]);
+        assert_eq!(open(&s).iter().map(|q| q.goal).collect::<Vec<_>>(), [Goal::Debt, Goal::Ship(0)]);
         // Everything stays in the log book: six tasks, the house, the ferryman, the glass, the sky, the board and
         // what hangs there.
         assert_eq!(s.quests(&g).iter().filter(|q| q.done && !q.is_side()).count(), 20);
@@ -1884,6 +1951,7 @@ mod tests {
         assert_eq!((s.handed(), s.bottle()), (None, None));
         s.below = true;
         s.seals = 7;
+        (s.met, s.linings) = (Who::Smuggler.bit() | Who::Pirate.bit(), 31);
         assert!(s.quests(&g).iter().all(|q| q.done || q.goal == Goal::Siblings), "to be continued");
         assert_eq!(Story::after(7).handed(), None, "for testing the camp");
     }

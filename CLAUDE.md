@@ -73,8 +73,14 @@ features and keep its status table current; brainstorm open points with the user
   Things move by tapping both places or by pulling (`inventory.rs`, `Pull`), in the bag, its bar and the chest.
 - Bags (user decision 2027-01-01): every world keeps what the player carried there (`Bag::away`, swapped in `change_worlds` however the player leaves), also after
   dying: home gives back its own bag. Only the chest in the boat (`bricks_world::chest`, 3 slots of 20, shown with the bag while in the boat) brings things along: what
-  once grew. The rest feels wrong to the player (`chest::refusal`). Until the quest line of Knut Ballast is built, star ore, stone hearts and the star hammer are
-  let through, or quests would be dead ends. New quests across worlds: check what the chest takes.
+  once grew. The rest feels wrong to the player (`chest::refusal(item, linings)`), without exceptions for quests. New quests across worlds: check what the chest
+  takes, and name Knut in the log book while the lining is missing (as `Goal::Lamp`, `Vaults` and `Sign` do).
+- Knut Ballast (`bricks_world::knut`, game side `knut.rs`, chapter "Knuts Schmuggeltruhe", user 2027-01-01) lines the chest, never the boat: five `LININGS`, bits in
+  `Story::linings`, seen on the chest (`shapes::boat_chest`). Above (`Who::Smuggler`, `Site::Keel`, once the player has travelled): cherry wood (stone and crystals), quartz
+  glass (coal, copper, iron), iron with crystals (silver, diamond, star ore). In world -1 (`Who::Pirate`, `Site::Hoard`, same place): roots (loot), stone hearts (tools).
+  Both ships lie on a bank (`knut::place`, not searched like the other sites). Their shape is shared with the models (`section`, `HEAP`, `PLANK`): who changes it makes
+  the models again. `World::boxes_near` has boxes of parts and ships. `/set knut 0..3`, `/set pirat 0..2`.
+- Cherry wood (`Block::CherryWood`) is the wood of the cherry groves and counts as wood for crafting (`Inventory::stock`).
 - Needs (`bricks_world::needs`, game side `needs.rs`): food (empty after 1.5 days; below 30 no healing and breath
   comes back at half speed, below 10 slow and weak too, never deadly) and unease.
   Bed: from 19:00, skips to 6:30.

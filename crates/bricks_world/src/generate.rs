@@ -280,6 +280,7 @@ impl Tree {
                 TreeKind::Cactus => Block::Cactus,
                 TreeKind::Plant(b) => b,
                 TreeKind::SilverBeech => Block::SilverWood,
+                TreeKind::Cherry => Block::CherryWood,
                 _ => Block::Wood,
             });
         }

@@ -6,7 +6,7 @@ use crate::arrival::{GRUMBLES, LOST};
 use crate::residents::{GIFT, PEOPLE, STAYS, Who};
 use crate::story::{GLASS_ASKED, HEARTS_ASKED, HIDING, ORE_ASKED, RESCUE, SIDES, SINGING};
 use crate::wreck::{DEEP, SHIP};
-use crate::{hunt, korbin};
+use crate::{hunt, knut, korbin};
 
 /// Recording and words of everything the residents say.
 pub static LINES: LazyLock<Vec<(&str, &str)>> = LazyLock::new(|| {
@@ -18,7 +18,7 @@ pub static LINES: LazyLock<Vec<(&str, &str)>> = LazyLock::new(|| {
             add("fest", p.party);
             continue;
         }
-        if p.who == Who::Hunter {
+        if matches!(p.who, Who::Hunter | Who::Smuggler | Who::Pirate) {
             continue;
         }
         add("einzug", p.hello);
@@ -56,6 +56,15 @@ pub static LINES: LazyLock<Vec<(&str, &str)>> = LazyLock::new(|| {
     row("iron_plaudern", Who::Iron.person().talk[1]);
     row("korbin_plaudern", Who::Korbin.person().talk[1]);
     row("jaeger_plaudern", Who::Hunter.person().talk[1]);
+    row("knut_plaudern", Who::Smuggler.person().talk[1]);
+    row("pirat_plaudern", Who::Pirate.person().talk[1]);
+    row("knut_hallo", &knut::HELLO[..1]);
+    row("pirat_hallo", &knut::HELLO[1..]);
+    for (name, who) in [("knut", Who::Smuggler), ("pirat", Who::Pirate)] {
+        let his = || knut::LININGS.iter().filter(move |l| l.who == who);
+        row(&format!("{name}_wunsch"), &his().map(|l| l.asked).collect::<Vec<_>>());
+        row(&format!("{name}_truhe"), &his().map(|l| l.done).collect::<Vec<_>>());
+    }
     row("lumm_bergwerk", &RESCUE);
     row("fenn_hoehle", &HIDING);
     row("ilk_eis", &SINGING);
@@ -105,11 +114,13 @@ pub static LINES: LazyLock<Vec<(&str, &str)>> = LazyLock::new(|| {
 });
 
 /// These have words but are not recorded yet, and stay silent: all of the mirror images of Bolko
-/// and the ferryman, Korbin, his mirror image and the oven, the narrator about hunger and the bag, and what changed for Marla's.
+/// and the ferryman, Korbin and Knut with their mirror images and the oven, the narrator about hunger and the bag, and what changed for Marla's.
 pub fn is_missing(id: &str) -> bool {
     id.starts_with("iron_")
         || id.starts_with("korbin_")
         || id.starts_with("jaeger_")
+        || id.starts_with("knut_")
+        || id.starts_with("pirat_")
         || id == "bolko_ofen"
         || id == "bolko_glas_wunsch"
         // Violet instead of red since berries are blue.
@@ -133,7 +144,7 @@ mod tests {
 
     #[test]
     fn every_line_has_words_and_its_own_recording() {
-        assert_eq!(LINES.len(), 166);
+        assert_eq!(LINES.len(), 184);
         for (i, (id, words)) in LINES.iter().enumerate() {
             assert!(!words.is_empty(), "{id}");
             assert!(LINES[..i].iter().all(|other| other.0 != *id && other.1 != *words), "{id}");

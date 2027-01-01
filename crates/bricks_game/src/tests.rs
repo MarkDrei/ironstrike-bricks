@@ -2746,3 +2746,49 @@ fn trembling_hands_dig_slower() {
     let more = digs(100.0) / digs(0.0);
     assert!((1.25..1.85).contains(&more), "a third of the strokes is lost: {more}");
 }
+
+#[test]
+fn knut_lines_the_chest_above_and_below() {
+    let mut g = Game::new("seed=731&time=10");
+    let there = |g: &mut Game, who: Who| {
+        let world = g.app.world_mut();
+        world.query::<&Neighbour>().iter(world).any(|n| n.who == who)
+    };
+    let linings = |g: &Game| g.get::<Tale>().story.linings;
+    let [x, y, z] = bricks_world::knut::stands(731, Who::Smuggler);
+    g.command(&format!("teleport {x} {y} {}", z - 3.0));
+    g.steps(90);
+    assert!(!there(&mut g, Who::Smuggler), "only after a journey");
+    // The ship keeps the player out: first along the wall, then into it.
+    let keel = Site::Keel.place(731).map(|v| v as f32);
+    g.command(&format!("teleport {} {y} {}", keel[0] - 2.5, keel[2] - 5.0));
+    g.app.world_mut().resource_mut::<Player>().yaw = std::f32::consts::PI;
+    g.hold(KeyCode::KeyW, 90);
+    assert!(g.feet().z < keel[2] - 1.0, "{}", g.feet());
+    g.command("set story 6");
+    g.app.world_mut().resource_mut::<Tale>().story.met = 0;
+    g.command(&format!("teleport {x} {y} {}", z - 3.0));
+    g.steps(8);
+    assert!(there(&mut g, Who::Smuggler));
+    assert_eq!(g.get::<Chat>().line, bricks_world::knut::HELLO[0]);
+    g.command("give cherry_wood 8");
+    g.press("more");
+    assert_eq!((g.count("cherry_wood"), linings(&g)), (0, 1));
+    g.press("more");
+    assert_eq!(g.get::<Chat>().line, bricks_world::knut::LININGS[1].asked);
+    g.press("bye");
+
+    g.command("world -1");
+    let [x, y, z] = bricks_world::knut::stands(731, Who::Pirate);
+    g.command(&format!("teleport {x} {y} {}", z - 1.5));
+    g.steps(90);
+    assert!(there(&mut g, Who::Pirate) && !there(&mut g, Who::Smuggler));
+    assert_eq!(g.get::<Chat>().line, bricks_world::knut::HELLO[1]);
+    g.command("give tough_root 6");
+    g.press("more");
+    assert_eq!((g.count("tough_root"), linings(&g)), (0, 9));
+    g.press("bye");
+    g.command("world 0");
+    g.steps(5);
+    assert!(!there(&mut g, Who::Pirate));
+}

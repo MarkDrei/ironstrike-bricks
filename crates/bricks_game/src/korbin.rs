@@ -44,6 +44,9 @@ pub enum Prop {
     Oven,
     DarkHouse,
     Grill,
+    /// Of Knut Ballast, above and below (`knut.rs`).
+    Ship,
+    FullShip,
 }
 
 impl Prop {
@@ -53,9 +56,9 @@ impl Prop {
 }
 
 #[derive(Resource)]
-struct Props([[Rig; 2]; 5]);
+struct Props([[Rig; 2]; 7]);
 
-/// Belongs to his clearing in this world and is only seen there.
+/// Belongs to this world and is only seen there.
 #[derive(Component)]
 struct Den(i32);
 
@@ -87,6 +90,8 @@ fn setup(
         files!("oven"),
         files!("korbin_hut_dark"),
         files!("grill"),
+        files!("knut_ship"),
+        files!("knut_ship_dark"),
     ];
     commands.insert_resource(Props(files.map(|f| f.map(|f| Rig::new(f, &mut meshes, &mut bindposes)))));
 }
@@ -111,7 +116,7 @@ fn props(
     }
 }
 
-/// Puts up house and signs on every visit of the home world, and the other house below.
+/// Puts up house, ship and signs on every visit of the home world, and the other house and ship below.
 fn build(
     mut commands: Commands,
     blocks: Res<Blocks>,
@@ -125,9 +130,9 @@ fn build(
     for (e, ..) in old.iter().filter(|(_, den, ..)| den.0 != g.world) {
         commands.entity(e).despawn();
     }
-    let (site, prop) = match g.world {
-        0 => (Site::Den, Prop::House),
-        -1 => (Site::Burrow, Prop::DarkHouse),
+    let sites = match g.world {
+        0 => [(Site::Keel, Prop::Ship), (Site::Den, Prop::House)],
+        -1 => [(Site::Hoard, Prop::FullShip), (Site::Burrow, Prop::DarkHouse)],
         _ => return,
     };
     // Not in the air over land that is not there yet.
@@ -139,10 +144,12 @@ fn build(
     if old.iter().any(|(_, den, ..)| den.0 == g.world) {
         return;
     }
-    let [x, y, z] = site.place(g.seed).map(|v| v as f32);
-    let at = Vec3::new(x + 0.5, y + 1.0, z + 0.5);
-    let house = Transform::from_translation(at).with_scale(Vec3::splat(HOUSE_SCALE));
-    commands.spawn((prop, Den(g.world), house, Visibility::Hidden));
+    let [_, at] = sites.map(|(site, prop)| {
+        let at = Vec3::from(site.place(g.seed).map(|v| v as f32)) + Vec3::new(0.5, 1.0, 0.5);
+        let large = Transform::from_translation(at).with_scale(Vec3::splat(HOUSE_SCALE));
+        commands.spawn((prop, Den(g.world), large, Visibility::Hidden));
+        at
+    });
     if g.world != 0 {
         return;
     }
