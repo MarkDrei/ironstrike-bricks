@@ -186,6 +186,7 @@ pub fn move_player(
             p.swimming = water_depth > 1.0;
             let speed = WALK_SPEED
                 * condition.needs.strength()
+                * condition.mired
                 * if controls.fast { SPRINT_FACTOR } else { 1.0 }
                 * if p.swimming {
                     SWIM_FACTOR * bag.skills.factor(Skill::Swimming)

@@ -24,6 +24,8 @@ pub struct Condition {
     pub needs: Needs,
     /// 1 = eyes closed, 0 = awake.
     pub eyelids: f32,
+    /// Speed on foot, less in mud.
+    pub mired: f32,
 }
 
 impl Condition {
@@ -79,7 +81,7 @@ pub struct NeedsPlugin;
 impl Plugin for NeedsPlugin {
     fn build(&self, app: &mut App) {
         let needs = app.world().resource::<Loaded>().0.needs;
-        app.insert_resource(Condition { needs, ..default() })
+        app.insert_resource(Condition { needs, eyelids: 0.0, mired: 1.0 })
             .add_systems(Startup, spawn)
             .add_systems(Update, (live, morning, show));
     }

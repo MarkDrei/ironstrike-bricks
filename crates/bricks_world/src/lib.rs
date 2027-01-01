@@ -10,6 +10,7 @@ pub mod block;
 pub mod boat;
 pub mod camp;
 pub mod chunk;
+pub mod combat;
 pub mod console;
 pub mod creatures;
 pub mod generate;

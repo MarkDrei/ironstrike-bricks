@@ -2,10 +2,11 @@
 
 use std::collections::HashMap;
 
+use crate::combat::{Clear, FLIGHT, MIST, Move, SLAM_AHEAD, Shot, pace, special_rest};
 use crate::generate::Biome;
 use crate::noise::hash2;
 use crate::parts::Aabb;
-use crate::physics::{Body, MoveInput};
+use crate::physics::{Body, GRAVITY, MoveInput};
 use crate::{Block, Item};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
@@ -51,8 +52,8 @@ impl Kind {
             Kind::Toad => Traits {
                 name: "Moorkröte",
                 strong_name: "Leuchtkröte",
-                life: 30.0,
-                damage: 7.0,
+                life: 40.0,
+                damage: 10.0,
                 speed: 3.0,
                 sight: 8.0,
                 half: 0.5,
@@ -63,8 +64,8 @@ impl Kind {
             Kind::Crawler => Traits {
                 name: "Wurzelkriecher",
                 strong_name: "Glutwurzel",
-                life: 26.0,
-                damage: 6.0,
+                life: 36.0,
+                damage: 11.0,
                 speed: 3.2,
                 sight: 9.0,
                 half: 0.55,
@@ -75,8 +76,8 @@ impl Kind {
             Kind::Crab => Traits {
                 name: "Schädelkrabbe",
                 strong_name: "Kristallkrabbe",
-                life: 38.0,
-                damage: 8.0,
+                life: 48.0,
+                damage: 10.0,
                 speed: 2.4,
                 sight: 7.0,
                 half: 0.6,
@@ -87,8 +88,8 @@ impl Kind {
             Kind::Shade => Traits {
                 name: "Schatten",
                 strong_name: "Hirschgeist",
-                life: 45.0,
-                damage: 12.0,
+                life: 60.0,
+                damage: 13.0,
                 speed: 3.4,
                 sight: 11.0,
                 half: 0.4,
@@ -99,10 +100,10 @@ impl Kind {
             Kind::Golem => Traits {
                 name: "Steinling",
                 strong_name: "Kristallsteinling",
-                life: 110.0,
-                damage: 22.0,
+                life: 140.0,
+                damage: 28.0,
                 speed: 1.9,
-                sight: 8.0,
+                sight: 12.0,
                 half: 0.65,
                 height: 1.95,
                 drop: Some((Item::Block(Block::Granite), 3)),
@@ -111,8 +112,8 @@ impl Kind {
             Kind::Hooded => Traits {
                 name: "Kapuzenwache",
                 strong_name: "Kapuzenwache",
-                life: 60.0,
-                damage: 13.0,
+                life: 80.0,
+                damage: 16.0,
                 speed: 2.9,
                 sight: 10.0,
                 half: 0.4,
@@ -123,8 +124,8 @@ impl Kind {
             Kind::Spirit => Traits {
                 name: "Flussgeist",
                 strong_name: "Flussgeist",
-                life: 60.0,
-                damage: 11.0,
+                life: 80.0,
+                damage: 14.0,
                 speed: 2.4,
                 sight: 11.0,
                 half: 0.45,
@@ -249,15 +250,18 @@ pub fn density(world: i32) -> f32 {
     0.28 + 0.05 * (-world - 1).clamp(0, 4) as f32
 }
 
-const ATTACK_REACH: f32 = 1.5;
-/// It still hits someone who is this far away when the attack lands.
-const HIT_REACH: f32 = 1.9;
-const ATTACK_SECONDS: f32 = 1.6;
-/// An attack is seen coming for this long.
-pub const WINDUP_SECONDS: f32 = 0.45;
-/// Until the body is back at rest.
-const SWING_SECONDS: f32 = 0.9;
 const STAGGER_SECONDS: f32 = 0.3;
+/// After it staggered no hit throws it off balance for this long, so nobody is helpless under quick blows.
+const STEADY_SECONDS: f32 = 2.0;
+/// Rest between two attacks.
+const REST_SECONDS: f32 = 0.8;
+/// It cannot turn any more this long before it hits: time to step aside.
+const LOCK_SECONDS: f32 = 0.25;
+/// The crab hides behind its claws when the player is this close; they let through this much.
+const GUARD_REACH: f32 = 5.0;
+const GUARD_LEAK: f32 = 0.2;
+/// Those who wait for their turn keep this far away.
+const CIRCLE: f32 = 3.4;
 const HOP_SECONDS: f32 = 1.1;
 
 #[derive(Clone, Debug)]
@@ -269,16 +273,58 @@ pub struct Creature {
     pub yaw: f32,
     pub life: f32,
     pub max_life: f32,
-    /// Seconds until the next attack.
+    world: i32,
+    /// Seconds until the next attack, and until the next special one.
     rest: f32,
-    /// Seconds since an attack began.
-    pub attack: Option<f32>,
+    special: f32,
+    /// What it does, and the seconds since it began (`Script`).
+    pub attack: Option<(Move, f32)>,
+    /// Speed of a leap.
+    leap: [f32; 2],
+    /// This leap has hit already.
+    touched: bool,
+    /// Hides behind its claws.
+    pub guards: bool,
+    /// No hit throws it off balance for this long.
+    steady: f32,
     /// Pushed back by a hit for this long.
     pub stagger: f32,
     push: [f32; 2],
     age: f32,
     hop: f32,
     seed: u64,
+}
+
+/// What a creature has around it.
+pub struct Around<'a> {
+    /// The player's feet, if they can be hunted.
+    pub prey: Option<[f32; 3]>,
+    /// A fire or torch is close.
+    pub lit: bool,
+    /// Not too many attack already.
+    pub turn: bool,
+    pub water_depth: f32,
+    pub solid: &'a dyn Fn(i32, i32, i32) -> bool,
+    /// Parts of buildings near by.
+    pub boxes: &'a [Aabb],
+    pub clear: &'a Clear<'a>,
+}
+
+/// What a creature did in a step.
+#[derive(Debug, Default)]
+pub struct Done {
+    /// Of a hit at the player.
+    pub damage: f32,
+    pub shot: Option<Shot>,
+    /// Hit the ground with force here.
+    pub thud: Option<[f32; 3]>,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Hit {
+    pub last: bool,
+    /// Caught by the claws of a crab.
+    pub blocked: bool,
 }
 
 impl Creature {
@@ -293,8 +339,14 @@ impl Creature {
             yaw: 0.0,
             life,
             max_life: life,
-            rest: 0.8,
+            world,
+            rest: 0.0,
+            special: 0.3,
             attack: None,
+            leap: [0.0; 2],
+            touched: false,
+            guards: false,
+            steady: 0.0,
             stagger: 0.0,
             push: [0.0; 2],
             age: 0.0,
@@ -316,27 +368,35 @@ impl Creature {
         drop.into_iter().chain(treasure).map(move |(item, n)| (item, n * more))
     }
 
-    /// Move for `dt` seconds. `prey` are the player's feet if they can be hunted, `lit` tells whether
-    /// a fire or torch is close, `boxes` are parts of buildings nearby. Returns the damage done to the player.
-    pub fn step(
-        &mut self,
-        dt: f32,
-        prey: Option<[f32; 3]>,
-        lit: bool,
-        water_depth: f32,
-        solid: &impl Fn(i32, i32, i32) -> bool,
-        boxes: &[Aabb],
-    ) -> f32 {
+    /// Which way it looks (x, z).
+    fn ahead(&self) -> [f32; 2] {
+        [-self.yaw.sin(), -self.yaw.cos()]
+    }
+
+    /// Mist cannot be hit.
+    fn is_mist(&self) -> bool {
+        self.attack.is_some_and(|(m, t)| m == Move::Ambush && (MIST[0]..MIST[1]).contains(&t))
+    }
+
+    /// Move for `dt` seconds.
+    pub fn step(&mut self, dt: f32, around: &Around) -> Done {
+        let &Around { prey, lit, turn, water_depth, solid, boxes, .. } = around;
         let t = self.kind.traits();
         self.age += dt;
-        self.rest = (self.rest - dt).max(0.0);
-        self.stagger = (self.stagger - dt).max(0.0);
+        for timer in [&mut self.rest, &mut self.special, &mut self.stagger, &mut self.steady] {
+            *timer = (*timer - dt).max(0.0);
+        }
         let [x, y, z] = self.body.pos;
         let to = prey.map(|p| [p[0] - x, p[1] - y, p[2] - z]);
         let seen = to.filter(|d| d[0].hypot(d[2]) < t.sight && d[1].abs() < 8.0);
         let afraid = lit && self.kind == Kind::Shade;
+        if afraid || self.stagger > 0.0 {
+            self.attack = None;
+        }
+        let near = seen.map_or(f32::MAX, |d| d[0].hypot(d[2]));
+        self.guards = self.kind == Kind::Crab && self.attack.is_none() && near < GUARD_REACH;
 
-        let mut speed = t.speed;
+        let mut speed = t.speed * if self.guards { 0.7 } else { 1.0 };
         let [dx, dz] = match seen {
             _ if afraid => {
                 // Away from the player, who stands in the light.
@@ -354,18 +414,37 @@ impl Creature {
         };
         let far = dx.hypot(dz);
         let mut wish = [0.0; 2];
-        if far > 0.01 && (seen.is_none() || afraid || far > 0.8) {
+        // Near enough to strike, but not so near that nobody sees it any more.
+        let stand = Move::of(self.kind).0.script().range[1] - 0.15;
+        let retreats = self.rest > 0.0 && matches!(self.kind, Kind::Crawler | Kind::Shade | Kind::Hooded);
+        if far > 0.01 && (seen.is_none() || afraid || far > stand) {
             wish = [dx / far * speed, dz / far * speed];
         }
-        if far > 0.01 {
+        if far > 0.01 && seen.is_some() && !afraid && (far < stand - 0.3 || retreats && far < CIRCLE) {
+            wish = [-dx / far * speed * 0.7, -dz / far * speed * 0.7];
+        }
+        if seen.is_some() && !afraid && !turn && self.attack.is_none() && (0.01..CIRCLE + 1.0).contains(&far)
+        {
+            // Around the player until it is its turn.
+            let side = if self.seed % 2 == 0 { 0.6 } else { -0.6 };
+            let closer = (far - CIRCLE).clamp(-0.7, 0.7);
+            wish = [closer * dx - side * dz, closer * dz + side * dx].map(|v| v / far * speed);
+        }
+        let locked = self.attack.is_some_and(|(m, since)| {
+            let last =
+                if m == Move::Leap { FLIGHT[0] } else { m.script().lands.last().unwrap() - LOCK_SECONDS };
+            since > last
+        });
+        if far > 0.01 && !locked {
             self.yaw = (-dx).atan2(-dz);
         }
         let mut jump = self.body.blocked;
-        // It stops to strike, which leaves a moment to step back.
-        if self.attack.is_some_and(|t| t < WINDUP_SECONDS) {
-            wish = [0.0; 2];
-        }
-        if self.kind == Kind::Toad {
+        // It stands still to attack, which leaves a moment to step back.
+        if let Some((m, since)) = self.attack {
+            wish =
+                if m == Move::Leap && (FLIGHT[0]..FLIGHT[1]).contains(&since) { self.leap } else { [0.0; 2] };
+            jump = false;
+        } else if self.kind == Kind::Toad {
             // Only moves by hopping.
             self.hop += dt;
             if self.body.on_ground {
@@ -381,38 +460,143 @@ impl Creature {
         }
         // The river spirit follows to the ground and rests there.
         let dive = self.kind == Kind::Spirit && seen.is_none_or(|d| d[1] < -0.3);
-        self.body.step_among(MoveInput { wish, jump, water_depth, dive }, dt, solid, boxes);
-
-        let within = |reach: f32| seen.is_some_and(|d| d[0].hypot(d[2]) < reach && d[1].abs() < 1.7);
+        let input = MoveInput { wish, jump, water_depth, dive };
+        self.body.step_among(input, dt, &|x, y, z| solid(x, y, z), boxes);
         if afraid || self.stagger > 0.0 {
-            self.attack = None;
-        } else if let Some(since) = self.attack {
-            let now = since + dt;
-            self.attack = (now < SWING_SECONDS).then_some(now);
-            if since < WINDUP_SECONDS && now >= WINDUP_SECONDS && within(HIT_REACH) {
-                return t.damage * if self.strong { 1.5 } else { 1.0 };
-            }
-        } else if within(ATTACK_REACH) && self.rest == 0.0 {
-            self.rest = ATTACK_SECONDS;
-            self.attack = Some(0.0);
+            return Done::default();
         }
-        0.0
+        if self.attack.is_some() {
+            return self.attack_on(dt, seen.and(prey), around);
+        }
+        if let Some(d) = seen.filter(|_| turn && self.rest == 0.0) {
+            self.begin(near, d[1].abs() < 1.7, prey, around);
+        }
+        Done::default()
     }
 
-    /// Take a hit from someone at `from`; true when this was the last one.
-    pub fn hurt(&mut self, damage: f32, from: [f32; 3]) -> bool {
-        self.life -= damage;
+    /// Choose an attack for this distance.
+    fn begin(&mut self, near: f32, level: bool, prey: Option<[f32; 3]>, around: &Around) {
+        let fits = |m: Move| (m.script().range[0]..m.script().range[1]).contains(&near);
+        let (plain, special) = Move::of(self.kind);
+        let sees = || prey.is_some_and(|p| (around.clear)(lifted(self.body.pos, 0.8), lifted(p, 1.2)));
+        let special = special.filter(|&m| {
+            let reaches = level || m.script().throws.is_some();
+            self.special == 0.0 && self.body.on_ground && fits(m) && reaches && sees()
+        });
+        if special.is_some() {
+            self.special = special_rest(self.world);
+        }
+        self.attack = special.or((level && fits(plain)).then_some(plain)).map(|m| (m, 0.0));
+        self.touched = false;
+    }
+
+    /// Goes on with its attack.
+    fn attack_on(&mut self, dt: f32, prey: Option<[f32; 3]>, around: &Around) -> Done {
+        let mut done = Done::default();
+        let Some((m, since)) = self.attack else { return done };
+        let script = m.script();
+        let speed = pace(self.world);
+        let now = since + dt * speed;
+        self.attack = (now < script.seconds).then_some((m, now));
+        if self.attack.is_none() {
+            self.rest = REST_SECONDS;
+        }
+        let begins = |at: f32| since < at && now >= at;
+        let lands = script.lands.iter().any(|&at| begins(at));
+        let damage = self.kind.traits().damage * script.harm * if self.strong { 1.5 } else { 1.0 };
+        let pos = self.body.pos;
+        let [ax, az] = self.ahead();
+        if m == Move::Slam && lands {
+            done.thud = Some([pos[0] + ax * SLAM_AHEAD, pos[1], pos[2] + az * SLAM_AHEAD]);
+        }
+        if m == Move::Leap && lands {
+            done.thud = Some(pos);
+        }
+        let Some(p) = prey else { return done };
+        let [dx, dy, dz] = [p[0] - pos[0], p[1] - pos[1], p[2] - pos[2]];
+        let far = dx.hypot(dz);
+        match m {
+            Move::Leap => {
+                if begins(FLIGHT[0]) {
+                    // Down right in front of the player, and up just high enough for this time in the air.
+                    let time = (FLIGHT[1] - FLIGHT[0]) / speed;
+                    self.leap = [dx, dz].map(|v| v / far.max(0.01) * (far - 0.9).clamp(0.0, 4.0) / time);
+                    self.body.vel[1] = GRAVITY * time * 0.5;
+                }
+                let flies = (FLIGHT[0]..=FLIGHT[1] + 0.1).contains(&now);
+                if flies && !self.touched && far < script.reach && dy.abs() < 1.3 {
+                    (self.touched, done.damage) = (true, damage);
+                }
+            }
+            Move::Ambush if begins((MIST[0] + MIST[1]) * 0.5) => {
+                if let Some(place) = self.other_side(p, around) {
+                    self.body.pos = place;
+                    self.yaw = (place[0] - p[0]).atan2(place[2] - p[2]);
+                }
+            }
+            _ if !lands => {}
+            Move::Slam => {
+                let [x, _, z] = done.thud.unwrap_or(pos);
+                // Whoever is in the air jumps over the wave.
+                if (p[0] - x).hypot(p[2] - z) < script.reach && (-1.5..0.45).contains(&dy) {
+                    done.damage = damage;
+                }
+            }
+            _ => {
+                if let Some(what) = script.throws {
+                    let [ahead, up] = what.muzzle();
+                    let from = [pos[0] + ax * ahead, pos[1] + up, pos[2] + az * ahead];
+                    done.shot = Some(Shot::new(what, from, p, damage));
+                } else if far < script.reach && dy.abs() < 1.7 && (far < 0.6 || ax * dx + az * dz > far * 0.4)
+                {
+                    done.damage = damage;
+                }
+            }
+        }
+        // Not through walls.
+        let eye = self.kind.traits().height * 0.7;
+        if done.damage > 0.0 && !(around.clear)(lifted(self.body.pos, eye), lifted(p, 1.2)) {
+            done.damage = 0.0;
+        }
+        done
+    }
+
+    /// A free place behind or beside the player, seen from here.
+    fn other_side(&self, p: [f32; 3], around: &Around) -> Option<[f32; 3]> {
+        let from = (self.body.pos[2] - p[2]).atan2(self.body.pos[0] - p[0]);
+        let side = if (self.age * 10.0) as i32 % 2 == 0 { 1.0 } else { -1.0 };
+        [2.4, -2.4, 3.1, 1.6, -1.6].into_iter().find_map(|turn| {
+            let (sin, cos) = (from + turn * side).sin_cos();
+            let (x, z) = (p[0] + cos * 2.1, p[2] + sin * 2.1);
+            let solid = |y: i32| (around.solid)(x.floor() as i32, y, z.floor() as i32);
+            let feet = p[1].floor() as i32;
+            let y = (feet - 2..=feet + 1).rev().find(|&y| solid(y - 1) && !solid(y) && !solid(y + 1))?;
+            let place = [x, y as f32 + 0.01, z];
+            (around.clear)(lifted(p, 1.2), lifted(place, 1.0)).then_some(place)
+        })
+    }
+
+    /// Take a hit from someone at `from`.
+    pub fn hurt(&mut self, damage: f32, from: [f32; 3]) -> Hit {
         let [dx, dz] = [self.body.pos[0] - from[0], self.body.pos[2] - from[2]];
         let far = dx.hypot(dz).max(0.01);
-        let strength = if self.kind == Kind::Golem { 1.5 } else { 5.0 };
-        self.push = [dx / far * strength, dz / far * strength];
-        self.stagger = STAGGER_SECONDS;
-        self.rest = self.rest.max(0.5);
-        self.life <= 0.0
+        let [ax, az] = self.ahead();
+        let blocked = self.guards && -(ax * dx + az * dz) > 0.3 * far;
+        self.life -= damage * if blocked { GUARD_LEAK } else { 1.0 };
+        if !blocked && self.kind != Kind::Golem && self.steady == 0.0 {
+            self.push = [dx / far * 5.0, dz / far * 5.0];
+            self.stagger = STAGGER_SECONDS;
+            self.steady = STEADY_SECONDS;
+            self.rest = self.rest.max(0.5);
+        }
+        Hit { last: self.life <= 0.0, blocked }
     }
 
     /// Distance at which a ray (normalised direction) meets this creature.
     pub fn hit_by(&self, origin: [f32; 3], dir: [f32; 3]) -> Option<f32> {
+        if self.is_mist() {
+            return None;
+        }
         let t = self.kind.traits();
         let [x, y, z] = self.body.pos;
         // Generous, so that low ones are not missed all the time.
@@ -429,6 +613,10 @@ impl Creature {
     }
 }
 
+fn lifted([x, y, z]: [f32; 3], up: f32) -> [f32; 3] {
+    [x, y + up, z]
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -437,8 +625,40 @@ mod tests {
         y < 0
     }
 
-    fn walk(c: &mut Creature, prey: Option<[f32; 3]>, lit: bool, seconds: f32) -> f32 {
-        (0..(seconds * 30.0) as usize).map(|_| c.step(1.0 / 30.0, prey, lit, 0.0, &floor, &[])).sum()
+    fn meadow(prey: Option<[f32; 3]>) -> Around<'static> {
+        let clear = &|_: [f32; 3], to: [f32; 3]| to[1] > 0.0;
+        Around { prey, lit: false, turn: true, water_depth: 0.0, solid: &floor, boxes: &[], clear }
+    }
+
+    /// Damage by hits and shots after some seconds.
+    fn walk(c: &mut Creature, around: &Around, seconds: f32) -> f32 {
+        let mut shots: Vec<Shot> = vec![];
+        let mut sum = 0.0;
+        for _ in 0..(seconds * 30.0) as usize {
+            let done = c.step(1.0 / 30.0, around);
+            sum += done.damage;
+            shots.extend(done.shot);
+            shots.retain_mut(|s| {
+                let landed = s.step(1.0 / 30.0, around.prey, around.clear);
+                sum += landed.filter(|l| l.hit).map_or(0.0, |_| s.damage);
+                landed.is_none()
+            });
+        }
+        sum
+    }
+
+    /// Steps until it is this far into this move.
+    fn until(c: &mut Creature, around: &Around, m: Move, t: f32) {
+        if c.attack.is_none() {
+            (c.rest, c.special) = (0.0, 0.0);
+        }
+        for _ in 0..3000 {
+            if c.attack.is_some_and(|(now, since)| now == m && since >= t) {
+                return;
+            }
+            c.step(1.0 / 60.0, around);
+        }
+        panic!("{:?} never does {m:?}", c.kind);
     }
 
     #[test]
@@ -487,54 +707,117 @@ mod tests {
     fn hunters_come_close_and_hit_again_and_again() {
         for kind in Kind::ALL {
             let mut c = Creature::new(kind, false, [0.0, 0.0, 0.0], -1, 1);
-            let done = walk(&mut c, Some([6.0, 0.0, 0.0]), false, 9.0);
-            assert!((c.body.pos[0] - 6.0).abs() < 1.6, "{kind:?} at {:?}", c.body.pos);
+            let done = walk(&mut c, &meadow(Some([6.0, 0.0, 0.0])), 16.0);
+            assert!((c.body.pos[0] - 6.0).abs() < 4.0, "{kind:?} at {:?}", c.body.pos);
             assert!(done >= 2.0 * kind.traits().damage, "{kind:?} did {done}");
+        }
+    }
+
+    #[test]
+    fn one_alone_is_easy_in_the_first_world_and_a_group_is_not() {
+        for kind in [Kind::Toad, Kind::Crawler, Kind::Crab, Kind::Shade] {
+            // Someone who only stands there and does nothing at all.
+            let around = meadow(Some([4.0, 0.0, 0.0]));
+            let one = walk(&mut Creature::new(kind, false, [0.0; 3], -1, 1), &around, 10.0);
+            assert!((10.0..75.0).contains(&one), "{kind:?} did {one}");
+            let mut group: Vec<_> =
+                (0..3).map(|i| Creature::new(kind, false, [0.0, 0.0, i as f32 * 2.0], -1, i)).collect();
+            let mut all = 0.0;
+            for _ in 0..300 {
+                for i in 0..3 {
+                    let busy = group.iter().filter(|c| c.attack.is_some()).count();
+                    let around = Around { turn: busy < crate::combat::ATTACKERS, ..meadow(around.prey) };
+                    all += walk(&mut group[i], &around, 0.034);
+                }
+                assert!(group.iter().filter(|c| c.attack.is_some()).count() <= crate::combat::ATTACKERS);
+            }
+            // Shots are not counted here, they end after one step.
+            assert!(kind == Kind::Toad || all > one * 1.3, "{kind:?}: {all} and {one}");
         }
     }
 
     #[test]
     fn far_away_or_without_prey_nothing_happens() {
         let mut c = Creature::new(Kind::Golem, false, [0.0; 3], -2, 3);
-        assert_eq!(walk(&mut c, Some([60.0, 0.0, 0.0]), false, 5.0), 0.0);
-        assert_eq!(walk(&mut c, None, false, 5.0), 0.0);
+        assert_eq!(walk(&mut c, &meadow(Some([60.0, 0.0, 0.0])), 5.0), 0.0);
+        assert_eq!(walk(&mut c, &meadow(None), 5.0), 0.0);
     }
 
     #[test]
     fn shades_shun_the_light() {
         let mut c = Creature::new(Kind::Shade, false, [2.0, 0.0, 0.0], -1, 1);
-        assert_eq!(walk(&mut c, Some([0.0; 3]), true, 3.0), 0.0);
+        assert_eq!(walk(&mut c, &Around { lit: true, ..meadow(Some([0.0; 3])) }, 3.0), 0.0);
         assert!(c.body.pos[0] > 8.0);
     }
 
     #[test]
-    fn attacks_are_seen_coming_and_can_be_dodged() {
-        let mut c = Creature::new(Kind::Crab, false, [0.0; 3], -1, 1);
-        let near = Some([1.2, 0.0, 0.0]);
-        while c.attack.is_none() {
-            assert_eq!(c.step(0.05, near, false, 0.0, &floor, &[]), 0.0);
+    fn attacks_can_be_dodged() {
+        // Stepping back, or aside after it leapt; nobody can turn in the last moment.
+        for (kind, m, near, away) in [
+            (Kind::Spirit, Move::Strike, [1.2, 0.0, 0.0], [4.0, 0.0, 0.0]),
+            (Kind::Spirit, Move::Strike, [1.2, 0.0, 0.0], [-1.2, 0.0, 0.0]),
+            (Kind::Crawler, Move::Leap, [3.5, 0.0, 0.0], [3.5, 0.0, 1.6]),
+            (Kind::Golem, Move::Slam, [1.5, 0.0, 0.0], [1.5, 1.0, 0.0]),
+            (Kind::Golem, Move::Slam, [1.5, 0.0, 0.0], [5.0, 0.0, 0.0]),
+        ] {
+            let lands = m.script().lands[0];
+            for dodges in [false, true] {
+                let mut c = Creature::new(kind, false, [0.0; 3], -1, 1);
+                until(&mut c, &meadow(Some(near)), m, if m == Move::Leap { FLIGHT[0] } else { lands - 0.1 });
+                let to = if dodges { away } else { near };
+                let done = walk(&mut c, &meadow(Some(to)), 0.6);
+                assert_eq!(done == 0.0, dodges, "{kind:?} {m:?} did {done} at {to:?}");
+            }
         }
-        assert_eq!(walk(&mut c, near, false, 0.3), 0.0, "still winding up");
-        assert_eq!(walk(&mut c, Some([4.0, 0.0, 0.0]), false, 0.4), 0.0, "stepped back");
+    }
+
+    #[test]
+    fn the_shade_comes_out_of_the_mist_somewhere_else() {
+        let me = Some([5.0, 0.0, 0.0]);
+        let mut c = Creature::new(Kind::Shade, false, [0.0; 3], -1, 1);
+        until(&mut c, &meadow(me), Move::Ambush, 0.7);
+        let before = c.body.pos;
+        assert!(c.hit_by([-3.0, 1.0, 0.0], [1.0, 0.0, 0.0]).is_none(), "only mist");
+        until(&mut c, &meadow(me), Move::Ambush, 1.2);
+        assert!((c.body.pos[0] - before[0]).hypot(c.body.pos[2] - before[2]) > 1.5);
+        let far = (c.body.pos[0] - 5.0).hypot(c.body.pos[2]);
+        assert!((1.5..2.5).contains(&far));
+        assert!(walk(&mut c.clone(), &meadow(me), 1.0) > 0.0, "and strikes");
+        // Behind walls all around the player it stays where it was.
+        let shut = |_: [f32; 3], _: [f32; 3]| false;
+        assert_eq!(c.other_side([5.0, 0.0, 0.0], &Around { clear: &shut, ..meadow(me) }), None);
+    }
+
+    #[test]
+    fn the_claws_of_a_crab_stop_blows_until_it_has_snapped() {
+        let me = [1.5, 0.0, 0.0];
+        let mut c = Creature::new(Kind::Crab, false, [0.0; 3], -1, 1);
+        c.step(0.02, &meadow(Some(me)));
+        assert!(c.hurt(10.0, me).blocked && c.life == c.max_life - 2.0 && c.stagger == 0.0);
+        assert!(!c.clone().hurt(10.0, [-1.5, 0.0, 0.0]).blocked, "from behind");
+        until(&mut c, &meadow(Some(me)), Move::Pincers, 1.0);
+        assert!(!c.hurt(10.0, me).blocked);
     }
 
     #[test]
     fn board_walls_keep_them_out() {
         let wall = Aabb { min: [2.0, 0.0, -9.0], max: [2.1, 3.0, 9.0] };
         let mut c = Creature::new(Kind::Crawler, false, [0.0; 3], -1, 1);
-        for _ in 0..200 {
-            c.step(1.0 / 30.0, Some([5.0, 0.0, 0.0]), false, 0.0, &floor, &[wall]);
-        }
+        let clear = |from: [f32; 3], to: [f32; 3]| (from[0] < 2.05) == (to[0] < 2.05);
+        let around = Around { boxes: &[wall], clear: &clear, ..meadow(Some([5.0, 0.0, 0.0])) };
+        assert_eq!(walk(&mut c, &around, 7.0), 0.0);
         assert!((1.0..2.0).contains(&c.body.pos[0]), "{:?}", c.body.pos);
     }
 
     #[test]
     fn a_hit_pushes_back_and_enough_hits_kill() {
         let mut c = Creature::new(Kind::Toad, false, [2.0, 0.0, 0.0], -1, 1);
-        assert!(!c.hurt(10.0, [0.0; 3]));
-        c.step(0.1, Some([0.0; 3]), false, 0.0, &floor, &[]);
+        assert!(!c.hurt(15.0, [0.0; 3]).last && c.stagger > 0.0);
+        c.step(0.1, &meadow(Some([0.0; 3])));
         assert!(c.body.pos[0] > 2.3);
-        assert!(!c.hurt(10.0, [0.0; 3]) && c.hurt(10.0, [0.0; 3]));
+        walk(&mut c, &meadow(Some([0.0; 3])), 0.4);
+        assert!(!c.hurt(15.0, [0.0; 3]).last && c.stagger == 0.0, "not helpless under quick blows");
+        assert!(c.hurt(15.0, [0.0; 3]).last);
         assert!(Creature::new(Kind::Toad, true, [0.0; 3], -1, 1).life > c.max_life);
     }
 

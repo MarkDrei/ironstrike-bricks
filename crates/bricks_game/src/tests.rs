@@ -28,7 +28,8 @@ use bricks_world::story::{Deed, Goal, ferryman_place};
 use crate::ferryman::Barge;
 use bricks_world::wreck::{DEEP, SHIP};
 
-use crate::beasts::Beast;
+use crate::beasts::shots::{Flying, Puddle};
+use crate::beasts::{Beast, Falling};
 use crate::boat::Ship;
 use crate::config::Settings;
 use crate::critters::Critter;
@@ -456,12 +457,20 @@ fn fights_and_wakes_from_a_bad_dream() {
     assert_eq!(g.beasts(), 1);
     // A finger stays on it; it comes closer by itself.
     g.touch(TouchPhase::Started, 0.51, 0.55);
-    for _ in 0..200 {
+    for _ in 0..400 {
         if g.beasts() > 0 {
             g.steps(1);
         }
     }
     g.touch(TouchPhase::Ended, 0.51, 0.55);
+    // It breaks down and is gone after a while.
+    let falling = |g: &mut Game| {
+        let world = g.app.world_mut();
+        world.query::<&Falling>().iter(world).count()
+    };
+    assert_eq!(falling(&mut g), 1);
+    g.steps(150);
+    assert_eq!(falling(&mut g), 0);
     assert_eq!((g.beasts(), g.count("granite"), g.get::<Mining>().broken), (0, 3, 0));
     g.command("world -1");
     assert_eq!(g.world(), -1);
@@ -476,6 +485,42 @@ fn fights_and_wakes_from_a_bad_dream() {
     assert!(hurt && g.world() == 0 && g.count("stone_sword") == 1);
     assert_eq!(g.get::<Condition>().needs.life, 100.0);
     assert_eq!(g.get::<Voice>().0, Some(Some("traum")));
+}
+
+#[test]
+fn toads_spit_mud_that_holds_back() {
+    let mut g = Game::new("time=12");
+    let count = |g: &mut Game| {
+        let world = g.app.world_mut();
+        [world.query::<&Flying>().iter(world).count(), world.query::<&Puddle>().iter(world).count()]
+    };
+    g.command("spawn toad");
+    let mut seen = [0; 2];
+    let mut slowest = 1.0f32;
+    for _ in 0..400 {
+        g.steps(1);
+        let now = count(&mut g);
+        seen = [seen[0].max(now[0]), seen[1].max(now[1])];
+        slowest = slowest.min(g.get::<Condition>().mired);
+    }
+    assert!(seen[0] > 0 && seen[1] > 0, "{seen:?}");
+    let condition = g.get::<Condition>();
+    assert!(
+        condition.needs.life < 100.0 && slowest < 0.5,
+        "hit, and stands in the mud: {slowest}, {}",
+        condition.needs.life
+    );
+}
+
+#[test]
+fn shades_come_out_of_the_mist_and_strike() {
+    let mut g = Game::new("time=12");
+    // Away from the campfire, which it shuns.
+    g.command("teleport 60 60");
+    g.steps(60);
+    g.command("spawn shade");
+    g.steps(75);
+    assert!(g.get::<Condition>().needs.life < 100.0);
 }
 
 #[test]

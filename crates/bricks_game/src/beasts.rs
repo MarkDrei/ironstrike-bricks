@@ -12,14 +12,17 @@ use bevy::pbr::{ExtendedMaterial, MaterialExtension};
 use bevy::prelude::*;
 use bevy::render::render_resource::AsBindGroup;
 use bevy::shader::ShaderRef;
-use bricks_world::creatures::{
-    Creature, Habitat, Home, Kind, WINDUP_SECONDS, awake, density, is_strong, pick,
-};
+use bricks_world::combat::{ATTACKERS, Move, pack};
+use bricks_world::creatures::{Around, Creature, Habitat, Home, Kind, awake, density, is_strong, pick};
 use bricks_world::noise::hash2;
 use bricks_world::physics::raycast;
-use bricks_world::sound::Sound;
+use bricks_world::sound::{Sound, Stuff};
 use bricks_world::story::{Goal, Quest};
 
+mod moves;
+pub mod shots;
+
+use self::shots::{Looks, Shake};
 use crate::console::Console;
 use crate::fire::Flicker;
 use crate::needs::Condition;
@@ -59,15 +62,27 @@ pub struct Motion {
     /// 0 = stands, 1 = walks at full speed.
     walk: f32,
     air: f32,
+    /// The last attack and its moment, how much of it is seen, and how far the claws are up.
+    act: Option<(Move, f32)>,
+    mix: f32,
+    guard: f32,
 }
 
 /// Which land had its creatures already.
 #[derive(Resource, Default)]
 pub struct Land(pub Habitat);
 
-/// Defeated: dissolves.
+/// Gone by day: dissolves.
 #[derive(Component)]
 pub struct Fading(pub f32);
+
+/// Beaten so many seconds ago: breaks down.
+#[derive(Component)]
+pub struct Falling(pub Creature, pub f32);
+
+/// Damage at the player in this step.
+#[derive(Resource, Default)]
+pub struct Harm(pub f32);
 
 /// A splinter that flies off after a hit.
 #[derive(Component)]
@@ -201,9 +216,13 @@ impl Plugin for BeastsPlugin {
     fn build(&self, app: &mut App) {
         embedded_asset!(app, "beasts.wesl");
         app.init_resource::<Land>()
-            .add_plugins(MaterialPlugin::<SkinMaterial>::default())
+            .init_resource::<Harm>()
+            .add_plugins((MaterialPlugin::<SkinMaterial>::default(), shots::ShotsPlugin))
             .add_systems(Startup, setup)
-            .add_systems(Update, (appear, live.after(crate::player::move_player), pose, fade, fly).chain());
+            .add_systems(
+                Update,
+                (appear, live.after(crate::player::move_player), suffer, pose, fall, fade, fly).chain(),
+            );
     }
 }
 
@@ -393,57 +412,127 @@ fn appear(
         }
         if let Some(kind) = pick(number, night && dark, column.biome, column.shore, r(4)) {
             let strong = is_strong(number, r(5));
-            let creature = Creature::new(kind, strong, at.to_array(), number, clock.steps ^ count as u64);
-            parts.spawn(&mut commands, creature, Some(home));
-            count += 1;
+            for i in 0..pack(number, kind, r(6)) as i32 {
+                // The others stand beside the first one, where there is room.
+                let (x, z) = (x + [0, 2, -1][i as usize], z + [0, 1, 2][i as usize]);
+                let y = world.generator.height(x, z) + 1;
+                let room = [y, y + 1].iter().all(|&y| world.block(x, y, z).is_some_and(|b| !b.is_solid()));
+                if i > 0 && (!room || y < 0 || count >= MOST) {
+                    continue;
+                }
+                let at = [x as f32 + 0.5, y as f32, z as f32 + 0.5];
+                let creature = Creature::new(kind, strong, at, number, clock.steps ^ count as u64);
+                parts.spawn(&mut commands, creature, Some(home));
+                count += 1;
+            }
         }
     }
 }
 
+/// Whether neither blocks nor buildings are between two points.
+fn clear(blocks: &Blocks, from: [f32; 3], to: [f32; 3]) -> bool {
+    let way = Vec3::from(to) - Vec3::from(from);
+    let (dir, far) = (way.normalize_or_zero().to_array(), way.length());
+    raycast(from, dir, far, |x, y, z| blocks.solid(x, y, z)).is_none()
+        && blocks.0.parts().hit(from, dir, far).is_none()
+}
+
+fn loudness(far: f32) -> f32 {
+    (1.0 - far / 18.0).max(0.0)
+}
+
 fn live(
+    mut commands: Commands,
     clock: Res<SimClock>,
-    mut beasts: Query<&mut Beast>,
+    mut beasts: Query<(Entity, &mut Beast, &SkinnedMesh)>,
     lights: Query<(&GlobalTransform, &InheritedVisibility), With<Flicker>>,
+    looks: Res<Looks>,
+    blocks: Res<Blocks>,
+    player: Res<crate::player::Player>,
+    mut harm: ResMut<Harm>,
+    mut shake: ResMut<Shake>,
+    mut sounds: ResMut<Sounds>,
+) {
+    if clock.dt <= 0.0 {
+        return;
+    }
+    // Flying is only for testing: nobody hunts then. Around sky trees everyone is safe.
+    let me = player.body.pos;
+    let safe = blocks.0.peace.depth([me[0], me[2]]) > 0.0;
+    let prey = (player.mode != Mode::Fly && !safe).then_some(me);
+    let mut busy = beasts.iter().filter(|(_, b, _)| b.0.attack.is_some()).count();
+    for (e, mut beast, skin) in &mut beasts {
+        let c = &mut beast.0;
+        let [x, y, z] = c.body.pos;
+        let depth = blocks.water_depth([x, y + 0.5, z]);
+        let stood = c.body.on_ground;
+        let before = c.attack.map(|(m, _)| m);
+        let parts = blocks.0.parts();
+        let done = c.step(
+            clock.dt,
+            &Around {
+                prey,
+                lit: lit(c.body.pos.into(), &lights),
+                turn: busy < ATTACKERS,
+                water_depth: if depth > 0.0 { depth + 0.5 } else { 0.0 },
+                // The land around sky trees is closed to them.
+                solid: &|x, y, z| {
+                    blocks.solid(x, y, z) || blocks.0.peace.depth([x, z].map(|v| v as f32 + 0.5)) > -1.0
+                },
+                boxes: &parts.boxes_near(c.body.pos, 3.0),
+                clear: &|from, to| clear(&blocks, from, to),
+            },
+        );
+        harm.0 += done.damage;
+        let volume = loudness(Vec3::from(c.body.pos).distance(me.into()));
+        if let (None, Some((m, _))) = (before, c.attack) {
+            busy += 1;
+            looks.ready(&mut commands, m, e, &skin.joints);
+            // Its begin can be heard, also from behind.
+            let warning = match m {
+                Move::Strike => None,
+                Move::Slam => Some((Sound::Step(Stuff::Stone), 0.5)),
+                Move::Hurl => Some((Sound::Break(Stuff::Stone), 0.45)),
+                Move::Leap => Some((Sound::Break(Stuff::Wood), 1.8)),
+                Move::Pincers => Some((Sound::Tick, 0.7)),
+                Move::Ambush => Some((Sound::Break(Stuff::Snow), 0.5)),
+                Move::Spit => Some((Sound::Croak, 0.7)),
+                Move::Cast => Some((Sound::Glass, 0.6)),
+            };
+            if let Some((sound, speed)) = warning {
+                sounds.play_as(sound, volume, speed);
+            }
+        }
+        if let Some(shot) = done.shot {
+            looks.throw(&mut commands, shot);
+            sounds.play_as(Sound::Swish, volume, 0.7);
+        }
+        if let Some(at) = done.thud {
+            let slam = c.kind == Kind::Golem;
+            let force = if slam { 1.0 } else { 0.4 };
+            looks.dust(&mut commands, at.into(), force);
+            if slam {
+                looks.wave(&mut commands, at.into(), Move::Slam.script().reach);
+            }
+            shake.0 += force * volume;
+            sounds.play_as(Sound::Break(Stuff::Stone), force * volume, 0.5);
+        }
+        if c.kind == Kind::Toad && stood && c.body.vel[1] > 3.0 {
+            sounds.play_as(Sound::Hop, volume, 1.0);
+        }
+    }
+}
+
+/// The player takes the damage of this step.
+fn suffer(
+    mut harm: ResMut<Harm>,
     mut condition: ResMut<Condition>,
     mut console: ResMut<Console>,
     mut sounds: ResMut<Sounds>,
     mut voice: ResMut<Voice>,
     mut travel: Travel,
 ) {
-    if clock.dt <= 0.0 {
-        return;
-    }
-    // Flying is only for testing: nobody hunts then. Around sky trees everyone is safe.
-    let safe = travel.blocks.0.peace.depth([travel.player.body.pos[0], travel.player.body.pos[2]]) > 0.0;
-    let prey = (travel.player.mode != Mode::Fly && !safe).then_some(travel.player.body.pos);
-    let mut damage = 0.0;
-    for mut beast in &mut beasts {
-        let c = &mut beast.0;
-        let lit = lit(c.body.pos.into(), &lights);
-        let [x, y, z] = c.body.pos;
-        let depth = travel.blocks.water_depth([x, y + 0.5, z]);
-        let depth = if depth > 0.0 { depth + 0.5 } else { 0.0 };
-        let blocks = &travel.blocks;
-        let stood = c.body.on_ground;
-        let solid = |x, y, z| blocks.solid(x, y, z);
-        let parts = blocks.0.parts();
-        // The land around sky trees is closed to them.
-        let closed = |x, y, z| solid(x, y, z) || blocks.0.peace.depth([x, z].map(|v| v as f32 + 0.5)) > -1.0;
-        let done = c.step(clock.dt, prey, lit, depth, &closed, &parts.boxes_near(c.body.pos, 3.0));
-        if done > 0.0 {
-            // Not through walls.
-            let from = Vec3::from(c.body.pos) + Vec3::Y * c.kind.traits().height * 0.7;
-            let to = Vec3::from(travel.player.body.pos) + Vec3::Y * 1.2 - from;
-            let (from, dir, far) = (from.to_array(), to.normalize_or_zero().to_array(), to.length());
-            if raycast(from, dir, far, solid).is_none() && parts.hit(from, dir, far).is_none() {
-                damage += done;
-            }
-        }
-        if c.kind == Kind::Toad && stood && c.body.vel[1] > 3.0 {
-            let far = Vec3::from(c.body.pos).distance(travel.player.body.pos.into());
-            sounds.play_as(Sound::Hop, (1.0 - far / 18.0).max(0.0), 1.0);
-        }
-    }
+    let damage = std::mem::take(&mut harm.0);
     if damage > 0.0 && condition.needs.hit(damage) {
         // Dying only ends a bad dream; the bag stays as it is.
         condition.needs.wake();
@@ -461,6 +550,72 @@ fn peak(t: f32, start: f32, top: f32, end: f32) -> f32 {
     u * u * (3.0 - 2.0 * u)
 }
 
+/// For `beasts.wesl`: bright after a hit, dissolved, turned to mist.
+fn state(flash: f32, gone: f32, faded: f32) -> u32 {
+    let byte = |v: f32| (v.clamp(0.0, 1.0) * 255.0) as u32;
+    byte(flash) + (byte(gone) << 8) + (byte(faded) << 16)
+}
+
+fn set_joints<F: bevy::ecs::query::QueryFilter>(
+    joints: &mut Query<&mut Transform, F>,
+    skin: &SkinnedMesh,
+    turn: &[Quat],
+    puff: Option<(usize, f32)>,
+) {
+    for (i, (joint, rotation)) in skin.joints.iter().zip(turn).enumerate() {
+        if let Ok(mut joint) = joints.get_mut(*joint) {
+            joint.rotation = *rotation;
+            joint.scale = Vec3::splat(puff.filter(|p| p.0 == i).map_or(1.0, |p| p.1));
+        }
+    }
+}
+
+/// The beaten break down, each in its own way, and are gone.
+fn fall(
+    mut commands: Commands,
+    clock: Res<SimClock>,
+    blocks: Res<Blocks>,
+    looks: Res<Looks>,
+    player: Res<crate::player::Player>,
+    mut shake: ResMut<Shake>,
+    mut sounds: ResMut<Sounds>,
+    mut falling: Query<(Entity, &mut Falling, &Motion, &mut MeshTag, &mut Transform, &SkinnedMesh)>,
+    mut joints: Query<&mut Transform, Without<Falling>>,
+) {
+    if clock.dt <= 0.0 {
+        return;
+    }
+    for (e, mut f, m, mut tag, mut tf, skin) in &mut falling {
+        let Falling(c, since) = &mut *f;
+        let before = *since;
+        *since += clock.dt;
+        let Some(p) = moves::defeat(c.kind, *since) else {
+            commands.entity(e).despawn();
+            continue;
+        };
+        // One that was hit in the air still comes down.
+        let boxes = blocks.0.parts().boxes_near(c.body.pos, 3.0);
+        c.body.step_among(default(), clock.dt, &|x, y, z| blocks.solid(x, y, z), &boxes);
+        let (at, way) = (Vec3::from(c.body.pos), Quat::from_rotation_y(m.yaw));
+        // Out of the pose in which it was hit.
+        let mix = (*since / 0.15).min(1.0);
+        let place = at + Vec3::Y * p.up + way * Vec3::NEG_Z * p.ahead;
+        tf.translation = tf.translation.lerp(place, mix);
+        let turned = Quat::from_rotation_x(p.lean) * Quat::from_rotation_z(p.roll);
+        tf.rotation = tf.rotation.slerp(way * turned, mix);
+        tf.scale = tf.scale.lerp(p.size.unwrap_or(Vec3::ONE), mix);
+        tag.value = state(0.55 * (1.0 - *since / FLASH_SECONDS), p.gone, p.faded);
+        set_joints(&mut joints, skin, &p.joints, None);
+        let (lands, force) = moves::drop_down(c.kind);
+        if before < lands && *since >= lands {
+            let volume = loudness(at.distance(player.body.pos.into()));
+            looks.dust(&mut commands, at + way * Vec3::NEG_Z * force, force);
+            shake.0 += force * volume;
+            sounds.play_as(Sound::Step(Stuff::Stone), volume, 0.6);
+        }
+    }
+}
+
 fn pose(
     clock: Res<SimClock>,
     mut beasts: Query<(&Beast, &mut Motion, &mut MeshTag, &mut Transform, &SkinnedMesh)>,
@@ -475,12 +630,23 @@ fn pose(
         m.air += ((!c.body.on_ground) as u8 as f32 - m.air) * ease(14.0);
         m.phase += dt * pace * if c.kind == Kind::Golem { 2.6 } else { 5.0 };
         m.flash = (m.flash - dt / FLASH_SECONDS).max(0.0);
-        tag.set_if_neq(MeshTag::new((m.flash * 255.0) as u32));
+        m.guard += (c.guards as u8 as f32 - m.guard) * ease(9.0);
+        // An attack begins and ends softly, also when a hit breaks it off.
+        let special = c.attack.filter(|(what, _)| *what != Move::Strike);
+        m.act = special.or(m.act);
+        m.mix += (special.is_some() as u8 as f32 - m.mix) * ease(14.0);
+        if m.mix < 0.01 && special.is_none() {
+            m.act = None;
+        }
+        if tf.translation.xz().distance(Vec3::from(c.body.pos).xz()) > 1.4 {
+            // Came out of the mist somewhere else.
+            m.yaw = c.yaw;
+        }
         // The shorter way round.
         m.yaw += ((c.yaw - m.yaw + PI).rem_euclid(2.0 * PI) - PI) * ease(8.0);
 
-        let hit = WINDUP_SECONDS;
-        let since = c.attack.unwrap_or(9.0);
+        let hit = Move::Strike.script().lands[0];
+        let since = c.attack.filter(|(what, _)| *what == Move::Strike).map_or(9.0, |(_, t)| t);
         let raise = peak(since, 0.0, hit * 0.75, hit);
         let slam = peak(since, hit * 0.75, hit, hit + 0.4);
         let hurt = c.stagger * 1.5;
@@ -557,9 +723,10 @@ fn pose(
                 let mut turn = vec![Quat::IDENTITY];
                 if crab {
                     // Both claws go up and snap together.
-                    turn.extend([1.0, -1.0].map(|s| {
-                        rx(0.9 * raise + 0.06 * (t * 2.1 + s).sin()) * ry(s * (0.55 * slam - 0.25 * raise))
-                    }));
+                    turn.extend(
+                        [1.0, -1.0]
+                            .map(|s| rx(0.75 * m.guard + 0.06 * (t * 2.1 + s).sin()) * ry(s * 0.5 * m.guard)),
+                    );
                 } else {
                     lean += 0.3 * raise - 0.2 * slam;
                 }
@@ -585,11 +752,22 @@ fn pose(
         tf.rotation = ry(m.yaw) * rx(lean);
         // A hit squeezes the body for a moment.
         tf.scale = Vec3::new(1.0 + hurt * 0.2, 1.0 - hurt * 0.25, 1.0 + hurt * 0.2);
-        for (joint, rotation) in skin.joints.iter().zip(turn) {
-            if let Ok(mut joint) = joints.get_mut(*joint) {
-                joint.rotation = rotation;
+        let mut turn = turn;
+        let (mut faded, mut puff) = (0.0, None);
+        if let Some((what, since)) = m.act {
+            let p = moves::attack(what, since);
+            let mix = m.mix;
+            tf.translation += (Vec3::Y * p.up + ry(m.yaw) * Vec3::NEG_Z * p.ahead) * mix;
+            tf.rotation = tf.rotation.slerp(ry(m.yaw + p.turn) * rx(p.lean) * rz(p.roll), mix);
+            tf.scale *= Vec3::ONE.lerp(p.size.unwrap_or(Vec3::ONE), mix);
+            for (rest, goal) in turn.iter_mut().zip(p.joints) {
+                *rest = rest.slerp(goal, mix);
             }
+            faded = p.faded * mix;
+            puff = p.puff.map(|(i, size)| (i, 1.0 + (size - 1.0) * mix));
         }
+        tag.set_if_neq(MeshTag::new(state(m.flash * 0.55, 0.0, faded)));
+        set_joints(&mut joints, skin, &turn, puff);
     }
 }
 
@@ -603,9 +781,7 @@ fn fade(
         if f.0 >= FADE_SECONDS {
             commands.entity(e).despawn();
         }
-        let flash = (1.0 - f.0 / FLASH_SECONDS).max(0.0) * 255.0;
-        let gone = (f.0 / FADE_SECONDS).min(1.0) * 255.0;
-        tag.value = flash as u32 + ((gone as u32) << 8);
+        tag.value = state(0.0, f.0 / FADE_SECONDS, 0.0);
     }
 }
 

@@ -226,11 +226,17 @@ features and keep its status table current; brainstorm open points with the user
   (18,000 triangles each, with bones; about 2 MB of the download together). Skin and hit flash: `beasts.wesl`.
 - Every surface has a kind (`.of(SKIN)`, CLOTH, HAIR, WOOD, else HIDE) with its own fine pattern in `beasts.wesl`. Bumps there need
   exact slopes (`waves`), never `dpdx` of a computed height: that gives 2x2 pixel blocks. Faces need a part with a finer grid.
-- `hooded.bin` and `river_spirit.bin` guard the old buildings (`Kind::Hooded`, `Kind::Spirit`, three bones). Their forms are in
+- `hooded.bin` and `river_spirit.bin` guard the old buildings (`Kind::Hooded`, `Kind::Spirit`; three bones, the hooded one has its arms as a fourth). Their forms are in
   `examples/creatures/ferrymen.rs`.
 - Fighting is in `mining.rs` (`strike`): a creature in reach comes before blocks. Every swing is heard, also a miss, and lands
-  0.13 s later; hits flash, throw splinters and show a cross; the crosshair is red when one is in reach. Attacks of
-  creatures wind up for 0.45 s and can be dodged. Sword recipes, skill "Kampf".
+  0.13 s later; hits flash, throw splinters and show a cross; the crosshair is red when one is in reach. Sword recipes, skill "Kampf".
+- Attacks (user decision 2026-12-31, chosen from videos): `bricks_world::combat` has the moves with their times (`Script`), shots and groups,
+  `Creature::step` plays them: golem slams (jump over the wave) and hurls boulders, crawler leaps, crab guards and snaps twice, shade comes out of
+  the mist behind the player, toad spits mud (puddles slow down), hooded guard casts three lights. Every attack is seen and heard coming and leaves a gap. At most
+  two attack at once, the others circle. A hit throws off balance only every 2 s, the golem never. In world -1 one alone must stay easy, a group
+  is trouble (a test checks it); below they get faster (`pace`) and come in groups more often (`pack`).
+  Game side: `beasts/moves.rs` (curves of the bodies, also how the beaten break down: `Falling`), `beasts/shots.rs` (what flies, puddles, trembling camera).
+  Whoever hurts the player adds to `Harm`, `suffer` applies it. Creatures do not hunt flyers: for pictures use `--do 'fly;spawn golem'`.
   At 0 life the player wakes at the start in world 0 and keeps everything (user decision). Creatures ignore flyers.
 - Access is open for now via `/world -1` and the boat; `/spawn toad|crawler|crab|shade|golem|hooded|spirit` for testing (strong ones in world -3 and below).
 - Story texts and voice scripts: `docs/story.md` (draft); the TextToSpeech session makes the recordings.

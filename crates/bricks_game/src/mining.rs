@@ -15,7 +15,7 @@ use bricks_world::sound::{Sound, Stuff};
 use bricks_world::story::{Deed, INSCRIPTIONS, MEMORIES, ORE};
 use bricks_world::{Block, Generator, Item, Skill, World};
 
-use crate::beasts::{Beast, BeastParts, Fading, Land, Motion};
+use crate::beasts::{Beast, BeastParts, Falling, Land, Motion};
 use crate::boat::Ship;
 use crate::building::Building;
 use crate::config::Settings;
@@ -464,12 +464,14 @@ fn strike(commands: &mut Commands, hands: &mut Hands, foe: Entity, at: Vec3, now
     let c = &mut beast.0;
     let held = bag.items.slots[hotbar.selected].map(|(item, _)| item);
     let damage = Item::damage(held) * bag.skills.factor(Skill::Fighting) * condition.needs.strength();
-    let last = c.hurt(damage, player.body.pos);
-    motion.flash = 1.0;
+    let hit = c.hurt(damage, player.body.pos);
+    let last = hit.last;
+    motion.flash = if hit.blocked { 0.3 } else { 1.0 };
     sounds.play(Sound::Blow);
     use bricks_world::creatures::Kind;
     // What it is made of can be heard.
     let (sound, volume, speed) = match c.kind {
+        _ if hit.blocked => (Sound::Glass, 0.6, 2.4),
         Kind::Toad => (Sound::Splash, 0.35, 1.7),
         Kind::Crawler => (Sound::Break(Stuff::Wood), 0.7, 1.3),
         Kind::Crab => (Sound::Break(Stuff::Stone), 0.6, 1.7),
@@ -479,12 +481,25 @@ fn strike(commands: &mut Commands, hands: &mut Hands, foe: Entity, at: Vec3, now
         Kind::Spirit => (Sound::Splash, 0.5, 1.2),
     };
     sounds.play_as(sound, volume, speed);
-    parts.burst(commands, c, at, if last { 24 } else { 9 });
-    bag.practise(Skill::Fighting, damage / 8.0, console);
+    parts.burst(
+        commands,
+        c,
+        at,
+        if last {
+            24
+        } else if hit.blocked {
+            3
+        } else {
+            9
+        },
+    );
+    if !hit.blocked {
+        bag.practise(Skill::Fighting, damage / 8.0, console);
+    }
     if last {
         sounds.play(Sound::Defeat);
         land.0.beaten([c.body.pos[0], c.body.pos[2]], now);
-        commands.entity(e).remove::<Beast>().insert((Fading(0.0), NotShadowCaster));
+        commands.entity(e).remove::<Beast>().insert(Falling(c.clone(), 0.0));
         let mut message = format!("{} besiegt", c.name());
         let luck = hash2(0x10C, (now * 60.0) as i32, (c.body.pos[0] * 977.0) as i32);
         for (item, n) in c.drops(luck) {

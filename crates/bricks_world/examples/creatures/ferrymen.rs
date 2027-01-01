@@ -136,10 +136,9 @@ fn beard(p: V, long: f32) -> f32 {
     if d.abs() < 0.05 { d + 0.02 * strands(p, 34.) } else { d }
 }
 
-/// Skirt and legs, chest with arms and pole, head.
+/// Skirt and legs, chest, head, arms with the pole.
 fn bones() -> Vec<Bone> {
-    let chest = vec![
-        (v(0., 1.05, 0.), v(0., 1.4, 0.), 0.2),
+    let arms = vec![
         (POLE, POLE + v(0., 2.5, 0.), 0.05),
         (RIGHT[0], RIGHT[1], 0.09),
         (RIGHT[1], RIGHT[2], 0.09),
@@ -148,12 +147,13 @@ fn bones() -> Vec<Bone> {
     ];
     vec![
         Bone { parent: -1, pivot: O, segments: vec![(v(0., 0.1, 0.), v(0., 0.7, 0.), 0.3)] },
-        Bone { parent: 0, pivot: v(0., 0.95, 0.), segments: chest },
+        Bone { parent: 0, pivot: v(0., 0.95, 0.), segments: vec![(v(0., 1.05, 0.), v(0., 1.4, 0.), 0.2)] },
         Bone {
             parent: 1,
             pivot: v(0., 1.54, 0.),
             segments: vec![(v(0., 1.66, -0.02), v(0., 1.85, -0.02), 0.13)],
         },
+        Bone { parent: 1, pivot: v(0., 1.4, 0.), segments: arms },
     ]
 }
 
