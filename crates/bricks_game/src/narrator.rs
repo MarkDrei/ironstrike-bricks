@@ -2,10 +2,12 @@
 //! `bricks_world::story`; here he only waits until nobody else is speaking.
 
 use bevy::prelude::*;
+use bricks_world::needs::HUNGRY;
 use bricks_world::story::{NARRATIONS, text};
 
 use crate::config::Settings;
 use crate::console::Console;
+use crate::needs::Condition;
 use crate::quests::Tale;
 use crate::residents::Chat;
 use crate::style::{TEXT, panel, text as label};
@@ -49,6 +51,7 @@ fn narrate(
     settings: Res<Settings>,
     blocks: Res<Blocks>,
     chat: Res<Chat>,
+    condition: Res<Condition>,
     console: Res<Console>,
     mut tale: ResMut<Tale>,
     mut voice: ResMut<Voice>,
@@ -61,6 +64,10 @@ fn narrate(
         return;
     }
     let (root, mut visible) = root.into_inner();
+    let hungry = condition.needs.food < HUNGRY;
+    if tale.story.hungry != hungry {
+        tale.story.hungry = hungry;
+    }
     let others = tale.speaking || tale.open() || chat.with.is_some() || console.open;
     if let Some((n, until)) = *now {
         // The ferryman does not wait.

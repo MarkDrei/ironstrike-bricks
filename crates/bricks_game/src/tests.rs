@@ -450,6 +450,62 @@ fn eats_plants_and_sleeps() {
 }
 
 #[test]
+fn grows_food_and_feels_hunger() {
+    let mut g = Game::new("");
+    let spot = [0.52, 0.75];
+    g.command("give grain 1");
+    g.tap(spot[0], spot[1]);
+    assert_eq!((g.get::<Mining>().placed, g.count("grain")), (0, 1), "not on grass");
+    g.command("give rake 1");
+    g.tip(KeyCode::Digit2);
+    g.tap(spot[0], spot[1]);
+    g.tip(KeyCode::Digit1);
+    g.tap(spot[0], spot[1]);
+    assert_eq!((g.get::<Mining>().placed, g.count("grain")), (1, 0), "sown");
+    g.tap(spot[0], spot[1]);
+    assert_eq!(g.count("grain"), 0, "has just come up");
+    let night = |g: &mut Game| {
+        for hour in [22, 7] {
+            g.command(&format!("set time {hour}"));
+            g.steps(2);
+        }
+    };
+    night(&mut g);
+    night(&mut g);
+    g.tap(spot[0], spot[1]);
+    let grain = g.count("grain");
+    assert!((2..=4).contains(&grain), "{grain}");
+    // Hungry: a symbol with words, a tap hides them, and food takes it away.
+    let shown = |g: &mut Game| {
+        let mut all = g.app.world_mut().query::<(&Name, &Node)>();
+        let on = all
+            .iter(g.app.world())
+            .filter(|(n, node)| n.starts_with("effect:") && node.display != Display::None);
+        on.map(|(n, _)| n.to_string()).collect::<Vec<_>>()
+    };
+    assert!(shown(&mut g).is_empty());
+    g.command("set food 20");
+    g.steps(2);
+    assert_eq!(shown(&mut g), ["effect:Hungry"]);
+    assert!(g.get::<Tale>().story.hungry);
+    g.command("set food 5");
+    g.steps(2);
+    assert_eq!(shown(&mut g), ["effect:Starving"]);
+    g.command("give bread 1");
+    g.tip(KeyCode::Digit3);
+    g.tap(0.66, 0.66);
+    g.steps(2);
+    assert!(g.count("bread") == 0 && shown(&mut g).is_empty());
+    // Below home nothing grows without a sky tree.
+    g.command("world -1");
+    g.command("give carrot_seeds 1");
+    g.tip(KeyCode::Digit3);
+    let before = g.get::<Mining>().placed;
+    g.tap(spot[0], spot[1]);
+    assert_eq!((g.get::<Mining>().placed, g.count("carrot_seeds")), (before, 1));
+}
+
+#[test]
 fn fights_and_wakes_from_a_bad_dream() {
     let mut g = Game::new("");
     g.steps(60);

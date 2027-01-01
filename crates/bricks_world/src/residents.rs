@@ -145,19 +145,10 @@ impl World {
 
     /// The same for any block that only the player sets.
     pub fn placed(&self, block: Block) -> Vec<Cell> {
-        let here = self.edits.get(&self.generator.world).into_iter().flatten();
-        let around = |[x, z]: [i32; 2]| (-1..=1).all(|a| (-1..=1).all(|b| self.is_loaded([x + a, z + b])));
-        let mut all: Vec<Cell> = here
-            .filter(|(pos, _)| around([pos.x, pos.z]))
-            .flat_map(|(pos, edits)| {
-                let [ox, oy, oz] = pos.origin();
-                edits.iter().filter(|(_, b)| **b == block).map(move |(&i, _)| {
-                    let [x, y, z] = crate::Chunk::local(i as usize);
-                    [ox + x as i32, oy + y as i32, oz + z as i32]
-                })
-            })
-            .collect();
-        all.sort();
+        let around = |x: i32, z: i32| (-1..=1).all(|a| (-1..=1).all(|b| self.is_loaded([x + a, z + b])));
+        let size = crate::CHUNK_SIZE as i32;
+        let mut all = self.placed_in(self.generator.world, block);
+        all.retain(|[x, _, z]| around(x.div_euclid(size), z.div_euclid(size)));
         all
     }
 }

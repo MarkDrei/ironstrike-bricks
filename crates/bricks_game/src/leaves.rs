@@ -96,7 +96,10 @@ fn drop(
         if world.is_changed(cell) {
             continue;
         }
-        let block = world.block(x, y, z);
+        let block = world.block(x, y, z).map(|b| match b {
+            Block::AppleLeaves | Block::PickedApples => Block::Leaves,
+            b => b,
+        });
         if !world.set(x, y, z, Block::Air) {
             world.furnish(number, [(cell, Block::Air)]);
             continue;

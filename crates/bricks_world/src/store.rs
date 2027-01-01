@@ -107,28 +107,94 @@ impl World {
         blocks.iter().enumerate().filter(|(_, b)| b.is_model()).map(|(i, &b)| (Chunk::local(i), b))
     }
 
-    /// Berries grow again in all worlds. Returns the changed cells of this one.
+    /// A new morning: picked plants bear again and crops grow in all worlds, below home only in peaceful land. Saplings
+    /// become trees where the player is. Returns the changed cells of this world.
     pub fn regrow(&mut self) -> Vec<[i32; 3]> {
         let mut here = Vec::new();
+        let peace: BTreeMap<i32, Peace> = self.edits.keys().map(|&w| (w, self.peace_in(w))).collect();
         for (&world, chunks) in &mut self.edits {
             for (pos, edits) in chunks {
                 let [ox, oy, oz] = pos.origin();
-                for (&i, block) in edits.iter_mut().filter(|(_, b)| **b == Block::PickedBush) {
-                    *block = Block::BerryBush;
+                for (&i, block) in edits.iter_mut() {
+                    let Some(next) = block.next_morning() else { continue };
                     let [x, y, z] = Chunk::local(i as usize);
+                    let [x, y, z] = [ox + x as i32, oy + y as i32, oz + z as i32];
+                    if world < 0 && peace[&world].depth([x, z].map(|v| v as f32 + 0.5)) <= 0.0 {
+                        continue;
+                    }
+                    *block = next;
                     if world == self.generator.world {
-                        here.push([ox + x as i32, oy + y as i32, oz + z as i32]);
+                        here.push(([x, y, z], next));
                     }
                 }
             }
         }
-        for &[x, y, z] in &here {
+        for &([x, y, z], block) in &here {
             // Only where it is loaded; elsewhere the change above is enough.
             if self.block(x, y, z).is_some() {
-                self.set(x, y, z, Block::BerryBush);
+                self.set(x, y, z, block);
             }
         }
+        let mut here: Vec<_> = here.into_iter().map(|(cell, _)| cell).collect();
+        for cell in self.placed(Block::Sapling) {
+            here.extend(self.grow_tree(cell));
+        }
         here
+    }
+
+    /// A sapling becomes a tree, if there is room; otherwise it waits.
+    fn grow_tree(&mut self, cell @ [x, y, z]: [i32; 3]) -> Vec<[i32; 3]> {
+        let tree = Tree::apple(cell);
+        let is_room = |b: Block| b == Block::Air || b.is_leaves();
+        let room = (1..=tree.trunk + 1).all(|up| self.block(x, y + up, z).is_some_and(is_room));
+        if !room
+            || self.parts().covers([x, y, z].map(|v| v as f32 + 0.5))
+            || self.can_grow(cell, Block::Sapling).is_err()
+        {
+            return Vec::new();
+        }
+        let trunk = (0..tree.trunk).map(|up| [x, y + up, z]);
+        let leaves: Vec<_> =
+            tree.leaves().filter(|&[x, y, z]| self.block(x, y, z) == Some(Block::Air)).collect();
+        let all: Vec<_> = trunk.chain(leaves).collect();
+        for &[x, y, z] in &all {
+            self.set(x, y, z, tree.block(x, y, z).unwrap());
+        }
+        all
+    }
+
+    /// Turns ground into a field and an empty field into ground again.
+    pub fn rake(&mut self, [x, y, z]: [i32; 3]) -> Result<(), &'static str> {
+        if self.block(x, y + 1, z) != Some(Block::Air) {
+            return Err("Hier steht noch etwas darauf");
+        }
+        let next = match self.block(x, y, z) {
+            Some(Block::Field) => {
+                Some(self.generator.block(x, y, z)).filter(|b| b.is_soil()).unwrap_or(Block::Grass)
+            }
+            _ => {
+                self.can_grow([x, y + 1, z], Block::Sapling)?;
+                Block::Field
+            }
+        };
+        self.set(x, y, z, next);
+        Ok(())
+    }
+
+    /// Whether a plant for eating grows in this cell, or why not.
+    pub fn can_grow(&self, [x, y, z]: [i32; 3], plant: Block) -> Result<(), &'static str> {
+        if self.generator.world < 0 && self.peace.depth([x, z].map(|v| v as f32 + 0.5)) <= 0.0 {
+            return Err("Hier unten wächst nichts Essbares, außer unter einem Himmelsbaum");
+        }
+        let ground = self.block(x, y - 1, z);
+        let field = plant.is_crop() && plant != Block::Sapling;
+        match field {
+            true if ground != Some(Block::Field) => {
+                Err("Das wächst nur auf einem Acker. Den macht man mit der Harke")
+            }
+            false if !ground.is_some_and(|b| b.is_soil()) => Err("Das geht nur auf Gras oder Erde"),
+            _ => Ok(()),
+        }
     }
 
     /// The other half of a bed.
@@ -470,10 +536,43 @@ mod tests {
     fn picked_berries_grow_again_in_every_world() {
         let mut w = world_with(&[[0, 0]]);
         w.set(5, 100, 6, Block::PickedBush);
+        w.set(7, 100, 6, Block::WheatSprout);
         w.edits.entry(7).or_default().entry(ChunkPos::new(0, 3, 0)).or_default().insert(9, Block::PickedBush);
-        assert_eq!(w.regrow(), [[5, 100, 6]]);
+        w.edits
+            .entry(-1)
+            .or_default()
+            .entry(ChunkPos::new(0, 3, 0))
+            .or_default()
+            .insert(9, Block::PickedApples);
+        assert_eq!(w.regrow().len(), 2);
+        assert_eq!(w.block(7, 100, 6), Some(Block::WheatGreen));
+        w.regrow();
+        assert_eq!(w.block(7, 100, 6), Some(Block::Wheat));
+        assert_eq!(w.edits[&-1][&ChunkPos::new(0, 3, 0)][&9], Block::PickedApples, "not without a sky tree");
         assert_eq!(w.block(5, 100, 6), Some(Block::BerryBush));
         assert_eq!(w.edits[&7][&ChunkPos::new(0, 3, 0)][&9], Block::BerryBush);
+    }
+
+    #[test]
+    fn a_sapling_becomes_an_apple_tree_where_there_is_room() {
+        let around: Vec<_> = (-1..=1).flat_map(|x| (-1..=1).map(move |z| [x, z])).collect();
+        let mut w = world_with(&around);
+        for x in [5, 20] {
+            w.set(x, 99, 6, Block::Dirt);
+            w.set(x, 100, 6, Block::Sapling);
+        }
+        w.set(20, 102, 6, Block::Planks);
+        let can = |w: &World, x, plant| w.can_grow([x, 100, 6], plant).is_ok();
+        assert!(can(&w, 5, Block::Sapling) && !can(&w, 6, Block::Sapling) && !can(&w, 5, Block::Wheat));
+        // A field and back again, but not under a plant.
+        w.set(9, 99, 6, Block::Dirt);
+        assert!(w.rake([5, 99, 6]).is_err() && w.rake([9, 99, 6]).is_ok());
+        assert!(can(&w, 9, Block::Wheat) && !can(&w, 9, Block::Sapling));
+        assert!(w.rake([9, 99, 6]).is_ok() && w.block(9, 99, 6) == Some(Block::Grass));
+        assert!(w.regrow().len() > 20);
+        assert_eq!([5, 20].map(|x| w.block(x, 100, 6)), [Some(Block::Wood), Some(Block::Sapling)]);
+        let apples = w.placed_in(0, Block::AppleLeaves);
+        assert!(apples.len() > 4 && apples.iter().any(|c| c[1] < 104), "{apples:?}");
     }
 
     #[test]

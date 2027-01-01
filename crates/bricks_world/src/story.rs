@@ -463,7 +463,7 @@ pub struct Narration {
 }
 
 /// The first one opens the game: the first bottle floats only after it. Saved games know them by name.
-pub const NARRATIONS: [Narration; 8] = [
+pub const NARRATIONS: [Narration; 9] = [
     Narration { id: "erzaehler_ankunft", when: |_, _| true },
     Narration { id: "erzaehler_fiete", when: |s, _| s.visited },
     Narration { id: "erzaehler_zuhause", when: |s, _| s.housed },
@@ -472,6 +472,7 @@ pub const NARRATIONS: [Narration; 8] = [
     Narration { id: "erzaehler_unten", when: |_, world| world < 0 },
     Narration { id: "erzaehler_alle", when: |s, _| Who::ALL.iter().all(|w| s.moved & w.bit() != 0) },
     Narration { id: "erzaehler_lager", when: |s, _| s.has("brief_8") },
+    Narration { id: "erzaehler_hunger", when: |s, _| s.hungry },
 ];
 
 /// The words of a section of `docs/story.md`.
@@ -488,6 +489,8 @@ pub struct Story {
     pub found: u32,
     /// One bit per letter whose task was done, also when that happened before finding it.
     pub done: u32,
+    /// The player is hungry right now (`needs::HUNGRY`), not saved.
+    pub hungry: bool,
     /// The writer's house was visited.
     pub visited: bool,
     /// How many of `TALKS` were heard.

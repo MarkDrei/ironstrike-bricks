@@ -196,6 +196,13 @@ fn setup(
             (Block::Glowcap, [0, 1, 2].map(shapes::glowcap_stems)),
             (Block::Emberflower, [0, 1, 2].map(shapes::emberflower_stem)),
             (Block::Lavender, [0, 1, 2].map(shapes::lavender)),
+            (Block::AppleLeaves, [0, 1, 2].map(shapes::apples)),
+            (Block::Sapling, [0, 1, 2].map(shapes::sapling)),
+            (Block::WheatSprout, [0, 1, 2].map(|level| shapes::wheat(0, level))),
+            (Block::WheatGreen, [0, 1, 2].map(|level| shapes::wheat(1, level))),
+            (Block::Wheat, [0, 1, 2].map(|level| shapes::wheat(2, level))),
+            (Block::CarrotSprout, [0, 1, 2].map(|level| shapes::carrots(false, level))),
+            (Block::Carrots, [0, 1, 2].map(|level| shapes::carrots(true, level))),
             (Block::Fern, [0, 1, 2].map(shapes::fern)),
             (Block::CrystalRose, [0, 1, 2].map(shapes::pebbles)),
             (Block::CrystalBlue, [0, 1, 2].map(shapes::pebbles)),
@@ -346,6 +353,17 @@ fn model_place(world: &World, [x, y, z]: [i32; 3], block: Block) -> Transform {
             Transform::from_translation(middle)
                 .with_rotation(Quat::from_rotation_y(r * 6.3))
                 .with_scale(Vec3::splat(0.9 + 0.3 * r))
+        }
+        Block::AppleLeaves => {
+            let quarters = (hash2(77, x * 64 + y, z) * 4.0).floor();
+            Transform::from_translation(Vec3::splat(0.5))
+                .with_rotation(Quat::from_rotation_y(quarters * std::f32::consts::FRAC_PI_2))
+        }
+        b if b.is_crop() => {
+            let r = hash2(77, x, z);
+            Transform::from_translation(middle)
+                .with_rotation(Quat::from_rotation_y(r * 6.3))
+                .with_scale(Vec3::splat(0.9 + 0.2 * r))
         }
         Block::Lavender | Block::Fern => {
             let r = hash2(77, x, z);

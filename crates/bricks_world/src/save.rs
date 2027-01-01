@@ -343,6 +343,7 @@ mod tests {
                 key: true,
                 painted: 0b10,
                 led: false,
+                hungry: false,
                 trail: None,
                 active: Some(Goal::House),
             }),

@@ -129,8 +129,8 @@ impl Biome {
     fn growth(self) -> Growth {
         let g = |trees, trunk, bushes| Growth { trees, trunk, bushes, glowcaps: 0.0 };
         match self {
-            Biome::Gloomwood => Growth { glowcaps: 0.06, ..g(0.55, 5, 0.02) },
-            Biome::Mire => Growth { glowcaps: 0.16, ..g(0.05, 4, 0.01) },
+            Biome::Gloomwood => Growth { glowcaps: 0.06, ..g(0.55, 5, 0.0) },
+            Biome::Mire => Growth { glowcaps: 0.16, ..g(0.05, 4, 0.0) },
             Biome::Forest => g(0.7, 4, 0.1),
             Biome::Lowland => g(0.5, 4, 0.2),
             Biome::Steppe => g(0.03, 3, 0.05),
@@ -155,6 +155,16 @@ impl Biome {
             Biome::Crystal if r < 0.75 => Some((Block::CrystalBlue, 0.15)),
             Biome::Crystal => Some((Block::CrystalMint, 0.15)),
             _ => None,
+        }
+    }
+
+    /// The part of all trees that bear apples: rare (user wish 2027-01-01).
+    fn apples(self) -> f32 {
+        match self {
+            Biome::Lowland => 0.03,
+            Biome::Steppe => 0.1,
+            Biome::Forest => 0.015,
+            _ => 0.0,
         }
     }
 
@@ -200,6 +210,7 @@ enum TreeKind {
     Cypress,
     Giant,
     Palm,
+    Apple,
     /// A berry bush or mushroom counts as a tree of one block.
     Plant(Block),
 }
@@ -217,7 +228,7 @@ impl Tree {
         match self.kind {
             TreeKind::Plant(_) | TreeKind::Cactus => 0,
             TreeKind::Cypress => 1,
-            TreeKind::Oak | TreeKind::Spruce | TreeKind::Gloom => 3,
+            TreeKind::Oak | TreeKind::Spruce | TreeKind::Gloom | TreeKind::Apple => 3,
             TreeKind::Cherry | TreeKind::Palm => 4,
             TreeKind::Giant => 5,
         }
@@ -238,6 +249,11 @@ impl Tree {
         cells
             .map(move |[x, y, z]| [fx + x, fy + y, fz + z])
             .filter(|&[x, y, z]| self.block(x, y, z).is_some_and(|b| b.is_leaves()))
+    }
+
+    /// What grows from a sapling.
+    pub fn apple(foot: [i32; 3]) -> Self {
+        Self { foot, trunk: 3 + (hash2(0xA8, foot[0], foot[2]) * 2.0) as i32, kind: TreeKind::Apple }
     }
 
     pub fn block(&self, x: i32, y: i32, z: i32) -> Option<Block> {
@@ -294,6 +310,13 @@ impl Tree {
                     _ => false,
                 };
                 frond.then_some(Block::PalmLeaves)
+            }
+            TreeKind::Apple => {
+                // Round and low, so that the apples can be reached.
+                let reach = *[1.5, 2.3, 2.3, 1.5].get(usize::try_from(down).ok()?)?;
+                // Not inside the crown, where nobody sees or reaches them.
+                let bears = far > reach - 1.0 && hash2(0xA9, x * 64 + y, z) < 0.3;
+                (far <= reach).then_some(if bears { Block::AppleLeaves } else { Block::Leaves })
             }
             TreeKind::Oak | TreeKind::Gloom => {
                 let reach = match down {
@@ -574,8 +597,11 @@ impl Generator {
                     Biome::Lagoon => TreeKind::Palm,
                     _ => TreeKind::Spruce,
                 };
+                let bears = self.world >= 0 && r(0x76) < c.biome.apples();
                 let growth = c.biome.growth();
-                if chance < growth.trees && c.shore > 6.0 {
+                if bears && chance < growth.trees.max(0.1) && c.shore > 6.0 {
+                    found.push(Tree::apple([x, c.height + 1, z]));
+                } else if chance < growth.trees && c.shore > 6.0 {
                     let more = if matches!(kind, TreeKind::Giant) { 8.0 } else { 4.0 };
                     let trunk = growth.trunk + (r(0x75) * more) as i32;
                     found.push(Tree { foot: [x, c.height + 1, z], trunk, kind });
@@ -597,7 +623,12 @@ impl Generator {
                 let bare = matches!(c.biome, Biome::River | Biome::Lagoon)
                     || c.biome == Biome::Mountains && c.height >= TREE_LINE;
                 let growth = c.biome.growth();
-                let bushes = if far < HOME_RADIUS { HOME_BUSHES } else { growth.bushes };
+                // Below home nothing grows that fills the stomach, except under sky trees.
+                let bushes = match self.world {
+                    ..0 => 0.0,
+                    _ if far < HOME_RADIUS => HOME_BUSHES,
+                    _ => growth.bushes,
+                };
                 let hot = EMBERS.0.contains(&self.world) && !c.biome.is_cold();
                 let (glowing, others) =
                     if hot { (Block::Emberflower, EMBERS.1) } else { (Block::Glowcap, growth.glowcaps) };

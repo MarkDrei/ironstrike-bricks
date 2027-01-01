@@ -9,7 +9,7 @@ use crate::building::{Building, spawn_palette};
 use crate::config::Settings;
 use crate::icons::Icons;
 use crate::inventory::{Bag, fill_slot};
-use crate::needs::spawn_gauges;
+use crate::needs::{spawn_effects, spawn_gauges};
 use crate::style::{self, ACCENT, FIELD, Style, TEXT, halo, panel};
 use crate::ui::{Clickable, UiClick};
 use crate::world::Blocks;
@@ -61,6 +61,7 @@ fn spawn(mut commands: Commands, settings: Res<Settings>, style: Res<Style>, ico
                 SelectedName,
             ));
             spawn_palette(root, &icons);
+            spawn_effects(root, &style);
             spawn_gauges(root, &style);
             root.spawn(panel(Node {
                 padding: UiRect::all(Val::Px(4.0)),

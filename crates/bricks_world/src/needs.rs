@@ -1,13 +1,15 @@
 //! How the player is doing: life, food and unease, all from 0 to 100.
 
 pub const FULL: f32 = 100.0;
-/// Seconds from full to starving (two and a half days).
-const FOOD_SECONDS: f32 = 1500.0;
+/// Seconds from full to starving (one and a half days; faster by the user's wish of 2027-01-01).
+const FOOD_SECONDS: f32 = 900.0;
 /// Seconds from calm to the maximum in the worst place, and back in a good one.
 const DREAD_SECONDS: f32 = 240.0;
 const REST_SECONDS: f32 = 60.0;
-/// Hunger slows the player down below this much food.
-const HUNGRY: f32 = 15.0;
+/// Below this much food wounds do not heal and breath comes back slowly.
+pub const HUNGRY: f32 = 30.0;
+/// Below this the player is slow and weak besides.
+const STARVING: f32 = 10.0;
 /// Life comes back by itself this long after the last hit, unless hungry.
 const HEAL_AFTER: f32 = 6.0;
 const HEAL_PER_SECOND: f32 = 1.5;
@@ -25,6 +27,25 @@ pub struct Needs {
 impl Default for Needs {
     fn default() -> Self {
         Self { life: FULL, unhurt: HEAL_AFTER, food: FULL, unease: 0.0 }
+    }
+}
+
+/// Something that weakens the player, shown as a symbol; fights may add more.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum Effect {
+    Hungry,
+    Starving,
+}
+
+impl Effect {
+    pub const ALL: [Effect; 2] = [Effect::Hungry, Effect::Starving];
+
+    /// Its name and what it does.
+    pub fn text(self) -> [&'static str; 2] {
+        match self {
+            Effect::Hungry => ["Hungrig", "Wunden heilen nicht, Ausdauer kommt nur halb so schnell zurück"],
+            Effect::Starving => ["Ausgehungert", "Langsam und schwach, Wunden heilen nicht. Iss etwas!"],
+        }
     }
 }
 
@@ -89,7 +110,21 @@ impl Needs {
 
     /// Walking and working speed.
     pub fn strength(&self) -> f32 {
-        if self.food < HUNGRY { 0.6 } else { 1.0 }
+        if self.food < STARVING { 0.6 } else { 1.0 }
+    }
+
+    /// How fast breath comes back.
+    pub fn recovery(&self) -> f32 {
+        if self.food < HUNGRY { 0.5 } else { 1.0 }
+    }
+
+    /// What weakens the player now.
+    pub fn effects(&self) -> Vec<Effect> {
+        match self.food {
+            f if f < STARVING => vec![Effect::Starving],
+            f if f < HUNGRY => vec![Effect::Hungry],
+            _ => vec![],
+        }
     }
 }
 
@@ -102,10 +137,16 @@ mod tests {
         let mut n = Needs::default();
         assert!(!n.eat(8.0));
         n.step(600.0, &Surroundings::default());
-        assert!((n.food - 60.0).abs() < 0.1 && n.strength() == 1.0);
-        assert!(n.eat(8.0) && (n.food - 68.0).abs() < 0.1);
+        assert!((n.food - 33.3).abs() < 0.1 && n.effects().is_empty() && n.recovery() == 1.0);
+        n.step(60.0, &Surroundings::default());
+        assert!(n.effects() == [Effect::Hungry] && n.strength() == 1.0 && n.recovery() < 1.0);
+        // Wounds stay open now.
+        n.hit(50.0);
+        n.step(60.0, &Surroundings::default());
+        assert_eq!(n.life, 50.0);
+        assert!(n.eat(40.0) && n.effects().is_empty());
         n.step(1e5, &Surroundings::default());
-        assert!(n.food == 0.0 && n.strength() < 1.0);
+        assert!(n.food == 0.0 && n.strength() < 1.0 && n.effects() == [Effect::Starving]);
     }
 
     #[test]
@@ -137,6 +178,6 @@ mod tests {
         assert_eq!(n.unease, 0.0);
         n.unease = 40.0;
         n.sleep();
-        assert_eq!((n.food, n.unease), (100.0 - 180.0 / 15.0 - 15.0, 0.0));
+        assert_eq!((n.food, n.unease), (100.0 - 180.0 / 9.0 - 15.0, 0.0));
     }
 }

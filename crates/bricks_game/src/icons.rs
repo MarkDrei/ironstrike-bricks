@@ -92,12 +92,22 @@ fn color_at(item: Item, p: Vec2) -> Option<Vec3> {
         Item::Block(Block::Skyflower) => skyflower(p),
         Item::Block(Block::Lavender) => lavender(p),
         Item::Block(Block::Fern) => fern(p),
+        Item::Block(Block::Wheat) => grain(p),
+        Item::Block(Block::Sapling) => sapling(p),
+        Item::Block(Block::CarrotSprout) => seeds(p),
+        Item::Block(Block::AppleLeaves) => [(0.3, 0.6), (0.44, 0.78), (0.68, 0.62), (0.52, 0.3)]
+            .into_iter()
+            .find_map(|(x, y)| ball(p, Vec2::new(x, y), 0.075, BERRY))
+            .or_else(|| cube(Block::PickedApples, p)),
         Item::Block(b) if b.is_crystal() => crystal(b, p),
         Item::Block(b) => cube(b, p),
         Item::Berries => [(0.36, 0.62), (0.64, 0.6), (0.5, 0.36)]
             .into_iter()
             .find_map(|(x, y)| ball(p, Vec2::new(x, y), 0.17, BERRY))
             .or_else(|| ball(p, Vec2::new(0.72, 0.3), 0.12, LEAF)),
+        Item::Apple => apple(p),
+        Item::Carrot => carrot(p),
+        Item::Bread => bread(p),
         Item::Tallow => ball(p, Vec2::new(0.5, 0.56), 0.33, Vec3::new(0.86, 0.78, 0.55)),
         Item::Stick => {
             let (d, side) = bar(p, Vec2::new(0.26, 0.82), Vec2::new(0.74, 0.18));
@@ -107,6 +117,7 @@ fn color_at(item: Item, p: Vec2) -> Option<Vec3> {
         Item::Shield(stuff) => shield(stuff, p),
         Item::Boat => boat(p),
         Item::Hammer => hammer(p),
+        Item::Rake => rake(p),
         Item::SkyShard => {
             // A long crystal with a bright and a dark side.
             let (d, _) = bar(p, Vec2::new(0.36, 0.84), Vec2::new(0.64, 0.16));
@@ -152,6 +163,77 @@ fn color_at(item: Item, p: Vec2) -> Option<Vec3> {
     }
 }
 
+fn apple(p: Vec2) -> Option<Vec3> {
+    let (stem, _) = bar(p, Vec2::new(0.5, 0.34), Vec2::new(0.56, 0.14));
+    let leaf = (p - Vec2::new(0.69, 0.2)).rotate(Vec2::from_angle(0.5)) / Vec2::new(0.14, 0.065);
+    if leaf.length() < 1.0 {
+        return Some(LEAF);
+    }
+    if stem < 0.025 {
+        return Some(DARK);
+    }
+    // Two halves make the dent at the top.
+    let red = Vec3::new(0.86, 0.16, 0.14);
+    ball(p, Vec2::new(0.4, 0.58), 0.27, red).or_else(|| ball(p, Vec2::new(0.6, 0.58), 0.27, red * 0.92))
+}
+
+fn carrot(p: Vec2) -> Option<Vec3> {
+    let (a, b) = (Vec2::new(0.62, 0.36), Vec2::new(0.2, 0.86));
+    let along = ((p - a).dot(b - a) / (b - a).length_squared()).clamp(0.0, 1.0);
+    let (d, side) = bar(p, a, b);
+    if d < 0.13 * (1.0 - along).powf(0.6) + 0.01 {
+        let ring = (along * 7.0 + side * 3.0).fract() < 0.14;
+        return Some(Vec3::new(0.96, 0.5, 0.14) * if ring { 0.8 } else { 1.0 + side * 2.0 });
+    }
+    [(0.6, 0.08), (0.78, 0.1), (0.92, 0.26)].into_iter().find_map(|(x, y)| {
+        let (d, _) = bar(p, Vec2::new(0.66, 0.32), Vec2::new(x, y));
+        (d < 0.045).then_some(LEAF)
+    })
+}
+
+fn bread(p: Vec2) -> Option<Vec3> {
+    let q = (p - Vec2::new(0.5, 0.54)).rotate(Vec2::from_angle(0.35));
+    let inside = (q / Vec2::new(0.42, 0.24)).length() < 1.0;
+    let cut = [-0.2, 0.0, 0.2].into_iter().any(|x| (q.x - x + q.y * 0.5).abs() < 0.03 && q.y.abs() < 0.13);
+    let crust = Vec3::new(0.8, 0.52, 0.25) * (1.0 - 1.1 * q.y);
+    inside.then_some(if cut { Vec3::new(0.97, 0.83, 0.58) } else { crust })
+}
+
+fn grain(p: Vec2) -> Option<Vec3> {
+    let gold = Vec3::new(0.93, 0.74, 0.32);
+    [(0.5, 0.1), (0.24, 0.2), (0.76, 0.2)].into_iter().find_map(|(x, y)| {
+        let (tip, foot) = (Vec2::new(x, y), Vec2::new(0.5, 0.92));
+        let along = (foot - tip).normalize();
+        // Grains on both sides of the upper half.
+        for i in 0..5 {
+            for side in [-1.0, 1.0] {
+                let at = tip + along * (0.04 + 0.085 * i as f32) + along.perp() * 0.045 * side;
+                if (p - at).length() < 0.045 {
+                    return Some(gold * (1.0 - 0.12 * side));
+                }
+            }
+        }
+        (bar(p, tip, foot).0 < 0.02).then_some(gold * 0.8)
+    })
+}
+
+fn sapling(p: Vec2) -> Option<Vec3> {
+    [(0.5, 0.26, 0.17), (0.32, 0.42, 0.13), (0.68, 0.44, 0.13)]
+        .into_iter()
+        .find_map(|(x, y, r)| ball(p, Vec2::new(x, y), r, LEAF * 1.15))
+        .or_else(|| ((p.x - 0.5).abs() < 0.035 && (0.3..0.84).contains(&p.y)).then_some(WOOD))
+        .or_else(|| ball(p, Vec2::new(0.5, 0.86), 0.12, DARK))
+}
+
+fn seeds(p: Vec2) -> Option<Vec3> {
+    [(0.3, 0.34), (0.58, 0.26), (0.74, 0.5), (0.44, 0.56), (0.26, 0.72), (0.62, 0.76)].into_iter().find_map(
+        |(x, y)| {
+            let q = (p - Vec2::new(x, y)).rotate(Vec2::from_angle(x * 9.0)) / Vec2::new(0.11, 0.06);
+            (q.length() < 1.0).then(|| Vec3::new(0.78, 0.6, 0.36) * (1.1 - 0.3 * q.y))
+        },
+    )
+}
+
 fn hammer(p: Vec2) -> Option<Vec3> {
     let (head, side) = bar(p, Vec2::new(0.5, 0.2), Vec2::new(0.76, 0.42));
     if head < 0.09 {
@@ -159,6 +241,21 @@ fn hammer(p: Vec2) -> Option<Vec3> {
     }
     let (d, side) = bar(p, Vec2::new(0.22, 0.84), Vec2::new(0.62, 0.32));
     (d < 0.04).then(|| WOOD * (1.0 + side * 7.0))
+}
+
+fn rake(p: Vec2) -> Option<Vec3> {
+    let (a, b) = (Vec2::new(0.5, 0.14), Vec2::new(0.86, 0.46));
+    for i in 0..5 {
+        let root = a.lerp(b, (i as f32 + 0.4) / 4.8);
+        if bar(p, root, root + Vec2::new(0.1, -0.12)).0 < 0.022 {
+            return Some(Vec3::new(0.5, 0.52, 0.56));
+        }
+    }
+    if bar(p, a, b).0 < 0.04 {
+        return Some(WOOD * 0.8);
+    }
+    let (d, side) = bar(p, Vec2::new(0.16, 0.88), a.midpoint(b));
+    (d < 0.035).then(|| WOOD * (1.0 + side * 7.0))
 }
 
 /// Pictures of the building row.

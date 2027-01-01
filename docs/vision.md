@@ -131,6 +131,10 @@ noch nicht entschieden.
 ### Nahrung
 - [M] Nahrung zu beschaffen wird ein zentraler Bestandteil. Die vielen Beeren gibt es nur am Anfang, in anderen Welten so nicht mehr.
 - [M] Anbauen wird ein Thema, vielleicht auch die Jagd. Bisher sind alle Tiere unverwundbar.
+- [M] Hunger kommt schneller und wirkt spürbar, mit Symbolen für Schwächungen (später auch für Kämpfe). Oben bleibt alles vegetarisch, Tiere kann man dort
+  nicht töten. Essbares wächst nur oben und im befriedeten Land unten (Nutzer, 2027-01-01). Erste Stufe: Apfelbäume (selten).
+- [M] Getreide und Karotten gibt es nicht von Anfang an, sie kommen mit einer eigenen Questreihe (Nutzer, 2027-01-01). Aussäen, Wachsen und Brot sind fertig.
+  Beides wächst nur auf Acker, den man mit einer Harke aus Gras oder Erde macht und genauso wieder zurück (gebaut).
 - Offen: Passt Jagd zu den niedlichen, zahmen Tieren und zum friedlichen Spiel oben? [V] Möglich wären Fischen, Milch, Eier und Wolle oben,
   Jagd nur unten oder nur auf eigene Arten; zahme Tiere nie.
 
@@ -199,7 +203,7 @@ noch nicht entschieden.
 | Abbauen und Bauen | Inventar, Werkbank, Werkzeuge aus Holz und Stein; Häuser aus Bretter-Teilen (Boden, Wand, Fenster, Tür, Geländer, Treppe, Dach), mehrere Stockwerke, ganzes Haus aufziehen; runde Türme, Zinnen, Schlossfarben; Ausstellungswelt `/bauten` | Glas, weitere Teile und Materialien |
 | Talente | steigen durch Benutzen: Spitzhacke, Schaufel, Axt, Laufen, Schwimmen, Rudern | weitere, Belohnungen |
 | Licht | Tag/Nacht, Fackeln, Lagerfeuer als Deko | Lampen |
-| Überleben | Hunger, Beeren, Unbehagen (nur Anzeige), Bett | Wirkung des Unbehagens, warme Kleidung, mehr Essen |
+| Überleben | Hunger mit Wirkung und Symbolen, Beeren, Äpfel, Setzlinge, Unbehagen (nur Anzeige), Bett | Wirkung des Unbehagens, warme Kleidung, Questreihe für Getreide und Karotten, weitere Gerichte |
 | Speichern | automatisch, je Seed ein Spielstand | Neue Welt im Menü (bisher Befehl `/new`) |
 | Biome | Steppe, Wald, Berge, Schneeland, Sandmeer; weit unten Eisfeld; oben Kirschhain, Lavendelhügel, Riesenwald, Kristallland, Blaue Lagune | Hürden, später Feenland |
 | Tiere | zwanzig freundliche Arten, dazu Schmetterlinge und Leuchtkäfer, je nach Biom, grasen, streifen umher, scheue laufen weg, haben Stimmen, werden durch Beeren zahm und begleiten einen | zahme Tiere speichern, Nutzen |

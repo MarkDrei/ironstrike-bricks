@@ -62,6 +62,9 @@ const MOSS_GRASS = 51u;
 const CHALK = 53u;
 const WHITE_SAND = 57u;
 const PALM_LEAVES = 58u;
+const APPLE_LEAVES = 66u;
+const PICKED_APPLES = 67u;
+const FIELD = 74u;
 const COAL = 59u;
 const STAR_ORE = 64u;
 
@@ -139,6 +142,13 @@ fn pattern(block: u32, t: vec2<f32>, layer: f32, top: bool, up: f32, base: vec3<
             let pebble = step(0.94, hash(vec3(floor(t / 2.0), layer + 3.0)));
             look.tint = vec3(0.75 + 0.25 * fine + 0.3 * soft) + pebble * vec3(0.35, 0.4, 0.45);
             look.bump = 0.2;
+        }
+        case FIELD: {
+            // Furrows, two to a block, with crumbs on their ridges.
+            var ridge = 0.5;
+            if top { ridge = 0.5 + 0.5 * cos((t.y + 0.5) * 0.7853982); }
+            look.tint = vec3(0.45 + 0.75 * ridge + 0.25 * fine * (0.4 + ridge) + 0.15 * soft);
+            look.bump = 0.3;
         }
         case STONE, BEDROCK, 59u, 60u, 61u, 62u, 63u, 64u: {
             let bands = blotch(t, layer, vec2(9.0, 3.0));
@@ -262,7 +272,7 @@ fn pattern(block: u32, t: vec2<f32>, layer: f32, top: bool, up: f32, base: vec3<
                 look.glow = vec3(0.5, 0.4, 0.8) * pow(0.5 + 0.5 * sin(globals.time * 1.1 + fine * 60.0), 4.0);
             }
         }
-        case LEAVES, NEEDLES, GLOOM_LEAVES, PALM_LEAVES: {
+        case LEAVES, NEEDLES, GLOOM_LEAVES, PALM_LEAVES, APPLE_LEAVES, PICKED_APPLES: {
             let long = select(vec2(2.5, 2.5), vec2(1.3, 4.0), block == NEEDLES);
             let leaf = blotch(t, layer, long);
             look.tint = vec3(0.4 + 0.85 * leaf + 0.2 * fine) * mix(vec3(0.85, 0.95, 1.0), vec3(1.15, 1.05, 0.9), leaf);

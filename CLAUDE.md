@@ -67,10 +67,17 @@ features and keep its status table current; brainstorm open points with the user
 - Menus (bag, log book, letters, options) stop the game clock, and a tap beside them closes them (user wish 2026-12-29).
 - Player menu (`inventory.rs`): E (also I, Tab), button "Tasche" or using a workbench; skills, bag, crafting side by side.
   Items, recipes and the bag live in `bricks_world::items`; mined blocks go into the bag, a full bag stops mining.
-- Needs (`bricks_world::needs`, game side `needs.rs`): food (empty after ~2.5 days, below 15 slower) and unease
+- Needs (`bricks_world::needs`, game side `needs.rs`): food (empty after 1.5 days; below 30 no healing and breath
+  comes back at half speed, below 10 slow and weak too, never deadly) and unease
   (night, no light within 9 m, no roof, cold). Unease has no effect yet (user decision). Bed: from 19:00, skips to 6:30.
   Berries: right click / tap on a bush; picked bushes bear again every morning (`World::regrow`). What grows where:
   `Biome::growth`; around the start of world 0 there are always many bushes.
+- What weakens the player is an `Effect` (symbol above the bars, explains itself for 9 s and on a tap); effects of fights shall be added there.
+- Food (user decision 2027-01-01): vegetarian in the worlds >= 0, animals cannot be killed. Food grows only there and in
+  peaceful land below (`World::can_grow`). Apple trees are rare (`Biome::apples`). Grain and carrots are finished but never wild: a quest line, not built yet,
+  shall bring them (until then only `/give`).
+  They grow on `Block::Field` only, made and undone with the rake (`World::rake`; no recipe yet, the quest shall teach it). A tap picks (`Block::harvest`), `Block::next_morning` lets it grow again; a sapling (from
+  apple leaves) becomes a tree overnight. Bread: workbench, 3 grain.
 - Stamina (user decision 2026-12-31, `bricks_world::stamina`): green bar. Running (Ctrl, on the phone the stick pulled far out of its ring) costs, walking
   gives a little back, standing more; blows cost too. Practice lowers the cost: skill "Rennen" and "Kampf". Out of breath: no running until 30, weak blows.
 - Skills grow by use (user decision, like the old Elder Scrolls games): `bricks_world::skills`, one per tool

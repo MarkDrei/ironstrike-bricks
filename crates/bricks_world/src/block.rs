@@ -92,12 +92,24 @@ pub enum Block {
     StarOre,
     /// One of the eight cells of Marla's board (`wreck.rs`).
     Board,
+    // Food (`next_morning`, `harvest`). The crown of an apple tree, with and without apples.
+    AppleLeaves,
+    PickedApples,
+    /// Becomes an apple tree.
+    Sapling,
+    Wheat,
+    WheatGreen,
+    WheatSprout,
+    Carrots,
+    CarrotSprout,
+    /// Raked ground, the only place for grain and carrots.
+    Field,
 }
 
 impl Block {
     /// The block with this number, the reverse of `block as u8`.
     pub fn from_number(n: u8) -> Option<Block> {
-        const ALL: [Block; 66] = [
+        const ALL: [Block; 75] = [
             Block::Air,
             Block::Grass,
             Block::Dirt,
@@ -164,6 +176,15 @@ impl Block {
             Block::DiamondOre,
             Block::StarOre,
             Block::Board,
+            Block::AppleLeaves,
+            Block::PickedApples,
+            Block::Sapling,
+            Block::Wheat,
+            Block::WheatGreen,
+            Block::WheatSprout,
+            Block::Carrots,
+            Block::CarrotSprout,
+            Block::Field,
         ];
         ALL.get(n as usize).copied()
     }
@@ -190,13 +211,54 @@ impl Block {
     pub fn is_leaves(self) -> bool {
         matches!(
             self,
-            Block::Leaves | Block::Needles | Block::GloomLeaves | Block::CherryLeaves | Block::PalmLeaves
+            Block::Leaves
+                | Block::Needles
+                | Block::GloomLeaves
+                | Block::CherryLeaves
+                | Block::PalmLeaves
+                | Block::AppleLeaves
+                | Block::PickedApples
         )
     }
 
-    /// Shown as a 3D model.
+    /// Shown as a 3D model; apples hang on a cube of leaves.
     pub fn is_model(self) -> bool {
-        !self.is_free() && !self.is_cube()
+        !self.is_free() && !self.is_cube() || self == Block::AppleLeaves
+    }
+
+    /// Small plants for eating, and what becomes one.
+    pub fn is_crop(self) -> bool {
+        use Block::*;
+        matches!(self, Sapling | Wheat | WheatGreen | WheatSprout | Carrots | CarrotSprout)
+    }
+
+    /// What a tap picks: the item, how many at least, and what stays.
+    pub fn harvest(self) -> Option<(Item, u32, Block)> {
+        Some(match self {
+            Block::BerryBush => (Item::Berries, 2, Block::PickedBush),
+            Block::AppleLeaves => (Item::Apple, 1, Block::PickedApples),
+            Block::Wheat => (Item::Block(Block::Wheat), 2, Block::WheatSprout),
+            Block::Carrots => (Item::Carrot, 1, Block::CarrotSprout),
+            _ => return None,
+        })
+    }
+
+    /// What a plant has become at the next sunrise.
+    pub fn next_morning(self) -> Option<Block> {
+        Some(match self {
+            Block::PickedBush => Block::BerryBush,
+            Block::PickedApples => Block::AppleLeaves,
+            Block::WheatSprout => Block::WheatGreen,
+            Block::WheatGreen => Block::Wheat,
+            Block::CarrotSprout => Block::Carrots,
+            _ => return None,
+        })
+    }
+
+    /// Whether bushes and saplings grow on it, and whether it can be raked.
+    pub fn is_soil(self) -> bool {
+        use Block::*;
+        matches!(self, Grass | DryGrass | Dirt | PetalGrass | LavenderGrass | MossGrass)
     }
 
     /// What the player gets for breaking it.
@@ -204,6 +266,11 @@ impl Block {
         match self {
             Block::PickedBush => Block::BerryBush,
             Block::BedFoot => Block::BedHead,
+            Block::AppleLeaves => Block::Sapling,
+            Block::PickedApples => Block::Leaves,
+            Block::WheatGreen | Block::WheatSprout => Block::Wheat,
+            Block::Carrots => Block::CarrotSprout,
+            Block::Field => Block::Dirt,
             b => b,
         }
     }
@@ -215,6 +282,7 @@ impl Block {
             && !matches!(self, Block::Glowcap | Block::Emberflower | Block::Campfire | Block::Skyflower)
             && !matches!(self, Block::Darkflame | Block::Lavender | Block::Fern | Block::Board)
             && !self.is_crystal()
+            && !self.is_crop()
     }
 
     pub fn is_ore(self) -> bool {
@@ -231,6 +299,7 @@ impl Block {
             Block::Air => [0, 0, 0],
             Block::Grass => [94, 157, 52],
             Block::Dirt => [134, 96, 67],
+            Block::Field => [104, 71, 47],
             Block::Stone => [125, 125, 125],
             Block::Sand => [219, 207, 163],
             Block::Snow => [240, 244, 250],
@@ -285,6 +354,10 @@ impl Block {
             Block::CrystalMint => [120, 240, 200],
             Block::WhiteSand => [248, 242, 226],
             Block::PalmLeaves => [92, 168, 58],
+            Block::AppleLeaves | Block::PickedApples => [84, 146, 48],
+            Block::Sapling | Block::CarrotSprout | Block::Carrots => [88, 160, 60],
+            Block::Wheat => [222, 184, 88],
+            Block::WheatGreen | Block::WheatSprout => [128, 176, 72],
             // The ore itself is drawn into the stone.
             Block::Coal
             | Block::CopperOre
@@ -316,11 +389,17 @@ impl Block {
             Block::PetalGrass | Block::LavenderGrass | Block::MossGrass => 1.0,
             Block::Chalk => 4.0,
             Block::Leaves | Block::Needles | Block::GloomLeaves | Block::Glowcap => 0.3,
-            Block::Emberflower => 0.3,
+            Block::Emberflower | Block::AppleLeaves | Block::PickedApples => 0.3,
+            Block::Sapling
+            | Block::Wheat
+            | Block::WheatGreen
+            | Block::WheatSprout
+            | Block::Carrots
+            | Block::CarrotSprout => 0.3,
             Block::Campfire => 1.0,
             Block::Snow => 0.6,
             Block::Sand | Block::Ash | Block::Quartz => 0.8,
-            Block::Dirt | Block::Cactus | Block::BerryBush | Block::PickedBush => 0.9,
+            Block::Dirt | Block::Field | Block::Cactus | Block::BerryBush | Block::PickedBush => 0.9,
             Block::Grass | Block::DryGrass | Block::GloomGrass | Block::Mud => 1.0,
             Block::Gravel => 1.3,
             Block::Workbench | Block::BedHead | Block::BedFoot | Block::Bench | Block::Board => 1.5,
@@ -364,6 +443,7 @@ impl Block {
             | Block::CrystalBlue
             | Block::CrystalMint => Some(Tool::Pickaxe),
             Block::Dirt
+            | Block::Field
             | Block::Grass
             | Block::DryGrass
             | Block::GloomGrass
@@ -407,7 +487,7 @@ mod tests {
     #[test]
     fn numbers_round_trip() {
         let all: Vec<Block> = (0..=255).map_while(Block::from_number).collect();
-        assert_eq!(all.last(), Some(&Block::Board), "add new blocks to from_number");
+        assert_eq!(all.last(), Some(&Block::Field), "add new blocks to from_number");
         assert!(all.iter().enumerate().all(|(i, &b)| b as usize == i));
     }
 

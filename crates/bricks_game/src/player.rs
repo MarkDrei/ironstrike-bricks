@@ -263,7 +263,8 @@ pub fn move_player(
             p.body.on_ground = false;
         }
     }
-    condition.stamina.step(dt, effort, bag.skills.factor(Skill::Sprinting));
+    let recovery = condition.needs.recovery();
+    condition.stamina.step(dt, effort, bag.skills.factor(Skill::Sprinting), recovery);
 }
 
 fn place_camera(

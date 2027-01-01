@@ -42,6 +42,8 @@ pub enum Icon {
     Log = 16,
     Anchor = 17,
     Shield = 18,
+    /// An apple core, for hunger.
+    Core = 19,
     Stick = 20,
     Knob = 21,
     Parchment = 30,
@@ -168,6 +170,8 @@ impl Plugin for StylePlugin {
         for icon in [Stick, Knob, Parchment, Wax] {
             draw(icon, false, 0.0, ACCENT);
         }
+        draw(Core, false, 2.0, GOLD);
+        draw(Core, true, 2.0, RED);
         for (gauge, _, color) in crate::needs::Gauge::ALL {
             draw(gauge.icon(), false, 2.0, color);
         }

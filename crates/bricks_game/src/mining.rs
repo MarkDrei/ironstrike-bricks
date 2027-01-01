@@ -633,12 +633,22 @@ fn use_item(
         }
         match world.block(x, y, z) {
             Some(Block::Workbench) => return hands.bag.set_open(true, &mut hands.cursor),
-            Some(Block::BerryBush) => {
-                let n = 2 + (hash2(world.changes, x, z) * 3.0) as u32;
-                if hands.bag.items.add(Item::Berries, n) < n && world.set(x, y, z, Block::PickedBush) {
+            Some(plant) if plant.harvest().is_some() => {
+                let (item, least, rest) = plant.harvest().unwrap();
+                let n = least + (hash2(world.changes, x, z) * (least + 1) as f32) as u32;
+                if hands.bag.items.add(item, n) < n && world.set(x, y, z, rest) {
                     terrain.changed(at);
                     hands.sounds.play(Sound::Pick);
-                    hands.console.say(format!("{n} Beeren, morgen wachsen neue"));
+                    let words = match (item, n) {
+                        (Item::Apple, 1) => "Apfel, morgen wachsen",
+                        (Item::Apple, _) => "Äpfel, morgen wachsen",
+                        (Item::Carrot, 1) => "Karotte, morgen wachsen",
+                        (Item::Carrot, _) => "Karotten, morgen wachsen",
+                        (Item::Block(_), _) => "Getreide, in zwei Tagen wächst",
+                        _ => "Beeren, morgen wachsen",
+                    };
+                    let new = if matches!(item, Item::Block(_)) { "neues" } else { "neue" };
+                    hands.console.say(format!("{n} {words} {new}"));
                 }
                 return;
             }
@@ -709,6 +719,16 @@ fn use_item(
             }
             Err(problem) => hands.console.say(problem),
         },
+        Some((Item::Rake, _)) => {
+            let Some((at, _)) = hit else { return };
+            match world.rake(at) {
+                Ok(()) => {
+                    terrain.changed(at);
+                    hands.sounds.play(Sound::Break(Stuff::Grass));
+                }
+                Err(problem) => hands.console.say(problem.into()),
+            }
+        }
         Some((item, _)) if item.food().is_some() => {
             let full = item.food().is_some_and(|f| !hands.condition.needs.eat(f));
             if full {
@@ -737,6 +757,7 @@ fn use_item(
                 }
                 // Bears berries the next morning.
                 Block::BerryBush => vec![(free, Block::PickedBush)],
+                Block::Wheat => vec![(free, Block::WheatSprout)],
                 _ => vec![(free, block)],
             };
             let fits = |&([x, y, z], b): &([i32; 3], Block)| {
@@ -747,6 +768,11 @@ fn use_item(
                 return;
             }
             let [x, y, z] = free;
+            if (block.is_crop() || block == Block::BerryBush)
+                && let Err(problem) = world.can_grow(free, block)
+            {
+                return hands.console.say(problem.into());
+            }
             if block == Block::SkyTree
                 && (world.has_roof([x as f32 + 0.5, y as f32 - 1.0, z as f32 + 0.5])
                     || !world.block(x, y - 1, z).is_some_and(|b| b.is_cube()))

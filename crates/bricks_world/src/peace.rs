@@ -74,22 +74,29 @@ impl World {
 
     /// Look for the sky trees again, after one came or went or in another world.
     pub(crate) fn find_trees(&mut self) {
-        let trees = |world: i32| -> Vec<[i32; 3]> {
-            let chunks = self.edits.get(&world).into_iter().flatten();
-            let mut trees: Vec<[i32; 3]> = chunks
-                .flat_map(|(pos, edits)| {
-                    let [ox, oy, oz] = pos.origin();
-                    edits.iter().filter(|(_, b)| **b == Block::SkyTree).map(move |(&i, _)| {
-                        let [x, y, z] = Chunk::local(i as usize);
-                        [ox + x as i32, oy + y as i32, oz + z as i32]
-                    })
+        self.grove = self.edits.keys().any(|&w| w < 0 && !self.placed_in(w, Block::SkyTree).is_empty());
+        self.peace = self.peace_in(self.generator.world);
+    }
+
+    /// The peaceful land of any world.
+    pub(crate) fn peace_in(&self, world: i32) -> Peace {
+        Peace::new(world, self.placed_in(world, Block::SkyTree))
+    }
+
+    /// All blocks of this kind that the player has put into a world.
+    pub(crate) fn placed_in(&self, world: i32, block: Block) -> Vec<[i32; 3]> {
+        let chunks = self.edits.get(&world).into_iter().flatten();
+        let mut all: Vec<[i32; 3]> = chunks
+            .flat_map(|(pos, edits)| {
+                let [ox, oy, oz] = pos.origin();
+                edits.iter().filter(move |(_, b)| **b == block).map(move |(&i, _)| {
+                    let [x, y, z] = Chunk::local(i as usize);
+                    [ox + x as i32, oy + y as i32, oz + z as i32]
                 })
-                .collect();
-            trees.sort();
-            trees
-        };
-        self.grove = self.edits.keys().any(|&w| w < 0 && !trees(w).is_empty());
-        self.peace = Peace::new(self.generator.world, trees(self.generator.world));
+            })
+            .collect();
+        all.sort();
+        all
     }
 
     /// Takes the wild trees away that would grow through the crown, for good, as if somebody had felled them.
@@ -145,6 +152,13 @@ impl World {
                 let block = match chunk.get(lx, ly, lz) {
                     Block::GloomGrass | Block::Mud if oy + y == top => Block::Grass,
                     Block::Mud => Block::Dirt,
+                    // A few trees bear apples now: whole crowns, about one in 8 m squares.
+                    Block::GloomLeaves
+                        if hash2(0xAA, (ox + x).div_euclid(8), (oz + z).div_euclid(8)) < 0.06
+                            && hash2(0xA9, (ox + x) * 64 + oy + y, oz + z) < 0.3 =>
+                    {
+                        Block::AppleLeaves
+                    }
                     Block::GloomLeaves => Block::Leaves,
                     _ => continue,
                 };

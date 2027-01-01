@@ -131,6 +131,12 @@ fn symbol(kind: i32, p: vec2<f32>) -> f32 {
             let edge = max(length(m - vec2(-0.32, -0.25)) - 0.82, -0.5 - p.y);
             return min(abs(edge + 0.07) - 0.06, length(p - vec2(0.0, -0.06)) - 0.15);
         }
+        // Apple core with its stem.
+        case 19 {
+            let y = p.y - 0.08;
+            let core = max(m.x - 0.08 - 1.1 * y * y, abs(y) - 0.42) * 0.8 - 0.07;
+            return min(core, seg(p, vec2(0.0, -0.4), vec2(0.14, -0.7)) - 0.06);
+        }
         // Tick.
         default { return min(seg(p, vec2(-0.3, 0.02), vec2(-0.08, 0.25)), seg(p, vec2(-0.08, 0.25), vec2(0.34, -0.24))) - 0.07; }
     }

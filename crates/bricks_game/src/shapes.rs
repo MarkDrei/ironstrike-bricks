@@ -599,6 +599,133 @@ pub fn bush(berries: bool, level: usize) -> Shape {
     s
 }
 
+/// An open bar with few sides, lit from above, so that bunches of it shine from every side.
+fn stalk(s: &mut Shape, path: &[(Vec3, f32)], sides: usize) {
+    s.grid(path.len(), sides + 1, |i, j| {
+        let a = (j % sides) as f32 / sides as f32 * TAU;
+        let out = Vec3::new(a.cos(), 0.0, a.sin());
+        (path[i].0 + out * path[i].1, out + Vec3::Y * 1.2)
+    });
+}
+
+/// Apples on the sides and below a cube of leaves around the origin.
+pub fn apples(level: usize) -> Shape {
+    let mut s = Shape::at_level(level);
+    s.grain = false;
+    let places =
+        [(0.5, -0.12, 0.2), (0.16, -0.24, -0.5), (-0.5, 0.1, -0.2), (-0.22, -0.28, 0.5), (0.1, -0.52, 0.06)];
+    for (i, at) in places.into_iter().take([5, 4, 3][level]).enumerate() {
+        let at = Vec3::from(at) * Vec3::new(1.06, 1.0, 1.06);
+        let ripe = (i as f32 * 1.9).sin() * 0.5 + 0.5;
+        s.color = Color::srgb(0.84, 0.1 + 0.2 * ripe, 0.1);
+        s.blob(at, 0.115, [[6, 9], [4, 5], [3, 5]][level], 0.0);
+        if level == 0 {
+            s.color = Color::srgb(0.3, 0.2, 0.1);
+            stalk(&mut s, &[(at + Vec3::Y * 0.1, 0.011), (at + Vec3::new(0.01, 0.19, 0.0), 0.014)], 3);
+        }
+    }
+    s
+}
+
+/// A young apple tree.
+pub fn sapling(level: usize) -> Shape {
+    let mut s = Shape::at_level(level);
+    s.grain = false;
+    s.color = Color::srgb(0.4, 0.28, 0.17);
+    s.tube(&curve(6, |t| (Vec3::new(0.03 * (t * PI).sin(), 0.62 * t, 0.0), 0.028 - 0.014 * t)));
+    let leaves =
+        [(0.0, 0.7, 0.0, 0.17), (0.15, 0.56, 0.05, 0.12), (-0.13, 0.5, 0.08, 0.11), (0.0, 0.54, -0.15, 0.11)];
+    for (i, (x, y, z, r)) in leaves.into_iter().enumerate() {
+        s.color = Color::srgb(0.32 + 0.05 * i as f32, 0.58 + 0.03 * i as f32, 0.2);
+        s.blob(Vec3::new(x, y, z), r, [[8, 11], [5, 7], [4, 5]][level], 0.14);
+    }
+    s
+}
+
+/// Grain: `stage` 0 has just come up, 1 is green, 2 is ripe with heavy ears.
+pub fn wheat(stage: usize, level: usize) -> Shape {
+    let mut s = Shape::at_level(level);
+    s.grain = false;
+    let many = [[14, 8, 4], [20, 8, 4], [22, 8, 4]][stage][level];
+    let thick = [1.0, 1.9, 3.4][level];
+    for i in 0..many {
+        // Spread over the whole cell, so that a patch becomes a field.
+        let (turn, far) = (i as f32 * 2.4, 0.5 * ((i as f32 + 0.5) / many as f32).sqrt());
+        let foot = Vec3::new(turn.cos(), 0.0, turn.sin()) * far;
+        let sway = Vec3::new((i as f32 * 1.7).sin(), 0.0, (i as f32 * 2.9).cos());
+        let tall = [0.2, 0.62, 0.8][stage] * (0.88 + 0.16 * (i as f32 * 5.3).sin());
+        let at = |t: f32| foot + sway * 0.1 * tall * t * t + Vec3::Y * tall * t;
+        let k = 0.05 * (i as f32 * 3.1).sin();
+        s.color = match stage {
+            2 => Color::srgb(0.84 + k, 0.68 + k, 0.33),
+            _ => Color::srgb(0.38 + k, 0.64 + k, 0.24),
+        };
+        let wide = if stage == 2 { 0.011 } else { 0.016 } * thick;
+        let end = if stage == 2 { wide * 0.6 } else { 0.0 };
+        let path = [(at(0.0), wide), (at(0.6), wide * 0.8), (at(1.0), end)];
+        if level == 0 {
+            stalk(&mut s, &path, 3);
+        } else {
+            stalk(&mut s, &[path[0], path[2]], 3);
+        }
+        if stage == 2 {
+            // The ear bends over to one side.
+            let tip = at(1.0);
+            let ear = |t: f32| tip + sway * (0.13 * t) + Vec3::Y * (0.2 * t - 0.09 * t * t);
+            s.color = Color::srgb(0.93 + k, 0.74 + k, 0.33);
+            let round = [0.0, 0.037, 0.031, 0.0];
+            let path: Vec<_> = match level {
+                0 => (0..4).map(|n| (ear(n as f32 / 3.0), round[n])).collect(),
+                _ => vec![(ear(0.0), 0.0), (ear(0.4), 0.03 * thick), (ear(1.0), 0.0)],
+            };
+            stalk(&mut s, &path, 3);
+        }
+    }
+    s
+}
+
+/// Carrots in the ground: ripe ones show their orange shoulders under feathery leaves.
+pub fn carrots(ripe: bool, level: usize) -> Shape {
+    let mut s = Shape::at_level(level);
+    s.grain = false;
+    for (n, (x, z)) in [(-0.22, -0.18), (0.2, -0.22), (0.24, 0.2), (-0.18, 0.24)].into_iter().enumerate() {
+        let foot = Vec3::new(x, 0.0, z);
+        if ripe {
+            s.color = Color::srgb(0.95, 0.45, 0.1);
+            s.blob(foot + Vec3::Y * 0.03, 0.085, [[6, 9], [4, 6], [3, 5]][level], 0.0);
+        }
+        let size = if ripe { 1.0 } else { 0.5 };
+        let (fronds, leaflets) = [(5, 5), (4, 2), (3, 0)][level];
+        for i in 0..fronds {
+            let turn = Quat::from_rotation_y(i as f32 * TAU / fronds as f32 + n as f32 * 1.3);
+            let high = 0.42 + 0.1 * ((i + 3 * n) as f32 * 2.1).sin();
+            let at = |t: f32| {
+                foot + turn * Vec3::new(0.2 * t * t + 0.02, high * (t * 1.9).sin(), 0.0) * size
+                    + Vec3::Y * 0.06 * size
+            };
+            let k = 0.06 * ((i + n) as f32 * 1.7).sin();
+            s.color = Color::srgb(0.27 + k, 0.56 + k, 0.17);
+            let wide = [0.012, 0.02, 0.09][level] * size;
+            let rows = 4 - level;
+            s.surface(rows, 2, |r, c| {
+                at(r as f32 / (rows - 1) as f32) + turn * Vec3::Z * (c as f32 - 0.5) * wide
+            });
+            for l in 0..leaflets {
+                let t = 0.35 + 0.65 * l as f32 / leaflets as f32;
+                let long = 0.12 * (1.15 - t) * size + 0.02;
+                for side in [-1.0, 1.0] {
+                    s.surface(2, 2, |r, c| {
+                        let u = r as f32;
+                        let half = [0.034, 0.0][r] * if level > 0 { 2.0 } else { 1.0 } * size;
+                        at(t + 0.1 * u) + turn * Vec3::new((c as f32 - 0.5) * half, 0.02 * u, side * long * u)
+                    });
+                }
+            }
+        }
+    }
+    s
+}
+
 /// Where the flame of an upright torch burns.
 pub const TORCH_TIP: Vec3 = Vec3::new(0.0, 0.66, 0.0);
 
@@ -1382,6 +1509,23 @@ pub fn hammer() -> Mesh {
     (s.color, s.grain) = (STONE, false);
     s.rounded_box(Vec3::new(0.0, 0.4, 0.0), Vec3::new(0.05, 0.055, 0.15), 0.01);
     s.rounded_box(Vec3::new(0.0, 0.4, -0.08), Vec3::new(0.07, 0.07, 0.04), 0.012);
+    s.build()
+}
+
+/// The rake: a long handle, a bar across and iron teeth.
+pub fn rake() -> Mesh {
+    let mut s = Shape::new();
+    s.tube(&[(Vec3::Y * -0.16, 0.018), (Vec3::Y * 0.52, 0.015)]);
+    s.rounded_box(Vec3::new(0.0, 0.52, 0.0), Vec3::new(0.3, 0.035, 0.035), 0.01);
+    (s.color, s.grain) = (STONE, false);
+    for i in 0..6 {
+        let x = -0.125 + 0.05 * i as f32;
+        s.tube(&[
+            (Vec3::new(x, 0.52, 0.0), 0.007),
+            (Vec3::new(x, 0.515, -0.05), 0.007),
+            (Vec3::new(x, 0.49, -0.1), 0.003),
+        ]);
+    }
     s.build()
 }
 

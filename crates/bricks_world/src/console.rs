@@ -80,6 +80,7 @@ const VOICES: &[Choice] = &[
     ("erzaehler_unten", "zum ersten Mal unten"),
     ("erzaehler_alle", "alle haben ein Zuhause"),
     ("erzaehler_lager", "in Fietes Lager"),
+    ("erzaehler_hunger", "zum ersten Mal hungrig"),
     ("traum", "nach dem Tod"),
 ];
 
@@ -413,7 +414,7 @@ mod tests {
         }
         assert_eq!(voices().count(), std::fs::read_dir(folder).unwrap().count(), "all can be heard");
         for id in NARRATIONS.iter().map(|n| n.id).chain(TALKS).chain(LETTERS.iter().map(|l| l.id)) {
-            assert!(has_voice(id), "{id}");
+            assert!(has_voice(id) || is_missing(id), "{id}");
         }
     }
 

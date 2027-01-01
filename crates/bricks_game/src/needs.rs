@@ -3,15 +3,16 @@
 
 use bevy::prelude::*;
 use bricks_world::Needs;
-use bricks_world::needs::{FULL, Surroundings};
+use bricks_world::needs::{Effect, FULL, Surroundings};
 use bricks_world::stamina::Stamina;
 
 use crate::fire::Flicker;
 use crate::player::{Mode, Player};
 use crate::save::Loaded;
 use crate::sky::{DayTime, sun_direction};
-use crate::style::{Icon, Style};
+use crate::style::{DIM, Icon, PANEL, RED, Style, TEXT, text as label};
 use crate::testhook::SimClock;
+use crate::ui::{Clickable, UiClick};
 use crate::world::{Blocks, Terrain};
 
 /// Light and warmth of a fire or torch reach this far.
@@ -90,7 +91,7 @@ impl Plugin for NeedsPlugin {
         let needs = app.world().resource::<Loaded>().0.needs;
         app.insert_resource(Condition { needs, mired: 1.0, ..default() })
             .add_systems(Startup, spawn)
-            .add_systems(Update, (live, morning, show));
+            .add_systems(Update, (live, morning, show, warn));
     }
 }
 
@@ -102,6 +103,99 @@ fn spawn(mut commands: Commands) {
         GlobalZIndex(20),
         Eyelids,
     ));
+}
+
+/// A new effect explains itself for this long; later a tap on its symbol does.
+const EXPLAIN_SECONDS: f32 = 9.0;
+
+/// The symbol of something that weakens the player, and how long its words are still shown.
+#[derive(Component)]
+struct Warning(Effect, f32);
+
+#[derive(Component)]
+struct WarningText;
+
+/// Symbols above the bars, hidden while there is nothing to warn of.
+pub fn spawn_effects(root: &mut ChildSpawnerCommands, style: &Style) {
+    root.spawn(Node { column_gap: Val::Px(6.0), ..default() }).with_children(|row| {
+        for effect in Effect::ALL {
+            let strong = effect == Effect::Starving;
+            let chip = Node {
+                display: Display::None,
+                align_items: AlignItems::Center,
+                column_gap: Val::Px(8.0),
+                padding: UiRect::all(Val::Px(5.0)),
+                border: UiRect::all(Val::Px(1.5)),
+                border_radius: BorderRadius::all(Val::Px(18.0)),
+                ..default()
+            };
+            let color = if strong { RED } else { crate::style::GOLD };
+            row.spawn((
+                chip,
+                BackgroundColor(PANEL.with_alpha(0.8)),
+                BorderColor::all(color.with_alpha(0.7)),
+                Clickable,
+                Warning(effect, 0.0),
+                Name::new(format!("effect:{effect:?}")),
+            ))
+            .with_children(|chip| {
+                let size = Val::Px(24.0);
+                let icon = Node { width: size, height: size, flex_shrink: 0.0, ..default() };
+                chip.spawn((icon, style.icon(Icon::Core, strong)));
+                let words = Node {
+                    display: Display::None,
+                    flex_direction: FlexDirection::Column,
+                    padding: UiRect::right(Val::Px(8.0)),
+                    ..default()
+                };
+                chip.spawn((words, WarningText)).with_children(|t| {
+                    let [name, what] = effect.text();
+                    t.spawn(label(name, 13.0, TEXT));
+                    t.spawn(label(what, 11.0, DIM));
+                });
+            });
+        }
+    });
+}
+
+fn warn(
+    clock: Res<SimClock>,
+    condition: Res<Condition>,
+    click: Res<UiClick>,
+    mut chips: Query<(Entity, &mut Warning, &mut Node, &Children), Without<WarningText>>,
+    mut words: Query<&mut Node, With<WarningText>>,
+) {
+    let now = condition.needs.effects();
+    for (e, mut warning, mut node, children) in &mut chips {
+        let on = now.contains(&warning.0);
+        let display = if on { Display::Flex } else { Display::None };
+        let left = match () {
+            _ if !on => 0.0,
+            _ if node.display != display => EXPLAIN_SECONDS,
+            _ if click.0 == Some(e) => {
+                if warning.1 > 0.0 {
+                    0.0
+                } else {
+                    EXPLAIN_SECONDS
+                }
+            }
+            _ => (warning.1 - clock.dt).max(0.0),
+        };
+        if warning.1 != left {
+            warning.1 = left;
+        }
+        if node.display != display {
+            node.display = display;
+        }
+        let display = if left > 0.0 { Display::Flex } else { Display::None };
+        for &child in children {
+            if let Ok(mut node) = words.get_mut(child)
+                && node.display != display
+            {
+                node.display = display;
+            }
+        }
+    }
 }
 
 /// The bars, as part of the item bar's column.

@@ -66,6 +66,7 @@ fn hold(
             }
         }
         made.insert(Item::Hammer, meshes.add(shapes::hammer()));
+        made.insert(Item::Rake, meshes.add(shapes::rake()));
         made.insert(Item::StarHammer, meshes.add(shapes::star_hammer()));
     }
     let (mesh, material, tf, visible) = &mut *hand;

@@ -33,10 +33,15 @@ pub enum Item {
     Shield(Material),
     Boat,
     Berries,
+    Apple,
+    Carrot,
+    Bread,
     /// Fat of creatures, burns well.
     Tallow,
     /// In the hand: build with board parts.
     Hammer,
+    /// Makes fields; a quest will teach its recipe.
+    Rake,
     /// Only creatures of the worlds below carry these; a sky tree is made from them.
     SkyShard,
     ToughRoot,
@@ -52,7 +57,7 @@ use Material as M;
 use Tool as T;
 
 /// Every item with the word used in saves and the console, and its display name.
-pub const ITEMS: [(Item, &str, &str); 105] = [
+pub const ITEMS: [(Item, &str, &str); 115] = [
     (Item::Block(Block::Wood), "wood", "Holz"),
     (Item::Block(Block::Planks), "planks", "Bretter"),
     (Stick, "stick", "Stock"),
@@ -103,6 +108,8 @@ pub const ITEMS: [(Item, &str, &str); 105] = [
     (Item::Block(Block::StarOre), "star_ore", "Sternerz"),
     (Boat, "boat", "Ruderboot"),
     (Hammer, "hammer", "Bauhammer"),
+    (Item::Rake, "rake", "Harke"),
+    (Item::Block(Block::Field), "field", "Acker"),
     (Tallow, "tallow", "Talgklumpen"),
     (SkyShard, "sky_shard", "Himmelssplitter"),
     (ToughRoot, "tough_root", "Zähe Wurzel"),
@@ -117,6 +124,14 @@ pub const ITEMS: [(Item, &str, &str); 105] = [
     (Item::Block(Block::Glowcap), "glowcap", "Leuchtpilz"),
     (Item::Block(Block::Emberflower), "emberflower", "Glutblume"),
     (Berries, "berries", "Beeren"),
+    (Item::Apple, "apple", "Apfel"),
+    (Item::Carrot, "carrot", "Karotte"),
+    (Item::Bread, "bread", "Brot"),
+    (Item::Block(Block::Wheat), "grain", "Getreide"),
+    (Item::Block(Block::CarrotSprout), "carrot_seeds", "Karottensamen"),
+    (Item::Block(Block::Sapling), "apple_sapling", "Apfelsetzling"),
+    (Item::Block(Block::AppleLeaves), "apple_leaves", "Apfellaub"),
+    (Item::Block(Block::PickedApples), "picked_apple_leaves", "Apfellaub ohne Äpfel"),
     (Item::Block(Block::Torch), "torch", "Fackel"),
     (Item::Block(Block::BedHead), "bed", "Bett"),
     (Item::Block(Block::Board), "board", "Wandtafel"),
@@ -193,7 +208,13 @@ impl Item {
 
     /// How much eating it fills.
     pub fn food(self) -> Option<f32> {
-        (self == Berries).then_some(6.0)
+        Some(match self {
+            Berries => 6.0,
+            Item::Carrot => 10.0,
+            Item::Apple => 12.0,
+            Item::Bread => 40.0,
+            _ => return None,
+        })
     }
 
     pub fn from_id(id: &str) -> Option<Item> {
@@ -247,9 +268,9 @@ pub struct Recipe {
 }
 
 impl Recipe {
-    /// Whether the menu shows it: what is made of ore appears with the ore.
+    /// Whether the menu shows it: what is made of ore or grain appears with it.
     pub fn is_listed(&self, bag: &Inventory) -> bool {
-        let ore = |item| matches!(item, Item::Block(b) if b.is_ore());
+        let ore = |item| matches!(item, Item::Block(b) if b.is_ore() || b == Block::Wheat);
         self.needs.iter().find(|(i, _)| ore(*i)).is_none_or(|(i, _)| bag.count(*i) > 0)
     }
 }
@@ -268,7 +289,7 @@ const fn bench(result: Item, needs: &'static [(Item, u32)]) -> Recipe {
     Recipe { result, count: 1, needs, workbench: true }
 }
 
-pub const RECIPES: [Recipe; 48] = [
+pub const RECIPES: [Recipe; 49] = [
     hand(PLANKS, 4, &[(WOOD, 1)]),
     hand(Stick, 4, &[(PLANKS, 2)]),
     hand(Hammer, 1, &[(PLANKS, 1), (Stick, 2)]),
@@ -276,6 +297,7 @@ pub const RECIPES: [Recipe; 48] = [
     hand(Item::Block(Block::Torch), 4, &[(WOOD, 1), (Stick, 2)]),
     hand(Item::Block(Block::Campfire), 1, &[(WOOD, 2), (Stick, 4)]),
     hand(Item::Block(Block::Bench), 2, &[(PLANKS, 4)]),
+    bench(Item::Bread, &[(Item::Block(Block::Wheat), 3)]),
     // Stuffed with whatever grows nearby.
     bench(BED, &[(PLANKS, 6), (Item::Block(Block::Leaves), 8)]),
     bench(BED, &[(PLANKS, 6), (Item::Block(Block::Needles), 8)]),

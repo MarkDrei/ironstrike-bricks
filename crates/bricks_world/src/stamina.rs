@@ -45,14 +45,15 @@ impl Stamina {
         self.winded |= self.left == 0.0;
     }
 
-    pub fn step(&mut self, dt: f32, effort: Effort, skill: f32) {
+    /// `recovery`: how fast breath comes back (`Needs::recovery`).
+    pub fn step(&mut self, dt: f32, effort: Effort, skill: f32, recovery: f32) {
         if effort == Effort::Run {
             return self.spend(RUN * dt, skill);
         }
         self.pause = (self.pause - dt).max(0.0);
         if self.pause == 0.0 && effort != Effort::Guard {
             let back = if effort == Effort::Walk { WALKING } else { RESTING };
-            self.left = (self.left + back * dt).min(FULL);
+            self.left = (self.left + back * recovery * dt).min(FULL);
         }
         self.winded &= self.left < RECOVERED;
     }
@@ -68,7 +69,7 @@ mod tests {
     use super::*;
 
     fn go(s: &mut Stamina, effort: Effort, skill: f32, seconds: f32) {
-        (0..(seconds * 60.0) as usize).for_each(|_| s.step(1.0 / 60.0, effort, skill));
+        (0..(seconds * 60.0) as usize).for_each(|_| s.step(1.0 / 60.0, effort, skill, 1.0));
     }
 
     /// Seconds until out of breath.
@@ -76,7 +77,7 @@ mod tests {
         let mut s = Stamina::default();
         (1..)
             .find(|_| {
-                s.step(0.1, Effort::Run, skill);
+                s.step(0.1, Effort::Run, skill, 1.0);
                 s.winded
             })
             .unwrap() as f32

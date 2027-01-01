@@ -181,6 +181,12 @@ Regie: nach dem Brief in Fietes Lager. Ruhig; der letzte Satz mit einem Lächeln
 > Das ist also Fietes Lager. Zwei Becher an einem Feuer, das noch brennt. Weit kann er nicht sein. Das denkt man
 > auf diesem Fluss allerdings öfter.
 
+### erzaehler_hunger
+Regie: wenn der Hunger das erste Mal schwächt (Text vom Nutzer am 2027-01-01 bestätigt). Mit einem Schmunzeln, am Ende fürsorglich.
+> Hörst du das? Das ist kein Ungeheuer, das ist dein Magen. Wer hungrig ist, kommt schlecht zu Atem, und seine Wunden
+> heilen nicht. Iss etwas: Beeren wachsen an vielen Büschen, und mit etwas Glück findest du einen Apfelbaum. Mit ganz
+> leerem Bauch wirst du sonst auch noch langsam und schwach.
+
 ## Ideen, noch nicht gebaut
 - **Aufgabe des unteren Fährmanns:** Er will für die Fahrten „ein Licht, das nicht ausgeht“. Bisher nur eine Andeutung.
 - **Finale (Nutzer, 2026-12-30, ersetzt die Szene am Ende des Flusses):** Es gibt unendlich viele Welten, der Fluss hat kein Ende.
@@ -192,6 +198,11 @@ Regie: nach dem Brief in Fietes Lager. Ruhig; der letzte Satz mit einem Lächeln
   3. Eines Abends legen sie am Lagerfeuer an (der Rückweg, auf dem Fiete beim Fährmann zahlen wollte). Marla und Trude sehen sich
      nach elf Jahren wieder, alle feiern. Wer mag, baut ihnen das „Haus für zwei“.
   Welt +7 ist dann nicht mehr die Grenze der Flusslaterne. Vor den Kapiteln mit Schuld und Lager sollen noch neue Kapitel eingefügt werden.
+
+## Korbin Moos, Einsiedler (Nutzer, 2027-01-01: gewählt; Eckpunkte noch offen, nichts davon bauen)
+Bringt Harke, Getreide und Karotten, mit heller und dunkler Reihe. Lebt seit zwanzig Jahren im Wald und redet lieber mit Pflanzen als mit Menschen. Unten
+ist sein Wald gestorben; er hütet den letzten Samen und traut niemandem. Zieht vielleicht zunächst gar nicht ein, sondern hat einen eigenen Unterschlupf (Nutzer).
+Nicht gewählt: Hedda Notnagel (auf jede Katastrophe vorbereitet), Arvid Fährte (Expeditionsleiter).
 
 ## Zweite Hauptreihe: Die Reisenden
 Vom Nutzer am 2026-12-30 gewählt: Leute, die ein Zuhause suchen, trifft man selbst an einem Lagerfeuer und hört ihnen zu.
