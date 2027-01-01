@@ -65,6 +65,8 @@ const PALM_LEAVES = 58u;
 const APPLE_LEAVES = 66u;
 const PICKED_APPLES = 67u;
 const FIELD = 74u;
+const SILVER_WOOD = 80u;
+const SILVER_LEAVES = 81u;
 const COAL = 59u;
 const STAR_ORE = 64u;
 
@@ -239,6 +241,27 @@ fn pattern(block: u32, t: vec2<f32>, layer: f32, top: bool, up: f32, base: vec3<
                 look.tint = vec3(0.62 + 0.55 * blotch(t, layer, vec2(1.6, 9.0)) + 0.12 * fine);
                 look.bump = 0.25;
             }
+        }
+        case SILVER_WOOD: {
+            if top {
+                let c = abs((t % vec2(TEXELS) + TEXELS) % vec2(TEXELS) - 7.5);
+                look.tint = vec3(select(1.0, 0.86, floor(max(c.x, c.y)) % 2.0 == 0.0)) * vec3(1.02, 1.0, 0.94);
+            } else {
+                // Smooth, with short dark lines across.
+                let line = step(0.72, blotch(t, layer, vec2(4.5, 0.8)));
+                look.tint = vec3(0.8 + 0.25 * blotch(t, layer + 3.0, vec2(3.0, 9.0)) + 0.05 * fine) * (1.0 - 0.45 * line);
+                look.bump = 0.08;
+            }
+            look.roughness = 0.45;
+        }
+        case SILVER_LEAVES: {
+            // Green in the shade of the crown, silver at the tips.
+            let leaf = blotch(t, layer, vec2(3.2, 2.2));
+            look.tint = vec3(0.56 + 0.55 * leaf + 0.1 * fine) * mix(vec3(0.62, 0.92, 0.74), vec3(1.25, 1.08, 1.2), leaf * leaf);
+            look.bump = 0.35;
+            // Their pale undersides flash in the wind.
+            let turn = sin(globals.time * 1.6 + fine * 400.0 + t.x * 0.08);
+            if fine > 0.92 { look.tint *= 1.0 + 0.6 * smoothstep(0.3, 1.0, turn); }
         }
         case PLANKS: {
             let board = floor(t.y / 4.0);

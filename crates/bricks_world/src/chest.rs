@@ -17,7 +17,9 @@ fn is_grown(item: Item) -> bool {
     match item {
         Item::Block(b) => matches!(
             b,
-            Wood | Planks
+            Wood | SilverWood
+                | SilverLeaves
+                | Planks
                 | Leaves
                 | CherryLeaves
                 | Needles
@@ -54,7 +56,7 @@ pub fn refusal(item: Item) -> Option<&'static str> {
     Some(match item {
         _ if is_grown(item) => return None,
         // Quests need these from other worlds. To be removed when Knut Ballast can line the chest.
-        Item::Block(Block::Quartz | Block::StarOre) | Item::StoneHeart | Item::StarHammer => return None,
+        Item::Block(Block::StarOre) | Item::StoneHeart | Item::StarHammer => return None,
         Item::Tool(..) | Item::Shield(_) | Item::Knife => {
             "Über der Truhe zieht es nach unten, als hätte der Fluss eine Hand danach ausgestreckt. Du hältst es gerade noch fest."
         }
@@ -110,7 +112,7 @@ pub fn shift(bag: &mut Inventory, chest: &mut Chest, from: usize, to: usize) -> 
 mod tests {
     use super::*;
     use crate::items::Tool;
-    use crate::story::{DEBT, HEARTS, ORE, QUARTZ};
+    use crate::story::{DEBT, HEARTS, ORE, SILVER};
 
     const PLANKS: Item = Item::Block(Block::Planks);
     const STONE: Item = Item::Block(Block::Stone);
@@ -124,7 +126,7 @@ mod tests {
         }
         // Without these there would be dead ends.
         let quests =
-            [QUARTZ.0, DEBT.0, HEARTS.0, ORE.0, Item::StarHammer, Item::Carrot, Item::Block(Block::Wheat)];
+            [SILVER.0, DEBT.0, HEARTS.0, ORE.0, Item::StarHammer, Item::Carrot, Item::Block(Block::Wheat)];
         let meat = [Item::RawBoar, Item::RoastVenison, Item::RoastHare];
         assert!(quests.into_iter().chain(meat).all(|i| refusal(i).is_none()));
         let ore = Item::Block(Block::IronOre);

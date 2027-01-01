@@ -111,12 +111,15 @@ pub enum Block {
     OvenWest,
     /// Meat is roasted on it. Bolko's mirror image draws the plan.
     Grill,
+    /// The silver beech stands on the banks of the first world above; Bolko needs its ashes for clear glass.
+    SilverWood,
+    SilverLeaves,
 }
 
 impl Block {
     /// The block with this number, the reverse of `block as u8`.
     pub fn from_number(n: u8) -> Option<Block> {
-        const ALL: [Block; 80] = [
+        const ALL: [Block; 82] = [
             Block::Air,
             Block::Grass,
             Block::Dirt,
@@ -197,6 +200,8 @@ impl Block {
             Block::OvenSouth,
             Block::OvenWest,
             Block::Grill,
+            Block::SilverWood,
+            Block::SilverLeaves,
         ];
         ALL.get(n as usize).copied()
     }
@@ -242,6 +247,11 @@ impl Block {
         matches!(self, Block::Air | Block::Water)
     }
 
+    /// What trunks are made of.
+    pub fn is_log(self) -> bool {
+        matches!(self, Block::Wood | Block::SilverWood)
+    }
+
     pub fn is_leaves(self) -> bool {
         matches!(
             self,
@@ -252,6 +262,7 @@ impl Block {
                 | Block::PalmLeaves
                 | Block::AppleLeaves
                 | Block::PickedApples
+                | Block::SilverLeaves
         )
     }
 
@@ -391,6 +402,8 @@ impl Block {
             Block::CrystalMint => [120, 240, 200],
             Block::WhiteSand => [248, 242, 226],
             Block::PalmLeaves => [92, 168, 58],
+            Block::SilverWood => [198, 202, 210],
+            Block::SilverLeaves => [160, 200, 172],
             Block::AppleLeaves | Block::PickedApples => [84, 146, 48],
             Block::Sapling | Block::CarrotSprout | Block::Carrots => [88, 160, 60],
             Block::Wheat => [222, 184, 88],
@@ -420,7 +433,7 @@ impl Block {
             // Until there is a tool for it, from a deeper world.
             Block::Nightstone | Block::Runestone => return None,
             Block::Torch | Block::Skyflower | Block::Lavender | Block::Fern => 0.1,
-            Block::CherryLeaves | Block::PalmLeaves => 0.3,
+            Block::CherryLeaves | Block::PalmLeaves | Block::SilverLeaves => 0.3,
             Block::CrystalRose | Block::CrystalBlue | Block::CrystalMint => 2.0,
             Block::WhiteSand => 0.8,
             Block::PetalGrass | Block::LavenderGrass | Block::MossGrass => 1.0,
@@ -442,7 +455,7 @@ impl Block {
             Block::Workbench | Block::BedHead | Block::BedFoot | Block::Bench | Block::Board => 1.5,
             Block::Planks => 2.0,
             Block::Oven | Block::OvenEast | Block::OvenSouth | Block::OvenWest | Block::Grill => 2.0,
-            Block::Wood | Block::Ice | Block::SkyTree => 3.0,
+            Block::Wood | Block::SilverWood | Block::Ice | Block::SkyTree => 3.0,
             Block::Sandstone => 4.0,
             Block::Stone | Block::Ashlar | Block::Sunstone | Block::Mossstone => 6.0,
             Block::Darkstone | Block::Redstone => 7.0,
@@ -501,6 +514,7 @@ impl Block {
             | Block::MossGrass
             | Block::WhiteSand => Some(Tool::Shovel),
             Block::Wood
+            | Block::SilverWood
             | Block::Planks
             | Block::Workbench
             | Block::Cactus
@@ -539,7 +553,7 @@ mod tests {
     #[test]
     fn numbers_round_trip() {
         let all: Vec<Block> = (0..=255).map_while(Block::from_number).collect();
-        assert_eq!(all.last(), Some(&Block::Grill), "add new blocks to from_number");
+        assert_eq!(all.last(), Some(&Block::SilverLeaves), "add new blocks to from_number");
         assert!(all.iter().enumerate().all(|(i, &b)| b as usize == i));
     }
 

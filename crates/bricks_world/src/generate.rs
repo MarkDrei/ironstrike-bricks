@@ -29,8 +29,9 @@ const HOME_RADIUS: f32 = 70.0;
 const HOME_BUSHES: f32 = 0.3;
 /// Emberflowers grow in the warm lands of these worlds, on this part of all places for bushes.
 const EMBERS: (std::ops::RangeInclusive<i32>, f32) = (2..=3, 0.05);
-/// Quartz lies only on the banks of this world.
+/// Quartz and silver beeches are only on the banks of this world: one beech on this part of all places for trees.
 const QUARTZ_WORLD: i32 = 1;
+const SILVER_BEECHES: f32 = 0.13;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum Biome {
@@ -211,6 +212,7 @@ enum TreeKind {
     Giant,
     Palm,
     Apple,
+    SilverBeech,
     /// A berry bush or mushroom counts as a tree of one block.
     Plant(Block),
 }
@@ -228,7 +230,7 @@ impl Tree {
         match self.kind {
             TreeKind::Plant(_) | TreeKind::Cactus => 0,
             TreeKind::Cypress => 1,
-            TreeKind::Oak | TreeKind::Spruce | TreeKind::Gloom | TreeKind::Apple => 3,
+            TreeKind::Oak | TreeKind::Spruce | TreeKind::Gloom | TreeKind::Apple | TreeKind::SilverBeech => 3,
             TreeKind::Cherry | TreeKind::Palm => 4,
             TreeKind::Giant => 5,
         }
@@ -277,6 +279,7 @@ impl Tree {
             return Some(match self.kind {
                 TreeKind::Cactus => Block::Cactus,
                 TreeKind::Plant(b) => b,
+                TreeKind::SilverBeech => Block::SilverWood,
                 _ => Block::Wood,
             });
         }
@@ -321,6 +324,11 @@ impl Tree {
                 // Not inside the crown, where nobody sees or reaches them.
                 let bears = far > reach - 1.0 && hash2(0xA9, x * 64 + y, z) < 0.3;
                 (far <= reach).then_some(if bears { Block::AppleLeaves } else { Block::Leaves })
+            }
+            TreeKind::SilverBeech => {
+                // Like an egg, high above the smooth trunk.
+                let reach = *[1.5, 2.5, 3.2, 3.5, 3.0, 1.7].get(usize::try_from(down).ok()?)?;
+                (far <= reach - 0.4 * ragged).then_some(Block::SilverLeaves)
             }
             TreeKind::Oak | TreeKind::Gloom => {
                 let reach = match down {
@@ -603,7 +611,11 @@ impl Generator {
                 };
                 let bears = self.world >= 0 && r(0x76) < c.biome.apples();
                 let growth = c.biome.growth();
-                if bears && chance < growth.trees.max(0.1) && c.shore > 6.0 {
+                let banks = self.world == QUARTZ_WORLD && (6.5..20.0).contains(&c.shore);
+                if banks && r(0x77) < SILVER_BEECHES {
+                    let trunk = 6 + (r(0x75) * 3.0) as i32;
+                    found.push(Tree { foot: [x, c.height + 1, z], trunk, kind: TreeKind::SilverBeech });
+                } else if bears && chance < growth.trees.max(0.1) && c.shore > 6.0 {
                     found.push(Tree::apple([x, c.height + 1, z]));
                 } else if chance < growth.trees && c.shore > 6.0 {
                     let more = if matches!(kind, TreeKind::Giant) { 8.0 } else { 4.0 };
@@ -982,6 +994,20 @@ mod tests {
         assert_eq!([-3, 0, 1, 4, 6].map(count), [0; 5]);
         for world in EMBERS.0 {
             assert!(count(world) > 25, "world {world}: {}", count(world));
+        }
+    }
+
+    #[test]
+    fn silver_beeches_stand_on_the_banks_of_the_first_world() {
+        for seed in [1, 2, 3, 42, 731, 1234] {
+            let [x, z] = crate::story::ferryman_place(&Generator::new(seed, 0)).map(|v| v as i32);
+            let logs = |world| -> i32 {
+                let trees = Generator::new(seed, world).trees([x - 150, x + 150], [z - 150, z + 150]);
+                let silver = trees.iter().filter(|t| matches!(t.kind, TreeKind::SilverBeech));
+                silver.map(|t| t.trunk).sum()
+            };
+            assert_eq!([-1, 0, 2].map(logs), [0; 3]);
+            assert!(logs(1) >= 2 * crate::story::SILVER.1 as i32, "seed {seed}: {}", logs(1));
         }
     }
 

@@ -15,7 +15,7 @@ use bricks_world::residents::{GIFT, Place, Resident, STAYS, Who, feet, newcomer,
 use bricks_world::showcase::SHOWCASE;
 use bricks_world::sound::Sound;
 use bricks_world::story::{
-    Deed, GLASS_ASKED, HEARTS, HEARTS_ASKED, HIDING, ORE, ORE_ASKED, QUARTZ, RESCUE, SINGING,
+    Deed, GLASS_ASKED, HEARTS, HEARTS_ASKED, HIDING, ORE, ORE_ASKED, RESCUE, SILVER, SINGING,
 };
 use bricks_world::wreck::{BOARD_SPACE, DEEP, SHIP};
 use bricks_world::{Block, Item};
@@ -581,11 +581,11 @@ fn talk(
                 tale.deeds.push(Deed::Oven);
                 side.map_or(String::new(), |s| s.said.into())
             } else if r.who == Who::Bolko && tale.story.wants_glass() {
-                if bag.items.count(QUARTZ.0) < QUARTZ.1 {
+                if bag.items.count(SILVER.0) < SILVER.1 {
                     GLASS_ASKED.into()
                 } else {
-                    bag.items.remove(QUARTZ.0, QUARTZ.1);
-                    let made = Deed::Quartz;
+                    bag.items.remove(SILVER.0, SILVER.1);
+                    let made = Deed::Glass;
                     let side = { tale.story }.side_deed(made).pop();
                     tale.deeds.push(made);
                     side.map_or(String::new(), |s| s.said.into())

@@ -459,7 +459,7 @@ fn mine(
                 terrain.changed(cell);
             }
         }
-        if block == Block::Wood {
+        if block.is_log() {
             hands.loose.check(&blocks.0, [t[0], t[2]], clock.seconds);
         }
         state.seconds = 0.0;

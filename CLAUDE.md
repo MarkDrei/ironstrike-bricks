@@ -73,7 +73,7 @@ features and keep its status table current; brainstorm open points with the user
   Things move by tapping both places or by pulling (`inventory.rs`, `Pull`), in the bag, its bar and the chest.
 - Bags (user decision 2027-01-01): every world keeps what the player carried there (`Bag::away`, swapped in `change_worlds` however the player leaves), also after
   dying: home gives back its own bag. Only the chest in the boat (`bricks_world::chest`, 3 slots of 20, shown with the bag while in the boat) brings things along: what
-  once grew. The rest feels wrong to the player (`chest::refusal`). Until the quest line of Knut Ballast is built, quartz, star ore, stone hearts and the star hammer are
+  once grew. The rest feels wrong to the player (`chest::refusal`). Until the quest line of Knut Ballast is built, star ore, stone hearts and the star hammer are
   let through, or quests would be dead ends. New quests across worlds: check what the chest takes.
 - Needs (`bricks_world::needs`, game side `needs.rs`): food (empty after 1.5 days; below 30 no healing and breath
   comes back at half speed, below 10 slow and weak too, never deadly) and unease.
@@ -325,8 +325,8 @@ features and keep its status table current; brainstorm open points with the user
   over letter 7. It leads to Fiete's camp in world 4 (`camp.rs` in both crates, model `shapes::camp`), where letter 8 lies.
   The river has no end, there are endlessly many worlds (user, 2026-12-30). The finale is decided, see `docs/story.md`. Shown texts are approved by the user first.
 - River lantern (user decision 2026-12-30): the light of the boat opens the worlds (`Story::reach`, `crosses`; follows from talks and
-  sides, nothing extra saved): calm flame from the ferryman (`faehrmann_licht`): +1; clear glass from Bolko for 6 quartz (`Block::Quartz`, banks
-  of world 1 only): +2, +3; ember flame once the debt is paid: +4; the lens of Marla's ship: up to +7, the end for now; blue light from Nimm, living in a home: -1; dark flame behind the gate: -2 (each deeper world gets its own quest). Homewards always
+  sides, nothing extra saved): calm flame from the ferryman (`faehrmann_licht`): +1; clear glass from Bolko for 6 logs of the silver beech (`Block::SilverWood`, banks
+  of world 1 only, user wish 2027-01-01; quartz lies there, too, and is kept for the chest): +2, +3; ember flame once the debt is paid: +4; the lens of Marla's ship: up to +7, the end for now; blue light from Nimm, living in a home: -1; dark flame behind the gate: -2 (each deeper world gets its own quest). Homewards always
   works, too far closes the fog (`Ship::lost`). `/world` ignores it. Its colour shows the stage (`boat.rs`), roman
   numerals in the glass the world (nothing at home, red below) and smaller how far it gets (`bricks_world::boat::engraving`; ∞ = no end). Look chosen by the
   user from six (2026-12-30): letters with serifs, forged (ridge and dents, `shapes::numerals`), a bar between world and reach.

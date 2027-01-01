@@ -111,6 +111,7 @@ pub fn is_missing(id: &str) -> bool {
         || id.starts_with("korbin_")
         || id.starts_with("jaeger_")
         || id == "bolko_ofen"
+        || id == "bolko_glas_wunsch"
         // Violet instead of red since berries are blue.
         || matches!(id, "fenn_wunsch" | "fenn_danke")
         || id.starts_with("faehrmann_unten_")

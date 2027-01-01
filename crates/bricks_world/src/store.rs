@@ -418,13 +418,12 @@ impl World {
             let wide = t.thick();
             if wide > 0 {
                 let across = (-wide..=wide).flat_map(|a| (-wide..=wide).map(move |b| [x + a, z + b]));
-                let whole = |y: i32| {
-                    across.clone().any(|[x, z]| self.edit([x, y, z]).is_none_or(|b| b == Block::Wood))
-                };
+                let whole =
+                    |y: i32| across.clone().any(|[x, z]| self.edit([x, y, z]).is_none_or(Block::is_log));
                 return (y..y + t.trunk).all(whole);
             }
             let mut trunk = (y..y + t.trunk).map(|y| [x, y, z]);
-            trunk.any(|c| self.edit(c).unwrap_or_else(|| grown(c)) == Block::Wood)
+            trunk.any(|c| self.edit(c).unwrap_or_else(|| grown(c)).is_log())
         };
         let trees = self.generator.trees([x, x], [z, z]);
         let here = |t: &&Tree| {

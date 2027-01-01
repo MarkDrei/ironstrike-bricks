@@ -43,7 +43,7 @@ pub struct Leaf {
 }
 
 #[derive(Resource)]
-struct LeafParts(Handle<Mesh>, [(Block, Handle<StandardMaterial>); 5]);
+struct LeafParts(Handle<Mesh>, [(Block, Handle<StandardMaterial>); 6]);
 
 pub struct LeavesPlugin;
 
@@ -58,7 +58,14 @@ fn setup(
     mut meshes: ResMut<Assets<Mesh>>,
     mut materials: ResMut<Assets<StandardMaterial>>,
 ) {
-    let kinds = [Block::Leaves, Block::Needles, Block::GloomLeaves, Block::CherryLeaves, Block::PalmLeaves];
+    let kinds = [
+        Block::Leaves,
+        Block::Needles,
+        Block::GloomLeaves,
+        Block::CherryLeaves,
+        Block::PalmLeaves,
+        Block::SilverLeaves,
+    ];
     let kinds = kinds.map(|block| {
         // Stronger than the block, as the blue light of the sky takes the colour from single leaves.
         let [r, g, b] = block.srgb().map(|v| v as f32 / 255.0);

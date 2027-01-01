@@ -27,7 +27,7 @@ pub enum Deed {
     /// Came to the writer's camp.
     Camped,
     /// Brought Bolko what he needs for the glass.
-    Quartz,
+    Glass,
     /// Nimm asked for a sky in the worlds below.
     Sky,
     /// Nimm asked for the seals.
@@ -125,7 +125,7 @@ pub const SIDES: &[Side] = &[
         title: "Klares Glas",
         text: "",
         from: 0,
-        goal: |d| d == Deed::Quartz,
+        goal: |d| d == Deed::Glass,
         reward: None,
         teaches: &[],
         said: "Das klare Glas für deine Bootslaterne ist fertig! Man sieht gar nicht, dass es da ist. Darum bin ich eben auch \
@@ -494,9 +494,10 @@ const TRACES: [&str; 3] = [
      Stein.“",
 ];
 /// What Bolko needs for the glass, and how he asks for it.
-pub const QUARTZ: (Item, u32) = (Item::Block(Block::Quartz), 6);
-pub const GLASS_ASKED: &str = "Deine Bootslaterne ist ja ganz trüb! Bring mir 6 Quarzsand, dann mache ich dir klares \
-                               Glas. Der glitzert am Ufer, eine Welt weiter oben.";
+pub const SILVER: (Item, u32) = (Item::Block(Block::SilverWood), 6);
+pub const GLASS_ASKED: &str = "Deine Bootslaterne ist ja ganz trüb! Ich mache dir klares Glas. Dafür braucht man Sand und Asche, \
+                               aber richtig klar wird es nur mit Asche von der Silberbuche. Die wächst am Ufer von Welt +1. \
+                               Bring mir 6 Silberholz! Sand habe ich. In den Schuhen.";
 
 const fn tool(t: Tool, m: Material) -> Item {
     Item::Tool(t, m)
@@ -1249,7 +1250,8 @@ impl Story {
         }
         if self.is_lit() && self.travelled() {
             let text = "Die ruhige Flamme am Boot reicht nur bis Welt +1. Bolko kann klares Glas dafür machen, sobald er \
-                        ein Zuhause hat. Er braucht 6 Quarzsand, der glitzert nur am Ufer von Welt +1.";
+                        ein Zuhause hat. Er braucht 6 Silberholz dafür. Silberbuchen stehen nur in Welt +1, \
+                        nahe am Ufer. Mit nach Hause kommt das Holz in der Truhe im Boot.";
             add(Goal::Glass, "Klares Glas", text.into(), None, !self.wants_glass(), None);
         }
         if self.talks > DEMAND {
@@ -1785,7 +1787,7 @@ mod tests {
             "all but hammer, sky tree, board, rake, oven and what belongs to the hunt"
         );
         s.side_deed(Deed::Met(Who::Bolko));
-        s.side_deed(Deed::Quartz);
+        s.side_deed(Deed::Glass);
         assert_eq!(known(&s), all - 6);
         s.wreck = Wreck { asked: true, ..Wreck::default() };
         assert_eq!(known(&s), all - 5);
@@ -1901,7 +1903,7 @@ mod tests {
         }
         assert_eq!(open(&s), [0, 1]);
         assert!(s.wants_glass() && s.crosses(1, 2).unwrap_err().contains("Bolko"));
-        assert_eq!(s.side_deed(Deed::Quartz).len(), 1);
+        assert_eq!(s.side_deed(Deed::Glass).len(), 1);
         assert_eq!((open(&s), s.wants_glass()), (vec![0, 1, 2, 3], false));
         assert!(s.crosses(3, 4).unwrap_err().contains("Glutblumen"));
         while s.listen(DEBT.1).1 == 0 {}

@@ -5,8 +5,8 @@ use std::f32::consts::{PI, TAU};
 
 use bevy::light::NotShadowCaster;
 use bevy::prelude::*;
+use bricks_world::Biome;
 use bricks_world::noise::hash2;
-use bricks_world::{Biome, Block};
 
 use crate::player::Player;
 use crate::shapes::Shape;
@@ -172,7 +172,7 @@ fn settle(
             // Not in houses: only trees may be above.
             let mut above = (ground..ground + 32).filter_map(|y| world.block(cx, y, cz));
             f.here = likes
-                && above.all(|b| !b.is_solid() || b.is_leaves() || b == Block::Wood)
+                && above.all(|b| !b.is_solid() || b.is_leaves() || b.is_log())
                 && !world.parts().covers([x, ground as f32, z]);
             f.home = Vec3::new(x, ground as f32 + up, z);
         }

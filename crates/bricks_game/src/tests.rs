@@ -1469,10 +1469,10 @@ fn bolko_makes_tools_of_granite() {
     // Once the lantern of the boat burns he makes clear glass for it.
     g.app.world_mut().resource_mut::<Tale>().story.talks = 4;
     assert_eq!(talk(&mut g), bricks_world::story::GLASS_ASKED);
-    g.command("give quartz 7");
+    g.command("give silver_wood 7");
     assert_eq!(talk(&mut g), bricks_world::story::SIDES[1].said);
     g.steps(1);
-    assert_eq!((g.count("quartz"), g.get::<Tale>().story.reach()), (1, [0, 3]));
+    assert_eq!((g.count("silver_wood"), g.get::<Tale>().story.reach()), (1, [0, 3]));
     // And the plan of the oven, once Korbin wants bread.
     g.command("set korbin 5");
     let oven = bricks_world::story::SIDES.iter().find(|s| (s.goal)(Deed::Oven)).unwrap().said;
