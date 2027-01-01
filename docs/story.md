@@ -238,7 +238,7 @@ einen eigenen Unterschlupf (Nutzer).
   Fleisch braten, aber erst mit dem Grill, dessen Bauplan Bolkos Spiegelbild gibt (Nutzer, 2027-01-01). 3. Hirsch in -2: langsam anschleichen. 4. Moorschwein in -3, wehrt sich; Dörrfleisch stärkt eine Weile. 5. Festessen am
   Erdloch. Geheimnis: Den letzten Samen hat er selbst gegessen, in einem Winter, aus Hunger. Regeln: nur unter der Heimat, nie zahme Tiere, nicht im Land
   der Himmelsbäume; eigene, dürre Gestalten statt der niedlichen Tiere von oben.
-  Texte vom 2027-01-01 (dem Nutzer gezeigt):
+  Texte vom 2027-01-01, vom Nutzer freigegeben:
   - Zettel an der Tür, solange es den anderen Bolko noch nicht gibt (sonst wäre der Grill eine Sackgasse): „Bin Würmer suchen. Nichts anfassen. Es ist sowieso nichts da.“
   - Begrüßung: „Halt! ... Kein Hase. Schade. Ich bin Korbin. Setz dich, aber nicht auf das Abendessen. Das ist eine Made. Nimm dir eine, die weißen sind mild.“
   - Messer: „Hier wächst nichts mehr. Kein Apfel, keine Ähre, nichts. Ich esse, was unter Steinen wohnt. Manchmal auch den Stein. Einmal noch ein ordentliches Stück Fleisch, mehr will ich nicht. Nimm mein Messer, meine Hände zittern zu sehr. Und ein paar Maden für den Weg.“
