@@ -128,14 +128,14 @@ async function e2eBuild(page) {
   const tap = await tapper(page);
   await command(page, 'give boat 5'); // one per slot
   let s = await command(page, 'give stone 2');
-  check(s.gfx === '200020000', 'starts with the chosen graphics', s);
+  check(s.gfx === '2000200000', 'starts with the chosen graphics', s);
   await page.focus('#bricks');
   await page.keyboard.press('KeyG', { delay: 50 });
   await run_(2);
   const ui = JSON.parse(await page.evaluate(() => window.__bricksUi));
   await tap(...ui.gfx2);
   s = await tap(...ui.gfx3);
-  check(s.gfx === '201120000' && s.placed === 0, 'graphics menu changes smoothing and glow', s);
+  check(s.gfx === '2011200000' && s.placed === 0, 'graphics menu changes smoothing and glow', s);
   await page.keyboard.press('KeyG', { delay: 50 });
   await run_(2);
 

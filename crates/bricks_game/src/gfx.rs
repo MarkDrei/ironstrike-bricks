@@ -148,8 +148,11 @@ fn spawn(mut commands: Commands, settings: Res<Settings>, style: Res<Style>) {
                 Clickable,
             ))
             .with_children(|panel| {
-                let title = Node { grid_column: GridPlacement::span(2), ..default() };
-                panel.spawn((style::text("Optionen", 20.0, TEXT), title));
+                // Side by side, so that it is not too high for a phone.
+                panel.spawn(style::text("Optionen", 20.0, TEXT));
+                panel.spawn((pill(true), MenuButton)).with_children(|b| {
+                    b.spawn(style::text("Fertig", 15.0, INK));
+                });
                 for (i, (name, _)) in ROWS.into_iter().enumerate() {
                     let row = Node {
                         min_width: Val::Px(230.0),
@@ -167,9 +170,6 @@ fn spawn(mut commands: Commands, settings: Res<Settings>, style: Res<Style>) {
                         },
                     );
                 }
-                panel.spawn((pill(true), MenuButton)).with_children(|b| {
-                    b.spawn(style::text("Fertig", 15.0, INK));
-                });
             });
         });
 }
