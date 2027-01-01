@@ -612,17 +612,48 @@ pub fn torch(level: usize) -> Shape {
     s
 }
 
-/// Bottle with a cork and a rolled letter, lying around its middle.
+/// Bottle around its middle, its cork, and the rolled letter with a ribbon that fits through the neck.
 pub fn bottle() -> Mesh {
+    upright(
+        Color::WHITE,
+        &[
+            (-0.24, 0.07),
+            (-0.225, 0.095),
+            (-0.2, 0.1),
+            (0.04, 0.1),
+            (0.09, 0.09),
+            (0.13, 0.065),
+            (0.17, 0.046),
+            (0.28, 0.042),
+            (0.281, 0.052),
+            (0.305, 0.052),
+        ],
+    )
+}
+
+pub fn cork() -> Mesh {
+    upright(LIGHT_WOOD, &[(0.26, 0.036), (0.3, 0.039), (0.355, 0.043)])
+}
+
+pub fn scroll() -> Mesh {
     let mut s = Shape::new();
     s.grain = false;
-    let line = |points: &[(f32, f32)]| points.iter().map(|&(y, r)| (Vec3::Y * y, r)).collect::<Vec<_>>();
-    s.color = Color::srgb(0.2, 0.5, 0.34);
-    s.tube(&line(&[(-0.24, 0.08), (-0.22, 0.1), (0.04, 0.1), (0.12, 0.07), (0.17, 0.04), (0.29, 0.036)]));
-    s.color = Color::srgb(0.95, 0.9, 0.75);
-    s.tube(&line(&[(-0.14, 0.106), (0.0, 0.106)]));
-    s.color = LIGHT_WOOD;
-    s.tube(&line(&[(0.28, 0.03), (0.35, 0.034)]));
+    s.color = Color::srgb(0.95, 0.88, 0.7);
+    s.tube(&curve(6, |t| (Vec3::Y * (t - 0.5) * 0.26, 0.031)));
+    // The edge of the paper, and its end inside the roll.
+    s.color = Color::srgb(0.78, 0.66, 0.45);
+    s.tube(&curve(2, |t| (Vec3::new(0.0, (t - 0.5) * 0.26, 0.03), 0.004)));
+    s.tube(&curve(2, |t| (Vec3::Y * (t - 0.5) * 0.264, 0.017)));
+    s.color = Color::srgb(0.7, 0.14, 0.1);
+    s.tube(&curve(2, |t| (Vec3::Y * (t - 0.5) * 0.03, 0.036)));
+    s.build()
+}
+
+/// Round around the upright axis: heights and radii.
+fn upright(color: Color, line: &[(f32, f32)]) -> Mesh {
+    let mut s = Shape::new();
+    (s.grain, s.color) = (false, color);
+    s.tube(&line.iter().map(|&(y, r)| (Vec3::Y * y, r)).collect::<Vec<_>>());
     s.build()
 }
 

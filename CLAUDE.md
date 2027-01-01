@@ -269,7 +269,8 @@ features and keep its status table current; brainstorm open points with the user
   (`Deed`); recipes in no letter are known from the start. The writer's half-ruined house stands south of the start; it is
   put into the edits of a new game (`World::furnish`), without a door but with a doorway (user wish 2026-12-30): with its roof repaired it is a valid home.
   The first home may just as well be built of blocks anywhere; no hammer is needed for it. `quests.rs`: bottle, letter, log book (J, book button). The writer is
-  Fiete Kiesel (user decision).
+  Fiete Kiesel (user decision). A bottle that is reached opens before the eyes first (`bottle.rs`, 3.6 s, user wish 2026-12-31: a test player did
+  not understand where the letter came from), then the page comes by itself.
 - Quests are offers (open world), at most one is active (`Story::active`). New ones of the main story become active at once (user
   decision 2026-12-30, `Quest::leads`), and when one is done the next open one follows; the player can switch or stop that in the log book.
   Side quests only give a short line and a dot on the button. `Story::quests` lists open and done ones. Quests besides the story go into `story::SIDES` (append

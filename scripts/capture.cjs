@@ -282,7 +282,8 @@ async function e2eVoice(page) {
   await command(page, 'set story 0');
   let s = await run(page, 2);
   await command(page, `teleport ${s.place[0]} ${s.place[1]}`);
-  s = await run(page, 3);
+  // The bottle is opened first.
+  s = await run(page, 115);
   check(s.letters === 1 && s.reading, 'finds the first letter and shows it', s);
   await heard(page, 'brief_1');
   await page.keyboard.press('Escape', { delay: 50 });

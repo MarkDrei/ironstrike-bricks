@@ -7,16 +7,16 @@ use bevy::window::{CursorOptions, PrimaryWindow};
 use bricks_world::Story;
 use bricks_world::camp::CAMP_WORLD;
 use bricks_world::sound::Sound;
-use bricks_world::story::{CHAPTERS, Deed, Goal, LETTERS, Quest, bottle_place, text};
+use bricks_world::story::{CHAPTERS, Deed, Goal, LETTERS, Quest, text};
 use bricks_world::wreck::DEEP;
 
 use crate::boat::Ship;
+use crate::bottle;
 use crate::config::Settings;
 use crate::console::Console;
 use crate::inventory::Bag;
 use crate::player::{Mode, Player};
 use crate::save::Loaded;
-use crate::shapes::{self, Wood};
 use crate::sound::Sounds;
 use crate::style::{GOLD, Icon, Style};
 use crate::testhook::SimClock;
@@ -54,6 +54,8 @@ pub struct Tale {
     /// The ferryman's words are on the screen.
     pub speaking: bool,
     recapture: bool,
+    /// Seconds since a bottle was fished out; then its letter is opened (`bottle.rs`).
+    pub fished: Option<f32>,
 }
 
 impl Tale {
@@ -76,8 +78,6 @@ impl Tale {
     }
 }
 
-#[derive(Component)]
-struct Bottle;
 #[derive(Component)]
 struct Paper;
 #[derive(Component, Clone, Copy)]
@@ -102,19 +102,15 @@ impl Plugin for QuestsPlugin {
     fn build(&self, app: &mut App) {
         let story = app.world().resource::<Loaded>().0.story.unwrap_or_default();
         app.insert_resource(Tale { story, ..default() })
-            .add_systems(Startup, spawn)
-            .add_systems(Update, (tell, float, pages, unroll).chain().after(crate::player::move_player));
+            .add_systems(Startup, (spawn, bottle::spawn))
+            .add_systems(
+                Update,
+                (tell, bottle::float, pages, unroll).chain().after(crate::player::move_player),
+            );
     }
 }
 
-fn spawn(mut commands: Commands, wood: Res<Wood>, style: Res<Style>, mut meshes: ResMut<Assets<Mesh>>) {
-    commands.spawn((
-        Mesh3d(meshes.add(shapes::bottle())),
-        MeshMaterial3d(wood.0.clone()),
-        Transform::default(),
-        Visibility::Hidden,
-        Bottle,
-    ));
+fn spawn(mut commands: Commands, style: Res<Style>) {
     commands.spawn((
         Node {
             position_type: PositionType::Absolute,
@@ -196,7 +192,11 @@ pub fn tell(
                 tale.quests.iter().filter(|q| !q.done && q.world == world && q.place.is_some_and(near))
             {
                 match quest.goal {
-                    Goal::Bottle => letter = tale.story.bottle(),
+                    Goal::Bottle if tale.fished.is_none() => {
+                        tale.fished = Some(0.0);
+                        news.push("Eine Flaschenpost!".into());
+                    }
+                    Goal::Bottle => {}
                     Goal::House => {
                         // The place counts, whatever became of the house; the narrator says the rest.
                         tale.story.visited = true;
@@ -258,6 +258,10 @@ pub fn tell(
             }
         }
     }
+    if tale.fished.is_some_and(|t| t >= bottle::SECONDS) {
+        tale.fished = None;
+        letter = tale.story.bottle();
+    }
     if let Some(n) = letter {
         tale.story.find(n);
         sounds.play(Sound::Pick);
@@ -314,29 +318,6 @@ pub fn tell(
     if !news.is_empty() {
         console.say(news.join(" "));
     }
-}
-
-fn float(
-    clock: Res<SimClock>,
-    blocks: Res<Blocks>,
-    tale: Res<Tale>,
-    bottle: Single<(&mut Transform, &mut Visibility), With<Bottle>>,
-    mut place: Local<Option<(usize, [f32; 2])>>,
-) {
-    let (mut tf, mut visible) = bottle.into_inner();
-    let Some(n) = tale.story.bottle().filter(|_| blocks.0.generator.world == 0) else {
-        visible.set_if_neq(Visibility::Hidden);
-        return;
-    };
-    if place.is_none_or(|(i, _)| i != n) {
-        *place = Some((n, bottle_place(&blocks.0.generator, n)));
-    }
-    let Some((_, [x, z])) = *place else { return };
-    let t = clock.seconds;
-    visible.set_if_neq(Visibility::Inherited);
-    tf.translation = Vec3::new(x, 0.02 + 0.03 * (t * 1.9).sin(), z);
-    // Leans and slowly turns.
-    tf.rotation = Quat::from_rotation_y(t * 0.25) * Quat::from_rotation_z(0.9 + 0.15 * (t * 1.4).sin());
 }
 
 fn pages(

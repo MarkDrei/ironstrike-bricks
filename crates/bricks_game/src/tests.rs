@@ -810,7 +810,9 @@ fn letters_are_found_read_and_teach() {
     assert!(benches.iter().all(|([x, y, z], b)| world.block(*x, *y, *z) == Some(*b)), "a new game has them");
     let [x, z] = g.get::<Tale>().quest().and_then(|q| q.place).expect("the bottle at the bank");
     g.command(&format!("teleport {x} {z}"));
-    g.steps(3);
+    g.steps(30);
+    assert!(!g.get::<Tale>().open() && g.get::<Tale>().fished.is_some(), "the bottle is opened first");
+    g.steps(90);
     assert!(g.get::<Tale>().open() && g.get::<Tale>().story.found == 1);
     assert_eq!(g.get::<Voice>().0, Some(Some("brief_1")));
     g.press("close");

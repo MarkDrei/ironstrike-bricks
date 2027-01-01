@@ -5,6 +5,7 @@ mod arrivals;
 mod beasts;
 mod boards;
 mod boat;
+mod bottle;
 mod building;
 mod camp;
 mod config;
