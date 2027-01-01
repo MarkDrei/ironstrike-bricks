@@ -221,18 +221,23 @@ einen eigenen Unterschlupf (Nutzer).
   - Karotten: „Karotten gibt es noch in Welt +3, aber die Hasen verraten nicht, wo. Hasen verraten nie etwas. Darum mag ich sie. Geh langsam hinter
     ihnen her, dann zeigen sie es dir trotzdem. Lass ihnen welche übrig.“
   - Zurück mit Karotten: „Orange! Ich hatte vergessen, dass es das gibt. Samen in den Acker, eine Nacht, fertig. Und rede mit ihnen. Nichts Persönliches. Wetter.“
-  - Brot: „Drei Ähren, eine Werkbank, ein Brot. Das konnte ich einmal. Back eins und bring es mir. Ich möchte nur daran riechen.“
+  - Brot: „Drei Ähren, ein Ofen, ein Brot. Das konnte ich einmal. In meinem Ofen wohnt jetzt ein Vogel, und der war zuerst da. Aber es gibt einen Tüftler, Bolko.
+    Ich höre ihn bis hierher hämmern. Lass dir von ihm einen Ofen aufzeichnen, back ein Brot und bring es mir. Ich möchte nur daran riechen.“
+  - Bolko gibt den Bauplan (Nutzer, 2027-01-01: gebacken wird erst mit Bolkos Ofen, nicht mehr an der Werkbank): „Ein Ofen für Brot? Habe ich längst erfunden!
+    Es sollte eine Uhr werden. Hier ist die Zeichnung: 12 Steine und 2 Kohle, an der Werkbank. Die Uhr habe ich drangelassen. Sie geht vor, dafür ist das
+    Brot immer pünktlich.“
   - Brot gebracht: „Das riecht nach früher. Früher saßen da noch Leute dabei. ... Am Feuer, sagst du? Abends? Alle? ... Ich komme. Zehn Minuten. Ich stelle mich
     hinter einen Baum.“
-  - Am Fest: „Zehn Minuten sind um. ... Ich bleibe noch zehn.“ Danach der Kräuterbeutel: „Kräuter gegen den Hunger. Steck sie ein, nicht essen. Der Hunger
-    riecht sie und überlegt es sich.“
+  - Am Fest: „Zehn Minuten sind um. ... Ich bleibe noch zehn.“ Er kommt von da an zu jedem Fest. Kein Kräuterbeutel (Nutzer, 2027-01-01).
 - **Unten** (Nutzer, 2027-01-01): Oben ist alles vegetarisch, unten geht es Richtung Fleisch. Dort gibt es keine Samen mehr, Korbin sitzt in seinem Erdloch und
   isst Würmer und Maden. Er wünscht sich ein ordentliches Stück Fleisch, erlaubt dem Spieler die Jagd und zeigt, wie daraus Essen wird. Dafür sollen unten genug
   Tiere leben, eine kleine Auswahl, vielleicht Rehe und Hasen.
   Aufbau angenommen (Nutzer, 2027-01-01), „Ein ordentliches Stück Fleisch“: 1. Erdloch in -1, er bietet eine Made an (Notnahrung); Jagdmesser. 2. Hase in -1,
-  Fleisch am Lagerfeuer braten. 3. Hirsch in -2: langsam anschleichen. 4. Moorschwein in -3, wehrt sich; Dörrfleisch stärkt eine Weile. 5. Festessen am
+  Fleisch braten, aber erst mit dem Grill, dessen Bauplan Bolkos Spiegelbild gibt (Nutzer, 2027-01-01). 3. Hirsch in -2: langsam anschleichen. 4. Moorschwein in -3, wehrt sich; Dörrfleisch stärkt eine Weile. 5. Festessen am
   Erdloch. Geheimnis: Den letzten Samen hat er selbst gegessen, in einem Winter, aus Hunger. Regeln: nur unter der Heimat, nie zahme Tiere, nicht im Land
   der Himmelsbäume; eigene, dürre Gestalten statt der niedlichen Tiere von oben.
+  Entwurf für den anderen Bolko: „Fleisch braten. Das habe ich vor vier Jahren gelöst. Der Spieß dreht sich allein. Man zieht ihn auf, wie mich. Hier ist die
+  Zeichnung. Drei Umdrehungen. Nicht vier.“ Die untere Reihe beginnt erst, wenn es diesen Bolko gibt (Nimm wohnt unten), sonst wäre der Grill eine Sackgasse.
   Wild bleibt spärlich, viel seltener als die Tiere oben, denn Fleisch bringt einen starken Bonus: ein Hirsch in -2 nur hin und wieder (Nutzer).
 
 Nicht gewählt: Hedda Notnagel (auf jede Katastrophe vorbereitet), Arvid Fährte (Expeditionsleiter).
