@@ -79,6 +79,8 @@ const VOICES: &[Choice] = &[
     ("erzaehler_fiete", "bei Fietes Haus"),
     ("erzaehler_zuhause", "das erste Zuhause"),
     ("erzaehler_nachbar", "der erste Nachbar"),
+    ("erzaehler_leer", "die Tasche ist leer"),
+    ("erzaehler_wieder", "alles ist wieder da"),
     ("erzaehler_welten", "zum ersten Mal oben"),
     ("erzaehler_unten", "zum ersten Mal unten"),
     ("erzaehler_alle", "alle haben ein Zuhause"),

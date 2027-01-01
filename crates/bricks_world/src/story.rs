@@ -611,11 +611,13 @@ pub struct Narration {
 }
 
 /// The first one opens the game: the first bottle floats only after it. Saved games know them by name.
-pub const NARRATIONS: [Narration; 9] = [
+pub const NARRATIONS: [Narration; 11] = [
     Narration { id: "erzaehler_ankunft", when: |_, _| true },
     Narration { id: "erzaehler_fiete", when: |s, _| s.visited },
     Narration { id: "erzaehler_zuhause", when: |s, _| s.housed },
     Narration { id: "erzaehler_nachbar", when: |s, _| s.moved != 0 },
+    Narration { id: "erzaehler_leer", when: |s, _| s.emptied },
+    Narration { id: "erzaehler_wieder", when: |s, _| s.refilled },
     Narration { id: "erzaehler_welten", when: |_, world| world > 0 },
     Narration { id: "erzaehler_unten", when: |_, world| world < 0 },
     Narration { id: "erzaehler_alle", when: |s, _| Who::ALL.iter().all(|w| s.moved & w.bit() != 0) },
@@ -639,6 +641,9 @@ pub struct Story {
     pub done: u32,
     /// The player is hungry right now (`needs::HUNGRY`), not saved.
     pub hungry: bool,
+    /// The bag is empty, for the things stayed in another world; or here they are again. Not saved.
+    pub emptied: bool,
+    pub refilled: bool,
     /// The writer's house was visited.
     pub visited: bool,
     /// How many of `TALKS` were heard.
@@ -1920,15 +1925,16 @@ mod tests {
         let mut s = Story { visited: true, housed: true, moved: 1, ..Story::default() };
         let mut heard = Vec::new();
         for world in [0, 1, -1, 0] {
+            (s.emptied, s.refilled) = (world == 1, heard.len() > 6);
             while let Some(n) = s.narration(world) {
                 s.told |= 1 << n;
                 heard.push(n);
             }
         }
-        assert_eq!(heard, [0, 1, 2, 3, 4, 5]);
+        assert_eq!(heard, [0, 1, 2, 3, 4, 6, 7, 5]);
         s.moved = 7;
-        assert_eq!(s.narration(0), Some(6));
-        assert_eq!([0, 6, 8].map(|n| Story::after(n).narration(1)), [Some(4), None, None], "nothing old");
+        assert_eq!(s.narration(0), Some(8));
+        assert_eq!([0, 6, 8].map(|n| Story::after(n).narration(1)), [Some(6), None, None], "nothing old");
     }
 
     #[test]

@@ -105,7 +105,7 @@ pub static LINES: LazyLock<Vec<(&str, &str)>> = LazyLock::new(|| {
 });
 
 /// These have words but are not recorded yet, and stay silent: all of the mirror images of Bolko
-/// and the ferryman, Korbin, his mirror image and the oven, the narrator about hunger, and what changed for Marla's.
+/// and the ferryman, Korbin, his mirror image and the oven, the narrator about hunger and the bag, and what changed for Marla's.
 pub fn is_missing(id: &str) -> bool {
     id.starts_with("iron_")
         || id.starts_with("korbin_")
@@ -114,7 +114,7 @@ pub fn is_missing(id: &str) -> bool {
         // Violet instead of red since berries are blue.
         || matches!(id, "fenn_wunsch" | "fenn_danke")
         || id.starts_with("faehrmann_unten_")
-        || id == "erzaehler_hunger"
+        || matches!(id, "erzaehler_hunger" | "erzaehler_leer" | "erzaehler_wieder")
         || ["mirror_tafel_wunsch", "mirror_plaudern_1", "mirror_plaudern_2", "mirror_plaudern_3"]
             .contains(&id)
 }

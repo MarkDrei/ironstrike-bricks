@@ -70,6 +70,11 @@ features and keep its status table current; brainstorm open points with the user
 - Menus (bag, log book, letters, options) stop the game clock, and a tap beside them closes them (user wish 2026-12-29).
 - Player menu (`inventory.rs`): E (also I, Tab), button "Tasche" or using a workbench; skills, bag, crafting side by side.
   Items, recipes and the bag live in `bricks_world::items`; mined blocks go into the bag, a full bag stops mining.
+  Things move by tapping both places or by pulling (`inventory.rs`, `Pull`), in the bag, its bar and the chest.
+- Bags (user decision 2027-01-01): every world keeps what the player carried there (`Bag::away`, swapped in `change_worlds` however the player leaves), also after
+  dying: home gives back its own bag. Only the chest in the boat (`bricks_world::chest`, 3 slots of 20, shown with the bag while in the boat) brings things along: what
+  once grew. The rest feels wrong to the player (`chest::refusal`). Until the quest line of Knut Ballast is built, quartz, star ore, stone hearts and the star hammer are
+  let through, or quests would be dead ends. New quests across worlds: check what the chest takes.
 - Needs (`bricks_world::needs`, game side `needs.rs`): food (empty after 1.5 days; below 30 no healing and breath
   comes back at half speed, below 10 slow and weak too, never deadly) and unease.
   Bed: from 19:00, skips to 6:30.
@@ -270,7 +275,7 @@ features and keep its status table current; brainstorm open points with the user
 - Step aside (`bricks_world::dodge`): twice the same direction (A A, D D, S S, or the stick) within 0.4 s, 2.5 m, costs stamina; only with a creature
   within 12 m, so that nobody falls off a roof while building.
   Whoever hurts the player adds to `Harm`, `suffer` applies it. Creatures do not hunt flyers: for pictures use `--do 'fly;spawn golem'`.
-  At 0 life the player wakes at the start in world 0 and keeps everything (user decision). Creatures ignore flyers.
+  At 0 life the player wakes at the start in world 0 with the bag of that world (user decision). Creatures ignore flyers.
 - Access is open for now via `/world -1` and the boat; `/spawn toad|crawler|crab|shade|golem|hooded|spirit` for testing (strong ones in world -3 and below).
 - Story texts and voice scripts: `docs/story.md` (draft); the TextToSpeech session makes the recordings.
 

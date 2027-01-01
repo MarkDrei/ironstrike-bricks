@@ -161,6 +161,16 @@ Regie: wenn der erste Bewohner eingezogen ist. Warm.
 > Seit heute brennt hier auch Licht, wenn du nicht da bist. So fängt es an. Erst ein Nachbar, dann ein Weg zwischen zwei
 > Türen, und irgendwann nennt es jemand ein Dorf.
 
+### erzaehler_leer
+Regie: nach dem ersten Wechsel der Welt, die Tasche ist leer. Erst stutzen, dann ungläubig; verrät nicht, dass alles wiederkommt (Nutzer, 2027-01-01).
+> Moment. ... Deine Taschen waren doch eben noch voll. Jetzt ist da nichts mehr. Kein Holz, kein Werkzeug, nicht einmal ein
+> Krümel. ... Der Fluss hat alles behalten. Nur die Truhe im Boot, die hat er nicht angerührt.
+
+### erzaehler_wieder
+Regie: bei der ersten Rückkehr in eine Welt, in der noch etwas wartet. Erleichtert, der letzte Satz trocken.
+> Na so was. Da ist ja alles wieder! Der Fluss hat gar nichts behalten. Jede Welt hebt auf, was du in ihr bei dir trägst.
+> ... Das hätte er auch gleich sagen können.
+
 ### erzaehler_welten
 Regie: beim ersten Mal in einer Welt über der Heimat. Staunend, leise.
 > Du bist in einer anderen Welt. Derselbe Fluss, dieselbe Biegung. Nur das Ufer hat sich umgezogen. Dein Zuhause

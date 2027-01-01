@@ -581,7 +581,7 @@ fn suffer(
             }
         }
         if taken.damage > 0.0 && condition.needs.hit(taken.damage) {
-            // Dying only ends a bad dream; the bag stays as it is.
+            // Dying only ends a bad dream; what was carried stays in the world of the dream.
             condition.needs.wake();
             condition.eyelids = 1.0;
             travel.go_home();

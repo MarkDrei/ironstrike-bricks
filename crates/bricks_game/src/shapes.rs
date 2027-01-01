@@ -381,8 +381,16 @@ pub fn boat() -> Mesh {
     for x in [-0.27, 0.0, 0.27] {
         s.rounded_box(Vec3::new(x, 0.0, 0.2), Vec3::new(0.24, 0.035, 2.3), 0.015);
     }
-    // Rowlocks and the curved lantern post.
+    // The chest in the bow, its lid a little wider.
+    s.rounded_box(Vec3::new(0.0, 0.14, -1.0), Vec3::new(0.56, 0.24, 0.36), 0.02);
+    s.color = WOOD;
+    s.rounded_box(Vec3::new(0.0, 0.3, -1.0), Vec3::new(0.6, 0.09, 0.4), 0.035);
+    // Rowlocks, bands of the chest and the curved lantern post.
     s.color = IRON;
+    for x in [-0.19, 0.19] {
+        s.rounded_box(Vec3::new(x, 0.18, -1.0), Vec3::new(0.045, 0.345, 0.415), 0.012);
+    }
+    s.rounded_box(Vec3::new(0.0, 0.25, -0.805), Vec3::new(0.08, 0.1, 0.03), 0.01);
     s.grain = false;
     for side in [-1.0, 1.0] {
         s.tube(&curve(10, |t| {

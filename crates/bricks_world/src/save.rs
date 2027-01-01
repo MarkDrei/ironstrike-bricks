@@ -6,6 +6,8 @@ use std::collections::{BTreeMap, HashMap};
 use std::fmt::Write;
 use std::str::FromStr;
 
+use crate::chest::Chest;
+use crate::items::Slot;
 use crate::residents::{PEOPLE, Resident};
 use crate::showcase::SHOWCASE;
 use crate::skills::SKILLS;
@@ -33,7 +35,11 @@ pub struct Save {
     pub boat: Option<[f32; 3]>,
     /// The player sits in the boat.
     pub aboard: bool,
+    /// What the player carries in this world.
     pub inventory: Inventory,
+    /// What waits in the others, and what is in the boat.
+    pub away: BTreeMap<i32, Inventory>,
+    pub chest: Chest,
     pub skills: Skills,
     pub needs: Needs,
     /// `None` in a new game (and in saves older than the story).
@@ -118,6 +124,14 @@ impl Save {
             if let Some((item, n)) = slot {
                 let _ = writeln!(out, "item {i} {} {n}", item.id());
             }
+        }
+        for (world, bag) in &self.away {
+            for (i, (item, n)) in bag.slots.iter().enumerate().filter_map(|(i, s)| Some((i, (*s)?))) {
+                let _ = writeln!(out, "away {world} {i} {} {n}", item.id());
+            }
+        }
+        for (i, (item, n)) in self.chest.iter().enumerate().filter_map(|(i, s)| Some((i, (*s)?))) {
+            let _ = writeln!(out, "chest {i} {} {n}", item.id());
         }
         for ((_, id, ..), practice) in SKILLS.iter().zip(self.skills.0) {
             let _ = writeln!(out, "skill {id} {practice}");
@@ -216,10 +230,11 @@ impl Save {
                 "painted" => save.story.get_or_insert_default().painted = rest.parse().ok()?,
                 "signs" => save.story.get_or_insert_default().signs = rest.parse().ok()?,
                 "active" => save.story.get_or_insert_default().active = Goal::from_id(rest),
-                "item" => {
-                    let [slot, id, n] = rest.split(' ').collect::<Vec<_>>().try_into().ok()?;
-                    let slot = save.inventory.slots.get_mut(slot.parse::<usize>().ok()?)?;
-                    *slot = Item::from_id(id).zip(n.parse().ok());
+                "item" => fill(&mut save.inventory.slots, rest)?,
+                "chest" => fill(&mut save.chest, rest)?,
+                "away" => {
+                    let (world, rest) = rest.split_once(' ')?;
+                    fill(&mut save.away.entry(world.parse().ok()?).or_default().slots, rest)?;
                 }
                 "skill" => {
                     let (id, practice) = rest.split_once(' ')?;
@@ -295,6 +310,13 @@ impl Save {
     }
 }
 
+/// Reads "slot item number".
+fn fill(slots: &mut [Slot], text: &str) -> Option<()> {
+    let [slot, id, n] = text.split(' ').collect::<Vec<_>>().try_into().ok()?;
+    *slots.get_mut(slot.parse::<usize>().ok()?)? = Item::from_id(id).zip(n.parse().ok());
+    Some(())
+}
+
 /// One bit for each of these residents.
 fn who_bits(ids: &str) -> u32 {
     PEOPLE.iter().filter(|p| ids.split(' ').any(|id| id == p.id)).fold(0, |all, p| all | p.who.bit())
@@ -309,18 +331,20 @@ fn numbers<T: FromStr, const N: usize>(text: &str) -> Option<[T; N]> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::parts::{Kind, Layer, Part, Slot};
+    use crate::parts::{self, Kind, Layer, Part};
     use crate::residents::Who;
 
     fn example() -> (Save, Edits) {
         let mut inventory = Inventory::default();
         inventory.add(Item::Boat, 2);
         inventory.add(Item::Block(Block::Wood), 120);
-        let slot = Slot { at: [-2, 5, 7], layer: Layer::EdgeZ };
+        let slot = parts::Slot { at: [-2, 5, 7], layer: Layer::EdgeZ };
         let part = Part { kind: Kind::Door, turn: 0, open: true, paint: 1 };
         let save = Save {
             name: "Fietes Bucht ä 2".into(),
             played: 1_800_000_000,
+            away: BTreeMap::from([(0, inventory.clone()), (3, inventory.clone())]),
+            chest: [None, Some((Item::Berries, 7)), None],
             inventory,
             needs: Needs { life: 80.0, food: 42.5, unease: 7.0, strong: 31.5, ..Needs::default() },
             skills: Skills([1.5, 0.0, 77.25, 1e4, 0.0, 3.0, 0.5, 2.0]),
@@ -349,6 +373,8 @@ mod tests {
                 signs: 2,
                 led: false,
                 hungry: false,
+                emptied: false,
+                refilled: false,
                 trail: None,
                 active: Some(Goal::House),
             }),
@@ -414,8 +440,8 @@ mod tests {
     #[test]
     fn old_saves_know_how_to_make_a_hammer() {
         let door = crate::parts::part(Kind::Door);
-        let slot = Slot { at: [0, 1, 0], layer: Layer::EdgeX };
-        let sides = |parts: &[(Slot, Part)], item: Option<Item>| {
+        let slot = parts::Slot { at: [0, 1, 0], layer: Layer::EdgeX };
+        let sides = |parts: &[(parts::Slot, Part)], item: Option<Item>| {
             let mut save = Save { story: Some(Story::default()), ..Save::default() };
             if !parts.is_empty() {
                 save.buildings.insert(0, Parts(parts.iter().copied().collect()));

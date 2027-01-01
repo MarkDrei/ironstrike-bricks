@@ -9,6 +9,7 @@ pub mod beach;
 pub mod block;
 pub mod boat;
 pub mod camp;
+pub mod chest;
 pub mod chunk;
 pub mod combat;
 pub mod console;

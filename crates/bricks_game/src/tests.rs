@@ -807,6 +807,72 @@ fn swims_rows_and_changes_worlds() {
 }
 
 #[test]
+fn every_world_keeps_its_bag_and_the_chest_travels() {
+    let mut g = Game::new("cam=251,3,228,0,0");
+    g.command("fly");
+    g.steps(45);
+    g.command("spawn boat");
+    g.command("set story 6");
+    g.app.world_mut().resource_mut::<Tale>().story.talks = 4;
+    g.command("give planks 30");
+    g.command("give stone 5");
+    let place = |g: &mut Game, name: &str| {
+        let all = g.buttons();
+        all.iter().find(|(n, _)| n == name).map(|b| b.1)
+    };
+    g.tip(KeyCode::KeyE);
+    g.steps(1);
+    assert!(place(&mut g, "slot0").is_some() && place(&mut g, "slot36").is_none(), "only in the boat");
+    g.tip(KeyCode::KeyE);
+    g.tip(KeyCode::KeyB);
+    g.tip(KeyCode::KeyE);
+    g.steps(1);
+    // A finger pulls from one slot to the other.
+    let pull = |g: &mut Game, from: &str, to: &str| {
+        g.steps(1);
+        let [a, b] = [from, to].map(|n| place(g, n).unwrap_or_else(|| panic!("no {n}")));
+        g.touch(TouchPhase::Started, a.x, a.y);
+        g.touch(TouchPhase::Moved, (a.x + b.x) / 2.0, (a.y + b.y) / 2.0);
+        g.touch(TouchPhase::Moved, b.x, b.y);
+        g.touch(TouchPhase::Ended, b.x, b.y);
+    };
+    let chest = |g: &Game| g.get::<Bag>().chest.map(|s| s.map(|(i, n)| (i.id(), n)));
+    pull(&mut g, "slot0", "slot36");
+    assert_eq!((chest(&g), g.count("planks")), ([Some(("planks", 20)), None, None], 10));
+    pull(&mut g, "slot1", "slot37");
+    assert_eq!((chest(&g)[1], g.count("stone")), (None, 5), "stone stays");
+    // Let go beside the slots nothing happens; in the bag and its bar pulling works, too.
+    pull(&mut g, "slot1", "craft");
+    pull(&mut g, "slot1", "slot12");
+    assert_eq!(g.get::<Bag>().items.slots[12].map(|(i, n)| (i.id(), n)), Some(("stone", 5)));
+    // Tapping both places still works.
+    g.press("slot0");
+    g.press("slot3");
+    assert_eq!(g.get::<Bag>().items.slots[3].map(|(i, n)| (i.id(), n)), Some(("planks", 10)));
+    g.tip(KeyCode::KeyE);
+
+    g.tip(KeyCode::KeyX);
+    g.steps(1);
+    assert_eq!(
+        (g.world(), g.count("planks"), g.count("stone"), chest(&g)[0]),
+        (1, 0, 0, Some(("planks", 20)))
+    );
+    assert!(g.get::<Tale>().story.emptied);
+    g.command("give berries 3");
+    g.tip(KeyCode::KeyE);
+    pull(&mut g, "slot36", "slot5");
+    assert_eq!((chest(&g)[0], g.count("planks")), (None, 20));
+    g.tip(KeyCode::KeyE);
+    // However the player gets home.
+    g.command("respawn");
+    g.steps(1);
+    assert_eq!((g.world(), g.count("planks"), g.count("stone"), g.count("berries")), (0, 10, 5, 0));
+    assert!(g.get::<Tale>().story.refilled);
+    g.command("world 1");
+    assert_eq!((g.count("planks"), g.count("berries"), g.count("stone")), (20, 3, 0));
+}
+
+#[test]
 fn the_narrator_speaks_first_then_the_first_quest_comes() {
     let mut g = Game::new("");
     // Only the way to the start is there.
@@ -1795,6 +1861,8 @@ fn the_star_hammer_breaks_what_nothing_else_does() {
     assert_eq!(g.count("star_hammer"), 1, "one is enough");
     // The closed chamber in the fortress.
     g.command("world -1");
+    // It came along in the chest.
+    g.command("give star_hammer 1");
     g.steps(120);
     go(&mut g, Site::Fortress, [1.0, 1.0, -8.0], [0.0, 0.0]);
     let [x, y, z] = Site::Fortress.place(731);

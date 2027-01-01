@@ -188,6 +188,8 @@ fn autosave(
         boat: ship.boat.map(|b| [b.pos[0], b.pos[1], b.yaw]),
         aboard: player.mode == Mode::Boat,
         inventory: bag.items.clone(),
+        away: bag.away.clone(),
+        chest: bag.chest,
         skills: bag.skills,
         needs: condition.needs,
         story: Some(tale.story),
