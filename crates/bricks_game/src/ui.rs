@@ -5,6 +5,7 @@ use bevy::prelude::*;
 use bevy::ui::{ComputedStackIndex, UiGlobalTransform};
 use bevy::window::{CursorGrabMode, CursorOptions, PrimaryWindow};
 
+use crate::pad::Pad;
 use crate::touch::TouchState;
 
 #[derive(Component)]
@@ -31,7 +32,7 @@ pub struct UiHits<'w, 's> {
     names: Query<
         'w,
         's,
-        (&'static Name, &'static UiGlobalTransform, &'static InheritedVisibility),
+        (&'static Name, &'static UiGlobalTransform, &'static InheritedVisibility, Entity),
         With<Clickable>,
     >,
     window: Single<'w, 's, &'static Window, With<PrimaryWindow>>,
@@ -43,11 +44,22 @@ impl UiHits<'_, '_> {
     pub fn positions(&self) -> String {
         let scale = self.window.scale_factor();
         let all: Vec<_> = (self.names.iter())
-            .filter(|(.., visible)| visible.get())
-            .map(|(name, tf, _)| (name, tf.translation / scale))
+            .filter(|(_, _, visible, _)| visible.get())
+            .map(|(name, tf, ..)| (name, tf.translation / scale))
             .map(|(name, p)| format!("\"{name}\":[{:.1},{:.1}]", p.x, p.y))
             .collect();
         format!("{{{}}}", all.join(","))
+    }
+
+    /// The centre of the nearest uncovered button in a direction, for gamepads.
+    pub fn next(&self, from: Vec2, way: Vec2) -> Option<Vec2> {
+        let far = |p: &Vec2| (*p - from).dot(way) + 2.0 * (*p - from).perp_dot(way).abs();
+        (self.names.iter())
+            .filter(|(_, _, visible, _)| visible.get())
+            .map(|(_, tf, _, e)| (tf.translation / self.window.scale_factor(), e))
+            .filter(|&(p, e)| (p - from).dot(way) > 4.0 && self.at(p) == Some(e))
+            .map(|(p, _)| p)
+            .min_by(|a, b| far(a).total_cmp(&far(b)))
     }
 
     /// The topmost clickable node at a point in window (logical) pixels.
@@ -81,6 +93,7 @@ pub fn ui_click(
     touch: Res<TouchState>,
     buttons: Res<ButtonInput<MouseButton>>,
     window: Single<(&Window, &CursorOptions), With<PrimaryWindow>>,
+    pad: Res<Pad>,
     mut click: ResMut<UiClick>,
 ) {
     let (window, cursor) = *window;
@@ -90,6 +103,7 @@ pub fn ui_click(
         .iter_just_pressed()
         .next()
         .map(|t| t.start_position())
-        .or_else(|| window.cursor_position().filter(|_| mouse));
+        .or_else(|| window.cursor_position().filter(|_| mouse))
+        .or(pad.click);
     click.0 = point.and_then(|p| hits.at(p));
 }

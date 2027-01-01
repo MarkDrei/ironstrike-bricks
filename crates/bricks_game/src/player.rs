@@ -105,7 +105,9 @@ impl Plugin for PlayerPlugin {
             .add_systems(Startup, spawn_player)
             .add_systems(
                 PreUpdate,
-                (reset_controls, ui_click, keyboard_mouse).chain().after(bevy::input::InputSystems),
+                (reset_controls, crate::pad::read, ui_click, keyboard_mouse)
+                    .chain()
+                    .after(bevy::input::InputSystems),
             )
             .add_systems(Update, (move_player, place_camera).chain().after(crate::touch::read_touches));
     }
@@ -142,8 +144,6 @@ pub fn keyboard_mouse(
     touch: Res<TouchState>,
     click: Res<UiClick>,
     settings: Res<Settings>,
-    player: Res<Player>,
-    mut runs: Local<bool>,
     mut cursor: Single<&mut CursorOptions, With<PrimaryWindow>>,
     mut controls: ResMut<Controls>,
 ) {
@@ -152,11 +152,8 @@ pub fn keyboard_mouse(
     controls.movement.y += axis(KeyCode::KeyS, KeyCode::KeyW);
     controls.up |= keys.pressed(KeyCode::Space);
     let shift = keys.pressed(KeyCode::ShiftLeft) || keys.pressed(KeyCode::ShiftRight);
-    // Shift runs on land; where it leads down, Ctrl is the quick one. Whoever runs into water dives only once Shift is pressed anew.
-    let on_land = player.mode == Mode::Walk && !player.swimming;
-    *runs = shift && (*runs || on_land);
-    controls.down |= shift && !*runs;
-    controls.fast |= *runs || !on_land && keys.pressed(KeyCode::ControlLeft);
+    controls.fast |= shift;
+    controls.down |= keys.pressed(KeyCode::ControlLeft) || keys.pressed(KeyCode::ControlRight);
     controls.boat |= keys.just_pressed(KeyCode::KeyB);
     // Neighbours on every keyboard: X and, left of it, Y on German ones.
     controls.travel += keys.just_pressed(KeyCode::KeyX) as i32 - keys.just_pressed(KeyCode::KeyZ) as i32;
@@ -173,10 +170,10 @@ pub fn keyboard_mouse(
     }
     if cursor.grab_mode != CursorGrabMode::None {
         controls.look += motion.delta * MOUSE_SENSITIVITY;
-        controls.mine = buttons.pressed(MouseButton::Left) && !buttons.just_pressed(MouseButton::Left);
-        controls.pull = controls.mine || buttons.pressed(MouseButton::Right);
-        controls.right = buttons.pressed(MouseButton::Right);
-        controls.place = buttons.just_pressed(MouseButton::Right);
+        controls.mine |= buttons.pressed(MouseButton::Left) && !buttons.just_pressed(MouseButton::Left);
+        controls.right |= buttons.pressed(MouseButton::Right);
+        controls.pull |= controls.mine || controls.right;
+        controls.place |= buttons.just_pressed(MouseButton::Right);
     }
 }
 

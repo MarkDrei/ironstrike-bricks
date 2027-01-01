@@ -4,6 +4,7 @@ use bevy::diagnostic::{DiagnosticsStore, FrameTimeDiagnosticsPlugin};
 use bevy::prelude::*;
 
 use crate::config::Settings;
+use crate::pad::Pad;
 use crate::player::{Mode, Player};
 use crate::save::SaveState;
 use crate::sky::DayTime;
@@ -43,7 +44,7 @@ fn update(
     day: Res<DayTime>,
     blocks: Res<Blocks>,
     save: Res<SaveState>,
-    time: Res<Time<Real>>,
+    (time, pad): (Res<Time<Real>>, Res<Pad>),
     mut text: Single<&mut Text, With<HudText>>,
 ) {
     // In test mode the FPS number would make screenshots differ, so it is hidden.
@@ -85,10 +86,14 @@ fn update(
             "  ·  {place}\n{biome}  ·  {mode}  ·  {x:.0} / {y:.0} / {z:.0}  ·  Seed {}",
             blocks.0.generator.seed
         );
-        // Key help for the first half minute on PCs.
-        if !touch.seen && !settings.test && time.elapsed_secs() < 30.0 {
+        if pad.help > 0.0 {
+            line += "\nGamepad: Linker Stick: Laufen, hineindrücken: schneller | Rechter Stick: Umsehen | A: Springen/Hoch | B: Runter/Tauchen\
+                     \nRT: Abbauen, zuschlagen | LT: Setzen, benutzen, parieren (wie Rechtsklick) | LB / RB: Hand, mit Bauhammer: Teil | X: Boot, mit Bauhammer: Drehen\
+                     \nSteuerkreuz links / rechts: Hand, im Boot: Welt wechseln | Steuerkreuz runter: Optionen, hoch: Anker | Y: Tasche | View: Aufgaben | Menü: Pause\
+                     \nIn Menüs: Stick oder Steuerkreuz: Zeiger | A: Wählen | B: Zurück";
+        } else if !touch.seen && !settings.test && time.elapsed_secs() < 30.0 {
             line += "\nKlick: Maus fangen | P / Esc: Pause | WASD | Leertaste: Springen/Hoch \
-                     | Shift: Rennen, im Wasser tauchen | Strg: schneller schwimmen\
+                     | Shift: Schneller | Strg: Runter/Tauchen\
                      \nLinke Maustaste halten: Block abbauen | Rechtsklick: setzen / benutzen, mit Schwert oder Schild: parieren | A A oder D D: ausweichen | E: Tasche | 1-9 oder Mausrad: Hand\n\
                      Bauhammer in der Hand: Mausrad wählt das Teil, ziehen baut mehrere, R: Eckig / Rund / Fertige Gebäude, C: Farben, Q: Drehen, 1-9: etwas anderes\
                      \nB: Boot (kommt zu dir, wenn du schwimmst) | / Befehle | Y / X im Boot: Welt wechseln | J: Aufgaben | G: Optionen | T halten: Zeit vorspulen";
