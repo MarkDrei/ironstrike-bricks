@@ -78,7 +78,9 @@ features and keep its status table current; brainstorm open points with the user
 - Unease (user decision 2027-01-01, `Surroundings::strain`): grows in the dark (night, caves) and cold; at home and above light or company within 8 m (residents,
   tame animals) calms down, only a cold night wants a roof, too. Below it always grows, faster from world to world, also near creatures: light and company
   only slow it, a lit roof holds it, sky trees and a bed calm down. Effects never harm (`dread.rs`): from 40 heartbeat, whispers, dark edge; from 70 breath comes back
-  at half speed (`Effect::Uneasy`); from 90 shades at the edge of the view that are not there (`Phantom`) and go when looked at. `/set unease 0..100`.
+  at half speed (`Effect::Uneasy`); from 90 shades at the edge of the view that are not there (`Phantom`) and go when looked at. The thing in the hand trembles
+  from 10 on (`hand::tremble`), and a third of the unease is the chance that a blow or a stroke of digging misses (`Needs::misses`; if tools ever wear out, misses
+  shall wear them, too). A beaten creature takes 20 away. `/set unease 0..100`.
 - What weakens the player is an `Effect` (symbol above the bars, explains itself for 9 s and on a tap); effects of fights shall be added there.
 - Food (user decision 2027-01-01): vegetarian in the worlds >= 0, animals cannot be killed. Food grows only there and in
   peaceful land below (`World::can_grow`). Apple trees are rare (`Biome::apples`). Grain and carrots come with Korbin's quest line, wild only in one place

@@ -243,7 +243,8 @@ fn apply(
                 height: Val::Percent(100.0),
                 ..default()
             },
-            GlobalZIndex(-1),
+            // Behind the dark edge of unease (`dread.rs`), too.
+            GlobalZIndex(-2),
             Upscaler,
         ));
     }

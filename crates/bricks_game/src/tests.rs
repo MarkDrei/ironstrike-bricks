@@ -2607,3 +2607,74 @@ fn the_uneasy_see_shades_that_are_not_there() {
     g.steps(45);
     assert!(phantoms(&mut g).is_empty() && g.get::<Condition>().needs.life == 100.0);
 }
+
+#[test]
+fn trembling_hands_miss_and_victories_calm() {
+    let mut g = Game::new("time=12");
+    g.steps(60);
+    g.command("give stone_sword 1");
+    // How many of 20 blows at a golem that cannot die hit it, and how long a block takes.
+    let hits = |g: &mut Game, unease: f32| {
+        g.command("spawn golem");
+        g.touch(TouchPhase::Started, 0.51, 0.55);
+        let (mut blows, mut hits, mut before) = (0, 0, 9.0);
+        for _ in 0..2000 {
+            let mut condition = g.app.world_mut().resource_mut::<Condition>();
+            (condition.needs.unease, condition.needs.life, condition.stamina.left) = (unease, 100.0, 100.0);
+            let world = g.app.world_mut();
+            for mut beast in world.query::<&mut Beast>().iter_mut(world) {
+                hits += (beast.0.life < 1e6) as u32;
+                beast.0.life = 1e6;
+            }
+            let swing = g.get::<Mining>().swing;
+            blows += (swing < before) as u32;
+            before = swing;
+            if blows > 60 {
+                break;
+            }
+            g.steps(1);
+        }
+        // The first one counts as one, since its life was set.
+        (blows - 1, hits - 1)
+    };
+    let (blows, calm) = hits(&mut g, 0.0);
+    assert!(blows == 60 && calm >= 57, "calm hands hit: {calm}");
+    g.command("set unease 0");
+    let world = g.app.world_mut();
+    for mut beast in world.query::<&mut Beast>().iter_mut(world) {
+        beast.0.life = 1.0;
+    }
+    g.app.world_mut().resource_mut::<Condition>().needs.unease = 70.0;
+    for _ in 0..200 {
+        if g.beasts() > 0 {
+            g.steps(1);
+        }
+    }
+    let after = g.get::<Condition>().needs.unease;
+    assert!(g.beasts() == 0 && (45.0..52.0).contains(&after), "a victory calms: {after}");
+    g.touch(TouchPhase::Ended, 0.51, 0.55);
+    g.steps(30);
+    let (_, afraid) = hits(&mut g, 100.0);
+    assert!((30..50).contains(&afraid), "a third goes wrong: {afraid}");
+}
+
+#[test]
+fn trembling_hands_dig_slower() {
+    let digs = |unease: f32| {
+        let mut g = Game::new("time=12");
+        g.command("set mining 0.1");
+        g.app.world_mut().resource_mut::<Player>().pitch = -1.3;
+        g.steps(20);
+        g.touch(TouchPhase::Started, 0.6, 0.5);
+        for n in 0..3000 {
+            if g.get::<Mining>().broken > 0 {
+                return n as f32;
+            }
+            g.app.world_mut().resource_mut::<Condition>().needs.unease = unease;
+            g.steps(1);
+        }
+        panic!("nothing was dug");
+    };
+    let more = digs(100.0) / digs(0.0);
+    assert!((1.25..1.85).contains(&more), "a third of the strokes is lost: {more}");
+}

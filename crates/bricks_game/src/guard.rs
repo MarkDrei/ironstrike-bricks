@@ -92,6 +92,7 @@ fn show(
     bag: Res<Bag>,
     bar: Res<Hotbar>,
     parry: Res<Parry>,
+    (clock, condition): (Res<SimClock>, Res<Condition>),
     wood: Res<Wood>,
     mut meshes: ResMut<Assets<Mesh>>,
     mut made: Local<HashMap<Stuff, Handle<Mesh>>>,
@@ -119,4 +120,8 @@ fn show(
     tf.translation = low.lerp(high, u) + Vec3::new(0.0, -0.02, 0.13) * jolt;
     tf.rotation =
         Quat::from_euler(EulerRot::YXZ, 0.85 - 0.75 * u, -0.25 + 0.2 * u + 0.25 * jolt, 0.25 * (1.0 - u));
+    // Not in step with the other hand.
+    let (place, shiver) = crate::hand::tremble(clock.seconds + 5.3, condition.needs.tremor());
+    tf.translation += place;
+    tf.rotation *= shiver;
 }

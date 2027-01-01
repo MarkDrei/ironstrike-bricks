@@ -72,10 +72,19 @@ pub struct Mining {
     blow: Option<(Option<Entity>, Vec3)>,
     /// A creature can be hit right now.
     in_reach: bool,
-    /// The last hit: seconds left to show it, where on the screen, and whether it was deadly.
-    mark: (f32, Option<Vec2>, bool),
-    /// Seconds until the next blow, or the next sound of digging.
+    /// The last blow that landed: seconds left to show it, where on the screen, and how it went.
+    mark: (f32, Option<Vec2>, Mark),
+    /// Seconds until the next blow, or the next stroke of digging.
     rest: f32,
+    /// Trembling hands: this stroke of digging slips off and does nothing.
+    pub slips: bool,
+}
+
+#[derive(Clone, Copy, PartialEq)]
+enum Mark {
+    Hit,
+    Last,
+    Miss,
 }
 
 /// What using the thing in the hand involves.
@@ -119,8 +128,9 @@ impl Default for Mining {
             row: 0,
             blow: None,
             in_reach: false,
-            mark: (0.0, None, false),
+            mark: (0.0, None, Mark::Hit),
             rest: 0.0,
+            slips: false,
         }
     }
 }
@@ -232,6 +242,7 @@ fn mine(
 ) {
     **crosshair = if uses_crosshair(&touch, &settings) { Visibility::Inherited } else { Visibility::Hidden };
 
+    let miss = hash2(0x5117, clock.steps as i32, 3) < hands.condition.needs.misses();
     // PC aims through the screen centre all the time; touch only while a finger holds still.
     let ray = aim(&hands.controls, &touch, &settings, &window, *camera);
     let used = hands.controls.place || hands.controls.tap_at.is_some();
@@ -308,10 +319,19 @@ fn mine(
     if state.swing >= if heavy { HEAVY_LANDS } else { BLOW_LANDS }
         && let Some((aimed, at)) = state.blow.take()
         && let Some((foe, at)) = foe.or(aimed.map(|e| (e, at)))
-        && let Some(last) = strike(&mut commands, &mut hands, foe, at, clock.seconds, heavy)
-            .or_else(|| hunt(&mut commands, &mut hands, foe, heavy))
     {
-        state.mark = (MARK_SECONDS, state.mark.1, last);
+        let landed = if miss {
+            Some(Mark::Miss)
+        } else {
+            strike(&mut commands, &mut hands, foe, at, clock.seconds, heavy)
+                .or_else(|| hunt(&mut commands, &mut hands, foe, heavy))
+                .map(|last| if last { Mark::Last } else { Mark::Hit })
+        };
+        if let Some(mark) = landed {
+            // A word takes longer to read.
+            let seconds = if miss { 2.5 * MARK_SECONDS } else { MARK_SECONDS };
+            state.mark = (seconds, state.mark.1, mark);
+        }
     }
     let finger = hands.controls.hold_at.or(hands.controls.tap_at);
     let skill = hands.bag.skills.factor(Skill::Fighting);
@@ -400,10 +420,15 @@ fn mine(
         * tool
         * skill.map_or(1.0, |s| hands.bag.skills.factor(s));
     if mining && need.is_some() {
-        state.seconds += clock.dt * speed;
         if state.rest == 0.0 {
             state.rest = 0.26;
-            hands.sounds.play_as(Sound::Step(block.stuff()), 0.9, 0.8);
+            state.slips = miss;
+            let (sound, volume, pitch) =
+                if miss { (Sound::Swish, 0.5, 1.3) } else { (Sound::Step(block.stuff()), 0.9, 0.8) };
+            hands.sounds.play_as(sound, volume, pitch);
+        }
+        if !state.slips {
+            state.seconds += clock.dt * speed;
         }
     }
     let progress = need.map_or(0.0, |n| (state.seconds / n).min(1.0));
@@ -512,6 +537,7 @@ fn hunt(commands: &mut Commands, hands: &mut Hands, e: Entity, heavy: bool) -> O
     let (_, mut critter) = hands.critters.get_mut(e).ok()?;
     let animal = &mut critter.0;
     let (species, (_, meat, n)) = (animal.species, animal.species.game()?);
+    let furious = animal.is_furious();
     let last = animal.hurt(damage);
     let (voice, speed, volume) = species.voice();
     hands.sounds.play(Sound::Blow);
@@ -520,6 +546,10 @@ fn hunt(commands: &mut Commands, hands: &mut Hands, e: Entity, heavy: bool) -> O
     commands.entity(e).insert(Hurt(1.0));
     if last {
         commands.entity(e).remove::<Critter>().insert(Killed(0.0));
+        // Only what fought back is a victory.
+        if furious {
+            hands.condition.needs.triumph();
+        }
         let lost = hands.bag.items.add(meat, n);
         let bag = if lost > 0 { ". Die Tasche ist voll" } else { "" };
         hands.console.say(format!("{} erlegt, {}x {}{bag}", species.traits().name, n - lost, meat.name()));
@@ -538,7 +568,7 @@ fn strike(
     heavy: bool,
 ) -> Option<bool> {
     let damage = hands.damage(heavy);
-    let Hands { beasts, bag, player, console, sounds, parts, land, .. } = hands;
+    let Hands { beasts, bag, player, console, sounds, parts, land, condition, .. } = hands;
     let (e, mut beast, mut motion) = beasts.get_mut(foe).ok()?;
     let c = &mut beast.0;
     let hit = c.hurt(damage, player.body.pos, heavy);
@@ -574,6 +604,7 @@ fn strike(
     }
     if last {
         sounds.play(Sound::Defeat);
+        condition.needs.triumph();
         land.0.beaten([c.body.pos[0], c.body.pos[2]], now);
         commands.entity(e).remove::<Beast>().insert(Falling(c.clone(), 0.0));
         let mut message = format!("{} besiegt", c.name());
@@ -587,23 +618,32 @@ fn strike(
     Some(last)
 }
 
-/// The crosshair turns red when a creature is in reach, and a cross flashes up for every hit.
+/// The crosshair turns red when a creature is in reach, and a cross flashes up for every hit, a word for a miss.
 fn marks(
     clock: Res<crate::testhook::SimClock>,
     window: Single<&Window, With<PrimaryWindow>>,
     mut state: ResMut<Mining>,
     mut crosshair: Single<&mut TextColor, With<Crosshair>>,
-    mark: Single<(&mut TextColor, &mut Node, &mut Visibility), (With<HitMark>, Without<Crosshair>)>,
+    mark: Single<
+        (&mut Text, &mut TextFont, &mut TextColor, &mut Node, &mut Visibility),
+        (With<HitMark>, Without<Crosshair>),
+    >,
 ) {
     let near = if state.in_reach { Color::srgb(1.0, 0.3, 0.2) } else { Color::srgba(1.0, 1.0, 1.0, 0.8) };
     crosshair.set_if_neq(TextColor(near));
-    let (mut color, mut node, mut visible) = mark.into_inner();
-    let (left, at, last) = state.mark;
+    let (mut text, mut font, mut color, mut node, mut visible) = mark.into_inner();
+    let (left, at, kind) = state.mark;
     visible.set_if_neq(if left > 0.0 { Visibility::Inherited } else { Visibility::Hidden });
     if left > 0.0 {
         let at = at.unwrap_or(window.size() / 2.0);
-        (node.left, node.top) = (Val::Px(at.x - 13.0), Val::Px(at.y - 30.0));
-        let c = if last { Color::srgb(1.0, 0.25, 0.15) } else { Color::WHITE };
+        let (word, size, corner, c) = match kind {
+            Mark::Hit => ("×", 46.0, Vec2::new(13.0, 30.0), Color::WHITE),
+            Mark::Last => ("×", 46.0, Vec2::new(13.0, 30.0), Color::srgb(1.0, 0.25, 0.15)),
+            Mark::Miss => ("daneben", 17.0, Vec2::new(33.0, 42.0), Color::srgb(0.8, 0.72, 1.0)),
+        };
+        text.set_if_neq(Text::new(word));
+        font.set_if_neq(TextFont::from_font_size(size));
+        (node.left, node.top) = (Val::Px(at.x - corner.x), Val::Px(at.y - corner.y));
         color.0 = c.with_alpha((left / MARK_SECONDS).min(1.0));
         state.mark.0 -= clock.dt;
     }

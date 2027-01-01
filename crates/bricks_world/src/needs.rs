@@ -14,6 +14,7 @@ const STARVING: f32 = 10.0;
 pub const TENSE: f32 = 40.0;
 const UNEASY: f32 = 70.0;
 pub const PHANTOMS: f32 = 90.0;
+const TRIUMPH: f32 = 20.0;
 /// Life comes back by itself this long after the last hit, unless hungry.
 const HEAL_AFTER: f32 = 6.0;
 const HEAL_PER_SECOND: f32 = 1.5;
@@ -156,6 +157,21 @@ impl Needs {
         self.strength() * if self.strong > 0.0 { 1.35 } else { 1.0 }
     }
 
+    /// How likely a blow misses, at creatures and blocks: a third of the unease (user decision 2027-01-01).
+    pub fn misses(&self) -> f32 {
+        self.unease / FULL / 3.0
+    }
+
+    /// How much the hands tremble, 0..1: hardly seen at first.
+    pub fn tremor(&self) -> f32 {
+        ((self.unease - 10.0) / 90.0).max(0.0).powf(1.3)
+    }
+
+    /// A beaten creature gives courage.
+    pub fn triumph(&mut self) {
+        self.unease = (self.unease - TRIUMPH).max(0.0);
+    }
+
     /// How fast breath comes back.
     pub fn recovery(&self) -> f32 {
         (if self.food < HUNGRY || self.unease >= UNEASY { 0.5 } else { 1.0 })
@@ -249,6 +265,16 @@ mod tests {
         let food = n.food;
         n.sleep();
         assert_eq!((n.food, n.unease), (food - 15.0, 0.0));
+    }
+
+    #[test]
+    fn trembling_hands_miss_and_victories_calm() {
+        let mut n = Needs { unease: 30.0, ..Needs::default() };
+        assert!((n.misses() - 0.1).abs() < 1e-6 && n.tremor() > 0.0);
+        n.triumph();
+        assert_eq!((n.unease, n.tremor()), (10.0, 0.0));
+        n.triumph();
+        assert_eq!((n.unease, n.misses()), (0.0, 0.0));
     }
 
     #[test]

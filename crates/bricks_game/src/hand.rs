@@ -11,12 +11,27 @@ use crate::guard::Parry;
 use crate::hotbar::Hotbar;
 use crate::inventory::Bag;
 use crate::mining::{BLOW_LANDS, BLOW_SECONDS, HEAVY_LANDS, HEAVY_SECONDS, Mining};
+use crate::needs::Condition;
 use crate::player::MainCamera;
 use crate::shapes::{self, Wood};
 use crate::testhook::SimClock;
 
 /// Swings per second.
 const SWINGS: f32 = 2.2;
+
+/// Trembling of a hand in the moment `t`, in metres and radians: fast, uneven, and in bursts.
+pub fn tremble(t: f32, much: f32) -> (Vec3, Quat) {
+    let burst = 0.65 + 0.35 * (t * 1.7).sin() * (t * 0.61).cos();
+    let wave = |a: f32, b: f32| ((t * a).sin() + 0.6 * (t * b + 1.0).sin()) * much * burst;
+    let place = Vec3::new(wave(61.0, 37.0), wave(53.0, 43.0), 0.0) * 0.012;
+    let turn = Quat::from_euler(
+        EulerRot::YXZ,
+        wave(47.0, 71.0) * 0.055,
+        wave(59.0, 33.0) * 0.08,
+        wave(41.0, 67.0) * 0.08,
+    );
+    (place, turn)
+}
 
 #[derive(Component)]
 struct Hand;
@@ -46,7 +61,7 @@ fn hold(
     bag: Res<Bag>,
     bar: Res<Hotbar>,
     mining: Res<Mining>,
-    clock: Res<SimClock>,
+    (clock, condition): (Res<SimClock>, Res<Condition>),
     mut meshes: ResMut<Assets<Mesh>>,
     mut made: Local<HashMap<Item, Handle<Mesh>>>,
     mut swing: Local<f32>,
@@ -122,6 +137,14 @@ fn hold(
     (at, turn) = (mix(at, guard.0), mix(turn, guard.1));
     tf.translation = at.into();
     tf.rotation = Quat::from_euler(EulerRot::YXZ, turn[0], turn[1], turn[2]);
+    let (place, shiver) = tremble(clock.seconds, condition.needs.tremor());
+    tf.translation += place;
+    tf.rotation *= shiver;
+    if mining.working && mining.slips {
+        // Slides off the block.
+        tf.translation += Vec3::new(0.1, -0.03, 0.0) * s.max(0.0);
+        tf.rotation *= Quat::from_rotation_z(-0.5 * s.max(0.0));
+    }
 }
 
 /// Place, then the turns around the upright, the sideways and the forward axis.
