@@ -135,8 +135,8 @@ noch nicht entschieden.
   nicht töten. Essbares wächst nur oben und im befriedeten Land unten (Nutzer, 2027-01-01). Erste Stufe: Apfelbäume (selten).
 - [M] Getreide und Karotten gibt es nicht von Anfang an, sie kommen mit einer eigenen Questreihe (Nutzer, 2027-01-01). Aussäen, Wachsen und Brot sind fertig.
   Beides wächst nur auf Acker, den man mit einer Harke aus Gras oder Erde macht und genauso wieder zurück (gebaut).
-- Offen: Passt Jagd zu den niedlichen, zahmen Tieren und zum friedlichen Spiel oben? [V] Möglich wären Fischen, Milch, Eier und Wolle oben,
-  Jagd nur unten oder nur auf eigene Arten; zahme Tiere nie.
+- [M] Unten wird gejagt: eine kleine Auswahl von Tieren, daraus wird Nahrung; der untere Korbin erlaubt und zeigt es (Nutzer, 2027-01-01, `docs/story.md`).
+  Bisher leben unten kaum Tiere. [V] Möglich wären oben noch Fischen, Milch, Eier und Wolle; zahme Tiere werden nie gejagt.
 
 ### Magier (neuer Bewohner in zwei Fassungen)
 - [M] Oben ein guter Magier mit hilfreichen Zaubern, z. B. Pflanzen schneller wachsen lassen (passt zum Anbauen).

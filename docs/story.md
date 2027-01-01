@@ -199,9 +199,22 @@ Regie: wenn der Hunger das erste Mal schwächt (Text vom Nutzer am 2027-01-01 be
      nach elf Jahren wieder, alle feiern. Wer mag, baut ihnen das „Haus für zwei“.
   Welt +7 ist dann nicht mehr die Grenze der Flusslaterne. Vor den Kapiteln mit Schuld und Lager sollen noch neue Kapitel eingefügt werden.
 
-## Korbin Moos, Einsiedler (Nutzer, 2027-01-01: gewählt; Eckpunkte noch offen, nichts davon bauen)
-Bringt Harke, Getreide und Karotten, mit heller und dunkler Reihe. Lebt seit zwanzig Jahren im Wald und redet lieber mit Pflanzen als mit Menschen. Unten
-ist sein Wald gestorben; er hütet den letzten Samen und traut niemandem. Zieht vielleicht zunächst gar nicht ein, sondern hat einen eigenen Unterschlupf (Nutzer).
+## Korbin Moos, Einsiedler (Nutzer, 2027-01-01: gewählt; obere Reihe angenommen, noch nicht gebaut)
+Bringt Harke, Getreide und Karotten. Lebt seit zwanzig Jahren im Wald und redet lieber mit Pflanzen als mit Menschen. Zieht nicht ein, sondern hat
+einen eigenen Unterschlupf (Nutzer).
+- **Oben „Lass es wachsen“**, Unterschlupf: Erdhaus unter den Wurzeln eines alten Baums, in einem Waldland der Heimatwelt. Er zieht nicht ein.
+  0. An wilden Apfelbäumen hängen Schilder („Das ist Gerda. Höchstens drei Äpfel.“) und weisen den Weg. 1. Er redet nur durch die Tür; Wunsch: einen
+  Setzling pflanzen und stehen lassen: Rezept der Harke, die Tür geht auf. 2. Letzte wilde Ähren in der Steppe von +1: Getreide. 3. Hasen in +3 zeigen die
+  letzten Karotten: Karotten. 4. Das erste Brot; er kommt zum Fest ans Feuer und danach jedes Mal wieder. Lohn: Kräuterbeutel (Hunger kommt langsamer).
+- **Unten** (Nutzer, 2027-01-01): Oben ist alles vegetarisch, unten geht es Richtung Fleisch. Dort gibt es keine Samen mehr, Korbin sitzt in seinem Erdloch und
+  isst Würmer und Maden. Er wünscht sich ein ordentliches Stück Fleisch, erlaubt dem Spieler die Jagd und zeigt, wie daraus Essen wird. Dafür sollen unten genug
+  Tiere leben, eine kleine Auswahl, vielleicht Rehe und Hasen.
+  Aufbau angenommen (Nutzer, 2027-01-01), „Ein ordentliches Stück Fleisch“: 1. Erdloch in -1, er bietet eine Made an (Notnahrung); Jagdmesser. 2. Hase in -1,
+  Fleisch am Lagerfeuer braten. 3. Hirsch in -2: langsam anschleichen. 4. Moorschwein in -3, wehrt sich; Dörrfleisch stärkt eine Weile. 5. Festessen am
+  Erdloch. Geheimnis: Den letzten Samen hat er selbst gegessen, in einem Winter, aus Hunger. Regeln: nur unter der Heimat, nie zahme Tiere, nicht im Land
+  der Himmelsbäume; eigene, dürre Gestalten statt der niedlichen Tiere von oben.
+  Wild bleibt spärlich, viel seltener als die Tiere oben, denn Fleisch bringt einen starken Bonus: ein Hirsch in -2 nur hin und wieder (Nutzer).
+
 Nicht gewählt: Hedda Notnagel (auf jede Katastrophe vorbereitet), Arvid Fährte (Expeditionsleiter).
 
 ## Zweite Hauptreihe: Die Reisenden
