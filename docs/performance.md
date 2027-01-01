@@ -47,6 +47,9 @@ front of it with a fire in view. The user is content with this.
   The engine registers its types with 668 constructors (`inventory`). Unless `__wasm_call_ctors` is called in our own code, the linker puts a call to it at the
   beginning of every exported function, also of the memory allocator that the browser's side uses hundreds of times per frame. Called once in `main`: 22 -> 4.5 ms on the VPS,
   same picture. Only the optimised build of CI had it, the local one never: measure the published build (`scripts/fetch-web.sh`), too.
+  On the user's phone afterwards (by day, another place): "Zeichenbefehle" 9 ms, 45 to 57 FPS, up to 70 (before: 12 to 21), no more jumps between two speeds.
+  Processor about 15.5 ms per frame; in the slow third it waits 6 ms for the graphics chip (22.6 ms), in the fast third hardly (17.4 ms): both are about equal now.
+  Open: one clear stutter, cause unknown.
 - "Grafikchip" in `/perf` is only right while the processor has time left ("Warten" above a few ms): the browser reports the end of a frame late otherwise.
 - Asked and rejected: the engine reads all limits of the graphics device 93 times per frame (2,900 calls to the browser). Keeping them in the page gained nothing measurable.
 
