@@ -588,6 +588,25 @@ fn parrying_helps_and_throws_back_in_the_right_moment() {
 }
 
 #[test]
+fn a_quick_step_aside_near_creatures() {
+    let mut g = Game::new("time=12");
+    g.command("teleport 60 60");
+    g.steps(60);
+    let twice = |g: &mut Game| {
+        let before = g.feet();
+        g.hold(KeyCode::KeyD, 2);
+        g.hold(KeyCode::KeyD, 2);
+        g.steps(12);
+        g.feet().distance(before)
+    };
+    assert!(twice(&mut g) < 1.2, "nobody is near");
+    g.command("spawn toad");
+    let far = twice(&mut g);
+    assert!((2.0..4.0).contains(&far), "{far} m");
+    assert!(g.get::<Condition>().stamina.left < 95.0);
+}
+
+#[test]
 fn shades_come_out_of_the_mist_and_strike() {
     let mut g = Game::new("time=12");
     // Away from the campfire, which it shuns.

@@ -4,16 +4,20 @@
 use bevy::input::mouse::AccumulatedMouseMotion;
 use bevy::prelude::*;
 use bevy::window::{CursorGrabMode, CursorOptions, PrimaryWindow};
+use bricks_world::dodge::{self, Dodge};
 use bricks_world::physics::{EYE_HEIGHT, SWIM_FACTOR, WALK_SPEED};
+use bricks_world::sound::Sound;
 use bricks_world::stamina::Effort;
 use bricks_world::{Body, MoveInput, Skill};
 
+use crate::beasts::Beast;
 use crate::config::Settings;
 use crate::console::Console;
 use crate::guard::Parry;
 use crate::inventory::Bag;
 use crate::needs::Condition;
 use crate::save::Loaded;
+use crate::sound::Sounds;
 use crate::testhook::SimClock;
 use crate::touch::TouchState;
 use crate::ui::{UiClick, capture, ui_click};
@@ -21,6 +25,8 @@ use crate::world::{Blocks, Start};
 
 const FLY_SPEED: f32 = 12.0;
 /// Metres for one unit of practice.
+/// Steps aside only exist while a creature is this close, so nobody falls off a roof while building.
+const DODGE_NEAR: f32 = 12.0;
 const METRES_RUNNING: f32 = 10.0;
 const METRES_SPRINTING: f32 = 12.0;
 const METRES_SWIMMING: f32 = 4.0;
@@ -45,6 +51,8 @@ pub struct Player {
     pub pitch: f32,
     pub mode: Mode,
     pub swimming: bool,
+    /// A step aside: its direction (x, z) and the seconds since it began.
+    dash: Option<(Vec2, f32)>,
 }
 
 impl Player {
@@ -119,6 +127,7 @@ fn spawn_player(mut commands: Commands, settings: Res<Settings>, start: Res<Star
             Mode::Walk
         },
         swimming: false,
+        dash: None,
     });
 }
 
@@ -172,6 +181,9 @@ pub fn move_player(
     blocks: Res<Blocks>,
     mut condition: ResMut<Condition>,
     parry: Res<Parry>,
+    beasts: Query<&Beast>,
+    mut dodge: Local<Dodge>,
+    mut sounds: ResMut<Sounds>,
     mut bag: ResMut<Bag>,
     mut console: ResMut<Console>,
 ) {
@@ -215,7 +227,18 @@ pub fn move_player(
                 } else {
                     bag.skills.factor(Skill::Running)
                 };
-            let wish = (dir * speed).to_array();
+            let here = Vec3::from(p.body.pos);
+            let quick = bag.skills.factor(Skill::Sprinting);
+            let may = p.body.on_ground
+                && !condition.stamina.winded
+                && beasts.iter().any(|b| here.distance(b.0.body.pos.into()) < DODGE_NEAR);
+            if let Some([x, y]) = dodge.step(dt, if may { m.to_array() } else { [0.0; 2] }) {
+                p.dash = Some((right * x + forward * y, 0.0));
+                condition.stamina.spend(dodge::COST, quick);
+                sounds.play_as(Sound::Swish, 0.7, 0.6);
+            }
+            p.dash = p.dash.map(|(way, t)| (way, t + dt)).filter(|(_, t)| *t <= dodge::SECONDS);
+            let wish = p.dash.map_or(dir * speed, |(way, _)| way * dodge::SPEED).to_array();
             let input = MoveInput { wish, jump: controls.up, water_depth, dive: controls.down };
             let boxes = blocks.0.parts().boxes_near(p.body.pos, 3.0);
             p.body.step_among(input, dt, &|x, y, z| blocks.solid(x, y, z), &boxes);
@@ -253,5 +276,10 @@ fn place_camera(
     }
     let [x, y, z] = player.body.pos;
     cam.translation = Vec3::new(x, y + EYE_HEIGHT, z);
-    cam.rotation = Quat::from_euler(EulerRot::YXZ, player.yaw, player.pitch, 0.0);
+    // Leans into a step aside.
+    let lean = player.dash.map_or(0.0, |(way, t)| {
+        let side = way.dot(Vec2::new(player.yaw.cos(), -player.yaw.sin()));
+        -0.07 * side * (t / dodge::SECONDS * std::f32::consts::PI).sin()
+    });
+    cam.rotation = Quat::from_euler(EulerRot::YXZ, player.yaw, player.pitch, lean);
 }

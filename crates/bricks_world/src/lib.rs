@@ -13,6 +13,7 @@ pub mod chunk;
 pub mod combat;
 pub mod console;
 pub mod creatures;
+pub mod dodge;
 pub mod generate;
 pub mod guard;
 pub mod iron;

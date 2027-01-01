@@ -209,7 +209,7 @@ noch nicht entschieden.
 | Schiffe | ein Ruderboot, an der Werkbank baubar, Strömung | weitere Typen, Fracht |
 | Parallele Welten | Wechsel im Boot, beliebig viele Welten, Freischalten über die Flusslaterne in mehreren Stufen, oben zuletzt mit Marlas Linse | Mitnahme-Regeln |
 | Klang | Effekte, Fluss, Wind, Vögel, Grillen, Feuer, ruhige Musik, Stimmen für Briefe, Fährmann, Erzähler und Bewohner | |
-| Welten unten | Dämmerwald, Moor, fünf Gegner je nach Gebiet, ab Welt -3 stärkere Leuchtversionen, Schwerter, Leben, böser Traum, Himmelsbaum mit friedlichem Land, drei alte Bauten mit Siegeln und Wachen, Tor zu Welt -2, Bergwerk mit Lumm, gemalte Höhle mit Fenn, Sternhammer und Kammern, singendes Eis mit Ilk | Himmelsfresser, gespiegelte Aufgaben |
+| Welten unten | Dämmerwald, Moor, fünf Gegner je nach Gebiet, ab Welt -3 stärkere Leuchtversionen, eigene Angriffe je Gegner (auch aus der Ferne), Schwerter mit drei Hieben, Parade, Schilde, Ausweichschritt, Ausdauer, Leben, böser Traum, Himmelsbaum mit friedlichem Land, drei alte Bauten mit Siegeln und Wachen, Tor zu Welt -2, Bergwerk mit Lumm, gemalte Höhle mit Fenn, Sternhammer und Kammern, singendes Eis mit Ilk | Himmelsfresser, gespiegelte Aufgaben |
 | Geschichte | sechs Briefe als Flaschenpost, vorgelesen, mit Rezepten, Logbuch mit wählbaren Aufgaben, altes Haus; Neben-Aufgaben vorbereitet; Erzähler an acht Stellen; neue Hauptaufgaben gleich aktiv; Fährmann in der Dämmerung, seine Forderung (drei Glutblumen), Brief 7 und 8, Fietes Lager in Welt +4 | Kapitel davor, Finale: Flaschenpost, Brief von beiden, Rückkehr von Fiete und Trude (`story.md`), weitere Bewohner |
 | Druck durch Klima | nichts | Temperatur, Ausrüstung |
 | Fliegen | nur mit `/fly`, zum Testen | Kreativmodus |
