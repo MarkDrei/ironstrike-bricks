@@ -47,6 +47,8 @@ pub enum Command {
     Showcase,
     /// Somebody comes to the fire as if for the first time, or all for the party.
     Guest(Option<Who>),
+    /// Show where the time of a frame goes, or hide it.
+    Perf,
     /// Speak a text.
     Voice(&'static str),
 }
@@ -118,6 +120,7 @@ fn choices(words: &[&str]) -> Vec<Choice> {
             ("bauten", "Ausstellung fertiger Häuser und Türme, zurück mit /respawn"),
             ("guest", "Besuch am Lagerfeuer, sofort und wie beim ersten Mal"),
             ("voice", "Sprachaufnahme abspielen"),
+            ("perf", "Zeitmessung: was ein Bild kostet, und wieder aus"),
         ],
         ["spawn"] => &[
             ("boat", "Boot auf das Wasser vor dir"),
@@ -295,6 +298,7 @@ pub fn parse(line: &str) -> Result<Command, String> {
         ["respawn"] => Ok(Command::Respawn),
         ["fly"] => Ok(Command::Fly),
         ["bauten"] => Ok(Command::Showcase),
+        ["perf"] => Ok(Command::Perf),
         ["teleport", x, z] => Ok(Command::Teleport(place(x)?, None, place(z)?)),
         ["teleport", x, y, z] => {
             Ok(Command::Teleport(place(x)?, Some(place(y)?.clamp(-60.0, 200.0)), place(z)?))
@@ -376,7 +380,7 @@ mod tests {
             words("/"),
             [
                 "help", "spawn", "set", "give", "respawn", "fly", "new", "teleport", "world", "bauten",
-                "guest", "voice"
+                "guest", "voice", "perf"
             ]
         );
         assert_eq!(words("/s"), ["spawn", "set"]);

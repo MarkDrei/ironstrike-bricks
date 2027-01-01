@@ -39,6 +39,7 @@ mod pad;
 mod paint;
 mod passes;
 mod pause;
+mod perf;
 mod player;
 mod quests;
 mod residents;
@@ -129,7 +130,7 @@ fn game(settings: Settings, engine: impl PluginGroup) -> App {
             sound::SoundPlugin,
             gfx::GraphicsPlugin,
             (hotbar::HotbarPlugin, building::BuildingPlugin),
-            hud::HudPlugin,
+            (hud::HudPlugin, perf::PerfPlugin),
             save::SavePlugin,
             console::ConsolePlugin,
             (pause::PausePlugin, worlds::WorldsPlugin, leaves::LeavesPlugin, camp::CampPlugin),

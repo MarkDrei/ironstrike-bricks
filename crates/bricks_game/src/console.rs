@@ -22,6 +22,7 @@ use crate::guests::Evening;
 use crate::inventory::Bag;
 use crate::mining::Mining;
 use crate::needs::Condition;
+use crate::perf::Perf;
 use crate::player::Mode;
 use crate::quests::Tale;
 use crate::save::SaveState;
@@ -196,7 +197,7 @@ fn run(
     ),
     mut bag: ResMut<Bag>,
     mut condition: ResMut<Condition>,
-    (mut save, mut voice, mut evening): (ResMut<SaveState>, ResMut<Voice>, ResMut<Evening>),
+    (mut save, mut voice, mut evening, perf): (ResMut<SaveState>, ResMut<Voice>, ResMut<Evening>, Res<Perf>),
 ) {
     let (world, player) = (&travel.blocks.0, &*travel.player);
     let [x, y, z] = player.body.pos;
@@ -209,6 +210,10 @@ fn run(
     let (message, done) = match parse(&line) {
         Err(problem) => (problem, false),
         Ok(Command::Help) => (help(), false),
+        Ok(Command::Perf) => (
+            if perf.toggle() { "Messung läuft, mit /perf endet sie" } else { "Messung beendet" }.into(),
+            true,
+        ),
         Ok(Command::SpawnBoat) => match ship.place(player, world) {
             Ok(()) => ("Boot liegt im Wasser. Einsteigen: B oder Knopf \"Boot\"".into(), true),
             Err(problem) => (problem, false),

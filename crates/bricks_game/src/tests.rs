@@ -2827,3 +2827,29 @@ fn knut_lines_the_chest_above_and_below() {
     g.steps(5);
     assert!(!there(&mut g, Who::Pirate));
 }
+
+#[test]
+fn perf_shows_where_the_time_goes_until_it_is_ended() {
+    use crate::perf::Table;
+    let mut g = Game::new("time=12");
+    let table = |g: &mut Game| {
+        let world = g.app.world_mut();
+        let (children, seen) =
+            world.query_filtered::<(&Children, &Visibility), With<Table>>().single(world).unwrap();
+        let (now, seen) = (children[1], *seen != Visibility::Hidden);
+        (seen, world.get::<Text>(now).unwrap().0.clone())
+    };
+    assert!(!table(&mut g).0);
+    g.command("perf");
+    // It counts real seconds.
+    let begin = std::time::Instant::now();
+    while table(&mut g).1.is_empty() && begin.elapsed().as_secs() < 20 {
+        g.steps(5);
+    }
+    let (seen, text) = table(&mut g);
+    let numbers: Vec<f32> = text.lines().skip(1).map(|l| l.parse().unwrap()).collect();
+    let [frame, _, wait, input, game, after, ..] = numbers[..] else { panic!("{text}") };
+    assert!(seen && game > 0.0 && (wait + input + game + after - frame).abs() < 0.2 * frame + 0.5, "{text}");
+    g.command("perf");
+    assert!(!table(&mut g).0);
+}
