@@ -100,7 +100,7 @@ impl Plugin for NeedsPlugin {
         let needs = app.world().resource::<Loaded>().0.needs;
         app.insert_resource(Condition { needs, mired: 1.0, ..default() })
             .add_systems(Startup, spawn)
-            .add_systems(Update, (live, morning, show, warn));
+            .add_systems(Update, (live, morning, meadow, show, warn));
     }
 }
 
@@ -292,6 +292,22 @@ fn morning(
                 tale.deeds.push(Deed::Grown);
             }
             terrain.changed(cell);
+        }
+    }
+}
+
+/// Grass spreads over bare earth while the sun shines.
+fn meadow(
+    clock: Res<SimClock>,
+    day: Res<DayTime>,
+    mut blocks: ResMut<Blocks>,
+    mut terrain: ResMut<Terrain>,
+    mut last: Local<u64>,
+) {
+    let turn = (clock.seconds * 10.0) as u64;
+    if std::mem::replace(&mut *last, turn) != turn && sun_direction(day.hours).y > 0.0 {
+        for cell in blocks.0.spread_grass(turn) {
+            terrain.shed(cell);
         }
     }
 }

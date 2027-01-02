@@ -309,6 +309,11 @@ impl Block {
         matches!(self, Grass | DryGrass | Dirt | PetalGrass | LavenderGrass | MossGrass)
     }
 
+    /// Grass that spreads over bare earth (`World::spread_grass`); the gloomy one does not.
+    pub fn is_grass(self) -> bool {
+        self.is_soil() && self != Block::Dirt
+    }
+
     /// What the player gets for breaking it.
     pub fn drops(self) -> Block {
         match self {

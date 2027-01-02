@@ -1,6 +1,7 @@
 use std::collections::{BTreeMap, HashMap, HashSet, VecDeque};
 
 use crate::generate::{BEDROCK_Y, MAX_LAYER, MIN_LAYER, TREE_RADIUS, Tree};
+use crate::noise::hash2;
 use crate::parts::{NOTHING, Parts};
 use crate::peace::Peace;
 use crate::ruins::{Ruin, Site};
@@ -140,6 +141,60 @@ impl World {
             here.extend(self.grow_tree(cell));
         }
         here
+    }
+
+    /// Grass creeps over bare earth next to it, also one block up or down, where nothing but leaves is above. To be called
+    /// ten times a second with a counter: each chunk has its turn every 5 s, a block waits a minute on average. Only earth
+    /// the player placed or uncovered can be bare. Returns the changed cells; like `shed` no change to look at homes for.
+    pub fn spread_grass(&mut self, turn: u64) -> Vec<[i32; 3]> {
+        const TURNS: u64 = 50;
+        const CHANCE: f32 = 1.0 / 12.0;
+        let Some(edits) = self.edits.get(&self.generator.world) else { return Vec::new() };
+        let mut grown = Vec::new();
+        for (pos, edits) in edits {
+            let own = (hash2(pos.y as u64, pos.x, pos.z) * TURNS as f32) as u64;
+            if !(own + turn).is_multiple_of(TURNS) || !self.chunks.contains_key(pos) {
+                continue;
+            }
+            let [ox, oy, oz] = pos.origin();
+            for (&i, &block) in edits {
+                let [x, y, z] = Chunk::local(i as usize);
+                let [x, y, z] = [ox + x as i32, oy + y as i32, oz + z as i32];
+                // Placed earth, or what lies under something taken away.
+                let y = if block == Block::Dirt { y } else { y - 1 };
+                if self.block(x, y, z) == Some(Block::Dirt)
+                    && hash2(turn ^ (y as u64) << 32, x, z) < CHANCE
+                    && let Some(grass) = self.grass_beside([x, y, z])
+                    && self.is_open([x, y, z])
+                {
+                    grown.push(([x, y, z], grass));
+                }
+            }
+        }
+        // Earth can be found twice; the map has no fixed order.
+        grown.sort_by_key(|(cell, _)| *cell);
+        grown.dedup_by_key(|(cell, _)| *cell);
+        let changes = self.changes;
+        for &([x, y, z], grass) in &grown {
+            self.set(x, y, z, grass);
+        }
+        self.changes = changes;
+        grown.into_iter().map(|(cell, _)| cell).collect()
+    }
+
+    fn grass_beside(&self, [x, y, z]: [i32; 3]) -> Option<Block> {
+        [[1, 0], [-1, 0], [0, 1], [0, -1]]
+            .into_iter()
+            .flat_map(|[dx, dz]| [0, 1, -1].map(|dy| [x + dx, y + dy, z + dz]))
+            .filter_map(|[x, y, z]| self.block(x, y, z))
+            .find(|b| b.is_grass())
+    }
+
+    /// Whether light reaches the top of this block: no water on it, and no roof but leaves.
+    fn is_open(&self, [x, y, z]: [i32; 3]) -> bool {
+        self.block(x, y + 1, z) != Some(Block::Water)
+            && (y + 1..y + 32).all(|y| self.block(x, y, z).is_none_or(|b| !b.is_solid() || b.is_leaves()))
+            && !self.parts().covers([x, y, z].map(|v| v as f32 + 0.5))
     }
 
     /// A sapling becomes a tree, if there is room; otherwise it waits.
@@ -582,6 +637,48 @@ mod tests {
         assert_eq!([5, 20].map(|x| w.block(x, 100, 6)), [Some(Block::Wood), Some(Block::Sapling)]);
         let apples = w.placed_in(0, Block::AppleLeaves);
         assert!(apples.len() > 4 && apples.iter().any(|c| c[1] < 104), "{apples:?}");
+    }
+
+    #[test]
+    fn grass_creeps_over_bare_earth_under_the_sky() {
+        let mut w = world_with(&[[0, 0]]);
+        // A row of earth with grass at one end, high above the land.
+        for x in 2..14 {
+            w.set(x, 100, 6, Block::Dirt);
+        }
+        w.set(1, 101, 6, Block::MossGrass);
+        w.set(5, 101, 6, Block::BerryBush);
+        w.set(6, 110, 6, Block::Leaves);
+        w.set(9, 110, 6, Block::Stone);
+        // No grass beside it.
+        w.set(4, 100, 12, Block::Dirt);
+        let changes = w.changes;
+        let green = |w: &World| (2..14).filter(|&x| w.block(x, 100, 6) == Some(Block::MossGrass)).count();
+        for turn in 0..600 {
+            w.spread_grass(turn);
+        }
+        assert!(green(&w) < 7, "takes its time");
+        for turn in 600..20_000 {
+            w.spread_grass(turn);
+        }
+        assert_eq!(green(&w), 7, "up to the roof");
+        assert_eq!(w.block(9, 100, 6), Some(Block::Dirt));
+        assert_eq!(w.block(4, 100, 12), Some(Block::Dirt));
+        assert_eq!(w.changes, changes);
+    }
+
+    #[test]
+    fn a_dug_meadow_closes_again() {
+        let mut w = world_with(&[[0, 0]]);
+        for (x, z) in (0..16).flat_map(|x| (0..16).map(move |z| (x, z))) {
+            w.set(x, 99, z, Block::Dirt);
+            w.set(x, 100, z, Block::Grass);
+        }
+        // As if all this were natural land.
+        w.edits.clear();
+        w.set(8, 100, 8, Block::Air);
+        assert!((0..20_000).any(|turn| w.spread_grass(turn) == [[8, 99, 8]]));
+        assert_eq!(w.block(8, 99, 8), Some(Block::Grass));
     }
 
     #[test]

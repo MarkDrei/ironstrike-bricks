@@ -1055,6 +1055,27 @@ fn building_site(query: &str) -> Game {
     g
 }
 
+#[test]
+fn grass_spreads_over_bare_earth() {
+    let mut g = building_site("");
+    let green = |g: &Game| {
+        let edits = &g.get::<Blocks>().0.edits[&0];
+        edits.values().flat_map(|c| c.values()).filter(|b| b.is_grass()).count()
+    };
+    let wait = |g: &mut Game| {
+        for _ in 0..400 {
+            g.app.world_mut().resource_mut::<crate::testhook::SimClock>().seconds += 0.1;
+            g.steps(1);
+        }
+    };
+    g.command("set time 22");
+    wait(&mut g);
+    assert_eq!(green(&g), 0, "not at night");
+    g.command("set time 10");
+    wait(&mut g);
+    assert!((10..200).contains(&green(&g)), "from the edges inwards: {}", green(&g));
+}
+
 fn kinds(g: &Game, kind: Kind) -> usize {
     g.get::<Blocks>().0.parts().0.values().filter(|p| p.kind == kind).count()
 }

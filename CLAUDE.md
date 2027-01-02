@@ -162,6 +162,8 @@ features and keep its status table current; brainstorm open points with the user
 - Biomes (user wish 2026-12-30): one per land between rivers (`Rivers::plot`, climate of its middle), so a biome ends only at a river, in all
   worlds; mountains fill their land too. The land around the start of world 0 is always `Biome::Lowland`: flat, many trees and bushes.
   `Generator::start` decides where letters, house and ferryman are: keep [0, 0] for seed 731.
+- Grass spreads over bare earth beside it (user wish 2027-01-02, `World::spread_grass`): one block at a time, about a minute each, only by day, one step up or down, under open sky or leaves,
+  not under roofs; only earth the player placed or uncovered. Not `GloomGrass`, and fields stay fields.
 - `store.rs`: only chunks that can show a surface are built; rock below is built when dug next to
   (`World::ensure`). `World::dig` lets water flow into holes below y = 0. `World.edits` holds all changes.
 - Lands only above home (user wish 2026-12-30, look and animals approved from pictures): `HIGH_LANDS` with the first world of each: cherry grove (+2),
@@ -344,7 +346,7 @@ features and keep its status table current; brainstorm open points with the user
   numerals in the glass the world (nothing at home, red below) and smaller how far it gets (`bricks_world::boat::engraving`; ∞ = no end). Look chosen by the
   user from six (2026-12-30): letters with serifs, forged (ridge and dents, `shapes::numerals`), a bar between world and reach.
 - `/set story 6` gives all recipes for testing, 7 the way to the camp. Voices: `voice.rs`, `Voice::say(<id>)` plays `assets/voice/<id>.ogg`
-  (made by the TextToSpeech session; loudness follows "Klang"); letters are read aloud while open, `/voice <id>` for all.
+  (made by the TextToSpeech session; loudness: option "Stimmen", apart from "Klang", user wish 2027-01-02); letters are read aloud while open, `/voice <id>` for all.
   Residents: `bricks_world::spoken` finds the recording by the words, so whoever changes a line needs a new recording. Texts
   without a recording stay silent (`spoken::is_missing`). The exe takes every file in the folder (`build.rs`).
 
@@ -400,7 +402,7 @@ features and keep its status table current; brainstorm open points with the user
   animal calls, and a `Composer` that writes quiet music with long rests. The recorded voices are the exception.
 - `sound.rs` in the game: `Sounds::play` from any system; steps, hits and levels are noticed in `listen`. The browser
   plays through `window.bricksAudio` (index.html), Windows through Bevy audio, other systems are silent.
-- Options menu: "Musik" and "Klang" (an, leise, aus). Listen without the game:
+- Options menu: "Musik", "Klang" and "Stimmen" (an, leise, aus). Listen without the game:
   `cargo run -p bricks_world --example sounds > all.wav`.
 
 ## Console
