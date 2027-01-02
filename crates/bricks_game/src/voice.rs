@@ -57,7 +57,7 @@ fn speak(mut voice: ResMut<Voice>, pause: Res<Pause>, gfx: Res<Graphics>) {
             *now = id.and_then(|id| web_sys::HtmlAudioElement::new_with_src(&format!("voice/{id}.ogg")).ok());
             // Before the first click or key the browser refuses; unlike `play()` this stays quiet then.
             if let Some(new) = now {
-                new.set_volume(gfx.effects() as f64);
+                new.set_volume(gfx.voices() as f64);
                 new.set_autoplay(true);
             }
         } else if pause.is_changed()
@@ -67,7 +67,7 @@ fn speak(mut voice: ResMut<Voice>, pause: Res<Pause>, gfx: Res<Graphics>) {
         } else if gfx.is_changed()
             && let Some(now) = now
         {
-            now.set_volume(gfx.effects() as f64);
+            now.set_volume(gfx.voices() as f64);
         }
     });
 }
@@ -94,12 +94,12 @@ fn speak(
         // New texts may still be without one.
         if let Some((_, bytes)) = id.and_then(|id| RECORDINGS.iter().find(|r| r.0 == id)) {
             let source = sources.add(AudioSource { bytes: (*bytes).into() });
-            let settings = PlaybackSettings::DESPAWN.with_volume(Volume::Linear(gfx.effects()));
+            let settings = PlaybackSettings::DESPAWN.with_volume(Volume::Linear(gfx.voices()));
             commands.spawn((AudioPlayer(source), settings, Speaking));
         }
     } else if gfx.is_changed() {
         for mut sink in now.iter_mut().filter_map(|(_, sink)| sink) {
-            sink.set_volume(Volume::Linear(gfx.effects()));
+            sink.set_volume(Volume::Linear(gfx.voices()));
         }
     }
     // Pausing is done for all sounds in `sound.rs`.

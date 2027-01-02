@@ -13,7 +13,7 @@ use crate::save::{load, store};
 use crate::style::{self, ACCENT, DIM, FIELD, INK, Icon, Style, TEXT, panel, pill};
 use crate::ui::{Clickable, UiClick, release};
 
-const ROWS: [(&str, &[&str]); 10] = [
+const ROWS: [(&str, &[&str]); 11] = [
     ("Bildpunkte", &["100 %", "75 %", "50 %"]),
     ("Schatten", &["alle", "nur Sonne", "aus"]),
     ("Glatte Kanten", &["an", "aus"]),
@@ -24,6 +24,7 @@ const ROWS: [(&str, &[&str]); 10] = [
     ("Klang", &["an", "leise", "aus"]),
     ("Wegweiser", &["Licht und Richtung", "nur Richtung", "aus"]),
     ("Modelle", &["fein", "einfach"]),
+    ("Stimmen", &["an", "leise", "aus"]),
 ];
 const SCALES: [f32; 3] = [1.0, 0.75, 0.5];
 
@@ -44,9 +45,14 @@ impl Graphics {
         [8, 6, 4][self.levels[4]]
     }
 
-    /// Loudness of music and of everything else.
+    /// Loudness of music, voices and everything else.
     pub fn music(&self) -> f32 {
         [1.0, 0.4, 0.0][self.levels[6]]
+    }
+
+    #[cfg_attr(not(any(windows, target_arch = "wasm32")), allow(dead_code))]
+    pub fn voices(&self) -> f32 {
+        [1.0, 0.4, 0.0][self.levels[10]]
     }
 
     pub fn effects(&self) -> f32 {
@@ -103,7 +109,7 @@ impl Plugin for GraphicsPlugin {
         let chosen = settings.gfx.clone().or(saved).unwrap_or_default();
         let mut levels = parse(&chosen);
         // In the browser the simple models, unless chosen otherwise (user decision 2027-01-01).
-        if cfg!(target_arch = "wasm32") && !settings.test && chosen.len() < ROWS.len() {
+        if cfg!(target_arch = "wasm32") && !settings.test && chosen.len() < 10 {
             levels[9] = 1;
         }
         let open = settings.menu;
@@ -140,7 +146,7 @@ fn spawn(mut commands: Commands, settings: Res<Settings>, style: Res<Style>) {
                     // Two columns, so it fits on a phone.
                     display: Display::Grid,
                     grid_template_columns: RepeatedGridTrack::auto(2),
-                    row_gap: Val::Px(5.0),
+                    row_gap: Val::Px(3.0),
                     column_gap: Val::Px(6.0),
                     padding: UiRect::all(Val::Px(16.0)),
                     ..default()
@@ -148,7 +154,7 @@ fn spawn(mut commands: Commands, settings: Res<Settings>, style: Res<Style>) {
                 Clickable,
             ))
             .with_children(|panel| {
-                // Side by side, so that it is not too high for a phone.
+                // Side by side and flat: on a low screen the panel must not reach the corner buttons.
                 panel.spawn(style::text("Optionen", 20.0, TEXT));
                 panel.spawn((pill(true), MenuButton)).with_children(|b| {
                     b.spawn(style::text("Fertig", 15.0, INK));
@@ -158,7 +164,7 @@ fn spawn(mut commands: Commands, settings: Res<Settings>, style: Res<Style>) {
                         min_width: Val::Px(230.0),
                         justify_content: JustifyContent::SpaceBetween,
                         column_gap: Val::Px(18.0),
-                        padding: UiRect::axes(Val::Px(14.0), Val::Px(8.0)),
+                        padding: UiRect::axes(Val::Px(14.0), Val::Px(6.0)),
                         border_radius: BorderRadius::all(Val::Px(10.0)),
                         ..default()
                     };
